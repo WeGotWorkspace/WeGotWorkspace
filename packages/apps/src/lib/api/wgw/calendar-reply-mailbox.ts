@@ -48,7 +48,12 @@ export class MailboxLoginsLimitedError extends WgwRequestError {
 
 const DEFAULT_RETRY_AFTER_SECONDS = 60;
 
-async function failure(res: Response, method: string, path: string): Promise<WgwRequestError> {
+/** A failed mailbox request as an error with its status and `code` (429 says when to retry). */
+export async function mailboxRequestFailure(
+  res: Response,
+  method: string,
+  path: string,
+): Promise<WgwRequestError> {
   const body = await res.text();
   const detail = wgwErrorMessageFromBody(body, res.status, res.statusText);
   const code = parseApiErrorJson(body.trim())?.code;
@@ -70,7 +75,7 @@ async function readState(
   method: string,
   path = PATH,
 ): Promise<CalendarReplyMailboxState> {
-  if (!res.ok) throw await failure(res, method, path);
+  if (!res.ok) throw await mailboxRequestFailure(res, method, path);
   return (await wgwReadJson(res)) as CalendarReplyMailboxState;
 }
 
@@ -90,7 +95,7 @@ export function createWgwCalendarReplyMailboxOperations(): CalendarReplyMailboxO
       readState(await wgwFetch(`${PATH}/test`, { method: "POST" }), "POST", `${PATH}/test`),
     disconnect: async () => {
       const res = await wgwFetch(PATH, { method: "DELETE" });
-      if (!res.ok) throw await failure(res, "DELETE", PATH);
+      if (!res.ok) throw await mailboxRequestFailure(res, "DELETE", PATH);
     },
     folders: async () => {
       const mail = new JmapMailClient(createMailJmapClient());

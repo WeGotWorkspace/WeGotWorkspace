@@ -41,7 +41,7 @@ vi.mock("@/lib/offline/core/browser-online", () => ({
   readBrowserOnline: vi.fn(() => true),
   getConnectivitySnapshot: vi.fn(() => true),
   subscribeBrowserOnline: vi.fn(() => () => undefined),
-  isFetchNetworkError: vi.fn(() => false),
+  isServerUnreachableError: vi.fn(() => false),
 }));
 
 vi.mock("@/lib/api/wgw/meet", () => ({
@@ -52,10 +52,13 @@ vi.mock("@/lib/api/wgw/meet-chat-directory", () => ({
   fetchMeetChatDirectory: vi.fn(),
 }));
 
+vi.mock("@/lib/api/wgw/meet-chat-jmap", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api/wgw/meet-chat-jmap")>()),
+  chatReadAll: vi.fn(),
+}));
+
 vi.mock("@/lib/api/wgw/meet-chat", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api/wgw/meet-chat")>()),
-  listChatChannels: vi.fn(),
-  listChatMessages: vi.fn(),
   sendChatMessage: vi.fn(),
   patchChatMessage: vi.fn(),
   toggleChatReaction: vi.fn(),
@@ -63,10 +66,9 @@ vi.mock("@/lib/api/wgw/meet-chat", async (importOriginal) => ({
 }));
 
 import { fetchMeetLiveBootstrap } from "@/lib/api/wgw/meet";
+import { chatReadAll } from "@/lib/api/wgw/meet-chat-jmap";
 import {
   deleteChatMessage,
-  listChatChannels,
-  listChatMessages,
   patchChatMessage,
   sendChatMessage,
   toggleChatReaction,
@@ -93,9 +95,9 @@ describe("Meet bootstrap for an external account", () => {
       session,
       data: { defaultDisplayName: "Anna", rtc: DEFAULT_RTC_SETTINGS },
     });
-    vi.mocked(listChatChannels).mockResolvedValue([projectChannel]);
-    vi.mocked(listChatMessages).mockResolvedValue({
-      list: [
+    vi.mocked(chatReadAll).mockResolvedValue({
+      channels: [projectChannel],
+      messages: [
         {
           id: "01HZZZZZZZZZZZZZZZZZZZZZZY",
           channelId: "chat-launch",
@@ -107,7 +109,6 @@ describe("Meet bootstrap for an external account", () => {
           mentions: [],
         } as never,
       ],
-      nextCursor: null,
     });
     vi.mocked(fetchMeetChatDirectory).mockResolvedValue({
       directory: [{ id: "lead", displayName: "Lead", principalType: "user" }],

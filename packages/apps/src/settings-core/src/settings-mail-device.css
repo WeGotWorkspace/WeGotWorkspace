@@ -1,0 +1,15 @@
+@import "../../styles.css" reference;
+
+/* Settings → Offline, Mail: a quiet mailbox name over its two rows, a wide gap between mailboxes. */
+.settings-mail-device__account {
+  @apply flex flex-col gap-2;
+}
+
+.settings-mail-device__account + .settings-mail-device__account {
+  @apply mt-6;
+}
+
+.settings-mail-device__name {
+  @apply text-sm font-semibold;
+  color: color-mix(in oklab, var(--workspace-foreground) 65%, transparent);
+}

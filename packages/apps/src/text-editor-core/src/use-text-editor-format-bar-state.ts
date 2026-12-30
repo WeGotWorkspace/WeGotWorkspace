@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import type { Editor } from "@tiptap/react";
 
 export type TextEditorFormatBarState = {
@@ -45,18 +45,35 @@ function readFormatBarState(editor: Editor): TextEditorFormatBarState {
   };
 }
 
+function sameFormatBarState(a: TextEditorFormatBarState, b: TextEditorFormatBarState): boolean {
+  for (const key of Object.keys(a) as (keyof TextEditorFormatBarState)[]) {
+    if (a[key] !== b[key]) return false;
+  }
+  return true;
+}
+
 /**
  * Toolbar toggle state synced from TipTap selection and marks.
- * Subscribes to transaction + selectionUpdate so active buttons stay in sync.
+ * Subscribes to transaction + selectionUpdate so active buttons stay in sync; the bar renders
+ * again only when a button's state changes, not for every typed character.
  */
 export function useTextEditorFormatBarState(
   editor: Editor | null,
 ): TextEditorFormatBarState | null {
-  const [revision, setRevision] = useState(0);
+  const [synced, setSynced] = useState<{ editor: Editor; state: TextEditorFormatBarState } | null>(
+    null,
+  );
 
   useEffect(() => {
     if (!editor) return;
-    const sync = () => setRevision((value) => value + 1);
+    let last: TextEditorFormatBarState | null = null;
+    const sync = () => {
+      const next = readFormatBarState(editor);
+      if (last && sameFormatBarState(last, next)) return;
+      last = next;
+      setSynced({ editor, state: next });
+    };
+    sync();
     editor.on("transaction", sync);
     editor.on("selectionUpdate", sync);
     return () => {
@@ -65,5 +82,7 @@ export function useTextEditorFormatBarState(
     };
   }, [editor]);
 
-  return useMemo(() => (editor ? readFormatBarState(editor) : null), [editor, revision]);
+  if (!editor) return null;
+  // Before the subscription has run for this editor, read it once directly.
+  return synced?.editor === editor ? synced.state : readFormatBarState(editor);
 }

@@ -16,14 +16,9 @@ import {
   seedDocAtPath,
 } from "./helpers/docs-live";
 import { api, OWNER, openUser, TEAMMATE } from "./helpers/live-matrix";
+import { threadEntries, writesThreads, type ThreadEntry } from "./helpers/threads-jmap";
 
 const API = process.env.WGW_E2E_API_URL ?? "http://127.0.0.1:9080";
-
-type StoredThread = {
-  changeId?: string;
-  createdBy?: { id?: string; name?: string };
-  reactions?: { emoji: string; userIds: string[] }[];
-};
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -35,15 +30,10 @@ async function openDoc(page: Page, apiPath: string): Promise<void> {
   await expect(page.locator('[data-connectivity="online"]')).toBeVisible();
 }
 
-async function suggestThreads(apiPath: string): Promise<StoredThread[]> {
-  const { status, json } = await api(
-    OWNER,
-    "GET",
-    `/files/threads?path=${encodeURIComponent(apiPath)}`,
-  );
-  expect(status).toBe(200);
-  const list = (json as { list?: StoredThread[] }).list ?? [];
-  return list.filter((thread) => thread.changeId);
+/** The suggestion threads' roots (entries with a `changeId`), read over JMAP. */
+async function suggestThreads(apiPath: string): Promise<ThreadEntry[]> {
+  const entries = await threadEntries("file", apiPath, OWNER);
+  return entries.filter((entry) => entry.parentId === null && entry.changeId);
 }
 
 async function davDelete(apiPath: string): Promise<void> {
@@ -82,10 +72,10 @@ test.describe("Docs suggestion reaction author (live app)", () => {
       await openDoc(pageA, apiPath);
       await openDoc(pageB, apiPath);
 
-      // A's thread writes fail from here on; the document room keeps working.
-      const threadWrites = "**/api/v1/files/threads**";
+      // A's thread writes (ThreadEntry/set) fail from here on; the document room keeps working.
+      const threadWrites = (url: URL) => url.pathname === "/api/v1/jmap";
       await pageA.route(threadWrites, (route) =>
-        route.request().method() === "GET" ? route.fallback() : route.abort("internetdisconnected"),
+        writesThreads(route.request()) ? route.abort("internetdisconnected") : route.fallback(),
       );
 
       await chooseSuggestingMode(pageA);
@@ -121,13 +111,13 @@ test.describe("Docs suggestion reaction author (live app)", () => {
       await pageB.getByRole("button", { name: "👍", exact: true }).click();
 
       const [thread] = await suggestThreads(apiPath);
-      const authorName = thread?.createdBy?.name ?? "";
+      const authorName = thread?.author.displayName ?? "";
       expect(authorName).not.toBe("");
       await expect
         .poll(async () => (await suggestThreads(apiPath))[0]?.reactions ?? [], { timeout: 20_000 })
-        .toEqual([{ emoji: "👍", userIds: [expect.any(String)] }]);
+        .toEqual([{ emoji: "👍", authors: [expect.any(String)] }]);
       const [reacted] = await suggestThreads(apiPath);
-      expect(reacted?.reactions?.[0]?.userIds[0]).not.toBe(reacted?.createdBy?.id);
+      expect(reacted?.reactions[0]?.authors[0]).not.toBe(reacted?.author.username);
 
       for (const page of [pageA, pageB]) {
         await openSuggestion(page);

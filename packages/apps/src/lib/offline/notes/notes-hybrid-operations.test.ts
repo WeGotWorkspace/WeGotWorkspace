@@ -1,5 +1,6 @@
 import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError, ServerUnavailableError } from "@/lib/api/api-error";
 import type { Note } from "@/lib/models/note";
 import { mockWorkspaceSession } from "@/lib/api/mock/workspace-session-mock";
 import {
@@ -67,7 +68,8 @@ vi.mock("@/lib/api/wgw/http", () => ({
 vi.mock("@/lib/offline/core/browser-online", () => ({
   readBrowserOnline: vi.fn(() => true),
   getConnectivitySnapshot: vi.fn(() => true),
-  isFetchNetworkError: vi.fn((error: unknown) => {
+  isServerUnreachableError: vi.fn((error: unknown) => {
+    if (error instanceof ServerUnavailableError) return true;
     if (error instanceof TypeError) {
       return error.message.toLowerCase().includes("network");
     }
@@ -314,6 +316,27 @@ describe("createHybridNotesOperations", () => {
       { notebook: note.notebook, archived: true, etag: '"etag-archived"' },
       undefined,
     );
+  });
+
+  it("throws a plain 500 and the app's JSON 503 instead of queueing them", async () => {
+    for (const error of [
+      new ApiError("boom", 500),
+      new ApiError("lock unavailable", 503, "lock_unavailable"),
+    ]) {
+      vi.mocked(updateNoteItem).mockRejectedValueOnce(error);
+      const operations = createHybridNotesOperations(username);
+      await expect(operations.upsertNote({ ...note, tags: ["focus"] })).rejects.toBe(error);
+    }
+    expect(await listOutboxMutations(username)).toHaveLength(0);
+  });
+
+  it("queues upsert when the host answers 503 for a server that is down", async () => {
+    vi.mocked(updateNoteItem).mockRejectedValue(new ServerUnavailableError(503));
+
+    const operations = createHybridNotesOperations(username);
+    await operations.upsertNote({ ...note, tags: ["focus"] });
+
+    expect(await listOutboxMutations(username)).toHaveLength(1);
   });
 
   it("queues a 412 metadata upsert instead of throwing", async () => {

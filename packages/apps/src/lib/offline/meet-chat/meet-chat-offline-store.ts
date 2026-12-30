@@ -46,12 +46,13 @@ const META_DIRECTORY = "meet-chat:directory";
 const META_GROUPS = "meet-chat:groups";
 
 /**
- * Sync-token scope for the channel collection list (`ChatChannel/changes`).
- * Bump the suffix when cached channel rows need a field they lack: a new
- * scope has no token, so the next sync fetches every channel again. `v2`:
- * `members`, which the presence mesh needs to target previews.
+ * Token scopes of the account cursor: the `ChatChannel` and `ChatMessage` JMAP states
+ * the last pull stored (`meet-chat-jmap-pull.ts`). One cursor for every channel.
  */
-export const MEET_CHAT_CHANNELS_TOKEN_SCOPE = "__channels_v2__";
+export const MEET_CHAT_JMAP_STATE_SCOPES = {
+  ChatChannel: "__jmap_ChatChannel__",
+  ChatMessage: "__jmap_ChatMessage__",
+} as const;
 
 function metaKeyForSyncToken(scope: string): string {
   return `meet-chat:state:${scope}`;
@@ -74,8 +75,12 @@ export type MeetChatSendOutboxPayload = {
   parentId: string | null;
   /** Absent on rows queued before mentions were sent. */
   mentions?: ChatMention[];
-  /** Images already stored on the server (upload needs the network). */
-  attachments?: ChatAttachment[];
+  /**
+   * Images already uploaded (upload needs the network). `dataUrl` keeps the bytes of an
+   * image that only has a blob, which expires a day after the upload: a flush the server
+   * refuses for it uploads the image again.
+   */
+  attachments?: (ChatAttachment & { dataUrl?: string })[];
   /**
    * Server-issued outside-link preview ids (#2492). They expire an hour after
    * the paste; a send that flushes later lands without its card.
@@ -330,7 +335,6 @@ export async function removeChatChannelFromCache(
   await db.meta.delete(metaKeyForSyncToken(channelId));
   await db.meta.delete(metaKeyForBackfill(channelId));
   await db.meta.delete(metaKeyForHistoryCapped(channelId));
-  await db.meta.delete(metaKeyForMessageCursor(channelId));
 }
 
 export async function listCachedChatChannels(username: string): Promise<WgwChatChannel[]> {
@@ -528,34 +532,6 @@ export async function writeMeetChatSyncToken(
   await db.meta.put({ key: metaKeyForSyncToken(scope), value: token });
 }
 
-function metaKeyForMessageCursor(channelId: string): string {
-  return `meet-chat:cursor:${channelId}`;
-}
-
-/**
- * Highest message ULID ingested for a channel — the `since` cursor for the
- * messages list endpoint (new messages only; edits ride the changes feed).
- */
-export async function readChatChannelMessageCursor(
-  username: string,
-  channelId: string,
-): Promise<string | null> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "meet-chat");
-  const row = await db.meta.get(metaKeyForMessageCursor(channelId));
-  return row?.value ?? null;
-}
-
-export async function writeChatChannelMessageCursor(
-  username: string,
-  channelId: string,
-  ulid: string,
-): Promise<void> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "meet-chat");
-  const existing = await db.meta.get(metaKeyForMessageCursor(channelId));
-  if (existing?.value && existing.value >= ulid) return;
-  await db.meta.put({ key: metaKeyForMessageCursor(channelId), value: ulid });
-}
-
 export async function isChatChannelBackfilled(
   username: string,
   channelId: string,
@@ -571,6 +547,15 @@ export async function markChatChannelBackfilled(
 ): Promise<void> {
   const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "meet-chat");
   await db.meta.put({ key: metaKeyForBackfill(channelId), value: "done" });
+}
+
+/** The channel's history must be listed again (the account cursor was reset). */
+export async function clearChatChannelBackfilled(
+  username: string,
+  channelId: string,
+): Promise<void> {
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "meet-chat");
+  await db.meta.delete(metaKeyForBackfill(channelId));
 }
 
 /** The backfill stopped at the lean page cap: older history exists and is not cached. */

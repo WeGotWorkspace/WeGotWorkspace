@@ -133,7 +133,8 @@ trait CalDavCollectionSharingInterop
         $this->assertShareGrantWrite((array) $shareWith['alice'], true);
 
         $shared = $this->collectionNamedForViewer('alice', 'From Apple');
-        $this->assertTrue($shared['myRights']['mayWriteAll']);
+        // Calendars read REST rights (mayWriteAll), task lists the -07 TaskRights (mayWrite).
+        $this->assertTrue($shared['myRights']['mayWriteAll'] ?? $shared['myRights']['mayWrite'] ?? false);
         $this->assertNull($shared['shareWith']);
     }
 

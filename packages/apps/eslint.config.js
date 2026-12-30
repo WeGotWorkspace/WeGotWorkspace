@@ -10,6 +10,8 @@ import unusedImports from "eslint-plugin-unused-imports";
 import tseslint from "typescript-eslint";
 
 import { importBoundariesPlugin } from "./scripts/eslint-import-boundaries.mjs";
+import { imgLoadingPlugin } from "./scripts/eslint-img-loading.mjs";
+import { temporalImportPlugin } from "./scripts/eslint-temporal-import.mjs";
 
 // Frontend structure rules from #1642. Each message names the skill doc that
 // states the rule; those docs link back here.
@@ -126,8 +128,28 @@ const importBoundaryBlock = {
   rules: { "wgw-boundaries/import-boundaries": "warn" },
 };
 
+// Suite image norm: every <img> loads and decodes without blocking (scripts/eslint-img-loading.mjs).
+const imgLoadingBlock = {
+  files: ["src/**/*.tsx"],
+  ignores: ["src/**/*.test.tsx", "src/**/*.stories.tsx"],
+  plugins: { "wgw-img": imgLoadingPlugin },
+  rules: { "wgw-img/img-loading": "error" },
+};
+
+// Temporal comes from src/lib/datetime/temporal.ts: the browser's own when it has one,
+// the polyfill otherwise (#3264). Own plugin, so the per-folder no-restricted-imports
+// blocks below cannot switch it off.
+const temporalImportBlock = {
+  files: ["**/*.{ts,tsx}"],
+  ignores: ["src/lib/datetime/temporal.ts"],
+  plugins: { "wgw-temporal": temporalImportPlugin },
+  rules: { "wgw-temporal/no-polyfill-import": "error" },
+};
+
 export default tseslint.config(
   { ignores: ["dist", ".output"] },
+  imgLoadingBlock,
+  temporalImportBlock,
   {
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
     files: ["**/*.{ts,tsx}"],

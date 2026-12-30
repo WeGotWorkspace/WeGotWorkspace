@@ -9,6 +9,7 @@ import type {
   MeetChannelWriteInput,
   MeetChatOperations,
 } from "@/lib/models/meet-types";
+import { pendingChatImage } from "@/lib/chat/pending-chat-images";
 import { openChatFileRefs } from "@/lib/files/chat-file-refs";
 import type { ChatSendFile } from "@/lib/models/chat-types";
 import type { ChatChannelPatch } from "@wgw/openapi-types/chat-types";
@@ -17,14 +18,13 @@ import type { CollectionShareWith } from "@/lib/sharing/collection-share";
 import { searchCollectionSharePrincipals } from "@/lib/api/wgw/calendar";
 import {
   chatFilesToWire,
+  chatAttachmentsToWire,
   checkChatFileAccess,
   chatMessageFromWire,
   createChatChannel,
   deleteChatChannel,
   deleteChatMessage,
   isMeetChatGone,
-  listChatChannels,
-  listChatMessages,
   meetChannelFromWire,
   meetChatHttpStatus,
   openChatDm,
@@ -34,13 +34,15 @@ import {
   sendChatMessage,
   toggleChatReaction,
   uploadChatImage,
+  type WgwChatChannel,
   type WgwChatMessage,
 } from "@/lib/api/wgw/meet-chat";
+import { chatReadAll } from "@/lib/api/wgw/meet-chat-jmap";
 import { createWgwDriveOperations } from "@/lib/api/wgw/drive";
 import { isExternalAccount } from "@/lib/api/wgw/external-account";
 import { fetchMeetLiveBootstrap } from "@/lib/api/wgw/meet";
 import { fetchMeetChatDirectory, type MeetChatDirectory } from "@/lib/api/wgw/meet-chat-directory";
-import { isFetchNetworkError, readBrowserOnline } from "@/lib/offline/core/browser-online";
+import { isServerUnreachableError, readBrowserOnline } from "@/lib/offline/core/browser-online";
 import { MEET_CHAT_DOMAIN } from "@/lib/offline/meet-chat/meet-chat-schema";
 import {
   ConnectivitySyncRunner,
@@ -74,7 +76,6 @@ import {
   uiChatMessageForCache,
   upsertChatChannelInCache,
   upsertChatMessageInCache,
-  writeChatChannelMessageCursor,
   writeMeetChatBootstrapMetaToCache,
   writeMeetChatDirectoryToCache,
   type MeetChatCachedBootstrap,
@@ -110,12 +111,13 @@ function throwIfAborted(signal?: AbortSignal): void {
 function rethrowUnlessOfflineQueue(error: unknown, signal?: AbortSignal): void {
   if (signal?.aborted) throw error;
   if (error instanceof DOMException && error.name === "AbortError") throw error;
-  if (!isFetchNetworkError(error)) throw error;
+  if (!isServerUnreachableError(error)) throw error;
 }
 
 /**
  * Queue instead of failing the write. Auth (401/403) and semantic rejections
- * (4xx) stay thrown; network errors and 5xx enqueue — message ops replay
+ * (4xx, a plain 500) stay thrown; an unreachable server (network failure, timeout,
+ * host 502/503/504) enqueues — message ops replay
  * idempotently (client ULIDs / tombstones / toggle pair-cancel).
  */
 function shouldQueueChatWrite(error: unknown, signal?: AbortSignal): boolean {
@@ -123,9 +125,26 @@ function shouldQueueChatWrite(error: unknown, signal?: AbortSignal): boolean {
   if (error instanceof DOMException && error.name === "AbortError") return false;
   const status = meetChatHttpStatus(error);
   if (status === 401 || status === 403) return false;
-  if (status != null && status >= 500) return true;
-  if (status != null) return false;
-  return isFetchNetworkError(error);
+  return isServerUnreachableError(error);
+}
+
+function readAsDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+}
+
+/** A queued image that only has a blob keeps its bytes, so a flush after the blob expired can upload again. */
+async function withQueuedImageBytes(attachments: ChatAttachment[]) {
+  return Promise.all(
+    attachments.map(async (attachment) => {
+      const image = attachment.nodeId ? undefined : pendingChatImage(attachment.blobId);
+      return image ? { ...attachment, dataUrl: await readAsDataUrl(image) } : attachment;
+    }),
+  );
 }
 
 function buildOptimisticMessage(
@@ -302,7 +321,7 @@ export function createHybridMeetChatOperations(
         body: optimistic.body,
         parentId,
         ...(mentions.length ? { mentions } : {}),
-        ...(attachments.length ? { attachments } : {}),
+        ...(attachments.length ? { attachments: await withQueuedImageBytes(attachments) } : {}),
         ...(previewIds.length ? { previewIds } : {}),
       });
       notifyMeetChatCacheChanged(username);
@@ -323,16 +342,13 @@ export function createHybridMeetChatOperations(
             body: optimistic.body,
             ...(parentId ? { parentId } : {}),
             ...(mentions.length ? { mentions } : {}),
-            ...(attachments.length
-              ? { attachments: attachments.map(({ nodeId, name }) => ({ nodeId, name })) }
-              : {}),
+            ...(attachments.length ? { attachments: chatAttachmentsToWire(attachments) } : {}),
             ...(files.length ? { files: chatFilesToWire(files) } : {}),
             ...(previewIds.length ? { previewIds } : {}),
           }),
         ),
       );
       await upsertChatMessageInCache(username, saved, false);
-      await writeChatChannelMessageCursor(username, restChannelId, saved.id);
       await bumpParentReplyCount(username, parentId);
       notifyMeetChatCacheChanged(username);
       await runner.flush();
@@ -414,11 +430,8 @@ export function createHybridMeetChatOperations(
     // Offline there is no card: the message goes without one (#2492).
     requestLinkPreview: async (url, signal) =>
       readBrowserOnline() ? requestLinkPreview(url, signal) : null,
-    uploadImage: async (channelId, file, opts) => {
-      // DM images go into the real dm- collection: find-or-create it first.
-      const restChannelId = await resolveRestChannelId(username, channelId);
-      return uploadChatImage(restChannelId, file, opts);
-    },
+    // The upload is the sender's own blob; the send stores it in the channel (DMs included).
+    uploadImage: async (_channelId, file, opts) => uploadChatImage(file, opts),
     imageDrive: createWgwDriveOperations("/"),
     reply: async (parentId, body, opts) => {
       const parent = await getCachedChatMessage(username, parentId);
@@ -505,7 +518,7 @@ export function createHybridMeetChatOperations(
     },
     openDm: async (principalId: string) => {
       // Find-or-create the DM with a workspace principal: cached hit is free
-      // (and works offline); otherwise the idempotent POST /chat/dms provisions
+      // (and works offline); otherwise an idempotent `ChatChannel/set` DM create provisions
       // the collection shared to both members and the row is cached for the
       // rail, sends, and calls.
       const cached = await findCachedDmChannelByPeer(username, principalId);
@@ -608,27 +621,21 @@ function cachedDirectorySnapshot(cached: MeetChatCachedBootstrap | null): MeetCh
 /**
  * An external account keeps no device copy (#2840 chunk F), so its channels and their
  * messages come from the server on every load and nothing is written locally. A Project
- * collaborator (#2841) reads and posts in the Project channel; a channel whose history
- * fails to load opens empty rather than failing the whole page.
+ * collaborator (#2841) reads and posts in the Project channel. A failed
+ * `chatReadAll` fails the whole bootstrap.
  */
 async function fetchMeetChatServerBootstrap(base: MeetAppBootstrap): Promise<MeetAppBootstrap> {
-  const [channels, { directory, groups }] = await Promise.all([
-    listChatChannels(),
+  // One request for the channels and every message they hold (#3218).
+  const [{ channels, messages }, { directory, groups }] = await Promise.all([
+    chatReadAll<WgwChatChannel, WgwChatMessage>(),
     fetchMeetChatDirectory(),
   ]);
-  const histories = await Promise.all(
-    channels.map((channel) =>
-      listChatMessages(channel.id)
-        .then((result) => result.list.map(chatMessageFromWire))
-        .catch(() => [] as ChatMessage[]),
-    ),
-  );
   return {
     ...base,
     data: {
       ...base.data,
       channels: channels.map(meetChannelFromWire),
-      messages: histories.flat(),
+      messages: messages.map(chatMessageFromWire),
       directory,
       groups,
     },

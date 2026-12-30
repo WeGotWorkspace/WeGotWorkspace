@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useConnectivity } from "@/hooks/use-connectivity";
 import {
   readOfflineDeviceContentSettings,
@@ -16,6 +16,7 @@ import {
 import { hasOfflineFileContent } from "@/lib/offline/shared/content-availability";
 import type { DriveFile } from "@/lib/files/drive-models";
 import { parseFileSizeBytes } from "@/lib/files/file-name-utils";
+import { shareUnchanged } from "@/lib/offline/core/stable-rows";
 import { normalizeDriveAvailabilityPath } from "@/lib/offline/drive/drive-availability-store";
 
 function fileApiPath(file: DriveFile): string | null {
@@ -71,6 +72,22 @@ function isCurrentVersionFailure(
   return Math.abs(failure.modifiedAt - file.modifiedMs / 1000) < 1;
 }
 
+type DriveOfflineSets = {
+  offlineAvailableIds: ReadonlySet<string>;
+  offlinePinnedIds: ReadonlySet<string>;
+  offlinePendingSyncIds: ReadonlySet<string>;
+  offlineFailedIds: ReadonlySet<string>;
+  isResolving: boolean;
+};
+
+const EMPTY_SETS: DriveOfflineSets = {
+  offlineAvailableIds: new Set(),
+  offlinePinnedIds: new Set(),
+  offlinePendingSyncIds: new Set(),
+  offlineFailedIds: new Set(),
+  isResolving: false,
+};
+
 export function useDriveOfflineAvailability(
   files: readonly DriveFile[],
   enabled: boolean,
@@ -84,26 +101,27 @@ export function useDriveOfflineAvailability(
   refresh: () => void;
 } {
   const { online } = useConnectivity();
-  const [offlineAvailableIds, setOfflineAvailableIds] = useState<ReadonlySet<string>>(
-    () => new Set(),
+  // One state value: a pass that finds what is on screen already is one bailed-out update.
+  const [state, setState] = useState<DriveOfflineSets>(EMPTY_SETS);
+  const update = useCallback(
+    (patch: Partial<DriveOfflineSets>) =>
+      setState((prev) => shareUnchanged(prev, { ...prev, ...patch })),
+    [],
   );
-  const [offlinePinnedIds, setOfflinePinnedIds] = useState<ReadonlySet<string>>(() => new Set());
-  const [offlinePendingSyncIds, setOfflinePendingSyncIds] = useState<ReadonlySet<string>>(
-    () => new Set(),
-  );
-  const [offlineFailedIds, setOfflineFailedIds] = useState<ReadonlySet<string>>(() => new Set());
-  const [isResolving, setIsResolving] = useState(false);
-  const [refreshToken, setRefreshToken] = useState(0);
   const [settingsVersion, setSettingsVersion] = useState(0);
+  /**
+   * Runs the pass again for the current files. A re-run renders nothing until its
+   * sets are known, and nothing at all when they did not change: the content copy
+   * asks for one every few seconds while it runs in the background (#3270).
+   */
+  const rerun = useRef<() => void>(() => undefined);
 
   const fileKeys = useMemo(
     () => files.map((file) => `${file.id}:${file.apiPath ?? ""}`).join("|"),
     [files],
   );
 
-  const refresh = useCallback(() => {
-    setRefreshToken((value) => value + 1);
-  }, []);
+  const refresh = useCallback(() => rerun.current(), []);
 
   useEffect(() => {
     return subscribeOfflineDeviceContentSettings(() => {
@@ -113,18 +131,17 @@ export function useDriveOfflineAvailability(
 
   useEffect(() => {
     if (!enabled || !username || files.length === 0) {
-      setOfflineAvailableIds(new Set());
-      setOfflinePinnedIds(new Set());
-      setOfflinePendingSyncIds(new Set());
-      setOfflineFailedIds(new Set());
-      setIsResolving(false);
+      update(EMPTY_SETS);
+      rerun.current = () => undefined;
       return;
     }
 
     let cancelled = false;
-    setIsResolving(true);
+    let started = 0;
+    let applied = 0;
 
-    void (async () => {
+    const resolve = async () => {
+      const mine = ++started;
       const settings = readOfflineDeviceContentSettings();
       const failures = await readDriveContentFailures(username);
       const outboxRows = await listOutboxMutationsForDomain(username, DRIVE_DOMAIN);
@@ -165,18 +182,28 @@ export function useDriveOfflineAvailability(
         }),
       );
 
-      if (cancelled) return;
-      setOfflineAvailableIds(available);
-      setOfflinePinnedIds(pinned);
-      setOfflinePendingSyncIds(pending);
-      setOfflineFailedIds(failed);
-      setIsResolving(false);
-    })();
+      // Any pass newer than the one on screen lands, so frequent re-runs never starve it.
+      if (cancelled || mine <= applied) return;
+      applied = mine;
+      // A re-read while the content copy runs usually finds the same sets: keep them,
+      // so the rows do not re-render for nothing (#3270).
+      update({
+        offlineAvailableIds: available,
+        offlinePinnedIds: pinned,
+        offlinePendingSyncIds: pending,
+        offlineFailedIds: failed,
+        isResolving: false,
+      });
+    };
+    rerun.current = () => void resolve();
+    update({ isResolving: true });
+    void resolve();
 
     return () => {
       cancelled = true;
+      rerun.current = () => undefined;
     };
-  }, [enabled, fileKeys, files, online, refreshToken, settingsVersion, username]);
+  }, [enabled, fileKeys, files, online, settingsVersion, update, username]);
 
   // Stored blobs do not change the file list: re-read when the copy's queue
   // or failures change, throttled so a fast run does not re-render every file.
@@ -187,7 +214,7 @@ export function useDriveOfflineAvailability(
       if (timer) return;
       timer = setTimeout(() => {
         timer = null;
-        setRefreshToken((value) => value + 1);
+        rerun.current();
       }, RUN_STATE_REFRESH_MS);
     });
     return () => {
@@ -196,14 +223,7 @@ export function useDriveOfflineAvailability(
     };
   }, [enabled, username]);
 
-  return {
-    offlineAvailableIds,
-    offlinePinnedIds,
-    offlinePendingSyncIds,
-    offlineFailedIds,
-    isResolving,
-    refresh,
-  };
+  return useMemo(() => ({ ...state, refresh }), [state, refresh]);
 }
 
 export function useDriveOfflineOpenGuard(

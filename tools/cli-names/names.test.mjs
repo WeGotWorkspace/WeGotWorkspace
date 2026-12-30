@@ -176,3 +176,80 @@ test("two JMAP types under one hint name fail; a JMAP name REST already has is o
     ["teams members list", "teams members list"],
   );
 });
+
+/** A list answer `{ list: [Row] }`, with an old wrapper kept one release. */
+const listDoc = (cli) => ({
+  paths: {
+    "/files/children": {
+      get: op({
+        "x-wgw-cli": cli,
+        responses: {
+          200: {
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/Children" },
+              },
+            },
+          },
+        },
+      }),
+    },
+  },
+  components: {
+    schemas: {
+      Children: {
+        type: "object",
+        properties: {
+          list: { type: "array", items: { $ref: "#/components/schemas/Row" } },
+          data: {
+            type: "object",
+            deprecated: true,
+            properties: {
+              files: {
+                type: "array",
+                items: { $ref: "#/components/schemas/Row" },
+              },
+            },
+          },
+        },
+      },
+      Row: {
+        type: "object",
+        properties: { name: { type: "string" }, size: { type: "integer" } },
+      },
+    },
+  },
+});
+
+test("table hints name fields the answer has: rows not deprecated, columns on the row", () => {
+  const rules = (cli) =>
+    lint(listDoc(cli), { methods: {} }).problems.map((p) => p.rule);
+  assert.deepEqual(rules({ name: "files ls", columns: ["name", "size"] }), []);
+  assert.deepEqual(rules({ name: "files ls", rows: "list" }), []);
+  assert.deepEqual(rules({ name: "files ls", rows: "data.files" }), [
+    "hint-rows",
+  ]);
+  assert.deepEqual(rules({ name: "files ls", rows: "nope" }), ["hint-rows"]);
+  assert.deepEqual(rules({ name: "files ls", columns: ["name", "kind"] }), [
+    "hint-columns",
+  ]);
+});
+
+test("JMAP column hints name properties of the type's schema, when the spec has one", () => {
+  const d = listDoc({ name: "files ls" });
+  d.components.schemas.Calendar = {
+    type: "object",
+    properties: { name: { type: "string" }, id: { type: "string" } },
+  };
+  const rules = (cli) =>
+    lint(d, {
+      methods: { "Calendar/get": "c", "Quota/get": "q" },
+      cli,
+    }).problems.map((p) => p.rule);
+  assert.deepEqual(rules({ Calendar: { columns: ["name", "id"] } }), []);
+  assert.deepEqual(rules({ Calendar: { columns: ["name", "colour"] } }), [
+    "hint-columns",
+  ]);
+  // No schema in the spec for Quota: nothing to check against.
+  assert.deepEqual(rules({ Quota: { columns: ["anything"] } }), []);
+});

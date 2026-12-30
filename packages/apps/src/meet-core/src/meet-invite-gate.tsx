@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import {
   getChatChannel,
-  listChatChannels,
+  findChatChannelForRoom,
   meetChannelFromWire,
   MeetChatRequestError,
 } from "@/lib/api/wgw/meet-chat";
@@ -84,14 +84,12 @@ export const liveMeetInviteAccessIo: MeetInviteAccessIo = {
     }
     return null;
   },
-  async listChannels() {
+  async findChannelForRoom(room) {
     try {
-      const rows = await listChatChannels();
-      return rows
-        .map((row) => channelFromUnknown(row))
-        .filter((row): row is MeetInviteAccessChannel => row !== null);
+      const row = await findChatChannelForRoom(room);
+      return row ? channelFromUnknown(row) : null;
     } catch {
-      return [];
+      return null;
     }
   },
 };

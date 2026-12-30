@@ -1,4 +1,4 @@
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/datetime/temporal";
 import type { JSCalendarAlert, JSCalendarEvent } from "@/lib/jmap-client";
 
 /** JSCalendar `freeBusyStatus` (RFC 8984 §4.4.2). Default is busy. */

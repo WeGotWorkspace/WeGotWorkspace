@@ -13,6 +13,7 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\Schema;
 use Tests\Support\LegacyAdministratorsTeam;
 use Tests\Support\SeedsWgwIdentity;
+use Tests\Support\SettingsOverJmap;
 use Tests\Support\WgwDatabaseTestCase;
 
 /**
@@ -22,6 +23,7 @@ use Tests\Support\WgwDatabaseTestCase;
 final class AdminRoleMigrationTest extends WgwDatabaseTestCase
 {
     use SeedsWgwIdentity;
+    use SettingsOverJmap;
 
     private const MIGRATION = 'database/migrations/wgw/2026_11_08_000910_wgw_users_admin_role.php';
 
@@ -70,11 +72,11 @@ final class AdminRoleMigrationTest extends WgwDatabaseTestCase
         foreach (['alice', 'bob'] as $username) {
             $token = $this->issueBearerTokenFor($username);
 
-            $state = $this->withBearer($token)->getJson('/api/v1/settings/state')->assertOk();
-            $this->assertTrue($state->json('isAdmin'));
+            $settings = $this->userSettings($token, $username);
+            $this->assertTrue($settings['isAdmin']);
             $this->assertContains(
                 ['id' => LegacyAdministratorsTeam::URI, 'displayName' => 'Administrators', 'memberCount' => 2, 'isTeamAdmin' => false],
-                $state->json('groups'),
+                $settings['groups'],
             );
 
             $files = $this->withBearer($token)->getJson('/api/v1/files/children?path=/groups')->assertOk();
@@ -91,10 +93,7 @@ final class AdminRoleMigrationTest extends WgwDatabaseTestCase
         }
 
         // Accepted consequence (2026-11-04): the old admins share this Team.
-        $carolGroups = $this->withBearer($this->issueBearerTokenFor('carol'))
-            ->getJson('/api/v1/settings/state')
-            ->assertOk()
-            ->json('groups');
+        $carolGroups = $this->userSettings($this->issueBearerTokenFor('carol'), 'carol')['groups'];
         $this->assertSame([], $carolGroups);
     }
 

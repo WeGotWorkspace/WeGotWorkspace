@@ -13,6 +13,8 @@ use App\Models\CalendarObject;
 use App\Models\TaskYjsState;
 use App\Services\Calendars\CalendarCollectionAccess;
 use App\Services\Collab\CollabTextState;
+use App\Services\Collab\Log\CollabLogIds;
+use App\Services\Collab\Log\CollabTextLog;
 use App\Services\Notify\TaskStatusChangedNotify;
 use App\Services\Tasks\Conversion\ConversionSupport;
 use App\Services\Tasks\Conversion\IcsToJmapTaskConverter;
@@ -37,32 +39,21 @@ final class TaskRepository
         private readonly TaskTextFields $textFields,
         private readonly TaskAssigneeGuard $assignees,
         private readonly TaskChangeReactions $changeReactions,
+        private readonly CollabTextLog $textLog,
         private readonly EventDispatch $eventDispatch = new EventDispatch([]),
     ) {}
 
     /** Stored tasks read from the database per round trip while a list is mapped. */
     private const LIST_READ_CHUNK = 100;
 
-    /** Largest page `GET /tasks/items` serves (stored objects, not mapped tasks). */
-    public const LIST_PAGE_MAX = 500;
-
     /**
-     * One task list, in URI order. Without `$limit` the whole list is read (the
-     * original contract); with it, at most `$limit` stored objects after the
-     * `$cursor` and a `nextCursor` to continue from (null on the last page).
-     * Each stored object is mapped (and with `$lean` projected to the list
-     * fields) one at a time, so only the answer is held, never the parsed
-     * objects. Lean also skips the participants lookup.
+     * One whole task list, in URI order. Each stored object is mapped one at a
+     * time, so only the answer is held, never the parsed objects.
      *
-     * @return array{list: list<array<string, mixed>>, nextCursor?: string|null}
+     * @return array{list: list<array<string, mixed>>}
      */
-    public function list(
-        string $username,
-        string $taskListId,
-        ?int $limit = null,
-        ?string $cursor = null,
-        bool $lean = false,
-    ): array {
+    public function list(string $username, string $taskListId): array
+    {
         Log::withContext(['principal' => $username]);
 
         $instance = $this->taskLists->findAccessibleTaskList($username, $taskListId);
@@ -72,18 +63,9 @@ final class TaskRepository
 
         $mapper = $this->mapper->forViewer($username);
         $tasks = [];
-        $read = 0;
-        $last = $cursor;
-        $more = false;
-        foreach ($this->todoObjectsInUriOrder((int) $instance->calendarid, $limit === null ? null : $cursor) as $object) {
-            if ($limit !== null && $read >= $limit) {
-                $more = true;
-                break;
-            }
-            $read++;
-            $last = (string) $object->uri;
+        foreach ($this->todoObjectsInUriOrder((int) $instance->calendarid) as $object) {
             try {
-                foreach ($mapper->toTasks($object, $taskListId, $lean) as $task) {
+                foreach ($mapper->toTasks($object, $taskListId) as $task) {
                     $tasks[] = $task;
                 }
             } catch (ApiHttpException $e) {
@@ -94,22 +76,18 @@ final class TaskRepository
             }
         }
 
-        if ($limit === null) {
-            return ['list' => $tasks];
-        }
-
-        return ['list' => $tasks, 'nextCursor' => $more ? $last : null];
+        return ['list' => $tasks];
     }
 
     /**
-     * The VTODO objects of a calendar after `$after`, in URI order, read in
-     * chunks so the rows of a big list are never all in memory at once.
+     * The VTODO objects of a calendar, in URI order, read in chunks so the
+     * rows of a big list are never all in memory at once.
      *
      * @return \Generator<int, CalendarObject>
      */
-    private function todoObjectsInUriOrder(int $calendarId, ?string $after): \Generator
+    private function todoObjectsInUriOrder(int $calendarId): \Generator
     {
-        $after = $after === '' ? null : $after;
+        $after = null;
         while (true) {
             $query = CalendarObject::query()
                 ->where('calendarid', $calendarId)
@@ -129,53 +107,6 @@ final class TaskRepository
                 return;
             }
         }
-    }
-
-    /**
-     * @param  array<string, mixed>  $filter
-     * @return array<string, mixed>
-     */
-    public function query(string $username, array $filter, ?int $limit = null): array
-    {
-        $taskListId = $filter['inTaskList'] ?? null;
-        if (! is_string($taskListId) || trim($taskListId) === '') {
-            throw new ApiHttpException(400, 'filter.inTaskList is required.', 'bad_request');
-        }
-
-        $instance = $this->taskLists->findAccessibleTaskList($username, $taskListId);
-        if ($instance === null) {
-            throw new ApiHttpException(404, 'Task list not found.', 'not_found');
-        }
-
-        $uidFilter = isset($filter['uid']) && is_string($filter['uid']) ? $filter['uid'] : null;
-        $objects = $this->todoObjectsInUriOrder((int) $instance->calendarid, null);
-
-        $ids = [];
-        $total = 0;
-        foreach ($objects as $object) {
-            try {
-                foreach ($this->mapper->toTasks($object, $taskListId, true) as $task) {
-                    if ($uidFilter !== null && ($task['uid'] ?? null) !== $uidFilter) {
-                        continue;
-                    }
-                    $id = (string) ($task['id'] ?? '');
-                    if ($id === '') {
-                        continue;
-                    }
-                    $total++;
-                    if ($limit === null || count($ids) < $limit) {
-                        $ids[] = $id;
-                    }
-                }
-            } catch (ApiHttpException $e) {
-                if (VObjectPayloadGuard::isPayloadBoundError($e)) {
-                    continue;
-                }
-                throw $e;
-            }
-        }
-
-        return ['ids' => $ids, 'total' => $total];
     }
 
     /**
@@ -279,30 +210,6 @@ final class TaskRepository
             ->first();
 
         return $object === null ? null : $this->mapper->forViewer($username)->toTask($object, $this->taskLists->apiIdForInstance($instance));
-    }
-
-    /**
-     * @param  array<string, mixed>  $payload
-     * @return array<string, mixed>
-     */
-    public function update(
-        string $username,
-        string $taskId,
-        array $payload,
-        ?string $ifMatch = null,
-        ?string $ifUnmodifiedSince = null,
-        bool $requirePrecondition = true,
-    ): array {
-        return $this->rewriteOwnedTask(
-            $username,
-            $taskId,
-            static fn (array $existingTask): array => $payload,
-            $ifMatch,
-            $ifUnmodifiedSince,
-            $requirePrecondition,
-            'Could not load updated task.',
-            self::requestedTaskListId($payload),
-        );
     }
 
     /**
@@ -476,26 +383,6 @@ final class TaskRepository
     }
 
     /**
-     * The list a PUT body names in `taskListIds`, or null when it names none.
-     *
-     * @param  array<string, mixed>  $payload
-     */
-    private static function requestedTaskListId(array $payload): ?string
-    {
-        $taskListIds = $payload['taskListIds'] ?? null;
-        if (! is_array($taskListIds)) {
-            return null;
-        }
-        foreach ($taskListIds as $id => $enabled) {
-            if ($enabled === true && (string) $id !== '') {
-                return (string) $id;
-            }
-        }
-
-        return null;
-    }
-
-    /**
      * The list a write lands in: `$current`, or the writable list `$targetListId`
      * names when that is another calendar. A task that shares its file with
      * other tasks cannot move on its own, and the target must not already hold
@@ -565,11 +452,11 @@ final class TaskRepository
                 $this->assertObjectPreconditions($object, $ifMatch, $ifUnmodifiedSince, $requirePrecondition);
 
                 if ($vtodoUid !== null) {
-                    $raw = is_string($object->calendardata) ? $object->calendardata : (string) $object->calendardata;
-                    $remaining = $this->mapper->removeVtodoFromIcs($raw, $vtodoUid);
+                    $remaining = $this->mapper->removeVtodoFromIcs((string) $object->calendardata, $vtodoUid);
                     if ($remaining !== null) {
                         $this->backends->calBackend()->updateCalendarObject($calendarIdPair, $objectUri, $remaining);
                         $state?->delete();
+                        $this->textLog->purge(CollabLogIds::task((int) $object->id, $vtodoUid));
 
                         return;
                     }

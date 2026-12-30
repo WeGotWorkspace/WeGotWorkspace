@@ -14,11 +14,21 @@ paths:
 
 An error that leaves the transport layer carries an HTTP status. A bare `Error` whose text the caller must interpret is not that contract.
 
-- A real HTTP failure is an `ApiError` (`lib/api/api-error.ts`): `status: number` and, when the client parsed the `{ error, code? }` body, `code`. Throw `WgwRequestError(message, res.status)` for a plain WeGotWorkspace request, or a domain subclass (`ContactsRequestError`, `TasksRequestError`, `NotesRequestError`, `NotesVjournalRequestError`, `MeetChatRequestError`, `DriveTransportError`, `DriveUploadPartRejectedError`, `ShareSessionError`, `CalendarImportError`, `CollabHttpError`, `HttpSignalingError`, `WgwSessionRenewalError`, and the module-private `AuthHttpError` in `http.ts`) when callers need to tell them apart. Check with `isApiError(error)` or `instanceof` on the subclass. `ApiError` sets no `name`; a subclass that had a name keeps it.
+- A real HTTP failure is an `ApiError` (`lib/api/api-error.ts`): `status: number` and, when the client parsed the `{ error, code? }` body, `code`. Throw `WgwRequestError(message, res.status)` for a plain WeGotWorkspace request, or a domain subclass (`ContactsRequestError`, `TasksRequestError`, `NotesRequestError`, `NotesVjournalRequestError`, `ThreadRequestError`, `MeetChatRequestError`, `DriveTransportError`, `DriveUploadPartRejectedError`, `ShareSessionError`, `CalendarImportError`, `CollabHttpError`, `HttpSignalingError`, `WgwSessionRenewalError`, and the module-private `AuthHttpError` in `http.ts`) when callers need to tell them apart. Check with `isApiError(error)` or `instanceof` on the subclass. `ApiError` sets no `name`; a subclass that had a name keeps it.
 - A new error class for an HTTP failure extends `ApiError`. Do not re-declare `status` or `code` on the subclass: the build defines class fields, so a re-declared field resets the value `super()` set.
 - `JmapRequestError` (`lib/jmap-client`) is the exception: a JMAP request can fail before any status exists, so its `status` is optional and it does not extend `ApiError`.
 - A JMAP `/set` rejection has no HTTP status. `httpStatusFromFlushError` (`lib/offline/core/outbox-error-status.ts`) translates it. When a new `setError.type` is permanent, add it to that mapping. Do not add a regex at the caller.
 - A condition that locally means "does not exist" or "no access", such as a failed path resolution, is also a status (`404` or `403`). Throw a typed error.
+
+## Server outage: like offline
+
+A server can be down while the device is online. The host then answers with a 502, 503 or 504 without the app's JSON body, or the request never gets an answer. Offline code treats both like a request that never reached the server (#3194):
+
+- `wgwFetch` turns a host outage answer (`isServerOutageResponse` in `lib/api/api-error.ts`) into a `ServerUnavailableError` (an `ApiError` with that status) and takes the tab offline (`reportServerOutage`). The app's own 503s carry JSON and a `code`, so they stay ordinary `ApiError`s.
+- Reads (GET, HEAD) and JMAP calls wait at most `RESPONSE_HEADERS_TIMEOUT_MS` for response headers; then they fail like a network error. Other writes have no timeout, since a backup or an import may take long.
+- A cache fallback or an outbox decision asks `isServerUnreachableError` (`lib/offline/core/browser-online.ts`), not `isFetchNetworkError`. That one stays for the low-level "no answer at all" check.
+- The reachability probe asks the API's `/health`, not the app shell, so a host that still serves the app while the API is down counts as unreachable.
+- `useConnectivity().offlineReason` is `"server"` when the device is online but the server is not; the account marker then says "Server unreachable".
 
 ## Live updates: the doorbell pattern
 
@@ -65,7 +75,8 @@ Without a status, a mutation for a file the server has already removed lands in 
 Some REST in this layer is intentional. Do not treat these calls as unfinished JMAP work:
 
 - Guest shares (`createGuestWgwDriveOperations`). A guest has no principal. REST parity is the decision in [#990](https://github.com/WeGotWorkspace/wegotworkspace/issues/990).
-- `/files/star` is a WeGotWorkspace extension and has no JMAP method.
+- Docs and chat images read `/files/content?id=`: their access comes from the doc's share or the channel, which FileNode visibility does not model (#3222).
+- `/files/node` resolves a path to a node id for links and Docs until [#1751](https://github.com/WeGotWorkspace/wegotworkspace/issues/1751).
 - `/jmap/upload` and `/jmap/download` are the RFC 8620 blob endpoints. Those calls are JMAP.
 
 This skill covers the boundary between `lib/api` and `lib/offline`. It does not cover general error handling in the UI.

@@ -7,7 +7,7 @@ import {
 import { normalizeApiVirtualPath, isDriveTrashApiPath } from "@/lib/files/drive-path-utils";
 import { readDriveTreeRoots } from "@/lib/offline/drive/drive-tree-sync";
 import type { DriveAPIOperations, DriveAppBootstrap, DriveUIData } from "@/lib/files/drive-types";
-import { isFetchNetworkError, readBrowserOnline } from "@/lib/offline/core/browser-online";
+import { isServerUnreachableError, readBrowserOnline } from "@/lib/offline/core/browser-online";
 import {
   ConnectivitySyncRunner,
   ConnectivitySyncRunnerRegistry,
@@ -93,7 +93,7 @@ import {
 function rethrowUnlessOfflineQueue(error: unknown, signal?: AbortSignal): void {
   if (signal?.aborted) throw error;
   if (error instanceof DOMException && error.name === "AbortError") throw error;
-  if (!isFetchNetworkError(error)) throw error;
+  if (!isServerUnreachableError(error)) throw error;
 }
 
 const syncRunnerRegistry = new ConnectivitySyncRunnerRegistry<DriveOutboxFlushResult>(DRIVE_DOMAIN);

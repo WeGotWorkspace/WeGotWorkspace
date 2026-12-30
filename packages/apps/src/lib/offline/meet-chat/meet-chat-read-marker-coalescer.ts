@@ -3,7 +3,7 @@
  * One chat message wakes a reader twice at nearly the same time: the JMAP
  * round brings the message (the marker moves) and the inbox read brings its
  * notification row (the row should be cleared). Waiting this long lets both go
- * in one `PUT /chat/channels/{id}/read-marker`. The local unread count is
+ * in one `ChatChannel/set` read-marker update (#3218). The local unread count is
  * zeroed at once; only the post waits.
  */
 export const READ_MARKER_COALESCE_MS = 750;

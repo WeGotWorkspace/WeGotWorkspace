@@ -55,14 +55,14 @@ describe("classifyRequest", () => {
   const url = (path: string) => new URL(`https://suite.test${path}`);
 
   it("sorts the suite's own reads by path", () => {
-    expect(classifyRequest("GET", url("/api/v1/settings/state"))).toBe("coalesce");
     expect(classifyRequest("GET", url("/api/v1/me"))).toBe("coalesce");
     expect(classifyRequest("GET", url("/api/v1/jmap/session"))).toBe("coalesce");
     expect(classifyRequest("GET", url("/api/v1/rooms/abc/events"))).toBe("background");
     expect(classifyRequest("GET", url("/api/v1/jmap/events/*/state/0"))).toBe("background");
-    expect(classifyRequest("GET", url("/api/v1/files/threads/changes"))).toBe("background");
     expect(classifyRequest("GET", url("/api/v1/notifications"))).toBe("background");
     expect(classifyRequest("GET", url("/api/v1/tasks/items"))).toBe("foreground");
+    // A comment thread pull is a JMAP POST (ThreadEntry/queryChanges, #3224): never paced.
+    expect(classifyRequest("POST", url("/api/v1/jmap"))).toBe("write");
   });
 
   it("paces only the inbox, not the scheduling invitation list", () => {
@@ -106,12 +106,12 @@ describe("classifyRequest", () => {
 });
 
 describe("RequestGovernor coalescing", () => {
-  it("sends one settings read for many callers within the reuse window", async () => {
+  it("sends one account read for many callers within the reuse window", async () => {
     const { governor, sent, advance } = harness();
     const answers = await Promise.all(
-      [1, 2, 3, 4].map(() => governor.handle(signedIn("/settings/state"), "coalesce")),
+      [1, 2, 3, 4].map(() => governor.handle(signedIn("/me"), "coalesce")),
     );
-    expect(sent).toEqual(["/api/v1/settings/state"]);
+    expect(sent).toEqual(["/api/v1/me"]);
     // Every caller can read its own copy of the body.
     expect(await Promise.all(answers.map((answer) => answer.text()))).toEqual([
       "{}",
@@ -120,7 +120,7 @@ describe("RequestGovernor coalescing", () => {
       "{}",
     ]);
     advance(16_000);
-    await governor.handle(signedIn("/settings/state"), "coalesce");
+    await governor.handle(signedIn("/me"), "coalesce");
     expect(sent).toHaveLength(2);
   });
 
@@ -158,9 +158,9 @@ describe("RequestGovernor coalescing", () => {
 
   it("drops shared answers when a write goes by, so a read after it sees the change", async () => {
     const { governor, sent } = harness();
-    await governor.handle(signedIn("/settings/state"), "coalesce");
+    await governor.handle(signedIn("/me"), "coalesce");
     governor.observe("write");
-    await governor.handle(signedIn("/settings/state"), "coalesce");
+    await governor.handle(signedIn("/me"), "coalesce");
     expect(sent).toHaveLength(2);
   });
 

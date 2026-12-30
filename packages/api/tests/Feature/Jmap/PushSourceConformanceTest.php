@@ -7,13 +7,18 @@ namespace Tests\Feature\Jmap;
 use App\Dav\Server\WgwCardBackend;
 use App\Events\EventDispatch;
 use App\Events\WorkspaceEvent;
+use App\Models\MailAccount;
 use App\Services\Chat\ChatChannelRepository;
 use App\Services\Contacts\AddressBookProvisioner;
+use App\Services\Jmap\JmapCapabilities;
 use App\Services\Jmap\Push\JmapPushStateResolver;
 use App\Services\Jmap\Push\PushSourceRegistry;
+use App\Services\Mail\Index\MailChangeLog;
 use Illuminate\Support\Facades\Cache;
 use Tests\Support\CalendarsTestFixtures;
 use Tests\Support\DriveTestFixtures;
+use Tests\Support\Projects\ProjectsOverJmap;
+use Tests\Support\Tasks\TasksOverJmap;
 use Tests\Support\WgwDatabaseTestCase;
 
 /**
@@ -37,6 +42,8 @@ final class PushSourceConformanceTest extends WgwDatabaseTestCase
 {
     use CalendarsTestFixtures;
     use DriveTestFixtures;
+    use ProjectsOverJmap;
+    use TasksOverJmap;
 
     /**
      * Sources whose state is proved with fixtures of their own: source name => the test class.
@@ -53,7 +60,7 @@ final class PushSourceConformanceTest extends WgwDatabaseTestCase
 
     /** Sources written to through the generic world; keys of the `writes()` table. */
     private const WRITES = [
-        'calendars', 'notes', 'tasks', 'contacts', 'chat', 'files', 'inbox', 'projects',
+        'calendars', 'notes', 'tasks', 'contacts', 'chat', 'files', 'inbox', 'projects', 'mail', 'settings',
     ];
 
     protected function setUp(): void
@@ -153,7 +160,7 @@ final class PushSourceConformanceTest extends WgwDatabaseTestCase
         return [
             'calendars' => [fn () => $this->seedEventViaPdo('bob', 'conf.ics', $this->sampleIcs('Conf', 'conformance-uid', '20300101T100000Z', '20300101T110000Z')), ['bob']],
             'notes' => [fn () => $this->withBearer($bob())->postJson('/api/v1/notes/notebooks', ['name' => 'Ideas'])->assertCreated(), ['bob']],
-            'tasks' => [fn () => $this->withBearer($bob())->postJson('/api/v1/tasks/tasklists', ['name' => 'Chores'])->assertCreated(), ['bob']],
+            'tasks' => [fn () => $this->tasksAs('bob', $bob())->createTaskList(['name' => 'Chores'])->assertSucceeded(), ['bob']],
             'contacts' => [fn () => $this->addCardFor('bob'), ['bob']],
             'chat' => [fn () => app(ChatChannelRepository::class)->openDm('bob', 'alice'), ['bob', 'alice']],
             'files' => [fn () => $this->createDriveFile($bob(), '/users/bob', 'a.md'), ['bob']],
@@ -165,9 +172,27 @@ final class PushSourceConformanceTest extends WgwDatabaseTestCase
                 data: ['recipients' => ['bob'], 'title' => 'First', 'navigate' => '/docs', 'dedupe_key' => 'conf-1'],
             )), ['bob']],
             'projects' => [function () use ($alice) {
-                $response = $this->withBearer($alice())->postJson('/api/v1/projects', ['teamSlug' => 'team', 'name' => 'Launch']);
+                $response = $this->withBearer($alice())->projects()->create(['teamSlug' => 'team', 'name' => 'Launch']);
                 $this->assertContains($response->getStatusCode(), [200, 201]);
             }, ['alice', 'bob']],
+            // A fetch that found mail in the Team's mail account: both members' mail state moves.
+            'mail' => [function (): void {
+                $account = MailAccount::query()->create([
+                    'jmap_id' => 'mail-conform001', 'owner_type' => MailAccount::OWNER_TEAM, 'owner_id' => 'team',
+                    'display_name' => 'Team', 'email' => 'team@example.test',
+                    'imap_host' => 'imap.example.test', 'imap_port' => 993, 'imap_security' => 'ssl', 'imap_login' => 'team',
+                    'imap_password_enc' => 'sealed', 'smtp_host' => 'smtp.example.test', 'smtp_port' => 465, 'smtp_security' => 'ssl',
+                    'created_at' => time(), 'updated_at' => time(),
+                ]);
+                app(MailChangeLog::class)->record($account, MailChangeLog::EMAIL, 1, MailChangeLog::CREATED);
+            }, ['alice', 'bob']],
+            // Only the user reads their own settings: a Team mate's state stays put.
+            'settings' => [function () use ($alice) {
+                $this->withBearer($alice())->postJson('/api/v1/jmap', [
+                    'using' => [JmapCapabilities::CORE, JmapCapabilities::SETTINGS],
+                    'methodCalls' => [['UserSettings/set', ['accountId' => 'alice', 'update' => ['singleton' => ['displayName' => 'Alice Writer']]], 'c1']],
+                ])->assertOk()->assertJsonPath('methodResponses.0.1.updated.singleton', null);
+            }, ['alice']],
         ];
     }
 

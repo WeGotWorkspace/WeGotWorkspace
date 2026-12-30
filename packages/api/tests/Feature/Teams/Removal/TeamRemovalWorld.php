@@ -12,6 +12,8 @@ use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Tests\Feature\Projects\ProjectsWorld;
+use Tests\Support\Tasks\TasksOverJmap;
+use Tests\Support\Threads\ThreadsOverJmap;
 use Tests\Support\WgwInstallFixture;
 use Tests\Support\WgwTestDisks;
 
@@ -28,6 +30,8 @@ trait TeamRemovalWorld
     use ProjectsWorld {
         setUpProjectsWorld as private seedProjectsWorld;
     }
+    use TasksOverJmap;
+    use ThreadsOverJmap;
 
     private string $installRoot = '';
 
@@ -121,9 +125,9 @@ trait TeamRemovalWorld
         $vcard = "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:walk-card\r\nFN:Walk Contact\r\nN:Contact;Walk;;;\r\nEND:VCARD\r\n";
         $this->dav('bob', 'PUT', '/addressbooks/bob/team~t1~default/walk-card.vcf', $vcard, ['CONTENT_TYPE' => 'text/vcard'])->assertCreated();
 
-        $this->made['task'] = (string) $this->asUser('bob')->postJson('/api/v1/tasks/items', [
+        $this->made['task'] = (string) $this->tasksAs('bob')->create([
             'title' => 'Walk task', 'taskListIds' => [$this->resource('taskListId') => true],
-        ])->assertCreated()->json('id');
+        ])->assertSucceeded()->json('id');
         $this->made['note'] = (string) $this->asUser('bob')->postJson('/api/v1/notes/items', [
             'notebookId' => $this->resource('notebookId'), 'title' => 'Walk note', 'body' => 'walk body',
         ])->assertCreated()->json('id');
@@ -133,8 +137,8 @@ trait TeamRemovalWorld
         ])->assertCreated();
 
         $this->dav('bob', 'PUT', '/files/groups/t1/Launch/plan.md', '# Walk plan', ['CONTENT_TYPE' => 'text/markdown'])->assertCreated();
-        $this->asUser('bob')->postJson('/api/v1/files/threads?path='.urlencode('/groups/t1/Launch/plan.md'), [
+        $this->threadsAs('bob')->createDocThread('/groups/t1/Launch/plan.md', [
             'id' => (string) Str::ulid(), 'kind' => 'comment', 'body' => 'walk comment', 'anchorText' => 'Walk',
-        ])->assertCreated();
+        ])->assertSucceeded();
     }
 }

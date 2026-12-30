@@ -27,7 +27,7 @@ export type MeshPeerEntry = {
   offerFailed?: boolean;
   remoteStream?: MediaStream;
   dataChannel?: RTCDataChannel | null;
-  /** Roster capabilities. `yjs-http` selects the HTTP fallback. */
+  /** Roster capabilities. `yjs_http` selects the HTTP fallback. */
   caps?: readonly string[];
 };
 
@@ -165,6 +165,11 @@ export class MeshPeerRegistry {
     const message = error instanceof Error ? error.message : String(error);
     console.warn("[rtc] datachannel-send-failed", { remoteId, message });
     this.onSendFailed?.(remoteId, error);
+  }
+
+  /** The track `replaceSenderTrack` last put on every peer, per kind; a new link starts from it. */
+  sentTracksByKind(): ReadonlyMap<MediaKind, MediaStreamTrack> {
+    return this.sentTracks;
   }
 
   /**

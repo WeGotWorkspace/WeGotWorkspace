@@ -44,14 +44,13 @@ use App\Http\Controllers\Api\V1\Chat\ChatMessagesController;
 use App\Http\Controllers\Api\V1\Contacts\ContactArchiveImportController;
 use App\Http\Controllers\Api\V1\Contacts\ContactCardImportController;
 use App\Http\Controllers\Api\V1\Dav\CapabilitiesController as DavCapabilitiesController;
-use App\Http\Controllers\Api\V1\Files\DocsThreadsController;
 use App\Http\Controllers\Api\V1\Files\DriveDownloadTicketController;
 use App\Http\Controllers\Api\V1\Files\DriveSharesController;
 use App\Http\Controllers\Api\V1\Files\DriveShareSessionsController;
 use App\Http\Controllers\Api\V1\Files\FileNodeLocateController;
+use App\Http\Controllers\Api\V1\Files\FilesCollabLogController;
 use App\Http\Controllers\Api\V1\Files\FilesController;
 use App\Http\Controllers\Api\V1\Files\FileVersionsController;
-use App\Http\Controllers\Api\V1\Home\StateController as HomeStateController;
 use App\Http\Controllers\Api\V1\Installer\ActionController as InstallerActionController;
 use App\Http\Controllers\Api\V1\Installer\BootstrapController as InstallerBootstrapController;
 use App\Http\Controllers\Api\V1\Jmap\JmapApiController;
@@ -61,6 +60,9 @@ use App\Http\Controllers\Api\V1\Jmap\JmapEventSourceController;
 use App\Http\Controllers\Api\V1\Jmap\JmapFolderDownloadTicketController;
 use App\Http\Controllers\Api\V1\Jmap\JmapSessionController;
 use App\Http\Controllers\Api\V1\LinkPreviews\LinkPreviewsController;
+use App\Http\Controllers\Api\V1\Mail\MailAccountController;
+use App\Http\Controllers\Api\V1\Mail\MailImageController;
+use App\Http\Controllers\Api\V1\Mail\MailImageSendersController;
 use App\Http\Controllers\Api\V1\Meetings\MeetingsController;
 use App\Http\Controllers\Api\V1\Native\DiscoveryController as NativeDiscoveryController;
 use App\Http\Controllers\Api\V1\Native\TokensController as NativeTokensController;
@@ -68,9 +70,6 @@ use App\Http\Controllers\Api\V1\Notes\NotebooksController;
 use App\Http\Controllers\Api\V1\Notes\NotesController;
 use App\Http\Controllers\Api\V1\Notify\NotificationsController;
 use App\Http\Controllers\Api\V1\Notify\PushSubscriptionsController;
-use App\Http\Controllers\Api\V1\Projects\ProjectCollaboratorsController;
-use App\Http\Controllers\Api\V1\Projects\ProjectPeopleController;
-use App\Http\Controllers\Api\V1\Projects\ProjectsController;
 use App\Http\Controllers\Api\V1\Rooms\RoomSessionController;
 use App\Http\Controllers\Api\V1\Search\UnifiedSearchController;
 use App\Http\Controllers\Api\V1\Search\UnifiedSearchDownloadController;
@@ -78,23 +77,18 @@ use App\Http\Controllers\Api\V1\Security\CspReportController;
 use App\Http\Controllers\Api\V1\Settings\AppPasswordsController as SettingsAppPasswordsController;
 use App\Http\Controllers\Api\V1\Settings\DevicesController as SettingsDevicesController;
 use App\Http\Controllers\Api\V1\Settings\McpGrantsController as SettingsMcpGrantsController;
-use App\Http\Controllers\Api\V1\Settings\ProfileController as SettingsProfileController;
-use App\Http\Controllers\Api\V1\Settings\StateController as SettingsStateController;
 use App\Http\Controllers\Api\V1\Settings\TotpController as SettingsTotpController;
 use App\Http\Controllers\Api\V1\System\CapabilitiesController;
 use App\Http\Controllers\Api\V1\System\HealthController;
-use App\Http\Controllers\Api\V1\Tasks\CapabilitiesController as TasksCapabilitiesController;
-use App\Http\Controllers\Api\V1\Tasks\TaskCalendarsController;
 use App\Http\Controllers\Api\V1\Tasks\TaskImportController;
 use App\Http\Controllers\Api\V1\Tasks\TaskListMembersController;
-use App\Http\Controllers\Api\V1\Tasks\TasksController;
 use App\Http\Controllers\Api\V1\Tasks\TaskTextController;
 use App\Http\Controllers\Api\V1\Teams\TeamMembersController;
-use App\Http\Controllers\Api\V1\Threads\ThreadsController;
 use App\Http\Middleware\CspReportBodyLimit;
 use App\Http\Middleware\VersionCheckpointBodyLimit;
 use App\Http\RateLimiting\GuestUploadRateLimiters;
 use App\Http\RateLimiting\JmapPushRateLimiters;
+use App\Http\RateLimiting\MailImageRateLimiters;
 use App\Http\RateLimiting\RtcRoomRateLimiters;
 use App\Http\RateLimiting\VersionRateLimiters;
 use App\Services\Jmap\Download\DownloadTicketService;
@@ -210,8 +204,9 @@ $filesSession = [
 ];
 
 Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:user'])->group(function () use ($filesSession): void {
+    // Deprecated for the web app, which reads `UserSettings` over JMAP (#3221); kept as the
+    // sign-in check of install and upgrade tooling and scripts.
     Route::get('me', MeController::class);
-    Route::get('workspace/state', HomeStateController::class);
     Route::get('dav/capabilities', DavCapabilitiesController::class);
 
     Route::get('notifications', [NotificationsController::class, 'index']);
@@ -253,36 +248,17 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:user'])->group(func
     Route::get('files/shared-with-me', [DriveSharesController::class, 'sharedWithMe']);
 
     // FileNode id <-> current path for a readable file; Docs opens by id (#1751).
+    // Deprecated (#3222): stays until #1751 resolves path to id inside JMAP.
     Route::get('files/node', FileNodeLocateController::class);
 
-    // Docs comment/suggestion threads (Task #749): VJOURNAL in a DAV-hidden
-    // owner pool, keyed by ?path=, ACL via DriveShareAuthorizer only.
-    Route::get('files/threads/changes', [DocsThreadsController::class, 'changes']);
-    Route::get('files/threads', [DocsThreadsController::class, 'index']);
-    Route::post('files/threads', [DocsThreadsController::class, 'store']);
-    Route::post('files/threads/{threadId}/replies', [DocsThreadsController::class, 'reply'])
-        ->where('threadId', '[^/]+');
-    Route::post('files/threads/{threadId}/reactions', [DocsThreadsController::class, 'toggleReaction'])
-        ->where('threadId', '[^/]+');
-    Route::patch('files/threads/{threadId}', [DocsThreadsController::class, 'patch'])
-        ->where('threadId', '[^/]+');
+    // Comment threads (Docs files and shared subjects such as tasks) are JMAP only since #3224:
+    // ThreadEntry/* on POST /jmap, docs/architecture/threads.md.
 
-    // Shared threads (#2173): any registered subject type, such as `task`.
-    // The subject type checks access; docs/architecture/threads.md.
-    Route::prefix('threads/{subjectType}/{subjectId}')
-        ->where(['subjectType' => '[^/]+', 'subjectId' => '[A-Za-z0-9_.#-]+', 'entryId' => '[^/]+'])
-        ->group(function (): void {
-            Route::get('entries', [ThreadsController::class, 'index']);
-            Route::post('entries', [ThreadsController::class, 'store']);
-            Route::patch('entries/{entryId}', [ThreadsController::class, 'update']);
-            Route::delete('entries/{entryId}', [ThreadsController::class, 'destroy']);
-            Route::post('entries/{entryId}/reactions', [ThreadsController::class, 'toggleReaction']);
-            Route::get('changes', [ThreadsController::class, 'changes']);
-        });
-
+    // Drive context and search moved to JMAP (#3222): the drive-context account capability
+    // and FileNode/query `nameMatch`. Stars are the FileNode `isStarred` extension; the
+    // star routes stay, deprecated, for the `wegot` CLI, which sends only each method's
+    // own capability in `using` and so cannot set `isStarred` yet.
     Route::middleware($filesSession)->group(function (): void {
-        Route::get('files/context', [FilesController::class, 'context']);
-        Route::get('files', [FilesController::class, 'index']);
         Route::post('files/star', [FilesController::class, 'star']);
         Route::delete('files/star', [FilesController::class, 'unstar']);
         Route::get('files/starred', [FilesController::class, 'starred']);
@@ -293,7 +269,20 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:user'])->group(func
     Route::get('search/results/{resultId}/content', [UnifiedSearchDownloadController::class, 'contentByResultId'])
         ->where('resultId', '.+')->middleware('wgw.not-external');
 
-    Route::get('settings/state', SettingsStateController::class);
+    // The caller's own IMAP and SMTP account for Mail (#401).
+    Route::get('mail/account', [MailAccountController::class, 'show'])->middleware('wgw.not-external');
+    Route::put('mail/account', [MailAccountController::class, 'update'])->middleware('wgw.not-external');
+    Route::post('mail/account/test', [MailAccountController::class, 'test'])->middleware('wgw.not-external');
+    Route::post('mail/account/discover', [MailAccountController::class, 'discover'])->middleware('wgw.not-external');
+    Route::put('mail/account/drive-folder', [MailAccountController::class, 'driveFolder'])->middleware('wgw.not-external');
+    Route::delete('mail/account', [MailAccountController::class, 'destroy'])->middleware('wgw.not-external');
+    // Senders whose remote images this user always loads ("Always from this sender").
+    Route::get('mail/image-senders', [MailImageSendersController::class, 'index'])->middleware('wgw.not-external');
+    Route::post('mail/image-senders', [MailImageSendersController::class, 'store'])->middleware('wgw.not-external');
+    Route::delete('mail/image-senders/{senderId}', [MailImageSendersController::class, 'destroy'])->middleware('wgw.not-external');
+    // Remote images in mail, through the server's proxy and cache; only URLs signed in Email/get.
+    Route::get('mail/images', [MailImageController::class, 'show'])
+        ->middleware(['wgw.not-external', 'throttle:'.MailImageRateLimiters::NAME]);
     // Member management by a team admin of the Team or an organization admin (#2278).
     // The controller answers a Team the caller may not manage like an unknown Team.
     Route::prefix('teams/{teamSlug}')->middleware('wgw.not-external')->where(['teamSlug' => '[a-z0-9_-]+', 'username' => '[a-z0-9_-]+'])
@@ -304,23 +293,15 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:user'])->group(func
             Route::delete('members/{username}', [TeamMembersController::class, 'destroy']);
             Route::put('admins/{username}', [TeamMembersController::class, 'appoint']);
             Route::delete('admins/{username}', [TeamMembersController::class, 'dismiss']);
+            // The Team's mail account (#401): Team admins only.
+            Route::get('mail/account', [MailAccountController::class, 'show']);
+            Route::put('mail/account', [MailAccountController::class, 'update']);
+            Route::post('mail/account/test', [MailAccountController::class, 'test']);
+            Route::post('mail/account/discover', [MailAccountController::class, 'discover']);
+            Route::put('mail/account/drive-folder', [MailAccountController::class, 'driveFolder']);
+            Route::delete('mail/account', [MailAccountController::class, 'destroy']);
         });
-    // Projects of the caller's Teams (#817): membership reads, the team-admin role writes.
-    Route::get('projects', [ProjectsController::class, 'index']);
-    Route::post('projects', [ProjectsController::class, 'store'])->middleware('wgw.not-external');
-    Route::get('projects/{projectId}', [ProjectsController::class, 'show'])->where('projectId', '[0-9a-z]{26}');
-    Route::patch('projects/{projectId}', [ProjectsController::class, 'update'])->where('projectId', '[0-9a-z]{26}')->middleware('wgw.not-external');
-    Route::post('projects/{projectId}/archive', [ProjectsController::class, 'archive'])->where('projectId', '[0-9a-z]{26}')->middleware('wgw.not-external');
-    Route::post('projects/{projectId}/unarchive', [ProjectsController::class, 'unarchive'])->where('projectId', '[0-9a-z]{26}')->middleware('wgw.not-external');
-    Route::delete('projects/{projectId}', [ProjectsController::class, 'destroy'])->where('projectId', '[0-9a-z]{26}')->middleware('wgw.not-external');
-    // Collaborators from outside the organization (#2841): members list, team admins add and remove.
-    // Pickers inside a Project's items, for its Team members and its collaborators alike (#2841).
-    Route::get('projects/{projectId}/people', [ProjectPeopleController::class, 'index'])->where('projectId', '[0-9a-z]{26}');
-    Route::get('projects/{projectId}/collaborators', [ProjectCollaboratorsController::class, 'index'])->where('projectId', '[0-9a-z]{26}')->middleware('wgw.not-external');
-    Route::post('projects/{projectId}/collaborators', [ProjectCollaboratorsController::class, 'store'])->where('projectId', '[0-9a-z]{26}')->middleware('wgw.not-external');
-    Route::delete('projects/{projectId}/collaborators/{username}', [ProjectCollaboratorsController::class, 'destroy'])
-        ->where(['projectId' => '[0-9a-z]{26}', 'username' => '[A-Za-z0-9_.@-]{1,255}'])->middleware('wgw.not-external');
-    Route::put('settings/profile', SettingsProfileController::class)->middleware('wgw.not-external');
+    // Projects and their collaborators are JMAP (urn:wgw:jmap:projects, #3226).
     Route::post('settings/totp', [SettingsTotpController::class, 'start'])->middleware('wgw.not-external');
     Route::delete('settings/totp', [SettingsTotpController::class, 'disable'])->middleware('wgw.not-external');
     Route::post('settings/totp/confirmation', [SettingsTotpController::class, 'confirm'])->middleware('wgw.not-external');
@@ -376,33 +357,18 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:user'])->group(func
     });
 
     Route::middleware('wgw.tasks')->group(function (): void {
-        Route::get('tasks/capabilities', TasksCapabilitiesController::class);
-        Route::get('tasks/tasklists/changes', [TaskCalendarsController::class, 'changes']);
-        Route::get('tasks/tasklists', [TaskCalendarsController::class, 'index']);
-        Route::post('tasks/tasklists', [TaskCalendarsController::class, 'store']);
-        Route::get('tasks/tasklists/{taskListId}', [TaskCalendarsController::class, 'show'])
-            ->where('taskListId', '[a-z0-9_-]+');
-        Route::patch('tasks/tasklists/{taskListId}', [TaskCalendarsController::class, 'update'])
-            ->where('taskListId', '[a-z0-9_-]+');
-        Route::delete('tasks/tasklists/{taskListId}', [TaskCalendarsController::class, 'destroy'])
-            ->where('taskListId', '[a-z0-9_-]+');
+        // Lists and tasks are JMAP (TaskList/*, Task/*, #3170); only these stay REST.
         Route::get('tasks/tasklists/{taskListId}/members', TaskListMembersController::class)
             ->where('taskListId', '[a-z0-9_-]+');
-        Route::post('tasks/items/query', [TasksController::class, 'query']);
         Route::post('tasks/items/import', TaskImportController::class)->middleware('wgw.not-external');
-        Route::get('tasks/items', [TasksController::class, 'index']);
-        Route::post('tasks/items', [TasksController::class, 'store']);
-        Route::get('tasks/items/{taskId}', [TasksController::class, 'show'])
-            ->where('taskId', '[A-Za-z0-9_.#:-]+');
-        Route::put('tasks/items/{taskId}', [TasksController::class, 'update'])
-            ->where('taskId', '[A-Za-z0-9_.#:-]+');
-        Route::patch('tasks/items/{taskId}', [TasksController::class, 'patch'])
-            ->where('taskId', '[A-Za-z0-9_.#:-]+');
-        Route::delete('tasks/items/{taskId}', [TasksController::class, 'destroy'])
-            ->where('taskId', '[A-Za-z0-9_.#:-]+');
         Route::get('tasks/items/{taskId}/text', [TaskTextController::class, 'show'])
             ->where('taskId', '[A-Za-z0-9_.#:-]+');
         Route::put('tasks/items/{taskId}/text', [TaskTextController::class, 'update'])
+            ->where('taskId', '[A-Za-z0-9_.#:-]+');
+        // Incremental collab saves (#2446).
+        Route::post('tasks/items/{taskId}/text/updates', [TaskTextController::class, 'append'])
+            ->where('taskId', '[A-Za-z0-9_.#:-]+');
+        Route::get('tasks/items/{taskId}/text/archive', [TaskTextController::class, 'archive'])
             ->where('taskId', '[A-Za-z0-9_.#:-]+');
     });
 
@@ -422,6 +388,11 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:user'])->group(func
         ->where('noteId', '[^/]+');
     Route::delete('notes/items/{noteId}/star', [NotesController::class, 'unstar'])
         ->where('noteId', '[^/]+');
+    // Incremental collab saves (#2446).
+    Route::post('notes/items/{noteId}/updates', [NotesController::class, 'appendUpdate'])
+        ->where('noteId', '[^/]+');
+    Route::get('notes/items/{noteId}/archive', [NotesController::class, 'archive'])
+        ->where('noteId', '[^/]+');
     Route::get('notes/items/{noteId}', [NotesController::class, 'show'])
         ->where('noteId', '[^/]+');
     Route::put('notes/items/{noteId}', [NotesController::class, 'putCollaboration'])
@@ -433,41 +404,44 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:user'])->group(func
 
     // Chat channels (Epic #701, chunk B): CalDAV VJOURNAL collections with
     // chat-/dm- URI prefixes, API-only (hidden from DAV by WgwCalendarBackend).
-    Route::get('chat/channels/changes', [ChatChannelsController::class, 'changes']);
-    Route::get('chat/channels', [ChatChannelsController::class, 'index']);
-    Route::post('chat/channels', [ChatChannelsController::class, 'store']);
-    Route::get('chat/channels/{channelId}', [ChatChannelsController::class, 'show'])
+    // Every route here but dm-people and file-access is deprecated
+    // (`wgw.chat-rest-deprecated`): the app reads and writes chat over JMAP
+    // (#3218). Scripts, team-sim and the k6 load tests still call them.
+    Route::get('chat/channels/changes', [ChatChannelsController::class, 'changes'])->middleware('wgw.chat-rest-deprecated');
+    Route::get('chat/channels', [ChatChannelsController::class, 'index'])->middleware('wgw.chat-rest-deprecated');
+    Route::post('chat/channels', [ChatChannelsController::class, 'store'])->middleware('wgw.chat-rest-deprecated');
+    Route::get('chat/channels/{channelId}', [ChatChannelsController::class, 'show'])->middleware('wgw.chat-rest-deprecated')
         ->where('channelId', '[A-Za-z0-9._-]+');
-    Route::patch('chat/channels/{channelId}', [ChatChannelsController::class, 'update'])
+    Route::patch('chat/channels/{channelId}', [ChatChannelsController::class, 'update'])->middleware('wgw.chat-rest-deprecated')
         ->where('channelId', '[A-Za-z0-9._-]+');
-    Route::delete('chat/channels/{channelId}', [ChatChannelsController::class, 'destroy'])
+    Route::delete('chat/channels/{channelId}', [ChatChannelsController::class, 'destroy'])->middleware('wgw.chat-rest-deprecated')
         ->where('channelId', '[A-Za-z0-9._-]+');
     // DM provisioning (Epic #701, chunk G): find-or-create the deterministic
     // 2-person dm- collection; DM channels are immutable via the routes above.
     // A Project collaborator opens DMs with the Team members of their Projects (#2841); the
     // repository refuses any other external account.
-    Route::post('chat/dms', [ChatChannelsController::class, 'openDm']);
+    Route::post('chat/dms', [ChatChannelsController::class, 'openDm'])->middleware('wgw.chat-rest-deprecated');
     Route::get('chat/dm-people', [ChatChannelsController::class, 'dmPeople']);
     // Chat messages (Epic #701, chunk C): VJOURNAL objects, ULID ids, author-only
     // edit/delete, transactional reaction toggles, sync-token changes feed.
-    Route::get('chat/channels/{channelId}/messages', [ChatMessagesController::class, 'index'])
+    Route::get('chat/channels/{channelId}/messages', [ChatMessagesController::class, 'index'])->middleware('wgw.chat-rest-deprecated')
         ->where('channelId', '[A-Za-z0-9._-]+');
-    Route::post('chat/channels/{channelId}/messages', [ChatMessagesController::class, 'store'])
+    Route::post('chat/channels/{channelId}/messages', [ChatMessagesController::class, 'store'])->middleware('wgw.chat-rest-deprecated')
         ->where('channelId', '[A-Za-z0-9._-]+');
     // Chat images (#2495): copy the caller's JMAP upload into the channel's hidden folder.
-    Route::post('chat/channels/{channelId}/images', [ChatImagesController::class, 'store'])
+    Route::post('chat/channels/{channelId}/images', [ChatImagesController::class, 'store'])->middleware('wgw.chat-rest-deprecated')
         ->where('channelId', '[A-Za-z0-9._-]+');
     // Chat file attachments (#1625): who can already open these Drive files. Read-only.
     Route::post('chat/channels/{channelId}/file-access', [ChatFileAccessController::class, 'show'])
         ->where('channelId', '[A-Za-z0-9._-]+');
-    Route::put('chat/channels/{channelId}/read-marker', [ChatMessagesController::class, 'putReadMarker'])
+    Route::put('chat/channels/{channelId}/read-marker', [ChatMessagesController::class, 'putReadMarker'])->middleware('wgw.chat-rest-deprecated')
         ->where('channelId', '[A-Za-z0-9._-]+');
-    Route::get('chat/messages/changes', [ChatMessagesController::class, 'changes']);
-    Route::patch('chat/messages/{messageId}', [ChatMessagesController::class, 'update'])
+    Route::get('chat/messages/changes', [ChatMessagesController::class, 'changes'])->middleware('wgw.chat-rest-deprecated');
+    Route::patch('chat/messages/{messageId}', [ChatMessagesController::class, 'update'])->middleware('wgw.chat-rest-deprecated')
         ->where('messageId', '[^/]+');
-    Route::delete('chat/messages/{messageId}', [ChatMessagesController::class, 'destroy'])
+    Route::delete('chat/messages/{messageId}', [ChatMessagesController::class, 'destroy'])->middleware('wgw.chat-rest-deprecated')
         ->where('messageId', '[^/]+');
-    Route::post('chat/messages/{messageId}/reactions', [ChatMessagesController::class, 'toggleReaction'])
+    Route::post('chat/messages/{messageId}/reactions', [ChatMessagesController::class, 'toggleReaction'])->middleware('wgw.chat-rest-deprecated')
         ->where('messageId', '[^/]+');
     // Outside link previews (#2492): fetched once on paste, images served from our own origin.
     Route::post('link-previews', [LinkPreviewsController::class, 'store']);
@@ -521,10 +495,16 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api'])->group(function () use ($fil
     // Download tickets by path (#1622), reachable by share-link guests.
     Route::post('files/download-tickets', [DriveDownloadTicketController::class, 'store']);
     Route::middleware($filesSession)->group(function (): void {
+        // Deprecated (#3222): signed-in members read over FileNode/query and the JMAP blob
+        // download. A guest share session without an upload grant has no JMAP account yet,
+        // so these two stay for guests and the e2e seeds until it has one.
         Route::get('files/children', [FilesController::class, 'children']);
         Route::match(['GET', 'HEAD'], 'files/content', [FilesController::class, 'content']);
         Route::get('files/collaboration', [FilesController::class, 'showCollaboration']);
         Route::put('files/collaboration', [FilesController::class, 'updateCollaboration']);
+        // Incremental collab saves (#2446): appends and old-epoch archives.
+        Route::post('files/collaboration/updates', [FilesCollabLogController::class, 'append']);
+        Route::get('files/collaboration/archive', [FilesCollabLogController::class, 'archive']);
         // Version history (Epic #2399). Same auth as files/collaboration so the
         // controller can answer 404, not 401/403, to viewers and guest sessions.
         Route::get('files/versions', [FileVersionsController::class, 'index']);

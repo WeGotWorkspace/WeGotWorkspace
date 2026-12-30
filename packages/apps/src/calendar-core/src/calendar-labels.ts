@@ -197,6 +197,8 @@ export type CalendarUILabels = {
   /** Shown as a retryable menu item when the channel list fetch fails. */
   eventMeetChannelsError: string;
   eventMeetChannelsEmpty: string;
+  /** Menu item under a partial channel list: loads the next page. */
+  eventMeetChannelsMore: string;
   /** Confirm title when generating over a non-empty meeting URL. */
   eventMeetReplaceTitle: string;
   eventMeetReplaceDescription: string;
@@ -535,6 +537,7 @@ export const defaultCalendarLabels: CalendarUILabels = {
   eventMeetChannelsLoading: "Loading channels…",
   eventMeetChannelsError: "Could not load channels. Try again",
   eventMeetChannelsEmpty: "No channels yet",
+  eventMeetChannelsMore: "More channels",
   eventMeetReplaceTitle: "Replace Meet link?",
   eventMeetReplaceDescription:
     "A new meeting link will replace the current one. The previous room will expire, and anyone with the current join URL will lose access.",

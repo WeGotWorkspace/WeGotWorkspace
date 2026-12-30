@@ -46,6 +46,8 @@ export type JmapFileNode = {
   changed?: string;
   myRights?: JmapFilesRights;
   note?: JmapFileNodeNote;
+  /** The caller's own star (WGW stars extension, #3222); absent without it in `using`. */
+  isStarred?: boolean;
   [key: string]: unknown;
 };
 
@@ -57,6 +59,8 @@ export type JmapFileNodeFilter = {
   nodeType?: JmapFileNodeType;
   name?: string;
   nameMatch?: string;
+  /** WGW stars extension (#3222): only the caller's starred (or unstarred) nodes. */
+  isStarred?: boolean;
 };
 
 export type JmapFileNodeCreate = {

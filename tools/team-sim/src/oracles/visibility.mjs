@@ -1,4 +1,4 @@
-import { USING, jmap1 } from "../client/jmap.mjs";
+import { USING, getTask, jmap1, threadEntries } from "../client/jmap.mjs";
 import { oracleResult } from "./result.mjs";
 
 /**
@@ -60,13 +60,13 @@ export function createVisibilityProbes({ client }) {
   const c = (p) => client(p, "oracle");
   return {
     async lists(p) {
-      const [inv, princ, chans, lists, books] = await Promise.all([
+      const [inv, princ, chans, lists] = await Promise.all([
         c(p).request("GET", "/api/v1/calendars/scheduling/invitees"),
         c(p).request("GET", "/api/v1/files/shares/principals?query="),
         c(p).request("GET", "/api/v1/chat/channels"),
-        c(p).request("GET", "/api/v1/tasks/tasklists"),
-        c(p).request("GET", "/api/v1/notes/notebooks"),
+        jmap1(c(p), USING.tasks, "TaskList/get", { accountId: p, ids: null, properties: ["id", "wgw:groupSlug"] }),
       ]);
+      const books = await jmap1(c(p), USING.notes, "Notebook/get", { accountId: p, ids: null, properties: ["id", "groupSlug"] });
       const top = await jmap1(c(p), USING.files, "FileNode/query", { accountId: p, filter: { isTopLevel: true } });
       const nodes = await jmap1(c(p), USING.files, "FileNode/get", { accountId: p, ids: top.ids, properties: ["name"] });
       const cals = await jmap1(c(p), USING.calendars, "Calendar/get", { accountId: p, ids: null, properties: ["id", "name"] });
@@ -83,8 +83,8 @@ export function createVisibilityProbes({ client }) {
         inviteesShared: invList.filter((u) => u.sharesTeam && u.username !== p).map((u) => u.username),
         sharePrincipals: (princ.json?.data ?? []).map((x) => x.principal),
         channels: chans.json?.list ?? [],
-        groupTaskLists: (lists.json?.list ?? []).map((l) => l.groupSlug).filter(Boolean),
-        groupNotebooks: (books.json?.list ?? []).map((b) => b.groupSlug ?? (b.id?.startsWith("group-") ? b.id.slice(6) : null)).filter(Boolean),
+        groupTaskLists: (lists.list ?? []).map((l) => l["wgw:groupSlug"]).filter(Boolean),
+        groupNotebooks: (books.list ?? []).map((b) => b.groupSlug ?? (b.id?.startsWith("group-") ? b.id.slice(6) : null)).filter(Boolean),
         groupFolders: (nodes.list ?? []).map((n) => n.name).filter((n) => n !== p),
         groupCalendars: (cals.list ?? []).map((x) => (x.id?.startsWith("group-") ? x.id.slice(6) : null)).filter(Boolean),
         teamMembers,
@@ -112,14 +112,16 @@ export function createVisibilityProbes({ client }) {
       const cp = c(p);
       switch (o.type) {
         case "task":
-          return (await cp.request("GET", `/api/v1/tasks/items/${encodeURIComponent(o.ids.taskId)}`)).status;
+          // JMAP has no per-object status: a task the persona cannot see is in notFound.
+          return (await getTask(cp, p, o.ids.taskId, ["id"])) ? 200 : 404;
         case "doc":
         case "file":
           return (await cp.request("GET", `/api/v1/files/content?path=${encodeURIComponent(o.ids.path)}`, { headers: { accept: "*/*", range: "bytes=0-0" } })).status;
         case "message":
           return (await cp.request("GET", `/api/v1/chat/channels/${encodeURIComponent(o.ids.channelId)}/messages?limit=1`)).status;
         case "comment":
-          return (await cp.request("GET", `/api/v1/files/threads?path=${encodeURIComponent(o.ids.path)}`)).status;
+          // ThreadEntry/query answers `forbidden` for a document the persona cannot read.
+          return (await threadEntries(cp, p, "file", o.ids.path)) ? 200 : 403;
         default:
           return 404;
       }

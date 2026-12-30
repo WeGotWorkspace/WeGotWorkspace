@@ -3,7 +3,10 @@ import * as awarenessProtocol from "y-protocols/awareness";
 import * as Y from "yjs";
 import { docsCollabLabels } from "@/text-editor-core/docs-collab/docs-collab-labels";
 import type { StorageApp } from "@/lib/offline/core/storage-policy";
-import { getConnectivitySnapshot, isFetchNetworkError } from "@/lib/offline/core/browser-online";
+import {
+  getConnectivitySnapshot,
+  isServerUnreachableError,
+} from "@/lib/offline/core/browser-online";
 import { expectsServerContent, useDocsCollabContentGate } from "./use-docs-collab-content-gate";
 import { clearDocsCollabSyncState } from "./docs-collab-sync-registry";
 import {
@@ -33,7 +36,8 @@ import {
   decideServerStateAdoption,
   loadBootstrapInParallel,
 } from "@/lib/collab/docs-collab-bootstrap";
-import { forgetSidecarEtag, rememberSidecarEtag } from "@/lib/collab/docs-collab-etag";
+import { forgetSidecarEtag } from "@/lib/collab/docs-collab-etag";
+import { rememberAbsentSnapshot, rememberServerSnapshot } from "./docs-collab-orphan-save";
 import { settleDocumentGone } from "./docs-collab-gone";
 import {
   canSeedFromFile,
@@ -264,7 +268,7 @@ export function useDocsCollabJoin({
       const textFieldsMerged = await shape.mergeTextFields(ydoc, authToken);
       if (textFieldsMerged !== null) return textFieldsMerged;
       const snapshot = await fetchYjsSnapshot(urls.yjsUrl, authToken);
-      rememberSidecarEtag(room, snapshot.etag);
+      rememberServerSnapshot(room, ydoc, snapshot);
       if (!snapshot.update) return false;
       const { action, readText } = await decideMergeAction(snapshot, snapshot.update, {
         documentUrl: urls.documentUrl,
@@ -349,7 +353,7 @@ export function useDocsCollabJoin({
           format: documentFormat,
           pendingLocalWork: hasPendingLocalWork(refs),
         });
-        rememberSidecarEtag(room, snapshot.etag);
+        rememberServerSnapshot(room, ydoc, snapshot);
         if (action !== "adopt") refs.externalWriteSeenRef.current = loadedEtag;
         if (action === "prompt") {
           refs.externalWriteHoldRef.current = true;
@@ -400,7 +404,7 @@ export function useDocsCollabJoin({
           settlement = "adopted";
         }
       } else if (snapshot.kind === "absent") {
-        rememberSidecarEtag(room, null);
+        rememberAbsentSnapshot(room, ydoc, load, shape.seedDocument);
         // Edits made before the server answered (offline, on the cached text)
         // are not on the server either, also when they emptied the document.
         keptLocalEdits = refs.localDirtySinceLastSaveRef.current;
@@ -564,7 +568,7 @@ export function useDocsCollabJoin({
           })
           .catch((error) => {
             markRoomServerFailure(room);
-            if (online && !isFetchNetworkError(error)) throw error;
+            if (online && !isServerUnreachableError(error)) throw error;
             console.warn("[docs-collab] auth unavailable, continuing with local cache", error);
             return undefined;
           })

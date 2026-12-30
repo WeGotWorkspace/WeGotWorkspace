@@ -77,6 +77,11 @@ type ListItemProps = {
   text?: ReactNode;
   /** Keep the body line when `text` is empty, using `emptyText` as the placeholder (`above` only). */
   showEmptyText?: boolean;
+  /**
+   * The quiet foot line of an `above` row, as `below` rows show their subtitle: where the
+   * item lives (a mailbox's dot and name in a mixed Mail list).
+   */
+  footer?: ReactNode;
   isActive: boolean;
   isSelected: boolean;
   selectionMode: boolean;
@@ -100,6 +105,12 @@ type ListItemProps = {
    * and moves with the row when it swipes. Stop its clicks from reaching the row.
    */
   leadingControl?: React.ReactNode;
+  /**
+   * Roving focus (Drive's rows, a windowed list): `true` for the one row Tab reaches,
+   * `false` for the rest. The row then is the list's focus target, so ↑/↓ move focus
+   * with the selection. Left out, every row is a Tab stop, as before.
+   */
+  tabStop?: boolean;
 };
 
 const defaultTheme: ListItemTheme = {
@@ -138,6 +149,7 @@ export function ListItem({
   dateLeading,
   icons = [],
   text,
+  footer,
   showEmptyText = false,
   isActive,
   isSelected,
@@ -156,6 +168,7 @@ export function ListItem({
   theme,
   leading,
   leadingControl,
+  tabStop,
 }: ListItemProps) {
   const entityId = itemId ?? id;
   const leadingSlot =
@@ -206,6 +219,7 @@ export function ListItem({
     <button
       type="button"
       data-list-item-id={entityId}
+      {...(tabStop === undefined ? {} : { "data-list-item-focus": "", tabIndex: tabStop ? 0 : -1 })}
       data-active={highlight.isActive ? "true" : "false"}
       data-selected={highlight.isSelected ? "true" : "false"}
       {...(hasSelectionStore ? {} : { "data-selection-mode": selectionMode ? "true" : "false" })}
@@ -329,6 +343,11 @@ export function ListItem({
             {bodyContent ? (
               <div className="list-item__body" data-empty={bodyIsPlaceholder ? "true" : "false"}>
                 {bodyContent}
+              </div>
+            ) : null}
+            {footer ? (
+              <div className="list-item__meta">
+                <span className="list-item__meta-segment list-item__subtitle--below">{footer}</span>
               </div>
             ) : null}
           </>

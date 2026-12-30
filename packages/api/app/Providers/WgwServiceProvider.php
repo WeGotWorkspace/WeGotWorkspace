@@ -11,6 +11,7 @@ use App\Services\Auth\Policy\SecurityPolicy;
 use App\Services\Auth\SabreCredentialValidator;
 use App\Services\Calendars\Imip\Dkim\DnsTxtResolver;
 use App\Services\Calendars\Imip\Dkim\SystemDnsTxtResolver;
+use App\Services\Collab\Log\CollabLogNodes;
 use App\Services\Drive\DriveShareOwnerReach;
 use App\Services\Federation\Host\HttpPartnerDiscovery;
 use App\Services\Federation\Host\PartnerDiscovery;
@@ -38,13 +39,24 @@ use App\Services\Jmap\Push\Sources\ContactsPushSource;
 use App\Services\Jmap\Push\Sources\DocThreadsPushSource;
 use App\Services\Jmap\Push\Sources\FilesPushSource;
 use App\Services\Jmap\Push\Sources\InboxPushSource;
+use App\Services\Jmap\Push\Sources\MailPushSource;
 use App\Services\Jmap\Push\Sources\MeetCallsPushSource;
 use App\Services\Jmap\Push\Sources\NotesPushSource;
 use App\Services\Jmap\Push\Sources\ProjectsPushSource;
 use App\Services\Jmap\Push\Sources\RtcRoomsPushSource;
+use App\Services\Jmap\Push\Sources\SettingsPushSource;
 use App\Services\Jmap\Push\Sources\TasksPushSource;
 use App\Services\Jmap\Push\Sources\TeamAvailabilityPushSource;
 use App\Services\Jmap\Push\Sources\ThreadEntriesPushSource;
+use App\Services\Mail\Discovery\MailDnsResolver;
+use App\Services\Mail\Discovery\MailLoginProbe;
+use App\Services\Mail\Discovery\SocketMailLoginProbe;
+use App\Services\Mail\Discovery\SystemMailDnsResolver;
+use App\Services\Mail\Jmap\MailJmapAccounts;
+use App\Services\Mail\MailSmtpGateway;
+use App\Services\Mail\SymfonyMailSmtpGateway;
+use App\Services\Mail\Sync\MailImapPool;
+use App\Services\Mail\Write\MailCreationIds;
 use App\Services\Projects\ProjectCollaboratorGrants;
 use App\Services\Projects\ProjectFolderRegistry;
 use App\Services\Projects\ProjectMarkers;
@@ -84,6 +96,8 @@ final class WgwServiceProvider extends ServiceProvider
         ProjectsPushSource::class,
         MeetCallsPushSource::class,
         TeamAvailabilityPushSource::class,
+        MailPushSource::class,
+        SettingsPushSource::class,
     ];
 
     public function register(): void
@@ -94,9 +108,15 @@ final class WgwServiceProvider extends ServiceProvider
         $this->app->singleton(StoragePaths::class);
         $this->app->singleton(WgwStorage::class);
         $this->app->bind(ImapTransport::class, ImapSocketTransport::class);
+        $this->app->bind(MailSmtpGateway::class, SymfonyMailSmtpGateway::class);
+        $this->app->bind(MailLoginProbe::class, SocketMailLoginProbe::class);
+        $this->app->bind(MailDnsResolver::class, SystemMailDnsResolver::class);
         $this->app->bind(PartnerDiscovery::class, HttpPartnerDiscovery::class);
         $this->app->bind(DnsTxtResolver::class, SystemDnsTxtResolver::class);
         $this->app->scoped(JmapRequestContext::class);
+        $this->app->scoped(MailImapPool::class);
+        $this->app->scoped(MailJmapAccounts::class);
+        $this->app->scoped(MailCreationIds::class);
         $this->app->scoped(FileNodeContentHasher::class);
         // One read of the security policy per request (#3049); the writer forgets it after a save.
         $this->app->scoped(SecurityPolicy::class);
@@ -116,6 +136,7 @@ final class WgwServiceProvider extends ServiceProvider
             return $locks;
         });
         $this->app->scoped(VersionRecorder::class);
+        $this->app->scoped(CollabLogNodes::class);
 
         // Group memberships and account status of share owners, cached for one request. Laravel only flushes scoped
         // instances in Octane and queue workers, and route-cached controllers keep the instance
@@ -132,6 +153,9 @@ final class WgwServiceProvider extends ServiceProvider
             }
             if ($app->resolved(VersionRecorder::class)) {
                 $app->make(VersionRecorder::class)->forgetHeldReplacements();
+            }
+            if ($app->resolved(CollabLogNodes::class)) {
+                $app->make(CollabLogNodes::class)->forgetHeld();
             }
         });
 
@@ -159,6 +183,12 @@ final class WgwServiceProvider extends ServiceProvider
             }
             if ($app->resolved(TeamMembershipReader::class)) {
                 $app->make(TeamMembershipReader::class)->forget();
+            }
+            if ($app->resolved(MailJmapAccounts::class)) {
+                $app->make(MailJmapAccounts::class)->forget();
+            }
+            if ($app->resolved(MailCreationIds::class)) {
+                $app->make(MailCreationIds::class)->forget();
             }
             if ($app->resolved(TeamRoles::class)) {
                 $app->make(TeamRoles::class)->forget();

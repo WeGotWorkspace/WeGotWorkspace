@@ -56,3 +56,25 @@
 .settings-incoming-email__row-actions {
   @apply inline-flex items-center gap-3;
 }
+
+/* Settings → Mail: the incoming and outgoing servers in one dialog (#401). */
+/* A quiet heading over its server rows, a wide gap between the sections. */
+.settings-mail-account__section {
+  margin: 1.5rem 0 0;
+  font-size: var(--text-sm, 0.875rem);
+  font-weight: 400;
+  color: color-mix(in oklab, var(--workspace-foreground) 65%, transparent);
+}
+
+/* Settings → Mail: the steps of the Connect mailbox dialog (#401). */
+.settings-mail-connect__form {
+  @apply flex flex-col gap-3;
+}
+
+.settings-mail-connect__note {
+  @apply m-0 text-sm;
+}
+
+.settings-mail-connect__note a {
+  @apply underline underline-offset-2;
+}

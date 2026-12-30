@@ -9,7 +9,7 @@
 - **Spec:** [draft-ietf-jmap-tasks-07](https://www.ietf.org/archive/id/draft-ietf-jmap-tasks-07.txt), capability `urn:ietf:params:jmap:tasks`, over `POST /jmap`. Task objects are RFC 8984 JSCalendar, as on Calendar (not jscalendarbis).
 - **Storage:** CalDAV VTODO (RFC 5545) in the Sabre tables stays the document of record. External clients use CalDAV directly.
 - **Clients:** the web app reads and writes tasks and task lists over JMAP only. MCP task tools call the repositories directly, not over HTTP.
-- **History:** before #3170 the app used JMAP-shaped REST (`/tasks/tasklists`, `/tasks/items`, `/tasks/capabilities`, shaped after -06). Those routes are still registered and will be removed in chunk F of #3170.
+- **History:** before #3170 the app used JMAP-shaped REST (`/tasks/tasklists`, `/tasks/items`, `/tasks/capabilities`, shaped after -06). Chunk F of #3170 removed those routes.
 
 ## Methods
 
@@ -31,6 +31,7 @@ Not built: `Task/copy`, `Task/parse` and recurrence expansion.
 
 - **Concurrency per task.** `Task/set` takes the vendor argument `wgw:ifMatch: {taskId: etag}`. A stale etag refuses only that id, with the SetError `wgw:etagMismatch` and the current `wgw:etag`. Ids not listed apply without a check.
 - **State.** `TaskList` and `Task` share one account state over the task-list synctokens. The push source `TasksPushSource` sends the same state. Per-task rows live in `jmap_task_states`.
+- **Reads (#3304).** `Task/query` filters, sorts and pages on `task_query_rows`, read once per object etag by `TaskQueryIndex`, so a page does not parse every VTODO; a `title` or `text` filter reads the tasks. Only the ids on the returned page get a `jmap_task_states` row. `Task/get` with ids resolves them in one batch (`TaskLocator::findMany`), so list access is computed once per request, and writes the missing state rows in one insert.
 - **Limits.** `maxObjectsInGet` 500, `maxObjectsInSet` 200, `maxCallsInRequest` 32.
 
 ### Deviations from -07
@@ -40,7 +41,7 @@ Not built: `Task/copy`, `Task/parse` and recurrence expansion.
 
 ## Still on REST
 
-The list, item and capabilities routes remain until chunk F of #3170. These three stay after it:
+The list, item and capabilities routes are gone (#3170 chunk F). These three stay:
 
 - `POST /tasks/items/import` (ICS import)
 - `GET`/`PUT /tasks/items/{taskId}/text` (live task text, Yjs)

@@ -16,6 +16,7 @@ import {
   tabCache,
   waitForTasks,
 } from "./helpers/tasks-matrix";
+import { JMAP_ROUTE, taskCreatesIn } from "./helpers/tasks-jmap";
 
 test.use({ storageState: { cookies: [], origins: [] }, actionTimeout: 15_000 });
 
@@ -34,9 +35,10 @@ test("a task queued before a reload is shown under its server id and can be rena
     await tab.goto(`/tasks/lists/${encodeURIComponent(listId)}`);
     await waitForTasks(tab);
 
-    const blocked = /\/api\/v1\/tasks\/items$/;
+    // The create is a `Task/set` over JMAP (#3170); everything else goes through.
+    const blocked = JMAP_ROUTE;
     await context.route(blocked, (route) =>
-      route.request().method() === "POST" ? route.abort("failed") : route.fallback(),
+      taskCreatesIn(route.request()).length > 0 ? route.abort("failed") : route.fallback(),
     );
     const field = tab.getByRole("textbox", { name: "Quick add task" });
     await field.fill(title);

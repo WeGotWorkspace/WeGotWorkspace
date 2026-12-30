@@ -1,3 +1,5 @@
+import { isServerOutageResponse, ServerUnavailableError } from "@/lib/api/api-error";
+import { registeredReachabilityProbeUrl } from "@/lib/offline/core/reachability-probe-url";
 import { shortenWithJitter } from "@/lib/traffic/jitter";
 import { claimRecoveryDelayMs } from "@/lib/traffic/recovery-turn";
 
@@ -29,6 +31,25 @@ export function isFetchNetworkError(error: unknown): boolean {
 }
 
 /**
+ * True when the server could not be reached: the request never got there, or the
+ * host answered that the server behind it is down (502/503/504 without the app's
+ * JSON). Offline fallbacks (cache reads, outbox writes) use this one rule (#3194).
+ * A 500 or a 4xx is the app answering, so it stays an error.
+ */
+export function isServerUnreachableError(error: unknown): boolean {
+  return isFetchNetworkError(error) || error instanceof ServerUnavailableError;
+}
+
+/** Why the workspace has no server: the device is offline, or the server is down. */
+export type OfflineReason = "device" | "server";
+
+/** `null` while online; otherwise whether the device or the server is the problem. */
+export function readOfflineReason(online: boolean): OfflineReason | null {
+  if (online) return null;
+  return readBrowserOnline() ? "server" : "device";
+}
+
+/**
  * Probe reachability while offline with a stale `navigator.onLine` (DevTools service-worker
  * offline, a firewall block). Each failed probe doubles the wait (2 s … 60 s); jitter only
  * shortens it. Tabs share every probe result, so one try serves the whole browser (#2288).
@@ -36,6 +57,8 @@ export function isFetchNetworkError(error: unknown): boolean {
 const OFFLINE_PROBE_FIRST_WAIT_MS = 2000;
 const OFFLINE_PROBE_MAX_WAIT_MS = 60_000;
 const PROBE_CHANNEL_NAME = "wgw-reachability";
+/** A probe the server does not answer within this time counts as unreachable. */
+export const REACHABILITY_PROBE_TIMEOUT_MS = 10_000;
 
 type ProbeMessage = {
   type: typeof PROBE_CHANNEL_NAME;
@@ -97,23 +120,41 @@ function notifyConnectivitySubscribers(hub: ConnectivityHub): void {
   }
 }
 
+function reachabilityProbeUrl(): URL {
+  const target = registeredReachabilityProbeUrl() ?? import.meta.env.BASE_URL;
+  return new URL(target, window.location.origin);
+}
+
 /**
- * Probe same-origin reachability. Catches DevTools "offline before navigation" where
- * `navigator.onLine` stays true until the offline event fires.
+ * Probe reachability. Catches DevTools "offline before navigation" where
+ * `navigator.onLine` stays true until the offline event fires, a host that answers
+ * that the server is down, and a server that does not answer at all.
  */
 export async function probeBrowserReachable(signal?: AbortSignal): Promise<boolean> {
   if (!readBrowserOnline()) {
     return false;
   }
+  const controller = new AbortController();
+  const forwardAbort = () => controller.abort();
+  signal?.addEventListener("abort", forwardAbort, { once: true });
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, REACHABILITY_PROBE_TIMEOUT_MS);
   try {
-    await fetch(new URL(import.meta.env.BASE_URL, window.location.origin), {
+    const res = await fetch(reachabilityProbeUrl(), {
       method: "HEAD",
       cache: "no-store",
-      signal,
+      signal: controller.signal,
     });
-    return true;
+    return !isServerOutageResponse(res);
   } catch (error) {
+    if (timedOut) return false;
     return isFetchNetworkError(error) ? false : true;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", forwardAbort);
   }
 }
 
@@ -204,6 +245,21 @@ export function reportReachability(reachable: boolean): void {
   // abort the request in the transport and end push health at once.
   if (hub.pushHealthy) return;
   setConnectivityOnline(hub, false);
+  armNextProbe(hub);
+}
+
+/**
+ * A request got the host's answer that the server is down (#3194). Unlike one failed
+ * push round, that is proof, so the tab goes offline at once, even while push is
+ * healthy: the push stream then stops and the probe takes over, and other tabs follow.
+ */
+export function reportServerOutage(): void {
+  const hub = getConnectivityHub();
+  if (!hub || !hub.online || !readBrowserOnline()) return;
+  hub.probeController?.abort();
+  hub.failures += 1;
+  setConnectivityOnline(hub, false);
+  shareProbeResult(hub, false, hub.failures);
   armNextProbe(hub);
 }
 

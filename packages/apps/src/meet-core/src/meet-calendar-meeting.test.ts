@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/datetime/temporal";
 import { formToDraft } from "@/calendar-core/src/calendar-editor-model";
 import { CALENDAR_MEET_LINK_KEY } from "@/lib/meetings/calendar-meet-link";
 import type { JmapCalendarEvent } from "@/lib/jmap-client";

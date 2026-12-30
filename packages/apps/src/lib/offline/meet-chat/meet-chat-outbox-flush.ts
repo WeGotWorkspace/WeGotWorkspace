@@ -1,9 +1,12 @@
 import {
+  chatAttachmentsToWire,
   chatMessageFromWire,
   deleteChatMessage,
   isMeetChatGone,
+  meetChatHttpStatus,
   patchChatMessage,
   putChatReadMarker,
+  reuploadChatImage,
   sendChatMessage,
   toggleChatReaction,
 } from "@/lib/api/wgw/meet-chat";
@@ -84,6 +87,19 @@ async function unlessGone(send: () => Promise<void>, onGone: () => Promise<void>
   }
 }
 
+/** Uploads the queued images again from their kept bytes; the blob ids they carried expired. */
+async function reuploadQueuedImages(
+  attachments: NonNullable<MeetChatSendOutboxPayload["attachments"]>,
+) {
+  return Promise.all(
+    attachments.map(async (attachment) =>
+      attachment.dataUrl && !attachment.nodeId
+        ? { ...attachment, blobId: await reuploadChatImage(attachment.dataUrl, attachment.type) }
+        : attachment,
+    ),
+  );
+}
+
 async function sendQueuedMessage(
   username: string,
   row: OfflineOutboxRow,
@@ -94,16 +110,26 @@ async function sendQueuedMessage(
       // Offline DM sends queue under the virtual `dm:{peer}` id — the dm-
       // collection is found-or-created (idempotent) at flush time.
       const restChannelId = await resolveRestChannelId(username, payload.channelId);
-      const saved = await sendChatMessage(restChannelId, {
-        id: payload.messageId,
-        body: payload.body,
-        ...(payload.parentId ? { parentId: payload.parentId } : {}),
-        ...(payload.mentions?.length ? { mentions: payload.mentions } : {}),
-        ...(payload.attachments?.length
-          ? { attachments: payload.attachments.map(({ nodeId, name }) => ({ nodeId, name })) }
-          : {}),
-        ...(payload.previewIds?.length ? { previewIds: payload.previewIds } : {}),
-      });
+      const send = (attachments: NonNullable<MeetChatSendOutboxPayload["attachments"]>) =>
+        sendChatMessage(restChannelId, {
+          id: payload.messageId,
+          body: payload.body,
+          ...(payload.parentId ? { parentId: payload.parentId } : {}),
+          ...(payload.mentions?.length ? { mentions: payload.mentions } : {}),
+          ...(attachments.length ? { attachments: chatAttachmentsToWire(attachments) } : {}),
+          ...(payload.previewIds?.length ? { previewIds: payload.previewIds } : {}),
+        });
+      const attachments = payload.attachments ?? [];
+      let saved;
+      try {
+        saved = await send(attachments);
+      } catch (error) {
+        // The server no longer knows the uploaded blob (it expires after a day): upload again.
+        if (meetChatHttpStatus(error) !== 400 || !attachments.some((a) => a.dataUrl && !a.nodeId)) {
+          throw error;
+        }
+        saved = await send(await reuploadQueuedImages(attachments));
+      }
       // The server keeps the client ULID unless an object out of this
       // person's reach already has it; then the answer carries a fresh id.
       if (saved.id !== payload.messageId) {

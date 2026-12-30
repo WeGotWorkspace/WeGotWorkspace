@@ -2,6 +2,7 @@
 
 use App\Exceptions\ApiHttpException;
 use App\Http\RateLimiting\WgwApiRateLimiters;
+use App\Models\MailAccount;
 use App\Models\SecurityPolicyChange;
 use App\Models\User;
 use App\Services\Auth\Mfa\AuthChallengeService;
@@ -13,6 +14,7 @@ use App\Services\Calendars\CalendarObjectFacts;
 use App\Services\Calendars\DefaultCalendarColorMigrator;
 use App\Services\Calendars\Imip\ImipMailboxPoller;
 use App\Services\Calendars\UserCalendarCollectionsProvisioner;
+use App\Services\Collab\Log\CollabUpdateLog;
 use App\Services\Contacts\AddressBookProvisioner;
 use App\Services\Contacts\CardKindIndex;
 use App\Services\Contacts\CardTextIndex;
@@ -37,6 +39,9 @@ use App\Services\Jmap\FileNodes\FileNodeReindexer;
 use App\Services\Jmap\Push\PushTypesDocs;
 use App\Services\LinkPreviews\LinkPreviewImageStore;
 use App\Services\LinkPreviews\LinkPreviewService;
+use App\Services\Mail\Index\MailPreviewRepair;
+use App\Services\Mail\Later\MailDueWork;
+use App\Services\Mail\Sync\MailFetcher;
 use App\Services\Meet\MeetReservationService;
 use App\Services\Notes\EventCalendarJournalStripper;
 use App\Services\Notes\NotesFileMigrator;
@@ -48,6 +53,7 @@ use App\Services\Notify\VapidPushService;
 use App\Services\Rtc\RtcHousekeepingService;
 use App\Services\Tasks\DefaultMixedCalendarMigrator;
 use App\Services\Tasks\InboxTaskListProvisioner;
+use App\Services\Tasks\TaskQueryIndex;
 use App\Support\Cache\ExpiredCacheEntryPruner;
 use App\Support\PublicAppUrl;
 use Illuminate\Console\Command;
@@ -638,6 +644,13 @@ Artisan::command('wgw:link-previews:prune', function (LinkPreviewImageStore $ima
     return Command::SUCCESS;
 })->purpose('Delete outside link preview images and icons that no message used for 180 days');
 
+Artisan::command('wgw:collab:prune', function (CollabUpdateLog $log): int {
+    $deleted = $log->prune();
+    $this->info(sprintf('Deleted %d collab epoch archive(s).', $deleted));
+
+    return Command::SUCCESS;
+})->purpose('Delete collab epoch archives outside the newest 3 of their document and older than 30 days, and unreferenced collab log blobs');
+
 Artisan::command('wgw:notify:prune', function (NotificationRetention $retention): int {
     $deleted = $retention->prune();
     $this->info(sprintf('Deleted %d notification(s) older than %d days.', $deleted, NotificationRetention::KEEP_DAYS));
@@ -645,11 +658,12 @@ Artisan::command('wgw:notify:prune', function (NotificationRetention $retention)
     return Command::SUCCESS;
 })->purpose('Delete notifications older than 90 days, with the copy of a title or message they keep');
 
-Artisan::command('wgw:dav-facts:prune', function (CalendarObjectFacts $facts, CardKindIndex $kinds, CardTextIndex $texts, AlarmChecks $alarms): int {
+Artisan::command('wgw:dav-facts:prune', function (CalendarObjectFacts $facts, CardKindIndex $kinds, CardTextIndex $texts, AlarmChecks $alarms, TaskQueryIndex $taskQuery): int {
     $this->info(sprintf(
-        'Removed the lookup rows of %d deleted calendar object(s), %d alarm check(s), the kinds of %d and the search text of %d deleted card(s).',
+        'Removed the lookup rows of %d deleted calendar object(s), %d alarm check(s), the task query rows of %d deleted task object(s), the kinds of %d and the search text of %d deleted card(s).',
         $facts->prune(),
         $alarms->prune(),
+        $taskQuery->prune(),
         $kinds->prune(),
         $texts->prune(),
     ));
@@ -700,6 +714,33 @@ Artisan::command('wgw:calendar:imip-poll', function (ImipMailboxPoller $poller):
 
     return Command::SUCCESS;
 })->purpose('Read invitation replies from the reply mailboxes users connected in Calendar settings (#1589)');
+
+Artisan::command('wgw:mail:due', function (MailDueWork $work): int {
+    $done = $work->run();
+    $this->info(sprintf('Woke %d snoozed thread(s), sent %d scheduled message(s).', $done['woken'], $done['sent']));
+
+    return 0;
+})->purpose('Snoozed threads come back and drafts sent later go out when their time has come (#401)');
+
+Artisan::command('wgw:mail:fetch', function (MailFetcher $fetcher): int {
+    $fetched = $fetcher->fetchDue();
+    $this->info(sprintf('Fetched %d mail account(s).', $fetched));
+
+    return Command::SUCCESS;
+})->purpose('Fetch new mail for the mail accounts whose turn has come (#401); the mail push source rings the readers');
+
+Artisan::command('wgw:mail:repair-previews {--account= : Only this mail account id}', function (MailPreviewRepair $repair): int {
+    $accounts = MailAccount::query()->when($this->option('account'), fn ($query, $id) => $query->whereKey((int) $id))->get();
+    $total = 0;
+    foreach ($accounts as $account) {
+        $made = $repair->repair($account);
+        $total += $made;
+        $this->line(sprintf('Account %d: %d preview(s) made again.', $account->id, $made));
+    }
+    $this->info(sprintf('Made %d preview(s) again.', $total));
+
+    return Command::SUCCESS;
+})->purpose('Make list previews again now where they may show a sender\'s CSS or markup (#401); the fetcher does it on its own after an update');
 
 Artisan::command('wgw:notify:due-alarms', function (AlertDueScheduler $scheduler): int {
     $fired = $scheduler->scan();

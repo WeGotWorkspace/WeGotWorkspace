@@ -26,6 +26,16 @@ return [
     ],
 
     /**
+     * Incremental collab saves (#2446). `epochs` off (phase 1): loads answer
+     * `mode: fold`, appends and compactions are refused, and old clients keep
+     * saving full state. On (phase 2): appends and compaction work, and an
+     * old-style load or save of a document with a log or past `e0` is refused.
+     */
+    'collab' => [
+        'epochs' => filter_var(env('WGW_COLLAB_EPOCHS', false), FILTER_VALIDATE_BOOL),
+    ],
+
+    /**
      * JMAP envelope blob store (RFC 8620 §6). maxSizeUpload is advertised on
      * the Session resource and enforced on POST /jmap/upload; PHP-level
      * limits (post_max_size) still apply upstream.
@@ -108,6 +118,13 @@ return [
      * For a mail server on the same network as the install, and for local e2e.
      */
     'imip_allow_private_hosts' => (bool) env('WGW_IMIP_ALLOW_PRIVATE_HOSTS', false),
+
+    /**
+     * Mail image proxy cache (#401): files on the data disk, least recently used out first.
+     * Empty path: `<wgw_data root>/cache/mail-images`. The cap must fit the host's disk.
+     */
+    'mail_image_cache_path' => (string) env('WGW_MAIL_IMAGE_CACHE_PATH', ''),
+    'mail_image_cache_bytes' => (int) env('WGW_MAIL_IMAGE_CACHE_BYTES', 500 * 1024 * 1024),
 
     /**
      * Installer autofill / headless env (read via {@see WgwInstallEnv}).

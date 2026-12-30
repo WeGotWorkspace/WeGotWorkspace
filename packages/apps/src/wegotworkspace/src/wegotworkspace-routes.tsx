@@ -86,6 +86,7 @@ const SharePublicRoute = lazyRouteComponent(
   "SharePublicRoute",
 );
 const TasksApp = lazyRouteComponent(() => import("@/tasks-core/src/tasks-app"), "TasksApp");
+const MailApp = lazyRouteComponent(() => import("@/mail-core/src/mail-app"), "MailApp");
 
 export type WeGotWorkspaceRouteMode = "mock" | "live";
 
@@ -98,6 +99,7 @@ export type WeGotWorkspaceMockRoutes = Record<
   | "sheets"
   | "settings"
   | "meet"
+  | "mail"
   | "admin"
   | "contacts"
   | "tasks"
@@ -227,22 +229,24 @@ function buildRouteTree(mode: WeGotWorkspaceRouteMode, mockRoutes?: WeGotWorkspa
     component: WeGotWorkspaceLogout,
   });
 
-  // Unshipped in v0.9. The service worker can serve index.html for /mail without
-  // hitting the server 302, so the client router sends bookmarks and the Mail PWA home.
-  const redirectMailHome = () => {
-    throw redirect({ to: "/", replace: true });
-  };
+  // Mail (#401): the view and the open conversation are in the query string.
+  const MailComponent = isLive ? withWeGotWorkspaceAuth(MailApp) : mock.mail;
+  const mailPwaHead = () => createWorkspacePwaHead("mail");
 
   const mailRoute = createRoute({
     getParentRoute: () => wegotworkspaceRootRoute,
     path: "/mail",
-    beforeLoad: redirectMailHome,
+    head: mailPwaHead,
+    component: MailComponent,
   });
 
+  // An older deeper link opens Mail too. (A redirect to `/mail` would loop: the splat
+  // also matches `/mail` itself.)
   const mailSplatRoute = createRoute({
     getParentRoute: () => wegotworkspaceRootRoute,
     path: "/mail/$",
-    beforeLoad: redirectMailHome,
+    head: mailPwaHead,
+    component: MailComponent,
   });
 
   const NotesComponent = isLive ? withWeGotWorkspaceAuth(NotesApp) : mock.notes;

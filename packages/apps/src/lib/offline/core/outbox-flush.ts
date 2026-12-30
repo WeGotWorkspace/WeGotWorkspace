@@ -20,9 +20,11 @@ export type OutboxFlushFailure = {
 /**
  * What `send` may answer instead of resolving plainly: `"handled"` when the
  * binding already settled, removed or marked the row itself (e.g. through
- * `settleSentOutboxMutation`, or a refusal it records its own way).
+ * `settleSentOutboxMutation`, or a refusal it records its own way);
+ * `"settled"` when the server took it and the binding removed the row itself
+ * (it counts as flushed).
  */
-export type OutboxSendOutcome = void | "handled";
+export type OutboxSendOutcome = void | "handled" | "settled";
 
 export type OutboxFlushContext = {
   /**
@@ -107,8 +109,9 @@ export async function runOutboxFlush<TPayload>(
         await removeOutboxMutation(username, row.id);
         continue;
       }
-      if ((await binding.send(payload, row, context)) === "handled") continue;
-      await removeOutboxMutation(username, row.id);
+      const outcome = await binding.send(payload, row, context);
+      if (outcome === "handled") continue;
+      if (outcome !== "settled") await removeOutboxMutation(username, row.id);
       counts.flushed += 1;
     } catch (error) {
       counts.failed += 1;

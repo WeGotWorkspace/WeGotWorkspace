@@ -1,7 +1,6 @@
 import { useCallback, useRef } from "react";
 import type * as Y from "yjs";
 import type { BootstrapLoad } from "@/lib/collab/docs-collab-bootstrap";
-import { rememberSidecarEtag } from "@/lib/collab/docs-collab-etag";
 import {
   fetchYjsSnapshot,
   loadCollabText,
@@ -19,6 +18,7 @@ import {
   seedTextFields,
 } from "./docs-collab-text-fields";
 import { rereadTextFields, type TextFieldsRereadResult } from "./docs-collab-text-fields-reread";
+import { rememberAbsentSnapshot, rememberServerSnapshot } from "./docs-collab-orphan-save";
 import { hasPendingLocalWork } from "./use-docs-collab-session-refs";
 import type { DocsCollabSessionRefs, DocsCollabUrls } from "./docs-collab-types";
 
@@ -144,10 +144,10 @@ export function useDocsCollabTextFields({
       if (!textFields || load.markdownError || !served) return null;
       const stored = snapshot.kind === "snapshot" ? snapshot : null;
       if (!stored && snapshot.kind !== "absent") return null;
-      rememberSidecarEtag(room, stored?.etag ?? null);
       // A restored pending flag counts: the edit is in the local doc, not on the server.
       const pendingLocalWork = hasPendingLocalWork(refs);
       const result = reread(ydoc, stored ?? { update: null }, served);
+      rememberTextFieldsBase(room, ydoc, stored ?? { etag: null }, served);
       if (result === "prompt") return { settlement: "prompted", keptLocalEdits: pendingLocalWork };
       refs.seedDoneRef.current = true;
       // A replacement or a first seed is the server's text: nothing to save.
@@ -175,13 +175,29 @@ export function useDocsCollabTextFields({
     async (ydoc: Y.Doc, authToken: string | undefined): Promise<boolean | null> => {
       if (!textFields) return null;
       const snapshot = await fetchYjsSnapshot(urls.yjsUrl, authToken);
-      rememberSidecarEtag(room, snapshot.etag);
       const text = await loadCollabText(urls.documentUrl, authToken);
       if (refs.ydocRef.current !== ydoc) return false;
+      rememberTextFieldsBase(room, ydoc, snapshot, text);
       return reread(ydoc, snapshot, text) !== "prompt";
     },
     [reread, refs, room, textFields, urls.documentUrl, urls.yjsUrl],
   );
 
   return { textFields, prepareDoc, noteServed, seedDocument, settleBootstrap, mergeTextFields };
+}
+
+/** What the server holds after a read (#3215): its stored state, or the seed of its text. */
+function rememberTextFieldsBase(
+  room: string,
+  ydoc: Y.Doc,
+  snapshot: { etag: string | null; update?: Uint8Array | null },
+  text: CollabText,
+): void {
+  if (snapshot.update) {
+    rememberServerSnapshot(room, ydoc, snapshot);
+    return;
+  }
+  rememberAbsentSnapshot(room, ydoc, text, (target, markdown) =>
+    seedTextFields(target, { title: text.title ?? "", description: markdown }, text.etag ?? null),
+  );
 }

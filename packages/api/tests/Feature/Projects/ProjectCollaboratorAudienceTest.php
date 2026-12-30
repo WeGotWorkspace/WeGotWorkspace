@@ -25,6 +25,8 @@ use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\CollectionMetadataStateAssertions;
 use Tests\Support\FederationHostFixtures;
 use Tests\Support\GuestTestFixtures;
+use Tests\Support\Tasks\TasksJmapClient;
+use Tests\Support\Tasks\TasksOverJmap;
 use Tests\Support\WgwDatabaseTestCase;
 
 /**
@@ -42,6 +44,7 @@ final class ProjectCollaboratorAudienceTest extends WgwDatabaseTestCase
     use FederationHostFixtures;
     use GuestTestFixtures;
     use ProjectsWorld;
+    use TasksOverJmap;
 
     private const ULID = '01JZ0000000000000000000002';
 
@@ -56,7 +59,7 @@ final class ProjectCollaboratorAudienceTest extends WgwDatabaseTestCase
         $this->setUpFederationHost();
         $this->guest = $this->seedGuest()->username;
         $this->project = $this->createProject('bob', 't1', 'Launch');
-        $this->asUser('bob')->postJson('/api/v1/projects/'.$this->project['id'].'/collaborators', ['username' => $this->guest])->assertCreated();
+        $this->asUser('bob')->projects()->addCollaborator($this->project['id'], ['username' => $this->guest])->assertCreated();
     }
 
     protected function tearDown(): void
@@ -70,12 +73,12 @@ final class ProjectCollaboratorAudienceTest extends WgwDatabaseTestCase
     public function test_the_project_people_list_is_the_team_plus_the_collaborators_for_both_sides(): void
     {
         foreach (['dave', $this->guest] as $viewer) {
-            $list = $this->as($viewer)->getJson('/api/v1/projects/'.$this->project['id'].'/people')->assertOk()->json('list');
+            $list = $this->as($viewer)->projects()->people($this->project['id'])->assertOk()->json('list');
             $this->assertSame(['bob', 'dave', $this->guest], $this->usernames($list), $viewer);
             $this->assertSame(['bob' => 'local', 'dave' => 'local', $this->guest => 'guest'], array_column($list, 'origin', 'username'));
             $this->assertNull(array_column($list, 'email', 'username')[$this->guest], 'a guest has no calendar address');
         }
-        $this->as('carol')->getJson('/api/v1/projects/'.$this->project['id'].'/people')->assertNotFound();
+        $this->as('carol')->projects()->people($this->project['id'])->assertNotFound();
     }
 
     public function test_the_task_assignee_picker_shows_the_project_audience_to_both_sides(): void
@@ -90,16 +93,16 @@ final class ProjectCollaboratorAudienceTest extends WgwDatabaseTestCase
     {
         $listId = $this->resources()['taskListId'];
 
-        $this->as('dave')->postJson('/api/v1/tasks/items', [
+        $this->tasksAs('dave')->create([
             'taskListIds' => [$listId => true],
             'title' => 'Outside help',
             'participants' => ['u:'.$this->guest => ['@type' => 'Participant', 'roles' => ['attendee']]],
-        ])->assertCreated()->assertJsonPath('participants.u:'.$this->guest.'.username', $this->guest);
-        $this->as($this->guest)->postJson('/api/v1/tasks/items', [
+        ])->assertJsonPath('participants.u:'.$this->guest.'.username', $this->guest);
+        $this->collaboratorTasks($this->guest)->create([
             'taskListIds' => [$listId => true],
             'title' => 'Inside help',
             'participants' => ['u:dave' => ['@type' => 'Participant', 'roles' => ['attendee']]],
-        ])->assertCreated()->assertJsonPath('participants.u:dave.username', 'dave');
+        ])->assertJsonPath('participants.u:dave.username', 'dave');
     }
 
     public function test_the_channel_roster_and_mentions_include_the_collaborator(): void
@@ -442,6 +445,12 @@ final class ProjectCollaboratorAudienceTest extends WgwDatabaseTestCase
         sort($usernames);
 
         return $usernames;
+    }
+
+    /** Guests have no password, so the token comes from the service, as in as(). */
+    private function collaboratorTasks(string $username): TasksJmapClient
+    {
+        return $this->tasksAs($username, (string) $this->app->make(AuthTokenService::class)->issueForUsername($username)['access_token']);
     }
 
     private function as(string $username): static

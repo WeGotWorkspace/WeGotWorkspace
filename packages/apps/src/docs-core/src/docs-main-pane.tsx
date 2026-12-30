@@ -88,6 +88,7 @@ export function DocsMainPane({
                 groups: TEXT_EDITOR_FORMAT_BAR_FULL,
                 showPrint: false,
                 size: "lg",
+                floating: "wide",
                 fontsDialog: docsFontsDialog(docFonts),
               }
         }

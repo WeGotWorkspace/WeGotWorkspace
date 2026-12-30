@@ -1,12 +1,12 @@
 # Connect an AI assistant (MCP)
 
-WeGotWorkspace can expose a remote MCP server so Claude, ChatGPT, Mistral, Cursor, or Claude Code act **as you** on this instance (files, calendar, and the other apps you grant). This is not an in-app chat panel. Your administrator must turn **Connected assistants** on in Admin before anyone can connect.
+WeGotWorkspace can expose a remote MCP server so Claude, ChatGPT, Mistral, Cursor, or Claude Code act **as you** on this instance (files, calendar, and the other apps you grant). This is not an in-app chat panel. Your administrator must turn **AI assistants** on in Admin before anyone can connect.
 
 ## What you need
 
 - A **public HTTPS** URL for this instance (assistants on the public internet cannot reach `http://192.168.x.x`).
 - An account on the instance.
-- The **Connected assistants** kill-switch enabled (Admin → Connected assistants). It is off by default.
+- The **AI assistants** kill-switch enabled (Admin → AI assistants). It is off by default.
 
 LAN-only **local Docker** installs can use a tunnel (ngrok, Tailscale Funnel, Cloudflare Tunnel, or similar) so the assistant can complete HTTPS OAuth. Production already has a public site origin — **do not set a tunnel URL there.**
 
@@ -19,7 +19,7 @@ Each developer uses **their own** tunnel host (personal ngrok account). Set it i
 WGW_MCP_PUBLIC_ORIGIN=https://YOUR-SUBDOMAIN.ngrok-free.dev
 ```
 
-Restart the API after changing `.env`. Admin → Connected assistants then copies `https://YOUR-SUBDOMAIN.ngrok-free.dev/mcp`. OAuth discovery (`issuer`, `authorization_endpoint`, `resource`) uses that origin instead of `wegotworkspace.localhost`.
+Restart the API after changing `.env`. Admin → AI assistants then copies `https://YOUR-SUBDOMAIN.ngrok-free.dev/mcp`. OAuth discovery (`issuer`, `authorization_endpoint`, `resource`) uses that origin instead of `wegotworkspace.localhost`.
 
 Do **not** rewrite the `Host` header to `wegotworkspace.localhost`. If the tunnel still overwrites `Host`, `WGW_MCP_PUBLIC_ORIGIN` is the source of truth for advertised OAuth URLs in local/dev.
 
@@ -27,13 +27,15 @@ You will sign in on the instance when you connect. The assistant uses the same W
 
 With [two-factor sign-in](two-factor-authentication.md) on, connecting takes the same two steps as signing in to the web app: your password, then a 6-digit code from your authenticator app (or a recovery code). The web session for consent starts only after the code. Calendar and contacts app passwords do not work here.
 
-Content the assistant reads may leave this instance for the vendor’s model. Uncheck any permission you do not want on the consent page. You can revoke a single assistant later in **Settings → Connected assistants**.
+Content the assistant reads may leave this instance for the vendor’s model. Uncheck any permission you do not want on the consent page. You can revoke a single assistant later in **Settings → AI assistants**.
 
 ## Permissions (read vs write)
 
 Consent is grouped by app. Each suite app has a **read** scope and a **write** scope. **Read does not include write.** Search and list tools use `*.read`. Create, update, and delete tools use `*.write`.
 
-Drive and Docs sharing is a separate opt-in scope, `drive.share`. It stays unchecked on the consent page until you enable it. The Share toggle sits in the Drive group: a Doc is a Drive file, so `docs_share` asks for `drive.share` as well.
+Drive, Docs, and Sheets sharing is a separate opt-in scope, `drive.share`. It stays unchecked on the consent page until you enable it. The Share toggle sits in the Drive group: a Doc or a spreadsheet is a Drive file, so `docs_share` and `sheets_share` ask for `drive.share` as well.
+
+Mail has `mail.read` (list folders, search, read) and `mail.send` (send as you). Sending cannot be taken back, so the Mail row starts at **Read** on the consent page; pick **Read & write** to allow sending.
 
 Calendar, Notes, Contacts, and Tasks keep sharing on their `*.write` scope. Those share tools only accept workspace principals the server already knows, so they cannot invite someone outside the workspace. Drive is different because public links and guest email invites exist there. `drive.share` may create **member** shares only. Public links and guest invites stay in the WeGotWorkspace UI. A legacy `drive` or `docs` grant does not include `drive.share`.
 
@@ -44,8 +46,10 @@ Calendar, Notes, Contacts, and Tasks keep sharing on their `*.write` scope. Thos
 | Contacts | `contacts.read` | `contacts.write` |
 | Tasks | `tasks.read` | `tasks.write` |
 | Docs | `docs.read` | `docs.write` |
+| Sheets | `sheets.read` | `sheets.write` |
 | Drive | `drive.read` | `drive.write` |
-| Drive and Docs sharing | — | `drive.share` |
+| Drive, Docs, and Sheets sharing | — | `drive.share` |
+| Mail | `mail.read` | `mail.send` |
 | Meet | `meet.read` | `meet.write` |
 
 Unchanged:
@@ -70,9 +74,9 @@ Existing assistants that already hold a **bare** scope keep working. Bare ids ar
 
 ## Tools
 
-The `capabilities` tool lists **MCP names** (not PHP class names). Tools for a domain appear only when that app is enabled (Admin kill-switches: Files, Calendar, Contacts, Tasks, Notes; Mail via mail enabled). Meet has no separate Admin kill-switch; its tools stay in the catalog when Connected assistants is on.
+The `capabilities` tool lists **MCP names** (not PHP class names). Tools for a domain appear only when that app is enabled (Admin kill-switches: Files, which also covers Docs and Sheets, Calendar, Contacts, Tasks, Notes). Meet and Mail have no separate Admin kill-switch; their tools stay in the catalog when AI assistants is on. A user without a connected mail account gets no accounts from the mail tools.
 
-Search is `*.read`. Share is `*.write`, except `drive_share` and `docs_share`, which require `drive.share` and can only create member shares.
+Search is `*.read`. Share is `*.write`, except `drive_share`, `docs_share`, and `sheets_share`, which require `drive.share` and can only create member shares.
 
 | App | Read | Write / share |
 |-----|------|----------------|
@@ -81,14 +85,18 @@ Search is `*.read`. Share is `*.write`, except `drive_share` and `docs_share`, w
 | Contacts | `contacts_search`, `addressbook_list`, `contact_query` | `addressbook_write` (description / sharee dismiss only — **no** owner create/rename/delete), `contact_write`, `addressbook_share` |
 | Tasks | `tasks_list` | `tasklist_write`, `task_write`, `tasklist_share` |
 | Docs | `docs_search`, `docs_read` | `docs_write` (Drive `**.md` text, not collaborative Yjs). `docs_share` needs `drive.share` |
+| Sheets | `sheets_search`, `sheets_read` | `sheets_write` (the whole YCSV text of a Drive `**.ycsv` file; no cell-range edits). `sheets_share` needs `drive.share` |
 | Drive | `drive_search`, `drive_list`, `drive_read` | `drive_write` (mkdir / write_text / move / delete). `drive_share` needs `drive.share` |
+| Mail | `mailbox_list`, `mail_search`, `mail_read` | `mail_send` needs `mail.send` |
 | Meet | `meet_channel_list`, `meet_message_list` | `meet_channel_write`, `meet_message_write`, `meet_create_scheduled` |
 
 Always available when MCP is on: `whoami`, `capabilities`.
 
 `meet_create_scheduled` needs `meet.write`. Creating the calendar event half also needs `calendar.write`; without it the tool still creates the meeting-kind channel and returns the href.
 
-**Not MCP apps:** Admin and Settings are not exposed as suite apps on MCP. There is no mail client and no mail tool. `whoami` (scope `settings`) reports `mailClient: false`. The retired `mail.read` and `mail.send` scopes are no longer advertised or offered on consent; Passport still recognizes them so tokens that already have them keep refreshing, and Settings → Connected assistants lists them under Other so an old grant can be revoked. There are no Admin tools and no Settings CRUD tools. See [packages/api/docs/mail/README.md](../packages/api/docs/mail/README.md).
+**Mail** runs on the JMAP mail layer, on the personal and Team mail accounts the user may use (`accountId` defaults to the personal account). `mail_search` uses the server index plus the mail server's own search, never a text index on this server; when the mail server's search did not finish the answer carries `searchIncomplete: true` and lists what the index found. `mail_read` returns headers, plain text capped like `drive_read` (`truncated: true` when cut), and attachment names and sizes, never attachment content. `mail_send` sends plain text from the account's own address and files the message in Sent; recipients are capped and sends are rate limited per account like the Mail app.
+
+**Not MCP apps:** Admin and Settings are not exposed as suite apps on MCP. There are no Admin tools and no Settings CRUD tools.
 
 **Meet** has no join, call, or RTC/signaling tools. Channel and message CRUD only.
 
@@ -132,11 +140,11 @@ That warning means Claude’s probe to `/mcp` failed. Typical causes:
    ngrok http https://localhost:443 --url=https://YOUR-SUBDOMAIN.ngrok-free.dev --host-header=YOUR-SUBDOMAIN.ngrok-free.dev
    ```
    Paste that same origin — `https://YOUR-SUBDOMAIN.ngrok-free.dev/mcp` — into ChatGPT/Claude.
-3. **Connected assistants is off.** Admin → Connected assistants must be on and saved. When it is off, `/mcp` returns 403.
+3. **AI assistants is off.** Admin → AI assistants must be on and saved. When it is off, `/mcp` returns 403.
 4. **Authorize URL shows the workspace 404 page** (“Page not found” / “Go to Drive”). The PWA service worker served the SPA instead of Laravel. Unregister service workers for this origin (DevTools → Application → Service Workers) and retry. A rebuilt worker ignores `/oauth`, `/mcp`, and `/.well-known/oauth-*`.
 5. **Sign-in and consent succeed, then the assistant shows “Authorization with … failed.”** The browser completed `/oauth/authorize`; the vendor’s **servers** then call `/oauth/token` and `/mcp`. They cannot reach `https://wegotworkspace.localhost`. Re-add the connector using the public tunnel origin — not `localhost`.
 6. **Sign-in succeeds, then “your account was authorized, but … returned an error when connecting.”** The vendor stored the token, then `POST /mcp` (initialize) failed. Confirm the connector URL is the public `/mcp` origin, then retry — a UI rebuild is not required. On this instance that handshake is an authenticated JSON-RPC `initialize`; HTTP 500 here is a server bug, not a missing frontend build.
-7. **Consent succeeds, but Settings → Connected assistants only lists `mail.read` / `mail.send` / `settings`.** Claude requested the advertised `*.read` / `*.write` catalog; the stored OAuth client was still snapshotted on the older combined ids (`calendar`, `drive`, …). Passport then dropped every non-overlapping scope. Reconnect after this instance refreshes the client allowlist (revoke the assistant, then add the connector again) so the new authorize can grant Calendar, Drive, Notes, and the rest.
+7. **Consent succeeds, but Settings → AI assistants only lists `mail.read` / `mail.send` / `settings`.** Claude requested the advertised `*.read` / `*.write` catalog; the stored OAuth client was still snapshotted on the older combined ids (`calendar`, `drive`, …). Passport then dropped every non-overlapping scope. Reconnect after this instance refreshes the client allowlist (revoke the assistant, then add the connector again) so the new authorize can grant Calendar, Drive, Notes, and the rest.
 
 From a second machine (or a phone on cellular), confirm:
 
@@ -174,10 +182,10 @@ Use this checklist after a code change that touches MCP OAuth scopes, CIMD, or `
 
 Shared steps (every vendor):
 
-1. **Revoke** any existing grant for that vendor in Settings → Connected assistants.
+1. **Revoke** any existing grant for that vendor in Settings → AI assistants.
 2. **Reconnect** using the **public** `https://<host>/mcp` URL. Do **not** rewrite the tunnel `Host` header to `wegotworkspace.localhost`.
 3. On consent, grant **Read** and (if you intend to write) **Write** per app. Confirm the page lists `calendar.read` / `calendar.write` (and the other apps), not only `mail.read` / `mail.send` / `settings`. Staying connected is not a permission on this page.
-4. After consent, Settings → Connected assistants must show `*.read` / `*.write` ids (for the apps you approved), **not** only `mail.read` + `mail.send` + `settings`. `offline_access` is not listed there.
+4. After consent, Settings → AI assistants must show `*.read` / `*.write` ids (for the apps you approved), **not** only `mail.read` + `mail.send` + `settings`. `offline_access` is not listed there.
 5. Smoke tools: `whoami`, `capabilities`, then one read tool for an app you granted (`calendar_list`, `drive_list`, or `notes_search`).
 6. Call a write tool **only if** that app’s `*.write` (or the matching legacy alias) was granted. A read-only grant must refuse write.
 7. **CIMD stale-scope trap:** if Settings shows only mail + settings after a catalog change, the OAuth client was snapshotted on the old combined ids (`calendar`, `drive`, …). Revoke, reconnect, and complete consent again so the client allowlist can include `*.read` / `*.write`. See Claude troubleshooting item 7 above.
@@ -204,8 +212,8 @@ The same OAuth flow applies. Loopback redirects such as `http://127.0.0.1:<port>
 
 ## Revoke or turn off
 
-- **One assistant:** Settings → Connected assistants → Revoke access. Access and refresh tokens for that client stop working immediately.
-- **Whole instance:** Admin → Connected assistants → turn off and save. Every outstanding grant is revoked. Turning it back on does not restore old connections.
+- **One assistant:** Settings → AI assistants → Revoke access. Access and refresh tokens for that client stop working immediately.
+- **Whole instance:** Admin → AI assistants → turn off and save. Every outstanding grant is revoked. Turning it back on does not restore old connections.
 
 ## Self-host / Apache notes
 

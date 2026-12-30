@@ -87,7 +87,7 @@ export default defineConfig(({ command, mode }) => {
     ],
     optimizeDeps: {
       // The dep scan misses these: `virtual:pwa-register` (a dynamic import in
-      // main.tsx) pulls in workbox-window, and the dev service worker (src/sw.ts)
+      // sw-update-register.ts) pulls in workbox-window, and the dev service worker (src/sw.ts)
       // is not a scan entry. Found on first load, they make Vite reload the page
       // twice, which drops whatever the user (or an e2e test) was typing.
       include: ["workbox-window", "workbox-core", "workbox-precaching", "workbox-routing"],

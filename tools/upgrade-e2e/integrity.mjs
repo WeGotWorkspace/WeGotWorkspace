@@ -32,6 +32,7 @@ const CALENDARS = "urn:ietf:params:jmap:calendars";
 const CONTACTS = "urn:ietf:params:jmap:contacts";
 const FILENODE = "urn:ietf:params:jmap:filenode";
 const NOTES = "urn:wgw:jmap:notes";
+const TASKS = "urn:ietf:params:jmap:tasks";
 const NOTEBOOK = "notes-general";
 const TASK_INBOX = "tasks-inbox";
 
@@ -215,21 +216,43 @@ async function seed() {
   ]]);
   const noteId = createdId(note, "n1");
 
-  // JmapCapabilities registers no tasks URN, and JmapMethodDispatcher has no
-  // Task/* method. The Tasks app creates VTODOs with POST /tasks/items.
-  const task = await request("/api/v1/tasks/items", {
-    method: "POST",
-    token,
-    body: {
-      taskListIds: { [TASK_INBOX]: true },
-      title: taskTitle,
-    },
-    ok: (status) => status === 201,
-  });
-  if (typeof task?.id !== "string" || task.id === "" || task.title !== taskTitle) {
-    fail("task create did not return the seeded task", task);
+  // Seeding runs on the old release. Releases since 0.1.139 have no Tasks REST
+  // routes (#3170), so the task goes in over JMAP Task/set when the session
+  // offers the Tasks capability, and over the old REST create only when it
+  // does not (releases before Task/* existed).
+  const session = await request("/api/v1/jmap/session", { token });
+  let taskId;
+  if (session?.capabilities?.[TASKS]) {
+    const created = await jmap(token, [CORE, TASKS], [[
+      "Task/set",
+      {
+        accountId: account,
+        create: {
+          t1: {
+            "@type": "Task",
+            taskListIds: { [TASK_INBOX]: true },
+            title: taskTitle,
+          },
+        },
+      },
+      "c0",
+    ]]);
+    taskId = createdId(created, "t1");
+  } else {
+    const task = await request("/api/v1/tasks/items", {
+      method: "POST",
+      token,
+      body: {
+        taskListIds: { [TASK_INBOX]: true },
+        title: taskTitle,
+      },
+      ok: (status) => status === 201,
+    });
+    if (typeof task?.id !== "string" || task.id === "" || task.title !== taskTitle) {
+      fail("task create did not return the seeded task", task);
+    }
+    taskId = task.id;
   }
-  const taskId = task.id;
 
   const nodes = await jmap(token, [CORE, FILENODE], [[
     "FileNode/get",
@@ -411,9 +434,14 @@ async function verify() {
     fail("Note/get lost the seeded note", methodBody(notes, "Note/get"));
   }
 
-  const task = await request(`/api/v1/tasks/items/${encodeURIComponent(manifest.taskId)}`, { token });
-  if (task?.id !== manifest.taskId || task?.title !== manifest.taskTitle) {
-    fail("GET /tasks/items lost the seeded task", task);
+  const tasks = await jmap(token, [CORE, TASKS], [[
+    "Task/get",
+    { accountId: account, ids: [manifest.taskId] },
+    "c0",
+  ]]);
+  const task = (methodBody(tasks, "Task/get").list ?? []).find((item) => item.id === manifest.taskId);
+  if (!task || task.title !== manifest.taskTitle) {
+    fail("Task/get lost the seeded task", methodBody(tasks, "Task/get"));
   }
 
   const files = await jmap(token, [CORE, FILENODE], [[

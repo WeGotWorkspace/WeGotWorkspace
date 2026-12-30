@@ -14,7 +14,7 @@ describe("useSettingsSidebarModel", () => {
     resetSettingsRegistryForTests();
   });
 
-  it("groups Account, Connections, Device, Apps and About, with Connected assistants when MCP is on", () => {
+  it("groups Account, Connections, Device, Apps and About, with AI assistants when MCP is on", () => {
     const { result } = renderHook(() => useSettingsSidebarModel(true));
     expect(result.current.account.map((section) => section.id)).toEqual([
       "profile",
@@ -32,19 +32,20 @@ describe("useSettingsSidebarModel", () => {
     ]);
     expect(result.current.about.map((section) => section.id)).toEqual(["about"]);
     expect(result.current.apps.map((section) => section.id)).toEqual([
-      "calendar",
-      "tasks",
-      "contacts",
       "notes",
+      "calendar",
+      "contacts",
+      "tasks",
       "docs",
       "meet",
+      "mail",
     ]);
-    expect(
-      result.current.connections.some((section) => section.label === "Connected assistants"),
-    ).toBe(true);
+    expect(result.current.connections.some((section) => section.label === "AI assistants")).toBe(
+      true,
+    );
   });
 
-  it("omits Connected assistants when the admin kill-switch is off", () => {
+  it("omits AI assistants when the admin kill-switch is off", () => {
     const { result } = renderHook(() => useSettingsSidebarModel(false));
     expect(result.current.account.map((section) => section.id)).toEqual([
       "profile",
@@ -53,15 +54,16 @@ describe("useSettingsSidebarModel", () => {
     ]);
     expect(result.current.connections.map((section) => section.id)).toEqual(["incoming-email"]);
     expect(result.current.apps.map((section) => section.id)).toEqual([
-      "calendar",
-      "tasks",
-      "contacts",
       "notes",
+      "calendar",
+      "contacts",
+      "tasks",
       "docs",
       "meet",
+      "mail",
     ]);
-    expect(
-      result.current.connections.some((section) => section.label === "Connected assistants"),
-    ).toBe(false);
+    expect(result.current.connections.some((section) => section.label === "AI assistants")).toBe(
+      false,
+    );
   });
 });

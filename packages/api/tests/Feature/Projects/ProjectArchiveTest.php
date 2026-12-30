@@ -28,6 +28,7 @@ use Illuminate\Testing\TestResponse;
 use Sabre\DAV\Exception\NotFound;
 use Sabre\HTTP\Request as SabreRequest;
 use Sabre\HTTP\Response as SabreResponse;
+use Tests\Support\Tasks\TasksOverJmap;
 use Tests\Support\WgwDatabaseTestCase;
 
 /**
@@ -37,6 +38,7 @@ use Tests\Support\WgwDatabaseTestCase;
 final class ProjectArchiveTest extends WgwDatabaseTestCase
 {
     use ProjectsWorld;
+    use TasksOverJmap;
 
     protected function tearDown(): void
     {
@@ -48,17 +50,17 @@ final class ProjectArchiveTest extends WgwDatabaseTestCase
     {
         $project = $this->createProject('bob', 't1', 'Launch');
         $ids = $project['resources'];
-        $task = $this->asUser('dave')->postJson('/api/v1/tasks/items', [
+        $task = $this->tasksAs('dave')->create([
             'taskListIds' => [$ids['taskListId'] => true],
             'title' => 'Book the venue',
-        ])->assertCreated()->json('id');
+        ])->assertSucceeded()->json('id');
 
         $archived = $this->archive('bob', $project['id'])->assertOk();
         $archived->assertJsonPath('archived', true)->assertJsonPath('resources.driveFolderPath', null);
 
-        $this->assertNotContains($ids['taskListId'], array_column($this->asUser('dave')->getJson('/api/v1/tasks/tasklists')->json('list'), 'id'));
-        $this->asUser('dave')->getJson('/api/v1/tasks/tasklists/'.$ids['taskListId'])->assertNotFound();
-        $this->asUser('dave')->getJson('/api/v1/tasks/items/'.$task)->assertNotFound();
+        $this->assertNotContains($ids['taskListId'], array_column($this->tasksAs('dave')->taskLists()->json('list'), 'id'));
+        $this->tasksAs('dave')->taskList($ids['taskListId'])->assertSetError('notFound');
+        $this->tasksAs('dave')->task($task)->assertSetError('notFound');
         $this->assertNotContains($ids['notebookId'], array_column($this->asUser('dave')->getJson('/api/v1/notes/notebooks')->json('list'), 'id'));
         $this->assertNotContains($ids['channelId'], array_column($this->asUser('dave')->getJson('/api/v1/chat/channels')->json('list'), 'id'));
         $calendars = $this->jmap('dave', JmapCapabilities::CALENDARS, [['Calendar/get', ['accountId' => 'dave'], 'g']])->json('methodResponses.0.1.list');
@@ -108,12 +110,15 @@ final class ProjectArchiveTest extends WgwDatabaseTestCase
             $this->assertNotContains($file->node_id, $ids);
         }
 
-        // REST: not in the Team Drive listing, not found by Drive search.
+        // REST: not in the Team Drive listing. Drive search (FileNode/query on the name, #3222) finds nothing.
         $listing = $this->asUser('bob')->getJson('/api/v1/files/children?path='.urlencode('/groups/t1'))->assertOk()->json();
         $this->assertStringNotContainsString('project-archive', (string) json_encode($listing));
         $this->asUser('bob')->getJson('/api/v1/files/children?path='.urlencode('/groups/t1/.project-archive/launch'))->assertNotFound();
-        $found = $this->asUser('bob')->getJson('/api/v1/files?search=plan')->assertOk()->json();
-        $this->assertStringNotContainsString('plan.md', (string) json_encode($found));
+        $found = $this->asUser('bob')->postJson('/api/v1/jmap', [
+            'using' => [JmapCapabilities::CORE, JmapCapabilities::FILENODE],
+            'methodCalls' => [['FileNode/query', ['accountId' => 'bob', 'filter' => ['nameMatch' => '*plan*']], 'q0']],
+        ])->assertOk()->json('methodResponses.0.1.ids');
+        $this->assertNotContains($file->node_id, $found);
 
         // Every other Drive path: the path check refuses the tree.
         $this->assertFalse(app(StoragePaths::class)->isPathAllowed('/groups/t1/.project-archive/launch/plan.md', 'bob', ['t1'], false));
@@ -134,17 +139,17 @@ final class ProjectArchiveTest extends WgwDatabaseTestCase
     {
         $project = $this->createProject('bob', 't1', 'Launch');
         $ids = $project['resources'];
-        $task = $this->asUser('dave')->postJson('/api/v1/tasks/items', ['taskListIds' => [$ids['taskListId'] => true], 'title' => 'Venue'])->json('id');
+        $task = $this->tasksAs('dave')->create(['taskListIds' => [$ids['taskListId'] => true], 'title' => 'Venue'])->json('id');
         $this->archive('bob', $project['id'])->assertOk();
         $this->files()->makeDirectory('groups/t1/Launch'); // someone took the name meanwhile
 
-        $back = $this->asUser('bob')->postJson('/api/v1/projects/'.$project['id'].'/unarchive')->assertOk();
+        $back = $this->asUser('bob')->projects()->unarchive($project['id'])->assertOk();
 
         $back->assertJsonPath('archived', false);
         $this->assertSame($ids['taskListId'], $back->json('resources.taskListId'));
         $this->assertSame($ids['driveFolderId'], $back->json('resources.driveFolderId'));
         $this->assertSame('/groups/t1/Launch (2)', $back->json('resources.driveFolderPath'));
-        $this->asUser('dave')->getJson('/api/v1/tasks/items/'.$task)->assertOk();
+        $this->tasksAs('dave')->task($task)->assertSucceeded();
         $this->assertContains($ids['channelId'], array_column($this->asUser('dave')->getJson('/api/v1/chat/channels')->json('list'), 'id'));
     }
 
@@ -157,10 +162,10 @@ final class ProjectArchiveTest extends WgwDatabaseTestCase
         $this->archive('carol', $project['id'])->assertNotFound();
         $this->archive('bob', $default)->assertStatus(409)->assertJsonPath('code', 'default_project');
         // Purge is a team admin's: a member is refused, an outsider gets a 404.
-        $this->asUser('dave')->deleteJson('/api/v1/projects/'.$project['id'])->assertForbidden()->assertJsonPath('code', 'team_admin_only');
-        $this->asUser('carol')->deleteJson('/api/v1/projects/'.$project['id'])->assertNotFound();
-        $this->asUser('bob')->deleteJson('/api/v1/projects/'.$default)->assertStatus(409)->assertJsonPath('code', 'default_project');
-        $this->asUser('bob')->deleteJson('/api/v1/projects/'.$project['id'])->assertStatus(409)->assertJsonPath('code', 'not_archived');
+        $this->asUser('dave')->projects()->purge($project['id'])->assertForbidden()->assertJsonPath('code', 'team_admin_only');
+        $this->asUser('carol')->projects()->purge($project['id'])->assertNotFound();
+        $this->asUser('bob')->projects()->purge($default)->assertStatus(409)->assertJsonPath('code', 'default_project');
+        $this->asUser('bob')->projects()->purge($project['id'])->assertStatus(409)->assertJsonPath('code', 'not_archived');
         $this->assertSame(2, Project::query()->where('group_slug', 't1')->whereNull('archived_at')->count());
     }
 
@@ -174,7 +179,7 @@ final class ProjectArchiveTest extends WgwDatabaseTestCase
         // While archived the slug stays reserved.
         $this->assertSame('launch-2', $this->createProject('bob', 't1', 'Launch')['slug']);
 
-        $this->asUser('bob')->deleteJson('/api/v1/projects/'.$project['id'])->assertNoContent();
+        $this->asUser('bob')->projects()->purge($project['id'])->assertNoContent();
 
         $this->assertNull(Project::query()->find($project['id']));
         $this->assertSame(0, ProjectResource::query()->where('project_id', $project['id'])->count());
@@ -190,7 +195,7 @@ final class ProjectArchiveTest extends WgwDatabaseTestCase
         $this->files()->put('groups/t1/Launch/plan.md', '# Plan');
         $this->archive('bob', $project['id'])->assertOk();
 
-        $this->asUser('alice')->deleteJson('/api/v1/projects/'.$project['id'])->assertNotFound();
+        $this->asUser('alice')->projects()->purge($project['id'])->assertNotFound();
 
         $this->assertNotNull(Project::query()->find($project['id']));
         $this->assertFalse($this->files()->directoryExists('users/alice/.Trash/launch'), 'Nothing lands in the outsider\'s trash.');
@@ -203,11 +208,11 @@ final class ProjectArchiveTest extends WgwDatabaseTestCase
         $this->archive('bob', $project['id'])->assertOk();
         ProjectResource::query()->where('project_id', $project['id'])->where('kind', ProjectKind::collections()[0]->value)->delete();
 
-        $this->asUser('bob')->postJson('/api/v1/projects/'.$project['id'].'/unarchive')
+        $this->asUser('bob')->projects()->unarchive($project['id'])
             ->assertStatus(409)->assertJsonPath('code', 'purge_in_progress');
 
         $this->assertNotNull(Project::query()->findOrFail($project['id'])->archived_at, 'It stays archived so the purge can finish.');
-        $this->asUser('bob')->deleteJson('/api/v1/projects/'.$project['id'])->assertNoContent();
+        $this->asUser('bob')->projects()->purge($project['id'])->assertNoContent();
         $this->assertNull(Project::query()->find($project['id']));
     }
 
@@ -220,20 +225,20 @@ final class ProjectArchiveTest extends WgwDatabaseTestCase
         $collections->failAfter = 1;
         $this->app->instance(ProjectCollections::class, $collections);
 
-        $this->asUser('bob')->deleteJson('/api/v1/projects/'.$created['id'])->assertStatus(500);
+        $this->asUser('bob')->projects()->purge($created['id'])->assertStatus(500);
         $this->assertSame(1, $collections->deleted, 'The first collection went before the failure.');
         $this->assertNotNull(Project::query()->find($created['id']));
         $this->assertSame(4, ProjectResource::query()->where('project_id', $created['id'])->count(), 'Three collections and the folder are left.');
 
         $collections->failAfter = null;
-        $this->asUser('bob')->deleteJson('/api/v1/projects/'.$created['id'])->assertNoContent();
+        $this->asUser('bob')->projects()->purge($created['id'])->assertNoContent();
         $this->assertNull(Project::query()->find($created['id']));
         $this->assertSame(0, ProjectResource::query()->where('project_id', $created['id'])->count());
     }
 
     private function archive(string $username, string $id): TestResponse
     {
-        return $this->asUser($username)->postJson('/api/v1/projects/'.$id.'/archive');
+        return $this->asUser($username)->projects()->archive($id);
     }
 
     /** @param list<array{0: string, 1: array<string, mixed>, 2: string}> $calls */

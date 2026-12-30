@@ -13,9 +13,11 @@ use App\Events\EventDispatch;
 use App\Events\NotifyListener;
 use App\Events\ProjectCollaboratorRemoved;
 use App\Http\Middleware\VersionCheckpointBodyLimit;
+use App\Http\RateLimiting\MailImageRateLimiters;
 use App\Http\RateLimiting\RtcRoomRateLimiters;
 use App\Http\RateLimiting\VersionRateLimiters;
 use App\Models\OauthClient;
+use App\Services\Mail\Images\MailImageCache;
 use App\Services\Mcp\ConsentIntent;
 use App\Services\Mcp\McpOAuthSubscriber;
 use App\Services\Mcp\McpRedirectUris;
@@ -59,6 +61,7 @@ class AppServiceProvider extends ServiceProvider
         NotificationViews::register($this->app);
         $this->app->singleton(DavPayloadCodec::class, PlainDavPayloadCodec::class);
         $this->app->singleton(CspNonce::class);
+        $this->app->singleton(MailImageCache::class, static fn (): MailImageCache => MailImageCache::fromConfig());
         $this->app->singleton(CspFormActions::class);
         $this->app->singleton(EventDispatch::class, function ($app): EventDispatch {
             return new EventDispatch([
@@ -97,6 +100,7 @@ class AppServiceProvider extends ServiceProvider
 
         RtcRoomRateLimiters::register();
         VersionRateLimiters::register();
+        MailImageRateLimiters::register();
         VersionCheckpointBodyLimit::register();
 
         Passport::useClientModel(OauthClient::class);

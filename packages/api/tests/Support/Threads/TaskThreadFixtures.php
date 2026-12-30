@@ -7,6 +7,8 @@ namespace Tests\Support\Threads;
 use App\Models\CalendarInstance;
 use App\Models\ThreadIndex;
 use Illuminate\Testing\TestResponse;
+use Tests\Support\Tasks\TasksJmapResult;
+use Tests\Support\Tasks\TasksOverJmap;
 use Tests\Support\TasksTestFixtures;
 use Tests\Support\WgwInstallFixture;
 use Tests\Support\WgwTestDisks;
@@ -18,7 +20,9 @@ use Tests\Support\WgwTestDisks;
  */
 trait TaskThreadFixtures
 {
+    use TasksOverJmap;
     use TasksTestFixtures;
+    use ThreadsOverJmap;
 
     private const ULID_PREFIX = '01J6Y6M0R2V9GKJ4W1T8Q3';
 
@@ -53,44 +57,40 @@ trait TaskThreadFixtures
     protected function groceries(): string
     {
         $listId = $this->createList('bob', 'Groceries');
-        $this->asUser('bob')->patchJson('/api/v1/tasks/tasklists/'.$listId, ['shareWith' => [
+        $this->tasksAs('bob')->updateTaskList($listId, ['shareWith' => [
             'alice' => ['mayWriteAll' => true],
             'carol' => ['mayWriteAll' => false],
-        ]])->assertOk();
+        ]])->assertSucceeded();
 
         return $listId;
     }
 
     protected function createList(string $username, string $name): string
     {
-        return (string) $this->asUser($username)
-            ->postJson('/api/v1/tasks/tasklists', ['name' => $name])
-            ->assertCreated()
+        return (string) $this->tasksAs($username)->createTaskList(['name' => $name])
+            ->assertSucceeded()
             ->json('id');
     }
 
     protected function createTask(string $username, string $listId, string $title): string
     {
-        return (string) $this->asUser($username)
-            ->postJson('/api/v1/tasks/items', ['title' => $title, 'taskListIds' => [$listId => true]])
-            ->assertCreated()
+        return (string) $this->tasksAs($username)->create(['title' => $title, 'taskListIds' => [$listId => true]])
+            ->assertSucceeded()
             ->json('id');
     }
 
     /** Move a task through the REST API (PUT with another list), as the web app does. */
-    protected function moveTask(string $username, string $taskId, string $targetListId, string $title = 'Milk'): TestResponse
+    protected function moveTask(string $username, string $taskId, string $targetListId, string $title = 'Milk'): TasksJmapResult
     {
-        $etag = $this->asUser($username)->getJson('/api/v1/tasks/items/'.$taskId)->assertOk()->headers->get('ETag');
+        $etag = $this->tasksAs($username)->task($taskId)->assertSucceeded()->json('etag');
 
-        return $this->asUser($username)
-            ->withHeader('If-Match', (string) $etag)
-            ->putJson('/api/v1/tasks/items/'.$taskId, ['title' => $title, 'taskListIds' => [$targetListId => true]]);
+        return $this->tasksAs($username)->replace($taskId, ['title' => $title, 'taskListIds' => [$targetListId => true]], (string) $etag);
     }
 
     /** The list id $username sees for the list named $name. */
     protected function listIdFor(string $username, string $name): string
     {
-        foreach ((array) $this->asUser($username)->getJson('/api/v1/tasks/tasklists')->assertOk()->json('list') as $list) {
+        foreach ((array) $this->tasksAs($username)->taskLists()->assertSucceeded()->json('list') as $list) {
             if (($list['name'] ?? null) === $name) {
                 return (string) $list['id'];
             }
@@ -116,11 +116,13 @@ trait TaskThreadFixtures
     }
 
     /**
+     * ThreadEntry/set create on the task's thread; `id` is the creation id (a ULID).
+     *
      * @param  array<string, mixed>  $extra
      */
-    protected function comment(string $username, string $taskId, string $body, array $extra = []): TestResponse
+    protected function comment(string $username, string $taskId, string $body, array $extra = []): TasksJmapResult
     {
-        return $this->asUser($username)->postJson($this->threadUrl($taskId, 'entries'), ['id' => $extra['id'] ?? $this->ulid(), 'body' => $body, ...$extra]);
+        return $this->taskThread($username)->post('task', $taskId, ['id' => $extra['id'] ?? $this->ulid(), 'body' => $body, ...$extra]);
     }
 
     /**
@@ -128,12 +130,15 @@ trait TaskThreadFixtures
      */
     protected function entries(string $username, string $taskId): array
     {
-        return (array) $this->asUser($username)->getJson($this->threadUrl($taskId, 'entries'))->assertOk()->json('list');
+        return (array) $this->taskThread($username)->entries('task', $taskId)->assertSucceeded()->json('list');
     }
 
-    protected function threadUrl(string $taskId, string $suffix, string $type = 'task'): string
+    /** A thread client for $username, with one token per user. */
+    protected function taskThread(string $username): ThreadsJmapClient
     {
-        return '/api/v1/threads/'.$type.'/'.rawurlencode($taskId).'/'.$suffix;
+        $this->tokens[$username] ??= $this->issueBearerTokenFor($username);
+
+        return $this->threadsAs($username, $this->tokens[$username]);
     }
 
     protected function entryCount(): int

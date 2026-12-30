@@ -4,6 +4,7 @@ import { IconButton } from "@/button/src/icon-button";
 import { Dialog, DialogContent, DialogTitle } from "@/ui/dialog";
 import { chatUiLabels } from "@/chat-ui/src/chat-labels";
 import { fetchFileContentByNodeId } from "@/lib/api/wgw/file-content";
+import { pendingChatImage } from "@/lib/chat/pending-chat-images";
 import type { ChatAttachment, ChatImageLoader } from "@/lib/models/chat-types";
 import "@/chat-ui/src/chat-images.css";
 
@@ -18,14 +19,16 @@ export const ChatImageLoaderProvider = ChatImageLoaderContext.Provider;
 type LoadedImage = { status: "loading" } | { status: "ready"; url: string } | { status: "failed" };
 
 /** Reads one image into a blob URL, revoked when the tile goes away. */
-function useChatImageUrl(nodeId: string): LoadedImage {
+function useChatImageUrl({ nodeId, blobId }: ChatAttachment): LoadedImage {
   const load = useContext(ChatImageLoaderContext);
   const [state, setState] = useState<LoadedImage>({ status: "loading" });
   useEffect(() => {
     const controller = new AbortController();
     let url: string | null = null;
     setState({ status: "loading" });
-    load(nodeId, controller.signal).then(
+    // The sender's own image before the server stored it: read from the file in this tab.
+    const pending = nodeId ? undefined : pendingChatImage(blobId);
+    (pending ? Promise.resolve(pending) : load(nodeId, controller.signal)).then(
       (blob) => {
         if (controller.signal.aborted) return;
         url = URL.createObjectURL(blob);
@@ -39,8 +42,13 @@ function useChatImageUrl(nodeId: string): LoadedImage {
       controller.abort();
       if (url) URL.revokeObjectURL(url);
     };
-  }, [load, nodeId]);
+  }, [load, nodeId, blobId]);
   return state;
+}
+
+/** A stable key: the node once stored, the upload before that. */
+function attachmentKey(attachment: ChatAttachment): string {
+  return attachment.nodeId || attachment.blobId || attachment.name;
 }
 
 function ChatImageTile({
@@ -53,7 +61,7 @@ function ChatImageTile({
   more: number;
   onOpen: () => void;
 }) {
-  const image = useChatImageUrl(attachment.nodeId);
+  const image = useChatImageUrl(attachment);
   if (image.status === "failed") {
     return (
       <div
@@ -76,7 +84,13 @@ function ChatImageTile({
       disabled={image.status !== "ready"}
     >
       {image.status === "ready" ? (
-        <img className="chat-message-images__img" src={image.url} alt={attachment.name} />
+        <img
+          className="chat-message-images__img"
+          src={image.url}
+          alt={attachment.name}
+          loading="lazy"
+          decoding="async"
+        />
       ) : null}
       {image.status === "ready" && more === 0 ? (
         <span className="chat-message-images__zoom" aria-hidden>
@@ -144,7 +158,7 @@ function ChatImageViewer({
           }}
         >
           {attachment ? (
-            <ChatImageViewerBody key={attachment.nodeId} attachment={attachment} />
+            <ChatImageViewerBody key={attachmentKey(attachment)} attachment={attachment} />
           ) : null}
           {many ? (
             <>
@@ -171,12 +185,18 @@ function ChatImageViewer({
 }
 
 function ChatImageViewerBody({ attachment }: { attachment: ChatAttachment }) {
-  const image = useChatImageUrl(attachment.nodeId);
+  const image = useChatImageUrl(attachment);
   if (image.status === "failed") {
     return <p className="chat-image-viewer__unavailable">{chatUiLabels.imageUnavailable}</p>;
   }
   return image.status === "ready" ? (
-    <img className="chat-image-viewer__img" src={image.url} alt={attachment.name} />
+    <img
+      className="chat-image-viewer__img"
+      src={image.url}
+      alt={attachment.name}
+      loading="eager"
+      decoding="async"
+    />
   ) : (
     <div className="chat-image-viewer__loading" aria-busy="true" />
   );
@@ -193,7 +213,7 @@ export function ChatMessageImages({ attachments }: { attachments: readonly ChatA
       <div className="chat-message-images" data-count={Math.min(attachments.length, GRID_TILES)}>
         {shown.map((attachment, index) => (
           <ChatImageTile
-            key={attachment.nodeId}
+            key={attachmentKey(attachment)}
             attachment={attachment}
             more={index === shown.length - 1 ? more : 0}
             onOpen={() => setOpen(index)}

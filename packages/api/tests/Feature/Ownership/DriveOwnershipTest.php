@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Ownership;
 
+use App\Models\CollabUpdateLogEntry;
 use App\Models\DriveFolderDownloadTicket;
 use App\Models\DriveShare;
 use App\Models\DriveShareGrant;
@@ -14,6 +15,8 @@ use App\Models\JmapDownloadTicket;
 use App\Models\User;
 use App\Services\Auth\JwtTokenService;
 use App\Services\Auth\RefreshTokenRepository;
+use App\Services\Collab\DocCollabDocumentService;
+use App\Services\Collab\Log\CollabUpdateLog;
 use App\Services\Jmap\FileNodes\FileNodeIndexService;
 use App\Services\Jmap\JmapCapabilities;
 use App\Services\Versions\WriteActor;
@@ -33,6 +36,7 @@ use Tests\Support\Ownership\OwnershipPrincipals;
 use Tests\Support\Ownership\OwnershipSuite;
 use Tests\Support\Ownership\OwnershipWorld;
 use Tests\Support\Ownership\Scope;
+use Tests\Support\SendsCollabLog;
 use Tests\Support\SendsFramedCollaboration;
 use Tests\Support\WgwDatabaseTestCase;
 use Tests\Support\WgwTestDisks;
@@ -59,17 +63,18 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
 {
     use OwnershipAssertions;
     use OwnershipWorld;
+    use SendsCollabLog;
     use SendsFramedCollaboration;
 
     private const USING = [JmapCapabilities::CORE, JmapCapabilities::FILENODE];
 
     /** Reads addressed by path, node id, or blob id: allowed when the actor can view the target. */
     private const READ_OPS = [
-        'GET /files',
         'GET /files/children',
         'GET /files/content',
         'GET /files/node',
         'GET /files/collaboration',
+        'GET /files/collaboration/archive',
         'POST /files/rooms',
         'POST /files/star',
         'DELETE /files/star',
@@ -98,19 +103,26 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
         'GET /files/content' => ['traversal', 'encoded-traversal', 'owner-tree', 'sibling-prefix'],
         'GET /files/collaboration' => ['traversal', 'sibling-prefix'],
         'PUT /files/collaboration' => ['traversal', 'sibling-prefix'],
+        'POST /files/collaboration/updates' => ['traversal', 'sibling-prefix'],
+        'GET /files/collaboration/archive' => ['traversal', 'sibling-prefix'],
         'POST /files/rooms' => ['traversal'],
         'POST /files/download-tickets' => ['traversal', 'encoded-traversal', 'owner-tree', 'sibling-prefix'],
     ];
 
     private const TRAVERSAL = ['traversal', 'encoded-traversal', 'owner-tree', 'sibling-prefix'];
 
-    private const COLLAB_OPS = ['GET /files/collaboration', 'PUT /files/collaboration'];
+    private const COLLAB_OPS = ['GET /files/collaboration', 'PUT /files/collaboration', 'POST /files/collaboration/updates', 'GET /files/collaboration/archive'];
+
+    /** Collab writes: the full save and the log append (#2446). */
+    private const COLLAB_WRITE_OPS = ['PUT /files/collaboration', 'POST /files/collaboration/updates'];
 
     private const LEVEL_OPS = [
         'GET /files/children',
         'GET /files/content',
         'GET /files/collaboration',
         'PUT /files/collaboration',
+        'POST /files/collaboration/updates',
+        'GET /files/collaboration/archive',
     ];
 
     private const SET_VARIANTS = ['content', 'rename', 'destroy', 'create-child'];
@@ -125,12 +137,13 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
 
     /** Every REST operation of this suite, for the anonymous rows. */
     private const REST_OPS = [
-        'GET /files',
         'GET /files/children',
         'GET /files/content',
         'GET /files/node',
         'GET /files/collaboration',
         'PUT /files/collaboration',
+        'POST /files/collaboration/updates',
+        'GET /files/collaboration/archive',
         'GET /files/shared-with-me',
         'GET /files/shares',
         'POST /files/shares',
@@ -219,7 +232,9 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
                     }
                     $cases[] = OwnershipCase::of($op, $actor, $scope, self::readOutcome($level));
                 }
-                $cases[] = OwnershipCase::of('PUT /files/collaboration', $actor, $scope, self::writeOutcome($level, 'edit'));
+                foreach (self::COLLAB_WRITE_OPS as $op) {
+                    $cases[] = OwnershipCase::of($op, $actor, $scope, self::writeOutcome($level, 'edit'));
+                }
                 foreach (self::VERSION_OPS as $op) {
                     $cases[] = OwnershipCase::of($op, $actor, $scope, self::historyOutcome($level));
                 }
@@ -316,7 +331,7 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
         foreach ([[Scope::UserToActorRead, 'level-comment'], [Scope::UserToActorWrite, 'level-full']] as [$scope, $variant]) {
             $level = self::levelOf($scope, $variant);
             foreach (self::LEVEL_OPS as $op) {
-                $outcome = $op === 'PUT /files/collaboration' ? self::writeOutcome($level, 'edit') : self::readOutcome($level);
+                $outcome = in_array($op, self::COLLAB_WRITE_OPS, true) ? self::writeOutcome($level, 'edit') : self::readOutcome($level);
                 $cases[] = OwnershipCase::of($op, $member, $scope, $outcome)->variant($variant);
             }
             foreach (self::SET_VARIANTS as $setVariant) {
@@ -584,12 +599,13 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
         }
 
         match ($case->operation) {
-            'GET /files' => $this->runSearch($case, $target),
             'GET /files/children' => $this->runChildren($case, $target),
             'GET /files/content' => $this->runContent($case, $target),
             'GET /files/node' => $this->runNodeLocate($case, $target),
             'GET /files/collaboration' => $this->runCollabRead($case, $target),
             'PUT /files/collaboration' => $this->runCollabWrite($case, $target),
+            'POST /files/collaboration/updates' => $this->runCollabAppend($case, $target),
+            'GET /files/collaboration/archive' => $this->runCollabArchive($case, $target),
             'POST /files/rooms' => $this->runRoom($case, $target),
             'POST /files/star', 'DELETE /files/star' => $this->runStar($case, $target),
             'GET /files/starred' => $this->runStarred($case, $target),
@@ -1008,7 +1024,6 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
             '{versionId}' => str_repeat('0', 26),
         ]);
         $query = match ($route) {
-            '/files' => '?search=doc',
             '/files/shares/by-principal' => '?principal=dave',
             '/files/shares/principals' => '?query=a',
             '/files/shared-with-me', '/files/shares', '/files/starred' => '',
@@ -1152,22 +1167,6 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
     /**
      * @param  array<string, mixed>  $target
      */
-    private function runSearch(OwnershipCase $case, array $target): void
-    {
-        $response = $this->requestAs($case->actor, 'GET', '/files?search='.rawurlencode('doc-'.$case->scope->value));
-        $response->assertOk();
-        $paths = array_map('strval', array_column((array) $response->json('data.files'), 'path'));
-        if ($case->outcome === Outcome::Allowed) {
-            $this->assertContains($target['doc'], $paths, $case->key());
-
-            return;
-        }
-        $this->assertIdsAbsent([$target['doc']], $paths, $case->key());
-    }
-
-    /**
-     * @param  array<string, mixed>  $target
-     */
     private function runChildren(OwnershipCase $case, array $target): void
     {
         if ($case->variant === 'drive-roots') {
@@ -1291,6 +1290,63 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
         );
         $this->assertTargetHidden($response, $target, $case);
         $this->assertRestOutcome($response, $case);
+    }
+
+    /**
+     * #2446: a log append, with the phase setting on. A denied append leaves
+     * the files and the log as they were.
+     *
+     * @param  array<string, mixed>  $target
+     */
+    private function runCollabAppend(OwnershipCase $case, array $target): void
+    {
+        config(['wgw.collab.epochs' => true]);
+        $path = $this->pathFor($case, $target, true);
+        $send = fn (): TestResponse => $this->sendLog(
+            'POST',
+            '/api/v1/files/collaboration/updates?path='.rawurlencode($path),
+            self::logFrame(['epoch' => 'e0'], "\x02update"),
+            $this->headersFor($case->actor),
+        );
+
+        if ($case->outcome === Outcome::Allowed) {
+            $this->assertRestOutcome($send(), $case);
+            $this->assertSame(1, CollabUpdateLogEntry::query()->count(), $case->key().': append did not land.');
+
+            return;
+        }
+        $response = $this->assertUnchanged(
+            fn () => [$this->ownerSnapshot($target), CollabUpdateLogEntry::query()->count()],
+            $send,
+            $case->key(),
+        );
+        $this->assertTargetHidden($response, $target, $case);
+        $this->assertRestOutcome($response, $case);
+    }
+
+    /**
+     * #2446: the owner's document has an archived epoch `e0` holding its base.
+     *
+     * @param  array<string, mixed>  $target
+     */
+    private function runCollabArchive(OwnershipCase $case, array $target): void
+    {
+        $log = app(CollabUpdateLog::class);
+        $documentId = app(DocCollabDocumentService::class)->logDocumentId(ltrim((string) $target['doc'], '/'));
+        $this->assertNotNull($documentId, $case->key());
+        $log->append($documentId, 'e0', "\x02owner edit", strlen((string) $target['yjs']));
+        $log->compact($documentId, 'e0', 'e0000000000000001', 1, (string) $target['yjs'], sha1('next'), 0);
+
+        $response = $this->requestAs($case->actor, 'GET', '/files/collaboration/archive?path='.rawurlencode($this->pathFor($case, $target, true)).'&epoch=e0');
+        if ($case->outcome !== Outcome::Allowed) {
+            $this->assertTargetHidden($response, $target, $case);
+        }
+        $this->assertRestOutcome($response, $case);
+        if ($case->outcome === Outcome::Allowed) {
+            $frame = self::readLogFrame($this->bodyOf($response));
+            $this->assertSame($target['yjs'], $frame['base'], $case->key());
+            $this->assertSame(["\x02owner edit"], $frame['entries'], $case->key());
+        }
     }
 
     /**

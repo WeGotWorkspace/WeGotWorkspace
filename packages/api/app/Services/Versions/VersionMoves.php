@@ -77,6 +77,20 @@ final class VersionMoves
         };
     }
 
+    /**
+     * #2446: the document a save swap's temp file is about to replace, found
+     * through the ledger (the node renamed away to its temp name), or null.
+     * Read before {@see afterMove()} consumes the ledger row.
+     */
+    public function swappedDocument(string $fromKey, string $toKey): ?JmapFileNode
+    {
+        if (! self::isSwapTempName($fromKey) || $this->liveFile($toKey) !== null) {
+            return null;
+        }
+
+        return $this->documentAt($toKey, true);
+    }
+
     /** The live file that a move onto `$toKey` replaces: the node there, or a swap's ledger row. */
     private function documentAt(string $toKey, bool $saveSwap): ?JmapFileNode
     {

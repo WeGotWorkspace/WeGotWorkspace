@@ -6,7 +6,7 @@ import {
   recurrencePresetToRule,
   recurrenceRulesEqual,
 } from "@/calendar-core/src/calendar-recurrence-presets";
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/datetime/temporal";
 
 describe("nthWeekdayOfMonth", () => {
   it("returns 1–4 or last (-1)", () => {

@@ -11,6 +11,8 @@ use App\Services\Collab\CollabExternalWrite;
 use App\Services\Tasks\TaskTextFields;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\SendsFramedCollaboration;
+use Tests\Support\Tasks\TasksJmapResult;
+use Tests\Support\Tasks\TasksOverJmap;
 use Tests\Support\TasksTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
@@ -21,6 +23,7 @@ use Tests\Support\WgwDatabaseTestCase;
 final class TaskTextCollaborationTest extends WgwDatabaseTestCase
 {
     use SendsFramedCollaboration;
+    use TasksOverJmap;
     use TasksTestFixtures;
 
     private const STATE = "\x00\x01\x02\xff";
@@ -238,10 +241,8 @@ final class TaskTextCollaborationTest extends WgwDatabaseTestCase
             $this->save('Plan', 'Typed meanwhile', ['If-Match' => $stateTag])->assertNoContent();
         });
 
-        $this->withBearer($this->issueBearerTokenFor('bob'))
-            ->withHeader('If-Match', $staleEtag)
-            ->patchJson($this->taskUrl(), ['workflowStatus' => 'completed'])
-            ->assertStatus(412);
+        $this->tasksAs('bob')->patch($this->taskId, ['workflowStatus' => 'completed'], $staleEtag)
+            ->assertSetError('wgw:etagMismatch');
         $this->assertTrue($interleaved);
         $this->assertSame('Typed meanwhile', $this->readText()->json('description'));
 
@@ -274,16 +275,12 @@ final class TaskTextCollaborationTest extends WgwDatabaseTestCase
         ])->assertNoContent();
         $sourceId = (int) CalendarObject::query()->where('uri', self::OBJECT_URI)->value('id');
         $this->assertSame(1, TaskYjsState::query()->where('calendar_object_id', $sourceId)->count());
-        $workId = (string) $this->withBearer($this->issueBearerTokenFor('bob'))
-            ->postJson('/api/v1/tasks/tasklists', ['name' => 'Work'])
-            ->assertCreated()
+        $workId = (string) $this->tasksAs('bob')->createTaskList(['name' => 'Work'])
+            ->assertSucceeded()
             ->json('id');
         $etag = (string) $this->showTask()->json('etag');
 
-        $this->withBearer($this->issueBearerTokenFor('bob'))
-            ->withHeader('If-Match', $etag)
-            ->putJson($this->taskUrl(), ['taskListIds' => [$workId => true], 'title' => 'Plan', 'description' => 'Typed'])
-            ->assertOk()
+        $this->tasksAs('bob')->replace($this->taskId, ['taskListIds' => [$workId => true], 'title' => 'Plan', 'description' => 'Typed'], $etag)
             ->assertJsonPath('taskListId', $workId);
         $this->flushHeaders();
 
@@ -310,15 +307,9 @@ final class TaskTextCollaborationTest extends WgwDatabaseTestCase
         $this->firstSave('First', 'Typed')->assertNoContent();
 
         $this->taskId = 'multi#multi-second';
-        $this->withBearer($this->issueBearerTokenFor('bob'))
-            ->withHeader('If-Match', $staleEtag)
-            ->deleteJson($this->taskUrl())
-            ->assertStatus(412);
+        $this->tasksAs('bob')->delete($this->taskId, $staleEtag)->assertSetError('wgw:etagMismatch');
 
-        $this->withBearer($this->issueBearerTokenFor('bob'))
-            ->withHeader('If-Match', (string) $this->showTask()->json('etag'))
-            ->deleteJson($this->taskUrl())
-            ->assertNoContent();
+        $this->tasksAs('bob')->delete($this->taskId, (string) $this->showTask()->json('etag'))->assertSucceeded();
         $this->taskId = 'multi#multi-first';
         $this->assertSame('Typed', $this->readText()->json('description'));
         $this->readState()->assertOk();
@@ -338,18 +329,14 @@ final class TaskTextCollaborationTest extends WgwDatabaseTestCase
         // The first task's text save lands between the delete's lookup and its lock.
         $this->taskId = 'pair#'.$first;
         $this->interleave(fn () => $this->save('First', 'Typed meanwhile', ['If-Match' => $this->stateTag()])->assertNoContent());
-        $this->withBearer($this->issueBearerTokenFor('bob'))
-            ->withHeader('If-Match', $etag)
-            ->deleteJson('/api/v1/tasks/items/'.rawurlencode('pair#second-of-two'))
-            ->assertStatus(412);
+        $this->tasksAs('bob')->delete('pair#second-of-two', $etag)
+            ->assertSetError('wgw:etagMismatch');
         $this->flushHeaders();
         $this->assertSame('Typed meanwhile', $this->readText()->json('description'));
 
         $etag = (string) $this->showTask()->json('etag');
-        $this->withBearer($this->issueBearerTokenFor('bob'))
-            ->withHeader('If-Match', $etag)
-            ->deleteJson('/api/v1/tasks/items/'.rawurlencode('pair#second-of-two'))
-            ->assertNoContent();
+        $this->tasksAs('bob')->delete('pair#second-of-two', $etag)
+            ->assertSucceeded();
         $this->flushHeaders();
         $this->assertSame('Typed meanwhile', $this->readText()->json('description'));
         $this->assertSame([$first], TaskYjsState::query()->pluck('vtodo_uid')->all());
@@ -376,10 +363,7 @@ final class TaskTextCollaborationTest extends WgwDatabaseTestCase
         $etag = (string) $this->showTask()->json('etag');
 
         $this->taskId = 'pair#no-such-uid';
-        $this->withBearer($this->issueBearerTokenFor('bob'))
-            ->withHeader('If-Match', $etag)
-            ->deleteJson($this->taskUrl())
-            ->assertNotFound();
+        $this->tasksAs('bob')->delete($this->taskId, $etag)->assertSetError('notFound');
         $this->readState()->assertNotFound();
 
         $this->assertSame($before, (string) CalendarObject::query()->where('uri', 'pair.ics')->firstOrFail()->calendardata);
@@ -452,9 +436,9 @@ final class TaskTextCollaborationTest extends WgwDatabaseTestCase
         return $this->withBearer($this->issueBearerTokenFor($user))->get($this->textUrl($this->taskId).'?format=yjs');
     }
 
-    private function showTask(): TestResponse
+    private function showTask(): TasksJmapResult
     {
-        return $this->withBearer($this->issueBearerTokenFor('bob'))->getJson($this->taskUrl())->assertOk();
+        return $this->tasksAs('bob')->task($this->taskId)->assertSucceeded();
     }
 
     /**
@@ -463,10 +447,7 @@ final class TaskTextCollaborationTest extends WgwDatabaseTestCase
     private function patchTask(array $patch): void
     {
         $etag = (string) $this->showTask()->json('etag');
-        $this->withBearer($this->issueBearerTokenFor('bob'))
-            ->withHeader('If-Match', $etag)
-            ->patchJson($this->taskUrl(), $patch)
-            ->assertOk();
+        $this->tasksAs('bob')->patch($this->taskId, $patch, $etag)->assertSucceeded();
     }
 
     private function stateTag(): string
@@ -477,15 +458,13 @@ final class TaskTextCollaborationTest extends WgwDatabaseTestCase
     private function sharedList(bool $write): string
     {
         $this->seedSharedTeamForEveryone();
-        $listId = (string) $this->withBearer($this->issueBearerTokenFor('bob'))
-            ->postJson('/api/v1/tasks/tasklists', ['name' => 'Team'])
-            ->assertCreated()
+        $listId = (string) $this->tasksAs('bob')->createTaskList(['name' => 'Team'])
+            ->assertSucceeded()
             ->json('id');
-        $this->withBearer($this->issueBearerTokenFor('bob'))
-            ->patchJson('/api/v1/tasks/tasklists/'.$listId, [
-                'shareWith' => ['carol' => $write ? ['mayWriteAll' => true] : ['mayReadItems' => true]],
-            ])
-            ->assertOk();
+        $this->tasksAs('bob')->updateTaskList($listId, [
+            'shareWith' => ['carol' => $write ? ['mayWriteAll' => true] : ['mayReadItems' => true]],
+        ])
+            ->assertSucceeded();
 
         return $listId;
     }
@@ -493,11 +472,6 @@ final class TaskTextCollaborationTest extends WgwDatabaseTestCase
     private function object(): CalendarObject
     {
         return CalendarObject::query()->where('uri', self::OBJECT_URI)->firstOrFail();
-    }
-
-    private function taskUrl(): string
-    {
-        return '/api/v1/tasks/items/'.rawurlencode($this->taskId);
     }
 
     private function textUrl(string $taskId): string

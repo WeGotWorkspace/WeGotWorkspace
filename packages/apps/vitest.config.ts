@@ -1,6 +1,6 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 import { storybookTest } from "@storybook/addon-vitest/vitest-plugin";
 import { playwright } from "@vitest/browser-playwright";
 import tailwindcss from "@tailwindcss/vite";
@@ -61,6 +61,7 @@ export default defineConfig({
           name: "unit",
           environment: "node",
           include: ["src/**/*.test.ts", "scripts/**/*.test.mjs"],
+          exclude: [...configDefaults.exclude, "src/**/*.browser.test.ts"],
           execArgv: nodeWebStorageExecArgv,
           // lib/offline reads and seeds collab documents through the editor (#2116).
           setupFiles: [
@@ -89,6 +90,26 @@ export default defineConfig({
             path.resolve(__dirname, "src/editor-view-leak-guard.ts"),
             path.resolve(__dirname, "src/memory-tab-responders-guard.ts"),
           ],
+        },
+      },
+      {
+        resolve: {
+          alias: {
+            "@": path.resolve(__dirname, "src"),
+          },
+        },
+        test: {
+          // Unit tests that need a real browser API Node lacks, such as the built-in
+          // Temporal (#3264). Same Chromium as the Storybook project.
+          name: "browser",
+          include: ["src/**/*.browser.test.ts"],
+          browser: {
+            enabled: true,
+            headless: true,
+            screenshotFailures: false,
+            provider: playwright(),
+            instances: [{ browser: "chromium" }],
+          },
         },
       },
       {

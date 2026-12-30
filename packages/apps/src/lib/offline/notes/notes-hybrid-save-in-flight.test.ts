@@ -41,7 +41,7 @@ vi.mock("@/lib/api/wgw/notes", async (importOriginal) => {
 vi.mock("@/lib/offline/core/browser-online", () => ({
   readBrowserOnline: vi.fn(() => true),
   getConnectivitySnapshot: vi.fn(() => true),
-  isFetchNetworkError: vi.fn(() => false),
+  isServerUnreachableError: vi.fn(() => false),
   subscribeBrowserOnline: vi.fn(() => () => undefined),
 }));
 

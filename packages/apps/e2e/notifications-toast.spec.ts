@@ -1,6 +1,14 @@
 import { expect, test, type BrowserContext, type Page } from "./helpers/live-test";
 import {
-  API,
+  inboxRows,
+  isAnyInboxRead,
+  isInboxRead,
+  listedRows,
+  localAckIds,
+  readAckIds,
+  type InboxRow,
+} from "./helpers/notifications-jmap";
+import {
   dmChannel,
   postDm,
   pushConnected,
@@ -55,20 +63,17 @@ async function member(browser: Parameters<typeof signedInContext>[0]): Promise<S
       }
     }).observe(document, { childList: true, subtree: true });
   });
-  const listed: Array<{ id: string; body?: string | null }> = [];
+  const listed: InboxRow[] = [];
   const acked: string[] = [];
   context.on("response", (response) => {
-    const url = new URL(response.url());
-    if (!/\/api\/v1\/notifications$/.test(url.pathname) || !url.searchParams.has("unread")) return;
+    if (!isInboxRead(response.request())) return;
     void response
       .json()
-      .then((payload: { list?: typeof listed }) => listed.push(...(payload.list ?? [])))
+      .then((payload: unknown) => listed.push(...listedRows(payload)))
       .catch(() => undefined);
   });
   context.on("request", (request) => {
-    if (request.method() === "POST" && /\/notifications\/local-ack$/.test(request.url())) {
-      acked.push(...((request.postDataJSON() as { ids?: string[] } | null)?.ids ?? []));
-    }
+    acked.push(...(localAckIds(request) ?? []));
   });
   return {
     context,
@@ -194,32 +199,20 @@ test("clicking the toast opens the DM and marks the row read", async ({ browser 
     const toast = toastFor(tabA, text);
     await expect(toast).toBeVisible({ timeout: TOAST_BOUND_MS });
 
-    const perRowAcks: string[] = [];
+    const readAcks: string[][] = [];
     tabA.on("request", (request) => {
-      if (
-        request.method() === "POST" &&
-        /\/notifications\/(?!ack$|local-ack$)[^/]+\/ack$/.test(request.url())
-      ) {
-        perRowAcks.push(request.url());
-      }
+      const ids = readAckIds(request);
+      if (ids) readAcks.push(ids);
     });
-    // One batched read ack carries the row (#2154).
-    const read = tabA.waitForRequest(
-      (request) =>
-        request.method() === "POST" &&
-        /\/notifications\/ack$/.test(request.url()) &&
-        ((request.postDataJSON() as { ids?: string[] } | null)?.ids?.includes(rowId) ?? false),
-    );
+    // One batched read ack (`Notification/set`) carries the row (#2154).
+    const read = tabA.waitForRequest((request) => readAckIds(request)?.includes(rowId) ?? false);
     await toast.getByRole("button").click();
     await read;
-    expect(perRowAcks).toEqual([]);
+    expect(readAcks).toEqual([[rowId]]);
     await expect(tabA).toHaveURL(/\/meet\/dms\/admin$/);
     await expect(tabA.getByText(text).first()).toBeVisible();
 
-    const unread = await setup.context.request.get(`${API}/api/v1/notifications?unread=1`, {
-      headers: { Authorization: `Bearer ${setup.memberToken}` },
-    });
-    const list = ((await unread.json()) as { list: Array<{ id: string }> }).list;
+    const list = await inboxRows(setup.context.request, setup.memberToken, { unread: true });
     expect(list.map((row) => row.id)).not.toContain(rowId);
   } finally {
     await setup.context.close();
@@ -268,8 +261,8 @@ test("a DM that arrived while every tab was hidden does not toast when it loads 
     await setHidden(tabA, true);
     // A throttled or frozen background tab: no inbox fetch reaches the server while away.
     let away = true;
-    await setup.context.route(/\/api\/v1\/notifications\?/, (route) =>
-      away ? route.abort() : route.continue(),
+    await setup.context.route(/\/api\/v1\/jmap$/, (route) =>
+      away && isAnyInboxRead(route.request()) ? route.abort() : route.continue(),
     );
 
     const text = `while away ${Date.now()}`;

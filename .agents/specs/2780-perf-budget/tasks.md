@@ -13,10 +13,10 @@ Do not record chunk completion here. The GitHub issue and the test or file that 
 | id | issue | owner / agent | skill | key paths | verify command |
 |----|-------|---------------|-------|-----------|----------------|
 | `chunk-bundle` | #2781 | builder | testing | `tools/bundle-size-ratchet.mjs`, `tools/bundle-size-baseline.json`, `.github/workflows/ci.yml` (`build` job), `.github/CODEOWNERS` | `pnpm run build && pnpm run check:bundle-size && tools/node-test.sh tools/bundle-size-ratchet.test.mjs` |
-| `chunk-harness` | #2782 | builder | testing | `tools/perf/seed.mjs`, `tools/perf/serve-gzip.mjs`, `tools/perf/lighthouse-run.mjs` | `node tools/perf/lighthouse-run.mjs --runs 3 --pages login,home` |
-| `chunk-lighthouse` | #2782 | builder | testing | `.github/workflows/perf-budget.yml`, `tools/perf/lighthouse-ratchet.mjs`, `tools/perf/lighthouse-baseline.json` | `tools/node-test.sh tools/perf/lighthouse-ratchet.test.mjs` + `workflow_dispatch` run |
+| `chunk-harness` | #3276 | builder | testing | `tools/perf/seed.mjs`, `tools/perf/serve-gzip.mjs`, `tools/perf/lighthouse-run.mjs`, `tools/perf/ready-run.mjs`, `tools/perf/pages.mjs`, `tools/perf/run.sh` | `PERF_RUNS=3 PERF_PAGES=login,home pnpm run perf` |
+| `chunk-lighthouse` | #3276 | builder | testing | `.github/workflows/perf-budget.yml`, `tools/perf/budget.mjs`, `tools/perf/budget-rules.mjs`, `tools/perf/lighthouse-baseline.json`, `tools/perf/ready-baseline.json` | `tools/node-test.sh tools/perf/budget-rules.test.mjs tools/perf/budget.test.mjs` + a `run-perf` run |
 | `chunk-idle` | #2783 | builder | testing | `tools/perf/idle-trace.mjs`, `tools/perf/trace-summary.mjs`, `tools/perf/idle-ratchet.mjs`, `tools/perf/idle-baseline.json` | `tools/node-test.sh tools/perf/trace-summary.test.mjs tools/perf/idle-ratchet.test.mjs` + `workflow_dispatch` run |
-| `chunk-gate` | #2782, #2783 | builder | testing | `tools/perf/*-baseline.json`, `.agents/POLICY.md`, `.github/CODEOWNERS` | `node tools/perf/lighthouse-ratchet.mjs check && node tools/perf/idle-ratchet.mjs check` |
+| `chunk-gate` | #3276, #2783 | builder | testing | `tools/perf/*-baseline.json`, `.agents/POLICY.md` | `node tools/perf/budget.mjs check <nightly results> --gate && node tools/perf/idle-ratchet.mjs check` |
 
 ## Hot spots (each its own Task; re-measure with the harness, lower the baselines in the same PR once the ratchets exist)
 

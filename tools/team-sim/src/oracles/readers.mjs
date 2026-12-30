@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { USING, jmap1 } from "../client/jmap.mjs";
+import { USING, getTask, jmap1, threadEntries } from "../client/jmap.mjs";
 import { baseName, parentOf } from "../actors/api/paths.mjs";
 
 const sha = (s) => createHash("sha256").update(s).digest("hex").slice(0, 16);
@@ -46,19 +46,16 @@ export function createReaders({ client, origin }) {
       return readers.message(p, o);
     },
     async task(p, o) {
-      const res = await c(p).request("GET", `/api/v1/tasks/items/${encodeURIComponent(o.ids.taskId)}`);
-      if (gone(res)) return absent;
-      if (!res.ok) throw new Error(`task HTTP ${res.status}`);
-      const t = res.json;
-      const state = { title: t.title, status: t.workflowStatus ?? null, due: t.due ?? null };
+      const t = await getTask(c(p), p, o.ids.taskId, ["title", "progress", "due"]);
+      if (!t) return absent;
+      const state = { title: t.title, status: t.progress ?? null, due: t.due ?? null };
       const want = { done: "completed", archived: "cancelled" }[o.status];
       return { state, mismatch: want && state.status !== want ? `status is ${state.status}, expected ${want}` : undefined };
     },
     async note(p, o) {
-      const res = await c(p).request("GET", `/api/v1/notes/items/${encodeURIComponent(o.ids.noteId)}`);
-      if (gone(res)) return absent;
-      if (!res.ok) throw new Error(`note HTTP ${res.status}`);
-      return { state: { title: res.json.title, body: sha(res.json.body ?? ""), status: res.json.status ?? null } };
+      const [note] = (await jmap1(c(p), USING.notes, "Note/get", { accountId: p, ids: [o.ids.noteId] })).list ?? [];
+      if (!note) return absent;
+      return { state: { title: note.title, body: sha(note.body ?? ""), status: note.status ?? null } };
     },
     async doc(p, o) {
       const res = await c(p).request("GET", `/api/v1/files/content?path=${encodeURIComponent(o.ids.path)}`, { headers: { accept: "*/*" } });
@@ -67,13 +64,12 @@ export function createReaders({ client, origin }) {
       return { state: { content: sha(res.text) } };
     },
     async comment(p, o) {
-      const res = await c(p).request("GET", `/api/v1/files/threads?path=${encodeURIComponent(o.ids.path)}`);
-      if (gone(res)) return absent;
-      if (!res.ok) throw new Error(`threads HTTP ${res.status}`);
-      const t = (res.json.list ?? []).find((x) => x.id === o.ids.threadId);
+      const entries = await threadEntries(c(p), p, "file", o.ids.path);
+      if (!entries) return absent;
+      const t = entries.find((x) => x.id === o.ids.threadId);
       if (!t) return absent;
-      const resolved = !!(t.resolved ?? t.resolvedAt);
-      return { state: { resolved, body: t.body ?? t.comments?.[0]?.body ?? null }, mismatch: o.status === "resolved" && !resolved ? "resolved in the app, open on the server" : undefined };
+      const resolved = !!t.resolved;
+      return { state: { resolved, body: t.body ?? null }, mismatch: o.status === "resolved" && !resolved ? "resolved in the app, open on the server" : undefined };
     },
     async event(p, o) {
       // Every participant reads their own copy over CalDAV by UID: title and start must agree.

@@ -4,21 +4,29 @@ declare(strict_types=1);
 
 namespace App\Services\Jmap\Methods;
 
-use App\Exceptions\ApiHttpException;
 use App\Services\Jmap\JmapAccountStateCodec;
 use App\Services\Jmap\JmapCapabilities;
-use App\Services\Jmap\JmapSetErrors;
+use App\Services\Jmap\Methods\Concerns\ReadsIfMatchArgument;
 use App\Services\Jmap\Methods\Concerns\ValidatesSetArguments;
+use App\Services\Notes\JmapNoteWriter;
 use App\Services\Notes\NoteRepository;
 
 /**
- * Note/set over NoteRepository create/patch/delete (+ optional starred).
+ * Note/set: create, update (fields, a move by `notebookId`, `starred`) and
+ * destroy through {@see JmapNoteWriter}. The top-level ifInState is the
+ * account state (RFC 8620 §5.3). The vendor argument `wgw:ifMatch`
+ * (`{noteId: etag}`) guards each listed update or destroy on its own: a stale
+ * etag refuses only that id with `wgw:etagMismatch`, and the others still apply.
  */
 final class NoteSetMethod implements JmapMethodInterface
 {
+    use ReadsIfMatchArgument;
     use ValidatesSetArguments;
 
-    public function __construct(private readonly NoteRepository $notes) {}
+    public function __construct(
+        private readonly NoteRepository $notes,
+        private readonly JmapNoteWriter $writer,
+    ) {}
 
     public static function name(): string
     {
@@ -40,80 +48,27 @@ final class NoteSetMethod implements JmapMethodInterface
         $oldState = JmapAccountStateCodec::compose($this->notes->notebookSyncTokens($username));
         $this->guardIfInState($args, $oldState);
         [$create, $update, $destroy] = $this->setOperations($args);
+        $ifMatch = self::ifMatchArgument($args['wgw:ifMatch'] ?? null, 'note');
 
-        $created = [];
-        $notCreated = [];
-        foreach ($create as $creationId => $payload) {
-            if (! is_array($payload)) {
-                $notCreated[(string) $creationId] = [
-                    'type' => 'invalidProperties',
-                    'description' => 'Note create entry must be an object.',
-                    'properties' => [],
-                ];
-
-                continue;
-            }
-            try {
-                $note = $this->notes->create($username, $payload);
-                $this->applyStarred($username, (string) $note['id'], $payload);
-                $created[(string) $creationId] = $this->notes->show($username, (string) $note['id']);
-            } catch (ApiHttpException $e) {
-                $notCreated[(string) $creationId] = JmapSetErrors::fromApiException($e);
-            } catch (\Throwable $e) {
-                $notCreated[(string) $creationId] = JmapSetErrors::serverFail($e);
-            }
+        $result = ['created' => [], 'updated' => [], 'destroyed' => [], 'notCreated' => [], 'notUpdated' => [], 'notDestroyed' => []];
+        foreach ($create as $creationId => $note) {
+            [$created, $error] = is_array($note) ? $this->writer->create($username, $note) : [null, self::notAnObject()];
+            self::record($result, 'created', 'notCreated', (string) $creationId, $created, $error);
         }
-
-        $updated = [];
-        $notUpdated = [];
         foreach ($update as $noteId => $patch) {
-            if (! is_array($patch)) {
-                $notUpdated[(string) $noteId] = [
-                    'type' => 'invalidProperties',
-                    'description' => 'Note update entry must be an object.',
-                    'properties' => [],
-                ];
-
-                continue;
-            }
-            try {
-                $fieldPatch = $patch;
-                unset($fieldPatch['starred'], $fieldPatch['etag']);
-                $ifMatch = isset($patch['etag']) && is_string($patch['etag']) && $patch['etag'] !== ''
-                    ? $patch['etag']
-                    : null;
-                if ($fieldPatch !== []) {
-                    // Decision 6: updates require If-Match (etag). Destroy may omit it.
-                    $this->notes->patch(
-                        $username,
-                        (string) $noteId,
-                        $fieldPatch,
-                        $ifMatch,
-                        requirePrecondition: true,
-                    );
-                }
-                $this->applyStarred($username, (string) $noteId, $patch);
-                $updated[(string) $noteId] = null;
-            } catch (ApiHttpException $e) {
-                $notUpdated[(string) $noteId] = JmapSetErrors::fromApiException($e);
-            } catch (\Throwable $e) {
-                $notUpdated[(string) $noteId] = JmapSetErrors::serverFail($e);
-            }
+            $noteId = (string) $noteId;
+            [$updated, $error] = is_array($patch) ? $this->writer->update($username, $noteId, $patch, $ifMatch[$noteId] ?? null) : [null, self::notAnObject()];
+            self::record($result, 'updated', 'notUpdated', $noteId, $updated, $error);
         }
-
-        $destroyed = [];
-        $notDestroyed = [];
         foreach ($destroy as $noteId) {
             if (! is_string($noteId) || $noteId === '') {
                 continue;
             }
-            try {
-                $this->notes->delete($username, $noteId, null, requirePrecondition: false);
-                $destroyed[] = $noteId;
-            } catch (ApiHttpException $e) {
-                $notDestroyed[$noteId] = JmapSetErrors::fromApiException($e);
-            } catch (\Throwable $e) {
-                $notDestroyed[$noteId] = JmapSetErrors::serverFail($e);
+            $error = $this->writer->destroy($username, $noteId, $ifMatch[$noteId] ?? null);
+            if ($error === null) {
+                $result['destroyed'][] = $noteId;
+            } else {
+                $result['notDestroyed'][$noteId] = $error;
             }
         }
 
@@ -121,30 +76,26 @@ final class NoteSetMethod implements JmapMethodInterface
             'accountId' => $username,
             'oldState' => $oldState,
             'newState' => JmapAccountStateCodec::compose($this->notes->notebookSyncTokens($username)),
-            'created' => $created,
-            'updated' => $updated,
-            'destroyed' => $destroyed,
-            'notCreated' => $notCreated,
-            'notUpdated' => $notUpdated,
-            'notDestroyed' => $notDestroyed,
-        ];
+        ] + $result;
     }
 
     /**
-     * @param  array<string, mixed>  $payload
+     * @param  array<string, mixed>  $result
+     * @param  array<string, mixed>|null  $entry
+     * @param  array<string, mixed>|null  $error
      */
-    private function applyStarred(string $username, string $noteId, array $payload): void
+    private static function record(array &$result, string $ok, string $not, string $key, ?array $entry, ?array $error): void
     {
-        if (! array_key_exists('starred', $payload)) {
-            return;
+        if ($error === null) {
+            $result[$ok][$key] = $entry;
+        } else {
+            $result[$not][$key] = $error;
         }
-        if ($payload['starred'] === true) {
-            $this->notes->star($username, $noteId);
+    }
 
-            return;
-        }
-        if ($payload['starred'] === false) {
-            $this->notes->unstar($username, $noteId);
-        }
+    /** @return array<string, mixed> */
+    private static function notAnObject(): array
+    {
+        return ['type' => 'invalidProperties', 'description' => 'Expected a Note object.', 'properties' => []];
     }
 }

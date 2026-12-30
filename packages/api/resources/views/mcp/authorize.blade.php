@@ -20,6 +20,7 @@
         $kindOf = static fn (string $id): string => str_ends_with($id, '.share')
             ? 'share'
             : ((str_ends_with($id, '.read') || $id === 'settings') ? 'read' : 'write');
+        $optIn = \App\Services\Mcp\McpScopes::consentUncheckedByDefault();
         $apps = [];
         foreach ($scopeGroups as $group) {
             $byKind = ['read' => [], 'write' => [], 'share' => []];
@@ -34,7 +35,14 @@
                     $levels[$level] = $granted;
                 }
             }
-            $default = isset($levels['write']) ? 'write' : (isset($levels['read']) ? 'read' : 'none');
+            // The highest of Read & write / Read that holds no opt-in scope (drive.share, mail.send).
+            $default = 'none';
+            foreach (['write', 'read'] as $level) {
+                if (isset($levels[$level]) && array_intersect($levels[$level], $optIn) === []) {
+                    $default = $level;
+                    break;
+                }
+            }
             $apps[] = ['label' => (string) $group['label'], 'levels' => $levels, 'default' => $default, 'ids' => $granted];
         }
     @endphp
@@ -47,7 +55,7 @@
     </div>
     <header class="consent-header-block">
         <h1 class="consent-title">Connect {{ $host }}</h1>
-        <p class="consent-lead">This app wants access to your workspace. What you allow is sent to the assistant’s model; you can revoke it in Settings → Connected assistants.</p>
+        <p class="consent-lead">This app wants access to your workspace. What you allow is sent to the assistant’s model; you can revoke it in Settings → AI assistants.</p>
     </header>
     <form method="post" action="{{ url('/oauth/authorize') }}">
         <input type="hidden" name="auth_token" value="{{ $authToken }}">

@@ -1,9 +1,10 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { registerBuiltinSettings } from "@/settings-core/src/register-builtin-settings";
 import {
   getSettingsPanel,
   panelForApp,
   panelsForNav,
+  preloadSettingsPanel,
   registerPanel,
   registerSlice,
   resetSettingsRegistryForTests,
@@ -17,6 +18,26 @@ describe("settings-registry", () => {
 
   afterEach(() => {
     resetSettingsRegistryForTests();
+  });
+
+  it("preloads every slice of a panel, and only that panel's", async () => {
+    const calendar = vi.fn(() => Promise.resolve());
+    const shared = vi.fn(() => Promise.reject(new Error("chunk gone")));
+    const tasks = vi.fn(() => Promise.resolve());
+    registerSlice({ id: "a", panelIds: ["calendar"], render: () => null, preload: calendar });
+    registerSlice({
+      id: "b",
+      panelIds: ["calendar", "tasks"],
+      render: () => null,
+      preload: shared,
+    });
+    registerSlice({ id: "c", panelIds: ["tasks"], render: () => null, preload: tasks });
+    registerSlice({ id: "d", panelIds: ["calendar"], render: () => null });
+    // A failed chunk does not reject: the panel shows that when it renders.
+    await expect(preloadSettingsPanel("calendar")).resolves.toBeUndefined();
+    expect(calendar).toHaveBeenCalledTimes(1);
+    expect(shared).toHaveBeenCalledTimes(1);
+    expect(tasks).not.toHaveBeenCalled();
   });
 
   it("hides a panel when zero slices are reachable", () => {
@@ -60,7 +81,7 @@ describe("settings-registry", () => {
     expect(panelsForNav({ mcpEnabled: true }).map((panel) => panel.id)).toContain("assistants");
   });
 
-  it("keeps Calendar, Tasks, Contacts, Notes, Docs, and Meet under Apps with no Mail and no production Notifications panel", () => {
+  it("keeps Calendar, Tasks, Contacts, Notes, Docs, Mail and Meet under Apps with no production Notifications panel", () => {
     registerBuiltinSettings();
     const nav = panelsForNav({});
     expect(nav.filter((panel) => panel.group === "apps").map((panel) => panel.id)).toEqual([
@@ -69,9 +90,9 @@ describe("settings-registry", () => {
       "contacts",
       "notes",
       "docs",
+      "mail",
       "meet",
     ]);
-    expect(nav.map((panel) => panel.id)).not.toContain("mail");
     expect(nav.map((panel) => panel.id)).not.toContain("notifications");
     expect(getSettingsPanel("notifications")).toBeUndefined();
     expect(panelForApp("calendar", {})?.id).toBe("calendar");
@@ -80,7 +101,7 @@ describe("settings-registry", () => {
     expect(panelForApp("notes", {})?.id).toBe("notes");
     expect(panelForApp("meet", {})?.id).toBe("meet");
     expect(panelForApp("drive", {})).toBeUndefined();
-    expect(getSettingsPanel("mail")).toBeUndefined();
+    expect(panelForApp("mail", {})?.id).toBe("mail");
   });
 
   it("returns the same test-only dual-placement slice from two panel queries", () => {

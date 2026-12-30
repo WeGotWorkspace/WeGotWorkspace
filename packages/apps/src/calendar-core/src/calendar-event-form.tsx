@@ -147,7 +147,7 @@ export function CalendarEventForm({
   onSave,
   onDelete,
   invitees = [],
-  contactCards = [],
+  contactCards,
   onRefreshContactCards,
   canSubmitEmail = true,
   noTeam = false,

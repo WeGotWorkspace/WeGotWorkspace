@@ -56,6 +56,8 @@ function avatarElement(file: OpenFile): HTMLElement {
     img.src = workspaceAppIconUiSrc(variant.app);
     img.alt = "";
     img.draggable = false;
+    img.setAttribute("loading", "lazy");
+    img.setAttribute("decoding", "async");
     icon.append(img);
   } else if (variant.type === "kind") {
     icon.className = `${base} drive-file-avatar--kind`;

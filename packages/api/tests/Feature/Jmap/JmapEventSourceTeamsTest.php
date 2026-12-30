@@ -15,6 +15,7 @@ use Illuminate\Testing\TestResponse;
 use Tests\Support\CalendarsTestFixtures;
 use Tests\Support\InteractsWithJmapEventSource;
 use Tests\Support\SeedsWgwIdentity;
+use Tests\Support\Tasks\TasksOverJmap;
 use Tests\Support\WgwDatabaseTestCase;
 
 /**
@@ -28,6 +29,7 @@ final class JmapEventSourceTeamsTest extends WgwDatabaseTestCase
     use CalendarsTestFixtures;
     use InteractsWithJmapEventSource;
     use SeedsWgwIdentity;
+    use TasksOverJmap;
 
     protected function setUp(): void
     {
@@ -59,7 +61,7 @@ final class JmapEventSourceTeamsTest extends WgwDatabaseTestCase
         }
         $this->assertStringContainsString($this->sharedCalendarId('bob', 'Roster').':', $changed['Calendar']);
         $this->assertSame(
-            $this->asUser('bob')->getJson('/api/v1/tasks/tasklists/changes')->assertOk()->json('newState'),
+            $this->tasksAs('bob')->state(),
             $changed['TaskList'],
         );
         foreach ([
@@ -103,10 +105,10 @@ final class JmapEventSourceTeamsTest extends WgwDatabaseTestCase
     {
         [$bob, $carol] = $this->firstIds();
 
-        $this->asUser('alice')->postJson('/api/v1/tasks/items', [
+        $this->tasksAs('alice')->create([
             'taskListIds' => [CalendarCollectionUris::groupTaskListApiId('studio') => true],
             'title' => 'Ship it',
-        ])->assertCreated();
+        ])->assertSucceeded();
 
         $this->assertChangedTypes(['Task', 'TaskList'], 'bob', $bob);
         $this->assertNothingChanged('carol', $carol);
