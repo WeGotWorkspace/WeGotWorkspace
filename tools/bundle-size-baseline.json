@@ -1,8 +1,8 @@
 {
   "entry": {
-    "gzip": 659169,
-    "brotli": 545718,
-    "reason": "Meet encode governor (#3023, #3315): meet-encode-governor, the camera encode cap and its send-budget wiring live in the meet RTC session, which the entry already bundles; CI measured 659169 gzip / 545718 brotli on this branch (2026-12-30). Earlier: Mail (#401) lands from integration/401-mail (#3060): shared helpers Mail also uses moved into chunks this app loads, so Rollup regrouped them. Measured as CI main baseline plus the local delta merged minus main, 2026-12-28; local builds read calendar ~22 KiB higher than CI, so absolute local numbers are not used."
+    "gzip": 652641,
+    "brotli": 540229,
+    "reason": "Mail (#401) lands from integration/401-mail (#3060): shared helpers Mail also uses moved into chunks this app loads, so Rollup regrouped them. Measured as CI main baseline plus the local delta merged minus main, 2026-12-28; local builds read calendar ~22 KiB higher than CI, so absolute local numbers are not used."
   },
   "route:admin": {
     "gzip": 33437,
