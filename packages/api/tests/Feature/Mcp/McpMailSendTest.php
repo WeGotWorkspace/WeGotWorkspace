@@ -51,7 +51,7 @@ final class McpMailSendTest extends WgwDatabaseTestCase
     {
         $bob = $this->mcpUser('bob');
         $accountId = $this->connectMailAccount('bob', 'bob');
-        $subject = '[wgw-e2e] mcp send '.bin2hex(random_bytes(4));
+        $subject = '[wgw-e2e]-mcp-send-'.bin2hex(random_bytes(4));
         Passport::actingAs($bob, [McpScopes::MAIL_READ, McpScopes::MAIL_SEND], 'api', $this->mcpClient());
 
         WorkspaceServer::actingAs($bob, 'api')
