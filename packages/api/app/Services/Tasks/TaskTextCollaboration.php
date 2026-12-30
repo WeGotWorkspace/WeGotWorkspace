@@ -121,7 +121,7 @@ final class TaskTextCollaboration
     /**
      * #2446: the task's state plus its update log, framed.
      *
-     * @return array{body: string, etag: string, externalWrite: bool}
+     * @return array{body: string, etag: string, externalWrite: bool, stateContentTag: string|null}
      */
     public function logLoad(string $username, string $taskId): array
     {
