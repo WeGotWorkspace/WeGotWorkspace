@@ -1,67 +1,67 @@
 {
   "entry": {
-    "gzip": 652641,
-    "brotli": 540229,
-    "reason": "Mail (#401) lands from integration/401-mail (#3060): shared helpers Mail also uses moved into chunks this app loads, so Rollup regrouped them. Measured as CI main baseline plus the local delta merged minus main, 2026-12-28; local builds read calendar ~22 KiB higher than CI, so absolute local numbers are not used."
+    "gzip": 493598,
+    "brotli": 411509,
+    "reason": "Stable row identity for synced pages (#3270): the offline stable-rows, shared-value and mirror-cache helpers every offline reader uses sit in the entry (+5.4 KiB gzip over main, CI build of 3bf8a9256, 2026-12-30). Earlier: Settings panes load with their panel (#3272): settings-core, zod and react-hook-form, and the offline and API helpers only the panes used, left the entry (-160.7 KiB gzip). Measured as CI main baseline plus the local delta (this branch minus main), 2026-12-29. Earlier: Mail (#401) lands from integration/401-mail (#3060): shared helpers Mail also uses moved into chunks this app loads, so Rollup regrouped them. Measured as CI main baseline plus the local delta merged minus main, 2026-12-28; local builds read calendar ~22 KiB higher than CI, so absolute local numbers are not used."
   },
   "route:admin": {
-    "gzip": 33437,
-    "brotli": 29204,
-    "reason": "Seeded from the CI build of #2781 (2026-12-11)."
+    "gzip": 46513,
+    "brotli": 40597,
+    "reason": "Settings panes load with their panel (#3272): helpers this app shares with the Settings panes were in the entry for every app and now load with the app, so the route grows (+12.8 KiB gzip) while entry plus route shrinks by 147.9 KiB. Measured as CI main baseline plus the local delta (this branch minus main), 2026-12-29. Earlier: Seeded from the CI build of #2781 (2026-12-11)."
   },
   "route:calendar": {
-    "gzip": 340400,
-    "brotli": 213700,
-    "reason": "Main measured 338869 gzip (2026-12-28); Mail (#401) adds ~1.4 KiB of shared chunks to this route (CI measured 340135 on integration/401-mail before main's +254 B). Set on the merge of main into #3060, 2026-12-28."
+    "gzip": 358457,
+    "brotli": 229695,
+    "reason": "Settings panes load with their panel (#3272): helpers this app shares with the Settings panes were in the entry for every app and now load with the app, so the route grows (+17.6 KiB gzip) while entry plus route shrinks by 143.0 KiB. Measured as CI main baseline plus the local delta (this branch minus main), 2026-12-29. Earlier: Main measured 338869 gzip (2026-12-28); Mail (#401) adds ~1.4 KiB of shared chunks to this route (CI measured 340135 on integration/401-mail before main's +254 B). Set on the merge of main into #3060, 2026-12-28."
   },
   "route:contacts": {
-    "gzip": 122220,
-    "brotli": 108706,
-    "reason": "Mail (#401) lands from integration/401-mail (#3060): shared helpers Mail also uses moved into chunks this app loads, so Rollup regrouped them. Measured as CI main baseline plus the local delta merged minus main, 2026-12-28; local builds read calendar ~22 KiB higher than CI, so absolute local numbers are not used."
+    "gzip": 137864,
+    "brotli": 122528,
+    "reason": "Settings panes load with their panel (#3272): helpers this app shares with the Settings panes were in the entry for every app and now load with the app, so the route grows (+15.3 KiB gzip) while entry plus route shrinks by 145.4 KiB. Measured as CI main baseline plus the local delta (this branch minus main), 2026-12-29. Earlier: Mail (#401) lands from integration/401-mail (#3060): shared helpers Mail also uses moved into chunks this app loads, so Rollup regrouped them. Measured as CI main baseline plus the local delta merged minus main, 2026-12-28; local builds read calendar ~22 KiB higher than CI, so absolute local numbers are not used."
   },
   "route:docs": {
-    "gzip": 459204,
-    "brotli": 392946,
-    "reason": "Mail (#401) lands from integration/401-mail (#3060): shared helpers Mail also uses moved into chunks this app loads, so Rollup regrouped them. Measured as CI main baseline plus the local delta merged minus main, 2026-12-28; local builds read calendar ~22 KiB higher than CI, so absolute local numbers are not used."
+    "gzip": 556090,
+    "brotli": 480205,
+    "reason": "Settings panes load with their panel (#3272): helpers this app shares with the Settings panes were in the entry for every app and now load with the app, so the route grows (+94.6 KiB gzip) while entry plus route shrinks by 66.1 KiB. Measured as CI main baseline plus the local delta (this branch minus main), 2026-12-29. Earlier: Mail (#401) lands from integration/401-mail (#3060): shared helpers Mail also uses moved into chunks this app loads, so Rollup regrouped them. Measured as CI main baseline plus the local delta merged minus main, 2026-12-28; local builds read calendar ~22 KiB higher than CI, so absolute local numbers are not used."
   },
   "route:drive": {
-    "gzip": 125828,
-    "brotli": 112403,
-    "reason": "Mail (#401) lands from integration/401-mail (#3060): shared helpers Mail also uses moved into chunks this app loads, so Rollup regrouped them. Measured as CI main baseline plus the local delta merged minus main, 2026-12-28; local builds read calendar ~22 KiB higher than CI, so absolute local numbers are not used."
+    "gzip": 221714,
+    "brotli": 198740,
+    "reason": "Settings panes load with their panel (#3272): helpers this app shares with the Settings panes were in the entry for every app and now load with the app, so the route grows (+93.6 KiB gzip) while entry plus route shrinks by 67.0 KiB. Measured as CI main baseline plus the local delta (this branch minus main), 2026-12-29. Earlier: Mail (#401) lands from integration/401-mail (#3060): shared helpers Mail also uses moved into chunks this app loads, so Rollup regrouped them. Measured as CI main baseline plus the local delta merged minus main, 2026-12-28; local builds read calendar ~22 KiB higher than CI, so absolute local numbers are not used."
   },
   "route:meet": {
-    "gzip": 511965,
-    "brotli": 438812,
-    "reason": "Tiptap 3.35.3 and markdown-it 14.3.4 (dependency catch-up, 2026-12-22): Meet chat carries the editor, so the patch bumps plus the growth since #2972 already on main put the route 0.8 KiB over its margin (+5.8 KiB gzip over the old baseline, about 1.4 KiB of it from this bump; measured locally on the production build). Earlier: The mesh send budget holds a sender's total upload to its uplink on the plain mesh: the budget controller, its per-tile send-encoding pricing and the RTC session wiring (+5.1 KiB gzip, 2026-12-19; measured in the CI build of #2972). Earlier: Meet chat live-inbound now checks the persisted wipe re-list mark and listens for per-domain wipe announcements, pulling the small wipe-resync and wipe-announce modules into the route (+5.2 KiB gzip, #2883, 2026-12-16)."
+    "gzip": 557073,
+    "brotli": 479194,
+    "reason": "Settings panes load with their panel (#3272): helpers this app shares with the Settings panes were in the entry for every app and now load with the app, so the route grows (+44.1 KiB gzip) while entry plus route shrinks by 116.6 KiB. Measured as CI main baseline plus the local delta (this branch minus main), 2026-12-29. Earlier: Tiptap 3.35.3 and markdown-it 14.3.4 (dependency catch-up, 2026-12-22): Meet chat carries the editor, so the patch bumps plus the growth since #2972 already on main put the route 0.8 KiB over its margin (+5.8 KiB gzip over the old baseline, about 1.4 KiB of it from this bump; measured locally on the production build). Earlier: The mesh send budget holds a sender's total upload to its uplink on the plain mesh: the budget controller, its per-tile send-encoding pricing and the RTC session wiring (+5.1 KiB gzip, 2026-12-19; measured in the CI build of #2972). Earlier: Meet chat live-inbound now checks the persisted wipe re-list mark and listens for per-domain wipe announcements, pulling the small wipe-resync and wipe-announce modules into the route (+5.2 KiB gzip, #2883, 2026-12-16)."
   },
   "route:notes": {
-    "gzip": 408796,
-    "brotli": 347411,
-    "reason": "Mail (#401) shares queued-mutation, the note detail desk and hidden-collection helpers with this app, so Rollup regrouped those shared chunks; no new code in the app itself. Measured in a local production build of feat/401-mail-app on 2026-12-23, over integration/401-mail at 407672."
+    "gzip": 473872,
+    "brotli": 405795,
+    "reason": "Settings panes load with their panel (#3272): helpers this app shares with the Settings panes were in the entry for every app and now load with the app, so the route grows (+63.6 KiB gzip) while entry plus route shrinks by 97.1 KiB. Measured as CI main baseline plus the local delta (this branch minus main), 2026-12-29. Earlier: Mail (#401) shares queued-mutation, the note detail desk and hidden-collection helpers with this app, so Rollup regrouped those shared chunks; no new code in the app itself. Measured in a local production build of feat/401-mail-app on 2026-12-23, over integration/401-mail at 407672."
   },
   "route:settings": {
-    "gzip": 1317,
-    "brotli": 1146,
-    "reason": "Seeded from the CI build of #2781 (2026-12-11)."
+    "gzip": 48912,
+    "brotli": 43699,
+    "reason": "Settings panes load with their panel (#3272): the Settings page now carries its own controller, forms, zod and react-hook-form, which the entry used to hold for every app (+46.5 KiB gzip). Measured as CI main baseline plus the local delta (this branch minus main), 2026-12-29. Earlier: Seeded from the CI build of #2781 (2026-12-11)."
   },
   "route:sheets": {
-    "gzip": 649941,
-    "brotli": 555472,
-    "reason": "Mail (#401) lands from integration/401-mail (#3060): shared helpers Mail also uses moved into chunks this app loads, so Rollup regrouped them. Measured as CI main baseline plus the local delta merged minus main, 2026-12-28; local builds read calendar ~22 KiB higher than CI, so absolute local numbers are not used."
+    "gzip": 747828,
+    "brotli": 643530,
+    "reason": "Settings panes load with their panel (#3272): helpers this app shares with the Settings panes were in the entry for every app and now load with the app, so the route grows (+95.6 KiB gzip) while entry plus route shrinks by 65.1 KiB. Measured as CI main baseline plus the local delta (this branch minus main), 2026-12-29. Earlier: Mail (#401) lands from integration/401-mail (#3060): shared helpers Mail also uses moved into chunks this app loads, so Rollup regrouped them. Measured as CI main baseline plus the local delta merged minus main, 2026-12-28; local builds read calendar ~22 KiB higher than CI, so absolute local numbers are not used."
   },
   "route:tasks": {
-    "gzip": 479145,
-    "brotli": 410562,
-    "reason": "Mail (#401) lands from integration/401-mail (#3060): shared helpers Mail also uses moved into chunks this app loads, so Rollup regrouped them. Measured as CI main baseline plus the local delta merged minus main, 2026-12-28; local builds read calendar ~22 KiB higher than CI, so absolute local numbers are not used."
+    "gzip": 544388,
+    "brotli": 469074,
+    "reason": "Settings panes load with their panel (#3272): helpers this app shares with the Settings panes were in the entry for every app and now load with the app, so the route grows (+63.7 KiB gzip) while entry plus route shrinks by 97.0 KiB. Measured as CI main baseline plus the local delta (this branch minus main), 2026-12-29. Earlier: Mail (#401) lands from integration/401-mail (#3060): shared helpers Mail also uses moved into chunks this app loads, so Rollup regrouped them. Measured as CI main baseline plus the local delta merged minus main, 2026-12-28; local builds read calendar ~22 KiB higher than CI, so absolute local numbers are not used."
   },
   "total": {
-    "gzip": 3046655,
-    "brotli": 2495566,
-    "reason": "Mail (#401) lands from integration/401-mail (#3060): the Mail client and its shared helpers (+82.4 KiB gzip over main; the Mail route itself is lazy, 90.6 KiB). Measured as CI main baseline plus the local delta merged minus main, 2026-12-28; local builds read calendar ~22 KiB higher than CI, so absolute local numbers are not used."
+    "gzip": 3088107,
+    "brotli": 2546306,
+    "reason": "Settings panes load with their panel (#3272): no new code (+0.7% raw JS), but the entry's former contents are now 96 more, smaller chunks, and each compresses on its own (+40.5 KiB gzip). Measured as CI main baseline plus the local delta (this branch minus main), 2026-12-29. Earlier: Mail (#401) lands from integration/401-mail (#3060): the Mail client and its shared helpers (+82.4 KiB gzip over main; the Mail route itself is lazy, 90.6 KiB). Measured as CI main baseline plus the local delta merged minus main, 2026-12-28; local builds read calendar ~22 KiB higher than CI, so absolute local numbers are not used."
   },
   "route:mail": {
-    "gzip": 92759,
-    "brotli": 82352,
-    "reason": "Mail (#401) lands on main (#3060): its own lazy chunk after Rollup moved the helpers it shares with other apps into shared chunks. Measured locally on the merged build, 2026-12-28."
+    "gzip": 98867,
+    "brotli": 87649,
+    "reason": "Settings panes load with their panel (#3272): helpers this app shares with the Settings panes were in the entry for every app and now load with the app, so the route grows (+6.0 KiB gzip) while entry plus route shrinks by 154.7 KiB. Measured as CI main baseline plus the local delta (this branch minus main), 2026-12-29. Earlier: Mail (#401) lands on main (#3060): its own lazy chunk after Rollup moved the helpers it shares with other apps into shared chunks. Measured locally on the merged build, 2026-12-28."
   }
 }
