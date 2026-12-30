@@ -207,7 +207,7 @@ describe("useDriveShell server folders (guests and mocks, no local tree)", () =>
 
   it("does not load starred paths for guest share sessions", async () => {
     const changeDir = vi.fn().mockResolvedValue(driveData(["inside.md"]));
-    const listStars = vi.fn().mockRejectedValue(new Error("GET /files/starred failed (403)"));
+    const listStars = vi.fn().mockRejectedValue(new Error("FileNode/query failed (403)"));
     const operations = {
       ...createOperations(changeDir),
       listStars,

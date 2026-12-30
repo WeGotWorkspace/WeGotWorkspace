@@ -54,7 +54,7 @@ final class ProjectCollaboratorAccessTest extends WgwDatabaseTestCase
         $this->setUpFederationHost();
         $this->guest = $this->seedGuest()->username;
         $this->project = $this->createProject('bob', 't1', 'Launch');
-        $this->asUser('bob')->postJson('/api/v1/projects/'.$this->project['id'].'/collaborators', ['username' => $this->guest])->assertCreated();
+        $this->asUser('bob')->projects()->addCollaborator($this->project['id'], ['username' => $this->guest])->assertCreated();
     }
 
     protected function tearDown(): void
@@ -130,7 +130,7 @@ final class ProjectCollaboratorAccessTest extends WgwDatabaseTestCase
         $this->as($this->guest)->patchJson('/api/v1/notes/notebooks/'.$ids['notebookId'], ['color' => '#000000'])->assertForbidden();
         $this->as($this->guest)->deleteJson('/api/v1/chat/channels/'.$ids['channelId'])->assertForbidden();
         // Project writes: the guest gate refuses them, and outside the Team they answer like an unknown Project.
-        $this->assertContains($this->as($this->guest)->patchJson('/api/v1/projects/'.$this->project['id'], ['name' => 'Mine'])->status(), [403, 404]);
+        $this->assertContains($this->as($this->guest)->projects()->patch($this->project['id'], ['name' => 'Mine'])->status(), [403, 404]);
         $calendar = $this->jmap($this->guest, JmapCapabilities::CALENDARS, [
             ['Calendar/set', ['accountId' => $this->guest, 'destroy' => [$ids['calendarId']], 'onDestroyRemoveEvents' => true], 'd'],
         ]);
@@ -152,7 +152,7 @@ final class ProjectCollaboratorAccessTest extends WgwDatabaseTestCase
 
         // A federated collaborator in their own Team t2 cannot share the Project calendar with it.
         $federated = $this->federatedPerson($this->approvedPartner(), teams: ['t2'])->username;
-        $this->asUser('bob')->postJson('/api/v1/projects/'.$this->project['id'].'/collaborators', ['username' => $federated])->assertCreated();
+        $this->asUser('bob')->projects()->addCollaborator($this->project['id'], ['username' => $federated])->assertCreated();
         $projectRows = fn (): int => CalendarInstance::query()->whereIn('calendarid', CalendarInstance::query()
             ->where('principaluri', 'principals/groups/t1')->pluck('calendarid'))->count();
         $before = $projectRows();
@@ -197,11 +197,11 @@ final class ProjectCollaboratorAccessTest extends WgwDatabaseTestCase
     {
         $this->createProject('bob', 't1', 'Other');
 
-        $list = $this->as($this->guest)->getJson('/api/v1/projects')->assertOk()->json('list');
+        $list = $this->as($this->guest)->projects()->list()->assertOk()->json('list');
 
         $this->assertSame([$this->project['id']], array_column($list, 'id'));
         $this->assertFalse($list[0]['mayManage']);
-        $this->as($this->guest)->getJson('/api/v1/projects/'.$this->project['id'])->assertOk()->assertJsonPath('name', 'Launch');
+        $this->as($this->guest)->projects()->show($this->project['id'])->assertOk()->assertJsonPath('name', 'Launch');
     }
 
     public function test_removal_ends_access_at_once(): void
@@ -209,12 +209,12 @@ final class ProjectCollaboratorAccessTest extends WgwDatabaseTestCase
         $ids = $this->resources();
         $this->collaboratorTasks($this->guest)->taskList($ids['taskListId'])->assertSucceeded();
 
-        $this->asUser('bob')->deleteJson('/api/v1/projects/'.$this->project['id'].'/collaborators/'.$this->guest)->assertNoContent();
+        $this->asUser('bob')->projects()->removeCollaborator($this->project['id'], $this->guest)->assertNoContent();
 
         $this->collaboratorTasks($this->guest)->taskList($ids['taskListId'])->assertSetError('notFound');
         $this->as($this->guest)->getJson('/api/v1/chat/channels/'.$ids['channelId'].'/messages')->assertNotFound();
-        $this->as($this->guest)->getJson('/api/v1/projects/'.$this->project['id'])->assertNotFound();
-        $this->assertSame([], $this->as($this->guest)->getJson('/api/v1/projects')->assertOk()->json('list'));
+        $this->as($this->guest)->projects()->show($this->project['id'])->assertNotFound();
+        $this->assertSame([], $this->as($this->guest)->projects()->list()->assertOk()->json('list'));
     }
 
     public function test_a_resource_follows_the_registry_at_once(): void
@@ -225,14 +225,14 @@ final class ProjectCollaboratorAccessTest extends WgwDatabaseTestCase
         $this->collaboratorTasks($this->guest)->taskList($ids['taskListId'])->assertSetError('notFound');
 
         // A team admin's read repairs the Project with a new task list: reachable at once.
-        $repaired = $this->asUser('bob')->getJson('/api/v1/projects/'.$this->project['id'])->assertOk()->json('resources.taskListId');
+        $repaired = $this->asUser('bob')->projects()->show($this->project['id'])->assertOk()->json('resources.taskListId');
         $this->assertNotSame($ids['taskListId'], $repaired);
         $this->collaboratorTasks($this->guest)->taskList($repaired)->assertSucceeded();
     }
 
     public function test_the_drive_folder_subtree_is_editable_but_not_its_root_or_the_team_drive(): void
     {
-        $folder = (string) $this->asUser('bob')->getJson('/api/v1/projects/'.$this->project['id'])->json('resources.driveFolderPath');
+        $folder = (string) $this->asUser('bob')->projects()->show($this->project['id'])->json('resources.driveFolderPath');
         $this->assertNotSame('', $folder);
         $principal = ['username' => $this->guest, 'role' => 'user'];
         $authorizer = $this->app->make(DriveShareAuthorizer::class);
@@ -256,7 +256,7 @@ final class ProjectCollaboratorAccessTest extends WgwDatabaseTestCase
     {
         // #2983: the collaborator's FileNode state hashes the marker of the Project folder root,
         // so a write inside the folder must bump that marker, not only the Team root.
-        $folder = ltrim((string) $this->asUser('bob')->getJson('/api/v1/projects/'.$this->project['id'])->json('resources.driveFolderPath'), '/');
+        $folder = ltrim((string) $this->asUser('bob')->projects()->show($this->project['id'])->json('resources.driveFolderPath'), '/');
         $markers = $this->app->make(FileNodeRootMarkers::class);
         $this->assertContains($folder, $markers->rootsForKey($folder.'/notes/brief.md'));
         $this->assertNotContains($folder, $markers->rootsForKey('groups/t1/Elsewhere/x.md'));
@@ -274,7 +274,7 @@ final class ProjectCollaboratorAccessTest extends WgwDatabaseTestCase
 
     public function test_an_earlier_view_share_does_not_cap_the_collaborator(): void
     {
-        $folder = (string) $this->asUser('bob')->getJson('/api/v1/projects/'.$this->project['id'])->json('resources.driveFolderPath');
+        $folder = (string) $this->asUser('bob')->projects()->show($this->project['id'])->json('resources.driveFolderPath');
         $share = DriveShare::query()->create(['id' => (string) Str::uuid(), 'path' => $folder.'/brief.md', 'owner_username' => 'bob', 'kind' => 'member', 'default_access' => 'view']);
         DriveShareGrant::query()->create(['id' => (string) Str::uuid(), 'share_id' => $share->id, 'grantee_type' => 'user', 'grantee_user' => $this->guest, 'access' => 'view', 'status' => 'active']);
 
@@ -286,7 +286,7 @@ final class ProjectCollaboratorAccessTest extends WgwDatabaseTestCase
     public function test_a_federated_collaborator_gets_the_same_access(): void
     {
         $federated = $this->federatedPerson($this->approvedPartner())->username;
-        $this->asUser('bob')->postJson('/api/v1/projects/'.$this->project['id'].'/collaborators', ['username' => $federated])->assertCreated();
+        $this->asUser('bob')->projects()->addCollaborator($this->project['id'], ['username' => $federated])->assertCreated();
 
         $this->assertSame([$this->resources()['taskListId']], $this->teamOwned($this->collaboratorTasks($federated)->taskLists()->assertSucceeded()->json('list')));
     }
@@ -306,7 +306,7 @@ final class ProjectCollaboratorAccessTest extends WgwDatabaseTestCase
         // Another Team, and the Team after removal, are refused.
         $this->as($this->guest)->postJson('/api/v1/meetings/rooms', ['room' => 'abcd-efgh-jkln', 'ownerPrincipal' => 'groups/t2'])
             ->assertForbidden();
-        $this->asUser('bob')->deleteJson('/api/v1/projects/'.$this->project['id'].'/collaborators/'.$this->guest)->assertSuccessful();
+        $this->asUser('bob')->projects()->removeCollaborator($this->project['id'], $this->guest)->assertSuccessful();
         $this->as($this->guest)->postJson('/api/v1/meetings/rooms', ['room' => 'abcd-efgh-jkmn', 'ownerPrincipal' => 'groups/t1'])
             ->assertForbidden();
     }

@@ -731,9 +731,7 @@ test.describe("Mail against Dovecot (#401)", () => {
         .toBe(4);
       expect(await image.getAttribute("src")).toMatch(/^blob:/);
       // Its own image, not remote content: no notice, and not listed as a file to download.
-      await expect(
-        page.getByText("Images from the web are hidden to protect your privacy."),
-      ).toHaveCount(0);
+      await expect(page.getByText("Images are hidden")).toHaveCount(0);
       await expect(
         page.locator(".mail-thread").getByRole("button", { name: /Download/ }),
       ).toHaveCount(0);
@@ -1612,7 +1610,7 @@ test.describe("Mail against Dovecot (#401)", () => {
       await openMail(page);
       await fetchUntilVisible(page, subject);
       await row(page, subject).click();
-      const banner = page.getByRole("status").filter({ hasText: "Images from the web are hidden" });
+      const banner = page.getByRole("status").filter({ hasText: "Images are hidden" });
       await expect(banner).toBeVisible({ timeout: 20_000 });
       // Opening the message fetched no image at all.
       expect(proxied).toEqual([]);

@@ -14,6 +14,9 @@ import type {
 } from "@wgw/openapi-types/chat-types";
 import {
   chatGetChannels,
+  chatQueryChannels,
+  type ChatChannelFilter,
+  type ChatChannelPage,
   chatSetCreate,
   chatSetDestroy,
   chatSetUpdate,
@@ -237,9 +240,27 @@ export function chatAttachmentFromWire(row: WgwChatAttachment): ChatAttachment {
 
 // --- channels ------------------------------------------------------------------------------------
 
-/** Every channel the caller can read (`ChatChannel/get` with no ids). */
-export async function listChatChannels(opts?: MeetChatRequestOpts): Promise<WgwChatChannel[]> {
-  return (await chatGetChannels<WgwChatChannel>(null, opts)).list;
+/**
+ * One page of the channels the caller can read, in name order, with the total
+ * (`ChatChannel/query` + `ChatChannel/get` by reference; paging rule #3134).
+ */
+export function queryChatChannels(
+  query: { filter?: ChatChannelFilter; position?: number; limit?: number } = {},
+  opts?: MeetChatRequestOpts,
+): Promise<ChatChannelPage<WgwChatChannel>> {
+  return chatQueryChannels<WgwChatChannel>(query, opts);
+}
+
+/**
+ * The channel an RTC room belongs to (meeting `guestRoomCode`, channel id or public
+ * id), or null when the caller can read none: one filtered page of at most one.
+ */
+export async function findChatChannelForRoom(
+  room: string,
+  opts?: MeetChatRequestOpts,
+): Promise<WgwChatChannel | null> {
+  const page = await chatQueryChannels<WgwChatChannel>({ filter: { room }, limit: 1 }, opts);
+  return page.channels[0] ?? null;
 }
 
 /** One channel; a channel the caller cannot read answers 404, as the REST read did. */

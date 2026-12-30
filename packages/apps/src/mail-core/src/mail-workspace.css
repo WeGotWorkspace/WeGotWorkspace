@@ -39,9 +39,19 @@
 
 /* Conversation */
 
+/* The thread owns its inset, as a Notes sheet does: the pane's own padding goes, and the text
+ * lines up with the back button's glyph on a phone (`--workspace-detail-sheet-padding-x`). */
+.mail-workspace .workspace-detail-pane__scroll:has(> .mail-thread) {
+  @apply p-0;
+}
+
 .mail-thread {
-  @apply mx-auto flex w-full flex-col gap-4 px-4 pt-6 pb-10 md:px-6;
-  max-width: var(--workspace-main-content-max-width, 48rem);
+  @apply mx-auto flex w-full flex-col gap-4 pt-8 pb-10 md:pt-10 md:pb-16;
+  padding-inline: var(--workspace-detail-sheet-padding-x, 1.5rem);
+  max-width: calc(
+    var(--workspace-main-content-max-width, 48rem) + 2 *
+      var(--workspace-detail-sheet-padding-x, 1.5rem)
+  );
 }
 
 .mail-thread__subject {
@@ -159,6 +169,34 @@
 .mail-body {
   @apply flex flex-col gap-3 text-base leading-relaxed;
   color: var(--workspace-foreground);
+}
+
+/* While the body loads: the same three quiet lines as the HTML sheet, in the pane's own ink. */
+.mail-body__offline {
+  @apply text-sm;
+  color: var(--workspace-muted-foreground);
+}
+
+.mail-body__placeholder {
+  @apply flex flex-col gap-2.5 py-1;
+  min-height: 120px;
+}
+
+.mail-body__placeholder > span {
+  @apply block h-2.5 rounded-full;
+  background: color-mix(in oklab, var(--workspace-foreground) 8%, transparent);
+}
+
+.mail-body__placeholder > span:nth-child(1) {
+  width: 72%;
+}
+
+.mail-body__placeholder > span:nth-child(2) {
+  width: 88%;
+}
+
+.mail-body__placeholder > span:nth-child(3) {
+  width: 46%;
 }
 
 .mail-body__paragraph {
@@ -411,8 +449,16 @@
 
 /* An HTML message: a light sheet in its own sandboxed frame, whatever the theme. */
 /* The message's white card: there at once, so nothing jumps while the HTML loads. */
+/* The message sheet is the one thing wider than the text column: (almost) the pane's full width,
+ * so a 600px newsletter shows at its own size where it can and is zoomed out as little as it must.
+ * `100cqi` is the detail pane (an inline-size container); a half rem stays free on each side. */
 .mail-html__box {
+  --mail-html-width: max(100%, min(100cqi - 1rem, 56rem));
   @apply relative overflow-hidden rounded-lg bg-white;
+  width: var(--mail-html-width);
+  margin-inline: calc((100% - var(--mail-html-width)) / 2);
+  /* A little more air above the sheet than between the lines of the header. */
+  margin-block-start: 0.5rem;
   min-height: 120px;
   box-shadow: 0 0 0 1px color-mix(in oklab, var(--workspace-foreground) 12%, transparent);
 }
@@ -457,10 +503,10 @@
   }
 }
 
-/* Remote images held back: the suite's Callout, slim, above the message. */
-/* Remote images held back: one quiet line, no card; its choices as one segmented control. */
+/* Remote images held back: one quiet line, a mark, "Images are hidden", and at its end Load
+ * images as a split button (its menu holds Always from this sender), joined like Send. */
 .mail-html__notice {
-  @apply mb-2 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm;
+  @apply mb-5 flex items-center gap-2.5 text-sm;
   color: var(--mail-quiet-text);
 }
 
@@ -469,11 +515,20 @@
 }
 
 .mail-html__notice-text {
-  @apply min-w-0 flex-1;
+  @apply min-w-0 flex-1 leading-snug;
 }
 
 .mail-html__notice-actions {
-  @apply shrink-0;
+  @apply inline-flex shrink-0 items-stretch;
+}
+
+.mail-html__notice-actions[data-split] .mail-html__notice-load {
+  @apply rounded-e-none;
+}
+
+.mail-html__notice-more {
+  @apply rounded-s-none;
+  border-inline-start: 1px solid var(--mail-hairline);
 }
 
 .mail-tag-hint {

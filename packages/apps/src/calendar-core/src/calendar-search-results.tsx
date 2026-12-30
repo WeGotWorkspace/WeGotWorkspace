@@ -25,6 +25,8 @@ export type CalendarSearchResultsListProps = {
   /** The occurrence open in the detail pane. */
   activeKey?: string;
   selection: CalendarEventListSelection;
+  /** The hits on the page, so keyboard navigation stays on rows that exist. */
+  onPaintedKeysChange?: (keys: ReadonlySet<string>) => void;
 };
 
 function searchResultsSessionKey(results: CalendarSearchResults): string {
@@ -46,6 +48,7 @@ export function CalendarSearchResultsList({
   timezone,
   activeKey,
   selection,
+  onPaintedKeysChange,
 }: CalendarSearchResultsListProps) {
   const listEndRef = useRef<HTMLDivElement | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -63,9 +66,17 @@ export function CalendarSearchResultsList({
   );
   const pageStart = calendarSearchPageStart(all, firstUpcomingKey);
   const hasMore = pageStart + visible.length < all.length;
+  useEffect(() => {
+    onPaintedKeysChange?.(new Set(visible.map((row) => row.key)));
+  }, [onPaintedKeysChange, visible]);
   const days = useMemo(
     () => groupAgendaDays(searchOccurrencesToEngineMap(visible).entries(), { timezone }),
     [timezone, visible],
+  );
+  // The windowed list keeps the first upcoming match mounted, so the scroll below finds it.
+  const pinnedKeys = useMemo(
+    () => (firstUpcomingKey ? [firstUpcomingKey] : []),
+    [firstUpcomingKey],
   );
   const canScrollToUpcoming = Boolean(
     firstUpcomingKey && visible.some((row) => row.key === firstUpcomingKey),
@@ -107,6 +118,7 @@ export function CalendarSearchResultsList({
         emptyLabel={labels.searchNoMatch}
         untitledLabel={labels.untitledEvent}
         showYearInHeadings
+        pinnedKeys={pinnedKeys}
         footer={!empty && hasMore ? <CollectionListEnd listEndRef={listEndRef} /> : null}
       />
     </div>

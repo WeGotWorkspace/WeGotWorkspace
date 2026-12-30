@@ -34,11 +34,11 @@ final class ProjectCollaboratorPushStateTest extends WgwDatabaseTestCase
         $project = $this->createProject('bob', 't1', 'Launch');
         $before = $this->states($guest);
 
-        $this->asUser('bob')->postJson('/api/v1/projects/'.$project['id'].'/collaborators', ['username' => $guest])->assertCreated();
+        $this->asUser('bob')->projects()->addCollaborator($project['id'], ['username' => $guest])->assertCreated();
         $added = $this->states($guest);
-        $this->asUser('bob')->deleteJson('/api/v1/projects/'.$project['id'].'/collaborators/'.$guest)->assertNoContent();
+        $this->asUser('bob')->projects()->removeCollaborator($project['id'], $guest)->assertNoContent();
         $removed = $this->states($guest);
-        $this->asUser('bob')->postJson('/api/v1/projects/'.$project['id'].'/collaborators', ['username' => $guest])->assertCreated();
+        $this->asUser('bob')->projects()->addCollaborator($project['id'], ['username' => $guest])->assertCreated();
         $readded = $this->states($guest);
 
         foreach (self::TYPES as $type) {
@@ -53,10 +53,10 @@ final class ProjectCollaboratorPushStateTest extends WgwDatabaseTestCase
     {
         $guest = $this->seedGuest()->username;
         $project = $this->createProject('bob', 't1', 'Launch');
-        $this->asUser('bob')->postJson('/api/v1/projects/'.$project['id'].'/collaborators', ['username' => $guest])->assertCreated();
+        $this->asUser('bob')->projects()->addCollaborator($project['id'], ['username' => $guest])->assertCreated();
         $before = $this->states($guest)['Project'];
 
-        $this->asUser('bob')->patchJson('/api/v1/projects/'.$project['id'], ['name' => 'Big launch'])->assertOk();
+        $this->asUser('bob')->projects()->patch($project['id'], ['name' => 'Big launch'])->assertOk();
 
         $this->assertNotSame($before, $this->states($guest)['Project']);
     }

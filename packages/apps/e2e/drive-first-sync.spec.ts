@@ -8,6 +8,7 @@
 // Every test runs in a fresh browser context: nothing cached, like a new device.
 import { expect, test, type Page, type Request } from "./helpers/live-test";
 import { E2E_PASSWORD, E2E_USERNAME } from "./helpers/notes-live";
+import { downloadedName, isJmapDownload } from "./helpers/jmap-download";
 
 const API = process.env.WGW_E2E_API_URL ?? "http://127.0.0.1:9080";
 const RUN = Date.now().toString(36);
@@ -80,13 +81,15 @@ async function seedFolder(): Promise<void> {
   }
 }
 
-/** Background sync requests: one file body each (content or collaboration snapshot). */
+/**
+ * Background sync requests: one file body each, a JMAP blob download (#3222) or a
+ * collaboration snapshot. A download names the file only, so it maps into the folder.
+ */
 function backgroundSyncPath(request: Request): string | null {
-  const url = new URL(request.url());
-  if (url.pathname !== "/api/v1/files/content" && url.pathname !== "/api/v1/files/collaboration") {
-    return null;
-  }
   if (request.method() !== "GET") return null;
+  if (isJmapDownload(request.url())) return `/${FOLDER}/${downloadedName(request.url())}`;
+  const url = new URL(request.url());
+  if (url.pathname !== "/api/v1/files/collaboration") return null;
   return url.searchParams.get("path");
 }
 

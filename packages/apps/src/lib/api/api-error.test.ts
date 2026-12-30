@@ -18,6 +18,7 @@ import { httpStatusFromFlushError } from "@/lib/offline/core/outbox-error-status
 import { HttpSignalingError } from "@/lib/rtc/signaling/http-client";
 import { CollabHttpError } from "@/lib/collab/docs-collab-utils";
 import { DocsThreadsRequestError } from "@/docs-core/src/collab/docs-threads-errors";
+import { ThreadRequestError } from "@/lib/models/thread-types";
 
 describe("ApiError", () => {
   it("carries the message, status and code", () => {
@@ -53,6 +54,7 @@ describe.each([
   ["MeetChatRequestError", () => new MeetChatRequestError("m", 403, "c"), "Error"],
   ["NotesVjournalRequestError", () => new NotesVjournalRequestError("m", 403, "c"), "Error"],
   ["DocsThreadsRequestError", () => new DocsThreadsRequestError("m", 403, "c"), "Error"],
+  ["ThreadRequestError", () => new ThreadRequestError("m", 403, "c"), "ThreadRequestError"],
   ["DriveTransportError", () => new DriveTransportError("m", 403), "DriveTransportError"],
   ["ShareSessionError", () => new ShareSessionError("m", 403, "c"), "ShareSessionError"],
   ["CalendarImportError", () => new CalendarImportError("m", 403), "CalendarImportError"],

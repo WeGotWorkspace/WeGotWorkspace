@@ -438,64 +438,44 @@ export function findCommentMarkRange(
   return from != null && to != null ? { from, to } : null;
 }
 
-export function documentHasCommentMark(doc: ProseMirrorNode, id: string): boolean {
-  let found = false;
-  doc.descendants((node) => {
-    if (found || !node.isText) return;
-    found = node.marks.some((mark) => mark.type.name === "comment" && mark.attrs.id === id);
-  });
-  return found;
-}
-
-function collectCommentMarkIds(doc: ProseMirrorNode): Set<string> {
-  const ids = new Set<string>();
-  doc.descendants((node) => {
-    if (!node.isText) return;
-    for (const mark of node.marks) {
-      if (mark.type.name === "comment" && typeof mark.attrs.id === "string") {
-        ids.add(mark.attrs.id);
-      }
-    }
-  });
-  return ids;
-}
-
-function removeCommentMarkId(
-  tr: Editor["state"]["tr"],
-  doc: ProseMirrorNode,
-  markType: MarkType,
-  id: string,
-): boolean {
-  let modified = false;
-  doc.descendants((node, pos) => {
-    if (!node.isText) return;
-    for (const mark of node.marks) {
-      if (mark.type === markType && mark.attrs.id === id) {
-        tr.removeMark(pos, pos + node.nodeSize, mark);
-        modified = true;
-      }
-    }
-  });
-  return modified;
-}
-
 type CommentMarkGroup = { from: number; to: number };
 
-/** The separate stretches of text one comment is marked on, adjacent text nodes joined. */
-function collectCommentMarkGroups(
+/**
+ * Every comment id in the document with the separate stretches of text it is marked on
+ * (adjacent text nodes joined), found in one walk. Checking each thread with its own walk
+ * cost threads × document length on every open.
+ */
+function collectCommentMarkGroupsById(
   doc: ProseMirrorNode,
   markType: MarkType,
-  id: string,
-): CommentMarkGroup[] {
-  const groups: CommentMarkGroup[] = [];
+): Map<string, CommentMarkGroup[]> {
+  const groupsById = new Map<string, CommentMarkGroup[]>();
   doc.descendants((node, pos) => {
     if (!node.isText) return;
-    if (!node.marks.some((mark) => mark.type === markType && mark.attrs.id === id)) return;
-    const last = groups[groups.length - 1];
-    if (last && last.to === pos) last.to = pos + node.nodeSize;
-    else groups.push({ from: pos, to: pos + node.nodeSize });
+    for (const mark of node.marks) {
+      if (mark.type !== markType || typeof mark.attrs.id !== "string") continue;
+      const end = pos + node.nodeSize;
+      const groups = groupsById.get(mark.attrs.id);
+      if (!groups) {
+        groupsById.set(mark.attrs.id, [{ from: pos, to: end }]);
+        continue;
+      }
+      const last = groups[groups.length - 1]!;
+      if (last.to === pos) last.to = end;
+      else groups.push({ from: pos, to: end });
+    }
   });
-  return groups;
+  return groupsById;
+}
+
+function removeCommentMarkGroups(
+  tr: Editor["state"]["tr"],
+  markType: MarkType,
+  id: string,
+  groups: CommentMarkGroup[],
+): void {
+  const mark = markType.create({ id });
+  for (const group of groups) tr.removeMark(group.from, group.to, mark);
 }
 
 /**
@@ -510,10 +490,10 @@ function removeRepeatedCommentMarks(
   doc: ProseMirrorNode,
   markType: MarkType,
   thread: Parameters<typeof resolveThreadAnchorRange>[1] & { id: string },
+  groups: CommentMarkGroup[],
 ): boolean {
   const anchorText = thread.anchorText.trim();
   if (!anchorText) return false;
-  const groups = collectCommentMarkGroups(doc, markType, thread.id);
   if (groups.length < 2) return false;
   if (!groups.every((group) => doc.textBetween(group.from, group.to, " ").trim() === anchorText)) {
     return false;
@@ -523,10 +503,12 @@ function removeRepeatedCommentMarks(
   const keep =
     groups.find((group) => anchor != null && group.from < anchor.to && group.to > anchor.from) ??
     groups[0]!;
-  for (const group of groups) {
-    if (group === keep) continue;
-    tr.removeMark(group.from, group.to, markType.create({ id: thread.id }));
-  }
+  removeCommentMarkGroups(
+    tr,
+    markType,
+    thread.id,
+    groups.filter((group) => group !== keep),
+  );
   return true;
 }
 
@@ -554,17 +536,20 @@ export function syncPersistedCommentMarks(
   }
 
   const { tr, doc } = editor.state;
+  const groupsById = collectCommentMarkGroupsById(doc, markType);
   let modified = false;
 
-  for (const id of collectCommentMarkIds(doc)) {
+  for (const [id, groups] of groupsById) {
     if (validIds.has(id)) continue;
-    if (removeCommentMarkId(tr, doc, markType, id)) modified = true;
+    removeCommentMarkGroups(tr, markType, id, groups);
+    modified = true;
   }
 
   for (const thread of threads) {
     if (thread.resolved || thread.messages.length === 0) continue;
-    if (documentHasCommentMark(doc, thread.id)) {
-      if (removeRepeatedCommentMarks(tr, doc, markType, thread)) modified = true;
+    const groups = groupsById.get(thread.id);
+    if (groups) {
+      if (removeRepeatedCommentMarks(tr, doc, markType, thread, groups)) modified = true;
       continue;
     }
 

@@ -276,7 +276,7 @@ final class JmapNotesMethodsTest extends WgwDatabaseTestCase
         $destroyed->assertJsonPath('methodResponses.0.1.destroyed', [$noteId]);
     }
 
-    public function test_note_set_update_without_etag_is_state_mismatch(): void
+    public function test_note_set_update_without_etag_is_etag_mismatch(): void
     {
         $created = $this->jmap([
             ['Note/set', [
@@ -298,7 +298,8 @@ final class JmapNotesMethodsTest extends WgwDatabaseTestCase
                 'update' => [$noteId => ['title' => 'Lost write']],
             ], 'c0'],
         ])->assertOk();
-        $ungarded->assertJsonPath("methodResponses.0.1.notUpdated.{$noteId}.type", 'stateMismatch');
+        $ungarded->assertJsonPath("methodResponses.0.1.notUpdated.{$noteId}.type", 'wgw:etagMismatch');
+        $ungarded->assertJsonPath("methodResponses.0.1.notUpdated.{$noteId}.wgw:etag", $before['etag']);
         $this->assertArrayNotHasKey($noteId, $ungarded->json('methodResponses.0.1.updated') ?? []);
 
         $got = $this->jmap([

@@ -9,10 +9,10 @@ use App\Models\GuestIdentity;
 use App\Models\Notification;
 use App\Services\Notify\DocsThreadActivityNotify;
 use App\Services\Notify\NotifiedRecipients;
-use Illuminate\Testing\TestResponse;
-use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\DocsTestFixtures;
 use Tests\Support\GuestTestFixtures;
+use Tests\Support\Tasks\TasksJmapResult;
+use Tests\Support\Threads\ThreadsOverJmap;
 use Tests\Support\WgwDatabaseTestCase;
 
 /**
@@ -27,6 +27,7 @@ final class NotifiedHeaderAudienceTest extends WgwDatabaseTestCase
 {
     use DocsTestFixtures;
     use GuestTestFixtures;
+    use ThreadsOverJmap;
 
     private const ULID_PREFIX = '01J6Y6M0R2V9GKJ4W1T8Q3ZD';
 
@@ -49,10 +50,9 @@ final class NotifiedHeaderAudienceTest extends WgwDatabaseTestCase
     public function test_a_colleague_is_still_named(): void
     {
         $this->shareWith('alice');
-        $this->comment($this->issueBearerTokenFor('alice'), 'AA', 'from alice')->assertCreated();
+        $this->comment('alice', $this->issueBearerTokenFor('alice'), 'AA', 'from alice')->assertSucceeded();
 
-        $this->reply($this->asBobToken(), 'AA', 'AB', 'answer')
-            ->assertOk()
+        $this->reply('bob', $this->asBobToken(), 'AA', 'AB', 'answer')
             ->assertHeader(NotifiedRecipients::HEADER, 'alice');
         $this->assertSame(1, $this->threadRowsFor('alice'));
     }
@@ -60,10 +60,9 @@ final class NotifiedHeaderAudienceTest extends WgwDatabaseTestCase
     public function test_a_member_replying_to_a_guest_does_not_learn_the_guest_name(): void
     {
         $guest = $this->guestOnShare();
-        $this->comment($this->guestBearerToken($guest), 'BA', 'from outside')->assertCreated();
+        $this->comment($guest->username, $this->guestBearerToken($guest), 'BA', 'from outside')->assertSucceeded();
 
-        $this->reply($this->asBobToken(), 'BA', 'BB', 'thanks')
-            ->assertOk()
+        $this->reply('bob', $this->asBobToken(), 'BA', 'BB', 'thanks')
             ->assertHeaderMissing(NotifiedRecipients::HEADER);
         $this->assertSame(1, $this->threadRowsFor($guest->username), 'the guest is still notified');
     }
@@ -72,11 +71,10 @@ final class NotifiedHeaderAudienceTest extends WgwDatabaseTestCase
     {
         $guest = $this->guestOnShare();
         $token = $this->guestBearerToken($guest);
-        $this->comment($token, 'CA', 'from outside')->assertCreated();
-        $this->reply($this->asBobToken(), 'CA', 'CB', 'thanks')->assertOk();
+        $this->comment($guest->username, $token, 'CA', 'from outside')->assertSucceeded();
+        $this->reply('bob', $this->asBobToken(), 'CA', 'CB', 'thanks')->assertSucceeded();
 
-        $this->reply($token, 'CA', 'CC', 'and one more')
-            ->assertOk()
+        $this->reply($guest->username, $token, 'CA', 'CC', 'and one more')
             ->assertHeaderMissing(NotifiedRecipients::HEADER);
         $this->assertSame(1, $this->threadRowsFor('bob'), 'bob is still notified');
     }
@@ -102,10 +100,9 @@ final class NotifiedHeaderAudienceTest extends WgwDatabaseTestCase
         ])->assertCreated();
     }
 
-    /** @return TestResponse<Response> */
-    private function comment(string $token, string $rootSuffix, string $body): TestResponse
+    private function comment(string $account, string $token, string $rootSuffix, string $body): TasksJmapResult
     {
-        return $this->withBearer($token)->postJson($this->threadUrl(null), [
+        return $this->threadsAs($account, $token)->createDocThread(self::PATH, [
             'id' => self::ULID_PREFIX.$rootSuffix,
             'kind' => 'comment',
             'body' => $body,
@@ -113,10 +110,9 @@ final class NotifiedHeaderAudienceTest extends WgwDatabaseTestCase
         ]);
     }
 
-    /** @return TestResponse<Response> */
-    private function reply(string $token, string $rootSuffix, string $suffix, string $body): TestResponse
+    private function reply(string $account, string $token, string $rootSuffix, string $suffix, string $body): TasksJmapResult
     {
-        return $this->withBearer($token)->postJson($this->threadUrl(self::ULID_PREFIX.$rootSuffix.'/replies'), [
+        return $this->threadsAs($account, $token)->replyDocThread(self::PATH, self::ULID_PREFIX.$rootSuffix, [
             'id' => self::ULID_PREFIX.$suffix,
             'body' => $body,
         ]);
@@ -128,11 +124,6 @@ final class NotifiedHeaderAudienceTest extends WgwDatabaseTestCase
             ->where('principal', $principal)
             ->where('action', DocsThreadActivityNotify::ACTION)
             ->count();
-    }
-
-    private function threadUrl(?string $suffix): string
-    {
-        return '/api/v1/files/threads'.($suffix !== null ? '/'.$suffix : '').'?path='.urlencode(self::PATH);
     }
 
     private function asBobToken(): string

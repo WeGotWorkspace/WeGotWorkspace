@@ -1,10 +1,12 @@
 import { writeNewTask } from "./tasks-jmap";
+import { expectThreadCreated, postThreadEntry, waitForThreadCreate } from "./threads-jmap";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 import { expect } from "./live-test";
-import { api, chatMessageId, openUser, passwordFor, type Tab } from "./live-matrix";
+import { api, openUser, passwordFor, type Tab } from "./live-matrix";
 import { recordPushRequests, spyOnMesh } from "./mesh-spy";
 import { revealTask, showAllTasks, waitForTasks } from "./tasks-matrix";
 import { collaboratorWorld, ok, openGuest } from "./project-collaborators";
+import { getProject } from "./projects-jmap";
 
 /**
  * Room wakes from the apps (#2983), with four people:
@@ -185,16 +187,12 @@ export function seenAt(tab: Tab, text: string): Promise<number | null> {
 
 /** The lead types a comment under the task (the app's own write path). */
 export async function leadCommentsOnTask(world: WakeWorld, text: string): Promise<number> {
-  const done = world.leadTask.waitForResponse(
-    (response) =>
-      response.request().method() === "POST" &&
-      /\/threads\/task\/[^/]+\/entries$/.test(new URL(response.url()).pathname),
-  );
+  const done = waitForThreadCreate(world.leadTask, "task");
   const panel = commentsPanel(world.leadTask);
   await panel.locator(".ProseMirror").click();
   await world.leadTask.keyboard.type(text);
   await world.leadTask.keyboard.press("Enter");
-  expect((await done).status()).toBeLessThan(300);
+  await expectThreadCreated(await done);
   return Date.now();
 }
 
@@ -204,15 +202,11 @@ export async function leadRepliesInDoc(
   text: string,
   tab: Tab = world.leadDoc,
 ): Promise<number> {
-  const done = tab.waitForResponse(
-    (response) =>
-      response.request().method() === "POST" &&
-      /\/files\/threads\/[^/]+\/replies$/.test(new URL(response.url()).pathname),
-  );
+  const done = waitForThreadCreate(tab, "file", true);
   const input = tab.getByRole("textbox", { name: "Reply…" });
   await input.fill(text);
   await input.press("Enter");
-  expect((await done).status()).toBeLessThan(300);
+  await expectThreadCreated(await done);
   return Date.now();
 }
 
@@ -227,7 +221,7 @@ export async function openWakeWorld(
   const own = (who: "lead" | Receiver) => options.browserFor?.[who] ?? browser;
   const base = await collaboratorWorld();
   const { run, lead, mate, project } = base;
-  const full = (await ok(api(lead, "GET", `/projects/${project.id}`))) as {
+  const full = (await ok(getProject(lead, project.id))) as {
     resources: { taskListId: string; channelId: string; driveFolderPath: string };
   };
   const taskTitle = `Wake task ${run}`;
@@ -236,13 +230,11 @@ export async function openWakeWorld(
   )) as { id: string };
   const docPath = `${full.resources.driveFolderPath.replace(/\/+$/, "")}/Brief ${run}.md`;
   await putFileAs(lead, docPath, `# Brief\n\nWake anchor ${run}\n`);
-  await ok(
-    api(lead, "POST", `/files/threads?path=${encodeURIComponent(docPath)}`, {
-      id: chatMessageId(),
-      kind: "comment",
-      body: `Start ${run}`,
-      anchorText: `Wake anchor ${run}`,
-    }),
+  await postThreadEntry(
+    "file",
+    docPath,
+    { kind: "comment", body: `Start ${run}`, anchorText: `Wake anchor ${run}` },
+    lead,
   );
   const guest = await inviteGuest(browser, lead, docPath, run);
 

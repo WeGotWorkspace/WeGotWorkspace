@@ -44,7 +44,6 @@ use App\Http\Controllers\Api\V1\Chat\ChatMessagesController;
 use App\Http\Controllers\Api\V1\Contacts\ContactArchiveImportController;
 use App\Http\Controllers\Api\V1\Contacts\ContactCardImportController;
 use App\Http\Controllers\Api\V1\Dav\CapabilitiesController as DavCapabilitiesController;
-use App\Http\Controllers\Api\V1\Files\DocsThreadsController;
 use App\Http\Controllers\Api\V1\Files\DriveDownloadTicketController;
 use App\Http\Controllers\Api\V1\Files\DriveSharesController;
 use App\Http\Controllers\Api\V1\Files\DriveShareSessionsController;
@@ -71,9 +70,6 @@ use App\Http\Controllers\Api\V1\Notes\NotebooksController;
 use App\Http\Controllers\Api\V1\Notes\NotesController;
 use App\Http\Controllers\Api\V1\Notify\NotificationsController;
 use App\Http\Controllers\Api\V1\Notify\PushSubscriptionsController;
-use App\Http\Controllers\Api\V1\Projects\ProjectCollaboratorsController;
-use App\Http\Controllers\Api\V1\Projects\ProjectPeopleController;
-use App\Http\Controllers\Api\V1\Projects\ProjectsController;
 use App\Http\Controllers\Api\V1\Rooms\RoomSessionController;
 use App\Http\Controllers\Api\V1\Search\UnifiedSearchController;
 use App\Http\Controllers\Api\V1\Search\UnifiedSearchDownloadController;
@@ -88,7 +84,6 @@ use App\Http\Controllers\Api\V1\Tasks\TaskImportController;
 use App\Http\Controllers\Api\V1\Tasks\TaskListMembersController;
 use App\Http\Controllers\Api\V1\Tasks\TaskTextController;
 use App\Http\Controllers\Api\V1\Teams\TeamMembersController;
-use App\Http\Controllers\Api\V1\Threads\ThreadsController;
 use App\Http\Middleware\CspReportBodyLimit;
 use App\Http\Middleware\VersionCheckpointBodyLimit;
 use App\Http\RateLimiting\GuestUploadRateLimiters;
@@ -253,36 +248,17 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:user'])->group(func
     Route::get('files/shared-with-me', [DriveSharesController::class, 'sharedWithMe']);
 
     // FileNode id <-> current path for a readable file; Docs opens by id (#1751).
+    // Deprecated (#3222): stays until #1751 resolves path to id inside JMAP.
     Route::get('files/node', FileNodeLocateController::class);
 
-    // Docs comment/suggestion threads (Task #749): VJOURNAL in a DAV-hidden
-    // owner pool, keyed by ?path=, ACL via DriveShareAuthorizer only.
-    Route::get('files/threads/changes', [DocsThreadsController::class, 'changes']);
-    Route::get('files/threads', [DocsThreadsController::class, 'index']);
-    Route::post('files/threads', [DocsThreadsController::class, 'store']);
-    Route::post('files/threads/{threadId}/replies', [DocsThreadsController::class, 'reply'])
-        ->where('threadId', '[^/]+');
-    Route::post('files/threads/{threadId}/reactions', [DocsThreadsController::class, 'toggleReaction'])
-        ->where('threadId', '[^/]+');
-    Route::patch('files/threads/{threadId}', [DocsThreadsController::class, 'patch'])
-        ->where('threadId', '[^/]+');
+    // Comment threads (Docs files and shared subjects such as tasks) are JMAP only since #3224:
+    // ThreadEntry/* on POST /jmap, docs/architecture/threads.md.
 
-    // Shared threads (#2173): any registered subject type, such as `task`.
-    // The subject type checks access; docs/architecture/threads.md.
-    Route::prefix('threads/{subjectType}/{subjectId}')
-        ->where(['subjectType' => '[^/]+', 'subjectId' => '[A-Za-z0-9_.#-]+', 'entryId' => '[^/]+'])
-        ->group(function (): void {
-            Route::get('entries', [ThreadsController::class, 'index']);
-            Route::post('entries', [ThreadsController::class, 'store']);
-            Route::patch('entries/{entryId}', [ThreadsController::class, 'update']);
-            Route::delete('entries/{entryId}', [ThreadsController::class, 'destroy']);
-            Route::post('entries/{entryId}/reactions', [ThreadsController::class, 'toggleReaction']);
-            Route::get('changes', [ThreadsController::class, 'changes']);
-        });
-
+    // Drive context and search moved to JMAP (#3222): the drive-context account capability
+    // and FileNode/query `nameMatch`. Stars are the FileNode `isStarred` extension; the
+    // star routes stay, deprecated, for the `wegot` CLI, which sends only each method's
+    // own capability in `using` and so cannot set `isStarred` yet.
     Route::middleware($filesSession)->group(function (): void {
-        Route::get('files/context', [FilesController::class, 'context']);
-        Route::get('files', [FilesController::class, 'index']);
         Route::post('files/star', [FilesController::class, 'star']);
         Route::delete('files/star', [FilesController::class, 'unstar']);
         Route::get('files/starred', [FilesController::class, 'starred']);
@@ -325,21 +301,7 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:user'])->group(func
             Route::put('mail/account/drive-folder', [MailAccountController::class, 'driveFolder']);
             Route::delete('mail/account', [MailAccountController::class, 'destroy']);
         });
-    // Projects of the caller's Teams (#817): membership reads, the team-admin role writes.
-    Route::get('projects', [ProjectsController::class, 'index']);
-    Route::post('projects', [ProjectsController::class, 'store'])->middleware('wgw.not-external');
-    Route::get('projects/{projectId}', [ProjectsController::class, 'show'])->where('projectId', '[0-9a-z]{26}');
-    Route::patch('projects/{projectId}', [ProjectsController::class, 'update'])->where('projectId', '[0-9a-z]{26}')->middleware('wgw.not-external');
-    Route::post('projects/{projectId}/archive', [ProjectsController::class, 'archive'])->where('projectId', '[0-9a-z]{26}')->middleware('wgw.not-external');
-    Route::post('projects/{projectId}/unarchive', [ProjectsController::class, 'unarchive'])->where('projectId', '[0-9a-z]{26}')->middleware('wgw.not-external');
-    Route::delete('projects/{projectId}', [ProjectsController::class, 'destroy'])->where('projectId', '[0-9a-z]{26}')->middleware('wgw.not-external');
-    // Collaborators from outside the organization (#2841): members list, team admins add and remove.
-    // Pickers inside a Project's items, for its Team members and its collaborators alike (#2841).
-    Route::get('projects/{projectId}/people', [ProjectPeopleController::class, 'index'])->where('projectId', '[0-9a-z]{26}');
-    Route::get('projects/{projectId}/collaborators', [ProjectCollaboratorsController::class, 'index'])->where('projectId', '[0-9a-z]{26}')->middleware('wgw.not-external');
-    Route::post('projects/{projectId}/collaborators', [ProjectCollaboratorsController::class, 'store'])->where('projectId', '[0-9a-z]{26}')->middleware('wgw.not-external');
-    Route::delete('projects/{projectId}/collaborators/{username}', [ProjectCollaboratorsController::class, 'destroy'])
-        ->where(['projectId' => '[0-9a-z]{26}', 'username' => '[A-Za-z0-9_.@-]{1,255}'])->middleware('wgw.not-external');
+    // Projects and their collaborators are JMAP (urn:wgw:jmap:projects, #3226).
     Route::post('settings/totp', [SettingsTotpController::class, 'start'])->middleware('wgw.not-external');
     Route::delete('settings/totp', [SettingsTotpController::class, 'disable'])->middleware('wgw.not-external');
     Route::post('settings/totp/confirmation', [SettingsTotpController::class, 'confirm'])->middleware('wgw.not-external');
@@ -533,6 +495,9 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api'])->group(function () use ($fil
     // Download tickets by path (#1622), reachable by share-link guests.
     Route::post('files/download-tickets', [DriveDownloadTicketController::class, 'store']);
     Route::middleware($filesSession)->group(function (): void {
+        // Deprecated (#3222): signed-in members read over FileNode/query and the JMAP blob
+        // download. A guest share session without an upload grant has no JMAP account yet,
+        // so these two stay for guests and the e2e seeds until it has one.
         Route::get('files/children', [FilesController::class, 'children']);
         Route::match(['GET', 'HEAD'], 'files/content', [FilesController::class, 'content']);
         Route::get('files/collaboration', [FilesController::class, 'showCollaboration']);

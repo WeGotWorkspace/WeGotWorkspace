@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/datetime/temporal";
 import { RRuleSet } from "rrule";
 import { expandRecurringStarts } from "./rrule-adapter.js";
 import { UTC_TIMEZONE } from "../types/event/timezone.js";

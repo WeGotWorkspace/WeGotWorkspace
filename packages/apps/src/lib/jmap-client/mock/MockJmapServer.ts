@@ -1,4 +1,4 @@
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/datetime/temporal";
 import type {
   JmapCalendar,
   JmapCalendarEvent,
@@ -312,6 +312,7 @@ export class MockJmapServer {
     if (isMockRecordType(type)) {
       if (method === "get") return this.#get(this.#store(type), args);
       if (method === "changes") return this.#changes(type, args);
+      if (type === "ChatChannel" && method === "query") return this.#channelQuery(args);
       const queryFilter = QUERY_FILTERS[type];
       if (method === "query" && queryFilter) return this.#recordQuery(type, queryFilter, args);
     }
@@ -479,6 +480,43 @@ export class MockJmapServer {
     return {
       accountId: ACCOUNT_ID,
       queryState: this.state,
+      canCalculateChanges: false,
+      position,
+      ids: ids.slice(position, limit === undefined ? undefined : position + limit),
+      total: ids.length,
+      ...(limit === undefined ? {} : { limit }),
+    };
+  }
+
+  /**
+   * `ChatChannel/query` as the WGW server answers it: name order, then id; filters
+   * `kind` and `room` (guest room code, id or the id without `chat-`); a queryState
+   * that moves only when the listed ids do.
+   */
+  #channelQuery(args: Record<string, unknown>): Record<string, unknown> {
+    const filter = (args.filter ?? {}) as { kind?: unknown; room?: unknown };
+    if (Object.keys(filter).some((key) => key !== "kind" && key !== "room")) {
+      throw new MethodError("unsupportedFilter");
+    }
+    if (Array.isArray(args.sort) && args.sort.length > 0) throw new MethodError("unsupportedSort");
+    const room = typeof filter.room === "string" ? filter.room.trim().toLowerCase() : null;
+    const inRoom = (record: MockRecord): boolean => {
+      const id = record.id.toLowerCase();
+      const guest = String(record.guestRoomCode ?? "").toLowerCase();
+      return guest === room || id === room || id.replace(/^chat-(grp-)?/, "") === room;
+    };
+    const ids = [...this.#store("ChatChannel").values()]
+      .filter((record) => filter.kind === undefined || record.kind === filter.kind)
+      .filter((record) => room === null || inRoom(record))
+      .map((record) => ({ id: record.id, name: String(record.name ?? "").toLowerCase() }))
+      .sort((a, b) => (a.name === b.name ? (a.id < b.id ? -1 : 1) : a.name < b.name ? -1 : 1))
+      .map((row) => row.id);
+    const asked = (args.position as number | undefined) ?? 0;
+    const limit = args.limit as number | undefined;
+    const position = asked < 0 ? Math.max(0, ids.length + asked) : asked;
+    return {
+      accountId: ACCOUNT_ID,
+      queryState: `q:${ids.join(",")}`,
       canCalculateChanges: false,
       position,
       ids: ids.slice(position, limit === undefined ? undefined : position + limit),

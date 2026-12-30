@@ -40,6 +40,10 @@
       "outputs": [],
       "env": ["CI"]
     },
+    "test:browser": {
+      "outputs": [],
+      "env": ["CI"]
+    },
     "test:jsdom": {
       "outputs": [],
       "env": ["JSDOM_LIST"],

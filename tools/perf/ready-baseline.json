@@ -1,0 +1,57 @@
+{
+  "$comment": "Ready ceiling per view in ms (#3276, .agents/POLICY.md): the median cold load until the view's `ready` selector (tools/perf/pages.mjs) is visible. `budget.mjs check` fails a view slower than its ceiling plus the margin (the larger of `ratio` and `minMs`). `update` only lowers ceilings. Raising one is a hand edit with a reason; this file needs code-owner review. A null ceiling is not seeded yet: seed from CI runs only.",
+  "margin": {
+    "ratio": 0.25,
+    "minMs": 500
+  },
+  "views": {
+    "login": {
+      "ceilingMs": 411,
+      "reason": "Seeded from CI: Perf budget run 52568486745 on pull request 3296 (2026-12-29), median of 5. Report-only; re-seeded from the report-only nights before gating."
+    },
+    "home": {
+      "ceilingMs": 4201,
+      "reason": "Seeded from CI: Perf budget run 52568486745 on pull request 3296 (2026-12-29), median of 5. Report-only; re-seeded from the report-only nights before gating."
+    },
+    "mail": {
+      "ceilingMs": 2977,
+      "reason": "Seeded from CI: Perf budget run 52568486745 on pull request 3296 (2026-12-29), median of 5. Report-only; re-seeded from the report-only nights before gating."
+    },
+    "calendar": {
+      "ceilingMs": 13926,
+      "reason": "Seeded from CI: Perf budget run 52568486745 on pull request 3296 (2026-12-29), median of 5. Report-only; re-seeded from the report-only nights before gating."
+    },
+    "contacts": {
+      "ceilingMs": 2985,
+      "reason": "Seeded from CI: Perf budget run 52568486745 on pull request 3296 (2026-12-29), median of 5. Report-only; re-seeded from the report-only nights before gating."
+    },
+    "tasks": {
+      "ceilingMs": 11816,
+      "reason": "Seeded from CI: Perf budget run 52568486745 on pull request 3296 (2026-12-29), median of 5. Report-only; re-seeded from the report-only nights before gating."
+    },
+    "notes": {
+      "ceilingMs": 10384,
+      "reason": "Seeded from CI: Perf budget run 52568486745 on pull request 3296 (2026-12-29), median of 5. Report-only; re-seeded from the report-only nights before gating."
+    },
+    "drive": {
+      "ceilingMs": 6318,
+      "reason": "Seeded from CI: Perf budget run 52568486745 on pull request 3296 (2026-12-29), median of 5. Report-only; re-seeded from the report-only nights before gating."
+    },
+    "docs": {
+      "ceilingMs": 2373,
+      "reason": "Seeded from CI: Perf budget run 52568486745 on pull request 3296 (2026-12-29), median of 5. Report-only; re-seeded from the report-only nights before gating."
+    },
+    "sheets": {
+      "ceilingMs": 1933,
+      "reason": "Seeded from CI: Perf budget run 52568486745 on pull request 3296 (2026-12-29), median of 5. Report-only; re-seeded from the report-only nights before gating."
+    },
+    "chat": {
+      "ceilingMs": 5464,
+      "reason": "Seeded from CI: Perf budget run 52568486745 on pull request 3296 (2026-12-29), median of 5. Report-only; re-seeded from the report-only nights before gating."
+    },
+    "meet": {
+      "ceilingMs": 3003,
+      "reason": "Seeded from CI: Perf budget run 52568486745 on pull request 3296 (2026-12-29), median of 5. Report-only; re-seeded from the report-only nights before gating."
+    }
+  }
+}

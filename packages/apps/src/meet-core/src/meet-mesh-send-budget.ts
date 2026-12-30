@@ -10,6 +10,12 @@ import { MeetAudioSendMeter, videoBudgetBps } from "@/meet-core/src/meet-relay-a
 import { linkConnected } from "@/meet-core/src/meet-relay-host";
 import type { MeetRelayStats } from "@/meet-core/src/meet-relay-stats";
 import type { MeetSendTree, StoredViewHint } from "@/meet-core/src/meet-send-encoding";
+import {
+  MeetEncodeGovernor,
+  type EncodeCap,
+  type EncodeGovernorState,
+  type EncodeLink,
+} from "@/meet-core/src/meet-encode-governor";
 import { HINT_RUNGS, SMALL_LINK_BPS, viewBitrateBps } from "@/meet-core/src/meet-video-hints";
 
 /**
@@ -55,6 +61,11 @@ export type MeetMeshSendBudgetHost = {
   /** A fixed budget (development builds' e2e), or null. */
   fixedBudgetBps: () => number | null;
   refreshEncodings: () => void;
+  /**
+   * Every link whose camera encoding is active, with its encoder sample, for
+   * the encode governor (#3023). Absent: no governor.
+   */
+  encodeLinks?: () => Promise<EncodeLink[]>;
 };
 
 /** The hint rungs above the small rung, best first, in bps. */
@@ -62,16 +73,25 @@ const STEP_RUNGS_BPS = HINT_RUNGS.map((rung) => rung.maxBitrate)
   .filter((bps) => bps > SMALL_LINK_BPS)
   .sort((a, b) => b - a);
 
+/** What a hinted camera link costs at most under the encode cap: the cap's rung, in bps. */
+function encodeCapBps(cap: EncodeCap | null): number {
+  if (!cap) return Infinity;
+  const rung = HINT_RUNGS.filter((step) => step.height <= cap.height).at(-1);
+  return rung?.maxBitrate ?? SMALL_LINK_BPS;
+}
+
 /**
  * The budget's links: every connected link that is shown this sender's camera,
  * or its live share. A share ignores the view's size and costs the profile's
  * bitrate (as `relayDirectBps` prices it); only a view that is off costs nothing.
+ * A hinted camera link costs no more than the encode cap's rung (#3023).
  */
 export function meshBudgetLinks(
   links: ReadonlyArray<{ id: string; pc: RTCPeerConnection | null }>,
   hints: ReadonlyMap<string, StoredViewHint>,
   ceiling: (view: MeetDcView | null) => VideoProfile,
   sharing = false,
+  cap: EncodeCap | null = null,
 ): SendBudgetLink[] {
   const out: SendBudgetLink[] = [];
   for (const { id, pc } of links) {
@@ -82,7 +102,9 @@ export function meshBudgetLinks(
     const profile = ceiling(view);
     const wantBps = sharing
       ? (VIDEO_PROFILE_SPECS[profile].maxBitrate ?? 0)
-      : viewBitrateBps(view, profile);
+      : view
+        ? Math.min(viewBitrateBps(view, profile), encodeCapBps(cap))
+        : viewBitrateBps(view, profile);
     if (wantBps <= 0) continue;
     out.push({
       id,
@@ -114,6 +136,8 @@ export type MeetMeshSendBudgetState = {
   audioBps: number;
   /** Links not in full: "small", "off", or the rung they were stepped to (bps). */
   caps: Record<string, "small" | "off" | number>;
+  /** The encode governor (#3023): its level (-1 none) and last judgement. */
+  encode: EncodeGovernorState;
 };
 
 export class MeetMeshSendBudget {
@@ -126,6 +150,7 @@ export class MeetMeshSendBudget {
   private sampling = false;
   private readonly audio = new MeetAudioSendMeter();
   private last = { budgetBps: null as number | null, plannedBps: 0, audioBps: 0 };
+  private readonly governor = new MeetEncodeGovernor();
 
   constructor(private readonly host: MeetMeshSendBudgetHost) {}
 
@@ -144,6 +169,7 @@ export class MeetMeshSendBudget {
     this.tiers = new Map();
     this.steps = new Map();
     this.sig = "[]";
+    this.governor.reset();
   }
 
   /** The per-link caps `applyMeetSendEncodings` applies. */
@@ -152,7 +178,13 @@ export class MeetMeshSendBudget {
     for (const [id, tier] of this.tiers) {
       if (tier !== "full" && !this.steps.has(id)) capped.set(id, tier);
     }
-    return { paused: new Set(), uplift: new Map(), capped, steps: new Map(this.steps) };
+    return {
+      paused: new Set(),
+      uplift: new Map(),
+      capped,
+      steps: new Map(this.steps),
+      encodeCap: this.governor.cap(),
+    };
   }
 
   state(): MeetMeshSendBudgetState {
@@ -160,7 +192,7 @@ export class MeetMeshSendBudget {
     for (const [id, tier] of this.tiers) {
       if (tier !== "full") caps[id] = this.steps.get(id) ?? tier;
     }
-    return { ...this.last, caps };
+    return { ...this.last, caps, encode: this.governor.state() };
   }
 
   /** One sample, then a fit. */
@@ -168,8 +200,11 @@ export class MeetMeshSendBudget {
     if (this.sampling) return;
     this.sampling = true;
     try {
+      // The encoder first: on a page too busy to keep up, the uplink sample below
+      // can take seconds, and the encode cap is what frees the page.
+      const capChanged = await this.govern();
       await this.sample();
-      this.fit();
+      this.fit(capChanged);
     } catch {
       // One bad sample skips this fit; the next tick tries again.
     } finally {
@@ -213,6 +248,20 @@ export class MeetMeshSendBudget {
     if (this.samples.length === 0) this.since = null;
   }
 
+  /** One encode sample; true when the encode cap changed. */
+  private async govern(): Promise<boolean> {
+    if (!this.host.encodeLinks || !this.host.cameraOn()) {
+      // No camera: nothing to judge, and the camera starts over uncapped.
+      const had = this.governor.cap() !== null;
+      this.governor.reset();
+      return had;
+    }
+    const start = this.host.clock.now();
+    const links = await this.host.encodeLinks();
+    const now = this.host.clock.now();
+    return this.governor.observe(now, links, now - start);
+  }
+
   /** The uplink budget, or null until samples cover a whole window. */
   private budgetBps(): number | null {
     const fixed = this.host.fixedBudgetBps();
@@ -223,11 +272,17 @@ export class MeetMeshSendBudget {
     return sum === null ? null : sum * MESH_SEND_BUDGET_TUNING.margin;
   }
 
-  private fit(): void {
+  private fit(capChanged = false): void {
     const sharing = this.host.sharing();
     const links =
       sharing || this.host.cameraOn()
-        ? meshBudgetLinks(this.host.links(), this.host.hints(), this.host.ceiling, sharing)
+        ? meshBudgetLinks(
+            this.host.links(),
+            this.host.hints(),
+            this.host.ceiling,
+            sharing,
+            this.governor.cap(),
+          )
         : [];
     const audioBps = this.audio.reserveBps();
     const budgetBps = videoBudgetBps(this.budgetBps(), audioBps);
@@ -240,7 +295,7 @@ export class MeetMeshSendBudget {
       audioBps,
     };
     const sig = JSON.stringify(Object.entries(this.state().caps).sort());
-    if (sig === this.sig) return;
+    if (sig === this.sig && !capChanged) return;
     this.sig = sig;
     this.host.refreshEncodings();
   }

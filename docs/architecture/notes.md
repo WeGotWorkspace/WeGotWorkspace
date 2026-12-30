@@ -37,7 +37,7 @@ Persistence reuses the existing Sabre CalDAV PDO backend (`calendars`, `calendar
 
 - Notebooks = CalDAV calendar collections whose `supported-calendar-component-set` is **VJOURNAL only** (not `VEVENT`, not `VTODO`).
 - Note items = `calendarobjects` rows containing a single VJOURNAL.
-- Web client uses JMAP-shaped REST; a foreign CalDAV `PUT` of a journal is accepted by Sabre but is **not** a v1 product (no journal-client UX).
+- Web client uses JMAP (Decision 5); a foreign CalDAV `PUT` of a journal is accepted by Sabre but is **not** a v1 product (no journal-client UX).
 
 ---
 
@@ -80,15 +80,20 @@ Persistence reuses the existing Sabre CalDAV PDO backend (`calendars`, `calendar
 
 ---
 
-## Decision 5 — JMAP wire vs JMAP-shaped REST
+## Decision 5 — Everything that syncs goes through JMAP
 
 **Decision:**
 
 - **Vendor JMAP envelope** `urn:wgw:jmap:notes` on `POST /jmap` — `Notebook/get|changes|set` and `Note/get|changes|set|query`. Not IETF `urn:ietf:params:jmap:notes` (no such type).
-- **JMAP-shaped REST DTOs remain** — `Notebook`, `Note` (`id` = `UID`, `title`, `body`, `categories`, `notebookId`, `archived`, `etag`; the deprecated `status` until [#3146](https://github.com/WeGotWorkspace/WeGotWorkspace/issues/3146)) for non-sync CRUD.
-- **Dexie inbound:** the Notes app working set is Dexie. Live inbound is `Note/changes` → `Note/get` (account-wide fan-out). REST `GET /notes/*/changes` is reconnect / manual refresh / mock-tier fallback only. The UI does not remount from a full live GET.
+- **Every web app read and write of notes and notebooks is JMAP** (2026-12-28): create, edit, delete, star, move, archive, notebook create, rename, share and delete. A write is one `Note/set` or `Notebook/set` with a `Note/get` / `Notebook/get` of what it updated in the same request.
+- **Per-note concurrency:** the vendor argument `wgw:ifMatch` (`{noteId: etag}`) on `Note/set` guards each listed update or destroy on its own, as `If-Match` did. A stale or missing etag on a field update refuses only that note with the SetError `wgw:etagMismatch`, which carries the current `wgw:etag`; the app maps it to the 412 its outbox and conflict merge already handle. A destroy without an etag is unguarded. `starred` is the caller's own flag: it never writes the note, so it needs no etag and a view-only sharee can star.
+- **Idempotent create:** a `Note/set` create with a UUID `uid` that the caller already made in that notebook returns that note in `created` (a retry after a lost answer, a second tab). A UID held by another note is the SetError `alreadyExists`.
+- **Other vendor SetErrors:** `wgw:noteArchived` (an archived note refuses changes, #1535). `Notebook/set` destroy takes `onDestroyRemoveContents` or the vendor `wgw:moveNotesTo` (a notebook id: move the notes there first, #673); without either a notebook with notes is `notebookHasContents`.
+- **Properties are checked** against the same rules as the old REST bodies; an unknown or server-set property is `invalidProperties`.
+- **Dexie inbound:** the Notes app working set is Dexie. Live inbound is `Note/changes` → `Note/get` (account-wide fan-out). Reconnect and manual refresh run the same account-wide `Note/changes` with the changed notes in one request, through the shared inbound engine. The UI does not remount from a full live GET.
+- **REST** `/notes/*` CRUD routes are deprecated in OpenAPI and no longer called by the app. The collab resource stays REST: `GET /notes/items/{uid}` (JSON, `yjs`, `yjs_log`), the collab save `PUT /notes/items/{uid}`, `POST …/updates` and `GET …/archive` carry the Yjs document, not sync state.
 
-**Why:** Calendar-shaped sync. CalDAV VJOURNAL stays the document of record. REST `/notes/*` stays for CRUD.
+**Why:** One sync protocol for the suite (Calendar, Contacts, Tasks, Drive, Notes). CalDAV VJOURNAL stays the document of record.
 
 **Implication:** Converters under `app/Services/Notes/Conversion/`. Create always writes a single-VJOURNAL object. href may be `{uid}.ics`. Envelope handlers call `NoteRepository` / `NotebookRepository` only.
 
@@ -110,9 +115,9 @@ IndexedDB may still hold the session (`pendingServerSave`). Do not throw that bu
 
 **Why:** The document of record is VJOURNAL `DESCRIPTION`, not a `.yjs` file. The stored state only lets a client that joins later continue the same document instead of seeding a new one.
 
-**Who picks the UID:** The app does, when the note is made (a UUID). The note keeps that id from the first keystroke, so an offline create needs no temporary id and no remap. `POST /notes/items` uses a `uid` only when it is a UUID; anything else is ignored and the server mints one. A UID of a note the caller can see is a 409. A UID that only notes out of the caller's reach use is replaced by a fresh one, like a non-UUID value, so the answer never depends on notes the caller cannot see; the response `id` is authoritative and UIDs stay unique across every VJOURNAL. A repeated create with the same `uid` by the same caller returns the existing note (200), so a retry or a second tab never makes a second note.
+**Who picks the UID:** The app does, when the note is made (a UUID). The note keeps that id from the first keystroke, so an offline create needs no temporary id and no remap. A `Note/set` create uses a `uid` only when it is a UUID; anything else is ignored and the server mints one. A UID of a note the caller can see is a 409. A UID that only notes out of the caller's reach use is replaced by a fresh one, like a non-UUID value, so the answer never depends on notes the caller cannot see; the response `id` is authoritative and UIDs stay unique across every VJOURNAL. A repeated create with the same `uid` by the same caller returns the existing note in `created`, so a retry or a second tab never makes a second note.
 
-**Title UX:** The title is co-edited in the note's room, like the body. It is a second shared type in the same Yjs document (a `Y.Text` under `note-title`), with remote carets. Until a first edit creates that type, the field shows the stored `SUMMARY`. The collab save (`PUT /notes/items/{uid}`) writes `SUMMARY` together with the body. Only while no document is open yet (the room is still loading) does a title edit go out as REST `PATCH` + `If-Match`. Tags, notebook and archive are always REST `PATCH` + `If-Match` without a room. That `PATCH` must not clobber `SUMMARY` or `DESCRIPTION` (field-level replace). Tasks use the same title type for live task titles ([`.agents/specs/2208-task-live-text/`](../../.agents/specs/2208-task-live-text/spec.md)).
+**Title UX:** The title is co-edited in the note's room, like the body. It is a second shared type in the same Yjs document (a `Y.Text` under `note-title`), with remote carets. Until a first edit creates that type, the field shows the stored `SUMMARY`. The collab save (`PUT /notes/items/{uid}`) writes `SUMMARY` together with the body. Only while no document is open yet (the room is still loading) does a title edit go out as a `Note/set` update + `wgw:ifMatch`. Tags, notebook and archive are always a `Note/set` update + `wgw:ifMatch` without a room. That update must not clobber `SUMMARY` or `DESCRIPTION` (field-level replace). Tasks use the same title type for live task titles ([`.agents/specs/2208-task-live-text/`](../../.agents/specs/2208-task-live-text/spec.md)).
 
 **Several DESCRIPTIONs:** A VJOURNAL may carry more than one `DESCRIPTION` (RFC 5545 §3.6.3), for example one per language. The note body is the first one. A body edit updates only its value and keeps its parameters (`LANGUAGE`, `ALTREP`); clearing the body removes only that one. The other `DESCRIPTION`s are left as written ([#1410](https://github.com/WeGotWorkspace/WeGotWorkspace/issues/1410)).
 
@@ -190,7 +195,7 @@ IndexedDB may still hold the session (`pendingServerSave`). Do not throw that bu
 
 **Implication:** Chunk 5 **bulk-reindexes** imported notes (do not wait for per-row write hooks only).
 
-**Read-only ([#1535](https://github.com/WeGotWorkspace/WeGotWorkspace/issues/1535)):** An archived note does not change until it is restored. REST `PATCH` (title, body, tags, notebook, Yjs), the collab `PUT`, JMAP `Note/set` and MCP `note_write` refuse with `409 note_archived`. Restore (an `archived`-only patch), delete and the personal star stay open. A collab peer on an archived note joins read-only. The app opens an archived note read-only, without a room, and an old link moves to the Archived view ([#1531](https://github.com/WeGotWorkspace/WeGotWorkspace/issues/1531)). Raw CalDAV is unchanged (Decision 17).
+**Read-only ([#1535](https://github.com/WeGotWorkspace/WeGotWorkspace/issues/1535)):** An archived note does not change until it is restored. REST `PATCH` (title, body, tags, notebook, Yjs), the collab `PUT`, JMAP `Note/set` (SetError `wgw:noteArchived`) and MCP `note_write` refuse with `409 note_archived`. Restore (an `archived`-only patch), delete and the personal star stay open. A collab peer on an archived note joins read-only. The app opens an archived note read-only, without a room, and an old link moves to the Archived view ([#1531](https://github.com/WeGotWorkspace/WeGotWorkspace/issues/1531)). Raw CalDAV is unchanged (Decision 17).
 
 ---
 
@@ -264,7 +269,7 @@ Unknown / `X-*` properties are not a v1 product (no `icsProps` requirement for n
 
 - **Principal:** `principals/users/{username}`; group principals `notes-{groupSlug}`.
 - **ACL:** `calendarinstances.access` (1=owner, 2=read, 3=read-write); CalDAV sharing plugin.
-- **REST paths:** `/api/v1/notes/notebooks`, `/api/v1/notes/items`, `/api/v1/notes/items/{uid}`, `/changes` (CRUD + fallback inbound). Live sync is `POST /api/v1/jmap`.
+- **Sync:** `POST /api/v1/jmap` (`Notebook/*`, `Note/*`). The collab resource is `/api/v1/notes/items/{uid}`. The REST CRUD routes (`/api/v1/notes/notebooks`, `/api/v1/notes/items`, `/changes`, `/star`) are deprecated.
 - **Default notebook:** `notes-general` (`Personal` for new users, `General` on older installs) per user and per group principal. Personal default and provisioned group homes (e.g. Team / `group-team`) cannot be deleted — UI hides delete like calendars/tasks.
 - **Synctoken / changes:** Per-collection `calendarchanges` + `synctoken` — same as Calendar/Tasks. Moves must write dual changelog rows (Decision 12).
 
@@ -276,7 +281,7 @@ Unknown / `X-*` properties are not a v1 product (no `icsProps` requirement for n
 | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Primary artifact | Long-form **markdown body** (`DESCRIPTION`) + metadata (`SUMMARY`, `CATEGORIES`, notebook, archive)                                                                                                                                                                  |
 | Offline path     | Dexie working set + UID-keyed y-indexeddb crash buffer; two devices merge; an outside write is the only prompt. A note made here is `createPending`: its create waits in the outbox (one Web Lock across tabs) and its room stays local-only until the server has it |
-| Transport        | Live inbound: `POST /jmap` `Note/changes`; body persist: `PATCH /notes/items/{uid}` + `If-Match`; metadata same                                                                                                                                                      |
+| Transport        | Inbound: `POST /jmap` `Note/changes`; body persist: the collab save `PUT /notes/items/{uid}` + `If-Match`; metadata: `Note/set` + `wgw:ifMatch`                                                                                                                     |
 | Stars            | Notes stars table (not Drive `/files/star`)                                                                                                                                                                                                                          |
 | Collab           | Yjs + RTC mesh; room = `UID`; no server sidecar                                                                                                                                                                                                                      |
 

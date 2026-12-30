@@ -165,7 +165,6 @@ describe("docs collab identity database", () => {
         room: urls.room,
         ydoc: opened.ydoc,
         markdown: readContentFromYDoc(opened.ydoc, "markdown"),
-        remergeAttempted: { current: false },
         markdownAfterMerge: () => readContentFromYDoc(opened.ydoc, "markdown"),
       });
       expect(saveDocument).toHaveBeenCalledWith(

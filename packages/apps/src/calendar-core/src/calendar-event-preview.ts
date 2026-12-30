@@ -1,4 +1,4 @@
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/datetime/temporal";
 import { linkifyText } from "@/lib/linkify/linkify-text";
 import { readCalendarDisplayPrefs } from "@/lib/calendar-display-prefs";
 import {

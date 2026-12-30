@@ -8,7 +8,7 @@ namespace App\Services\Threads;
  * One subject a thread is about, as a subject type resolved it for one caller
  * (#2173). Nothing here names an app.
  *
- * - `id` is the id the routes use (for a task, its task id).
+ * - `id` is the `subjectId` of a ThreadEntry (for a task, its task id).
  * - `localKey` identifies the subject inside its scope (for a task, its UID).
  * - `scope` is where the audience is set, as stored (for a task, the list's
  *   calendarid). It never contains `:`.

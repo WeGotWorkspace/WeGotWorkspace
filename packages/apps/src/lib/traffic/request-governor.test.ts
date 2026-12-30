@@ -59,9 +59,10 @@ describe("classifyRequest", () => {
     expect(classifyRequest("GET", url("/api/v1/jmap/session"))).toBe("coalesce");
     expect(classifyRequest("GET", url("/api/v1/rooms/abc/events"))).toBe("background");
     expect(classifyRequest("GET", url("/api/v1/jmap/events/*/state/0"))).toBe("background");
-    expect(classifyRequest("GET", url("/api/v1/files/threads/changes"))).toBe("background");
     expect(classifyRequest("GET", url("/api/v1/notifications"))).toBe("background");
     expect(classifyRequest("GET", url("/api/v1/tasks/items"))).toBe("foreground");
+    // A comment thread pull is a JMAP POST (ThreadEntry/queryChanges, #3224): never paced.
+    expect(classifyRequest("POST", url("/api/v1/jmap"))).toBe("write");
   });
 
   it("paces only the inbox, not the scheduling invitation list", () => {

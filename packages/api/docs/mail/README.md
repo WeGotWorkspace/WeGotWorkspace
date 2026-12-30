@@ -24,7 +24,7 @@ Specs: [.agents/specs/1589-imip-replies/](../../../../.agents/specs/1589-imip-re
 
 - `/mail` is a shell route (`app/Ui/shell-routes.json`): a hard refresh, a bookmark and the Mail PWA `start_url` open the Mail app.
 - `GET /api/v1/capabilities` and MCP `whoami` still report `mailClient: false`, and the workspace state still reports `availability.mail: false`. Both are contract fields; they stay false.
-- MCP `mail.read` and `mail.send` are retired. They are not advertised and not offered on consent, and no tool needs them. Passport still recognizes them: a refresh re-validates a token's scopes, so dropping them would break every grant issued with them. Settings → AI assistants lists them under Other so an old grant can be revoked.
+- MCP `mail.read` and `mail.send` are active again for the MCP mail tools (`mailbox_list`, `mail_search`, `mail_read`, `mail_send`), which run on the JMAP mail layer. See [docs/mcp-connect.md](../../../../docs/mcp-connect.md).
 - The `mail_smtp_*` settings stay: the Admin System email form prefills from them when no delivery host is set. The `mail_user_credentials` table and the `mail_imap_*` settings were dropped with #1589, which stores reply mailboxes in `calendar_reply_mailboxes` instead.
 - The installer still accepts the `mail_enabled` / `mail_imap_*` / `mail_smtp_*` payload fields. They do not turn anything on, and `mail_imap_*` is no longer stored.
 

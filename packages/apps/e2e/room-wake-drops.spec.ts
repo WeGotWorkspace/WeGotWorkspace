@@ -23,6 +23,7 @@ import {
   type Receiver,
   type WakeWorld,
 } from "./helpers/room-wake-world";
+import { expectThreadCreated, waitForThreadCreate } from "./helpers/threads-jmap";
 
 /**
  * Peer-drop cells of #2983 (Epic #2980 spec section 5): while one browser drops out, room wakes
@@ -233,15 +234,11 @@ type Write = { text: string; at: number; kind: "task" | "doc"; writer: Who };
 
 async function writeTaskComment(world: WakeWorld, writer: "lead" | "mate", text: string) {
   const tab = writer === "lead" ? world.leadTask : world.mateTask;
-  const done = tab.waitForResponse(
-    (response) =>
-      response.request().method() === "POST" &&
-      /\/threads\/task\/[^/]+\/entries$/.test(new URL(response.url()).pathname),
-  );
+  const done = waitForThreadCreate(tab, "task");
   await commentsPanel(tab).locator(".ProseMirror").click();
   await tab.keyboard.type(text);
   await tab.keyboard.press("Enter");
-  expect((await done).status()).toBeLessThan(300);
+  await expectThreadCreated(await done);
   return Date.now();
 }
 

@@ -12,6 +12,7 @@
 // is in memory only. A save that fails while online shows the row; once the
 // save can land, Retry saves and the row goes away (same page load).
 import { expect, test, type BrowserContext, type Page } from "./helpers/live-test";
+import { deleteNoteJmap, notesJmap } from "./helpers/notes-jmap";
 import {
   countCalendarEventsByTitleViaApi,
   createOfflineWeekEvent,
@@ -29,6 +30,7 @@ import {
   seedDocAtPath,
 } from "./helpers/docs-live";
 import { deleteDriveFile, seedDriveFolder } from "./helpers/drive-seed";
+import { starredPathsOverJmap } from "./helpers/drive-stars-jmap";
 import { api, OWNER } from "./helpers/live-matrix";
 import { waitForNotesListReady } from "./helpers/notes-live";
 import { holdRequests, SYNC_FAILED, SYNC_FAILED_FILES, syncNoticeRow } from "./helpers/sync-notice";
@@ -76,13 +78,8 @@ async function undoWindowsClosed(page: Page): Promise<void> {
 // --- Notes ----------------------------------------------------------------------------------------
 
 async function serverNoteIds(): Promise<Set<string>> {
-  const notebooks = await api(OWNER, "GET", "/notes/notebooks");
-  const ids = new Set<string>();
-  for (const { id } of (notebooks.json as { list?: { id: string }[] }).list ?? []) {
-    const res = await api(OWNER, "GET", `/notes/items?notebookId=${encodeURIComponent(id)}`);
-    for (const note of (res.json as { list?: { id: string }[] }).list ?? []) ids.add(note.id);
-  }
-  return ids;
+  const [[, query]] = await notesJmap([["Note/query", { accountId: OWNER }, "q"]]);
+  return new Set((query!.ids as string[]) ?? []);
 }
 
 test("Notes: a new note that cannot sync shows Retry above the list until it lands", async ({
@@ -102,9 +99,11 @@ test("Notes: a new note that cannot sync shows Retry above the list until it lan
     await page.getByRole("button", { name: "New note", exact: true }).click();
     await page.waitForTimeout(1_500);
 
+    // The create is a JMAP Note/set.
     const release = await holdRequests(context, {
       method: "POST",
-      url: /\/api\/v1\/notes\/items(?:\?|$)/,
+      url: /\/api\/v1\/jmap(?:\?|$)/,
+      bodyIncludes: '"Note/set"',
     });
     await context.setOffline(false);
     await expectRow(page, SYNC_FAILED, "Retry");
@@ -126,9 +125,7 @@ test("Notes: a new note that cannot sync shows Retry above the list until it lan
       .toBe(1);
     added.push(...[...(await serverNoteIds())].filter((id) => !before.has(id)));
   } finally {
-    for (const id of added) {
-      await api(OWNER, "DELETE", `/notes/items/${encodeURIComponent(id)}`).catch(() => undefined);
-    }
+    for (const id of added) await deleteNoteJmap(id).catch(() => undefined);
   }
 });
 
@@ -265,8 +262,10 @@ test("Calendar: a new event that cannot sync shows Retry in every tab until it l
 // --- Drive and Docs home --------------------------------------------------------------------------
 
 async function serverStarred(fileName: string): Promise<boolean> {
-  const res = await api(OWNER, "GET", "/files/starred");
-  const paths = (res.json as { data?: { paths?: string[] } }).data?.paths ?? [];
+  const paths = await starredPathsOverJmap({
+    send: (body) => api(OWNER, "POST", "/jmap", body),
+    accountId: OWNER,
+  });
   return paths.some((path) => path.endsWith(`/${fileName}`));
 }
 
@@ -278,7 +277,12 @@ async function starThatCannotSync(
   reopen: () => Promise<void>,
   slot?: string,
 ): Promise<void> {
-  const release = await holdRequests(context, { method: "POST", url: /\/api\/v1\/files\/star/ });
+  // The star write is a JMAP `FileNode/set` (#3222).
+  const release = await holdRequests(context, {
+    method: "POST",
+    url: /\/api\/v1\/jmap(\?|$)/,
+    bodyIncludes: '"FileNode/set"',
+  });
   await context.setOffline(false);
   await expectRow(page, SYNC_FAILED_FILES, "Retry sync");
   if (slot) await expectInSlot(page, slot);

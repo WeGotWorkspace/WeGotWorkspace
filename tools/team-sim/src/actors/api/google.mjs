@@ -2,7 +2,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { roomCode, ulid, uuid } from "../../client/ids.mjs";
-import { USING, inboxRows, jmap1 } from "../../client/jmap.mjs";
+import { USING, inboxRows, jmap1, postThreadEntry } from "../../client/jmap.mjs";
 import { calendarExecutors, createEvent } from "./calendar.mjs";
 import { need, postMessage } from "./collab.mjs";
 import { davMust, davPut, fileBytes, putNew } from "./files.mjs";
@@ -120,7 +120,7 @@ const HABITS = {
     const c = ctx.client(a.persona);
     const mate = ctx.world.persona(a.params.mention);
     const since = new Date(Date.now() - 2000).toISOString();
-    const thread = await c.post(`/api/v1/files/threads?path=${encodeURIComponent(doc.ids.path)}`, { id: ulid(), kind: "comment", body: `@${a.params.mention} ${a.params.text} Kun jij dit oppakken?` });
+    const threadId = await postThreadEntry(c, a.persona, "file", doc.ids.path, { kind: "comment", body: `@${a.params.mention} ${a.params.text} Kun jij dit oppakken?` }, ulid());
     // Google turns a comment mention into an assigned action item. Here: does the colleague hear about it, and do they get a to-do?
     const mc = ctx.client(a.params.mention, "oracle");
     let heard = false;
@@ -133,7 +133,7 @@ const HABITS = {
     habitFriction(ctx, a, "A @mention in a doc comment does not hand the colleague a to-do (Google's \"assign\")", "posted it in the project chat");
     const channel = ctx.registry.get(`channel:project:${doc.project}`) ?? ctx.registry.get("channel:team:studio");
     if (channel?.ids) await postMessage(c, channel.ids.channelId, `@${a.params.mention} zie mijn opmerking in ${doc.title ?? "het document"}: kun jij dit oppakken?`);
-    return { note: `${mate.displayName} ${heard ? "was notified" : "was not notified"}; no to-do`, extra: { thread: thread?.id } };
+    return { note: `${mate.displayName} ${heard ? "was notified" : "was not notified"}; no to-do`, extra: { thread: threadId } };
   },
 
   async "team-share"(a, ctx) {
