@@ -11,6 +11,9 @@ import { wgwFetch } from "@/lib/api/wgw/http";
 vi.mock("@/lib/api/wgw/http", () => ({
   wgwApiBaseUrl: () => "/api/v1",
   wgwFetch: vi.fn(),
+  wgwSignedInUsername: () => "admin",
+  wgwIsGuestSession: () => false,
+  wgwGuestSharePath: () => null,
 }));
 
 type Invocation = [string, Record<string, unknown>, string];

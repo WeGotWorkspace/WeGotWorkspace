@@ -10,6 +10,8 @@ vi.mock("@/lib/api/wgw/http", () => ({
   wgwReadJson,
   wgwApiBaseUrl: () => "/api/v1",
   wgwSignedInUsername: () => "alice",
+  wgwIsGuestSession: () => false,
+  wgwGuestSharePath: () => null,
   wgwErrorMessageFromBody: (body: string, status: number) => body || `HTTP ${status}`,
 }));
 

@@ -1,5 +1,4 @@
-import { toApiRelativePath } from "@/lib/api/wgw/wgw-jmap-client";
-import { wgwFetch } from "@/lib/api/wgw/http";
+import { createWgwJmapClient } from "@/lib/api/wgw/wgw-jmap-client";
 import { WgwRequestError } from "@/lib/api/wgw/request-error";
 import { JmapClient, JmapMethodError, JmapRequestError, JmapSetItemError } from "@/lib/jmap-client";
 import { JmapTeamsClient } from "@/lib/jmap-client/teams/JmapTeamsClient";
@@ -47,12 +46,9 @@ export { TEAM_CANDIDATE_MIN_QUERY } from "@/lib/teams/team-candidate-query";
 
 let cachedClient: JmapClient | null = null;
 
-/** The Teams JMAP client; the session is fetched once per page. */
+/** The Teams JMAP client, on the tab's shared session and read cache. */
 export function teamsJmapClient(): JmapClient {
-  cachedClient ??= new JmapClient({
-    sessionUrl: "/jmap/session",
-    fetch: (input, init) => wgwFetch(toApiRelativePath(input), init ?? {}),
-  });
+  cachedClient ??= createWgwJmapClient();
   return cachedClient;
 }
 

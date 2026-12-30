@@ -106,12 +106,17 @@ const VIEWS: View[] = [
 const RELOADED_ON_FIRST_PUSH = new Set([
   "GET /settings/state",
   "GET /notifications",
-  "GET /calendars/scheduling/notifications",
-  "GET /calendars/subscriptions",
   // The Overview's recent files and Meet's people directory.
   "GET /search/results",
   "GET /chat/dm-people",
 ]);
+
+/**
+ * The share/rights client reads its own session on purpose: rights never come from the read
+ * cache. A view that loads shares (any FileShare call) may read the session once more.
+ */
+const SESSION = "GET /jmap/session";
+const loadsShares = (reads: Read[]) => reads.some(({ route }) => /^JMAP FileShare/.test(route));
 
 /** Polls by design: the room mailboxes, the push stream and the connectivity probe. */
 const POLL = /^(GET|POST) \/rooms\/[^/]+\/events$|^GET \/jmap\/events\/|^HEAD \/health$/;
@@ -166,8 +171,11 @@ test.describe("View open request budget (live app)", () => {
       const sorted = Object.fromEntries([...byRoute].sort(([a], [b]) => a.localeCompare(b)));
       console.log(`${view.name}: ${JSON.stringify(sorted)}`);
       writeReport(view.name, sorted);
+      const extraSession = loadsShares(reads) ? 1 : 0;
+      const budget = (route: string) =>
+        (RELOADED_ON_FIRST_PUSH.has(route) ? 2 : 1) + (route === SESSION ? extraSession : 0);
       const over = [...bySame]
-        .filter(([, { route, count }]) => count > (RELOADED_ON_FIRST_PUSH.has(route) ? 2 : 1))
+        .filter(([, { route, count }]) => count > budget(route))
         .map(([same, { count }]) => `${count}× ${same.slice(0, 300)}`);
       expect(over, `${view.name}: reads sent more than once`).toEqual([]);
     });

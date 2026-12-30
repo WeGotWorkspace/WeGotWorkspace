@@ -10,9 +10,7 @@ import {
   wgwErrorMessageFromBody,
   wgwFetch,
   wgwReadJson,
-  wgwSignedInUsername,
 } from "@/lib/api/wgw/http";
-import { createTabSharedRead, TAB_READ_KEEP_MS } from "@/lib/api/wgw/tab-shared-read";
 import type {
   CalendarFeed,
   CalendarSubscription,
@@ -48,31 +46,19 @@ function refused(map: unknown, id: string, fallback: string): WgwRequestError | 
   return setError ? setErrorToRequestError(setError, fallback) : null;
 }
 
-/** The ICS subscriptions: Calendar and Meet each ask for them on open. */
-const subscriptionsRead = createTabSharedRead<CalendarSubscription[]>({
-  load: async () => {
-    const response = await calendarExtrasCall(CALENDAR_SETTINGS_CAPABILITY, `${SUBSCRIPTION}/get`, {
-      ids: null,
-    });
-    return Array.isArray(response.list) ? (response.list as CalendarSubscription[]) : [];
-  },
-  identity: () => wgwSignedInUsername() ?? "",
-  keepMs: TAB_READ_KEEP_MS,
-  dropOnPush: true,
-});
-
 export async function listCalendarSubscriptionsLive(): Promise<CalendarSubscription[]> {
-  return structuredClone(await subscriptionsRead.read());
+  const response = await calendarExtrasCall(CALENDAR_SETTINGS_CAPABILITY, `${SUBSCRIPTION}/get`, {
+    ids: null,
+  });
+  return Array.isArray(response.list) ? (response.list as CalendarSubscription[]) : [];
 }
 
 export async function createCalendarSubscriptionLive(
   draft: CalendarSubscriptionCreateRequest,
 ): Promise<CalendarSubscription> {
-  const response = await subscriptionsRead.afterWrite(() =>
-    calendarExtrasCall(CALENDAR_SETTINGS_CAPABILITY, `${SUBSCRIPTION}/set`, {
-      create: { new: draft },
-    }),
-  );
+  const response = await calendarExtrasCall(CALENDAR_SETTINGS_CAPABILITY, `${SUBSCRIPTION}/set`, {
+    create: { new: draft },
+  });
   const failure = refused(response.notCreated, "new", "Could not subscribe to the calendar");
   if (failure) throw failure;
   return (response.created as Record<string, CalendarSubscription>).new as CalendarSubscription;
@@ -88,18 +74,18 @@ export async function getCalendarSubscriptionLive(id: string): Promise<CalendarS
 }
 
 export async function deleteCalendarSubscriptionLive(id: string): Promise<void> {
-  const response = await subscriptionsRead.afterWrite(() =>
-    calendarExtrasCall(CALENDAR_SETTINGS_CAPABILITY, `${SUBSCRIPTION}/set`, {
-      destroy: [id],
-    }),
-  );
+  const response = await calendarExtrasCall(CALENDAR_SETTINGS_CAPABILITY, `${SUBSCRIPTION}/set`, {
+    destroy: [id],
+  });
   const failure = refused(response.notDestroyed, id, "Could not remove the subscription");
   if (failure) throw failure;
 }
 
 export async function refreshCalendarSubscriptionLive(id: string): Promise<CalendarSubscription> {
-  const response = await subscriptionsRead.afterWrite(() =>
-    calendarExtrasCall(CALENDAR_SETTINGS_CAPABILITY, `${SUBSCRIPTION}/refresh`, { ids: [id] }),
+  const response = await calendarExtrasCall(
+    CALENDAR_SETTINGS_CAPABILITY,
+    `${SUBSCRIPTION}/refresh`,
+    { ids: [id] },
   );
   const failure = refused(response.notRefreshed, id, "Could not refresh the subscription");
   if (failure) throw failure;
@@ -129,7 +115,7 @@ export async function publishCalendarFeedLive(
 
 export async function unpublishCalendarFeedLive(calendarId: string): Promise<void> {
   const path = `/calendars/${encodeURIComponent(calendarId)}/feed`;
-  const res = await subscriptionsRead.afterWrite(() => wgwFetch(path, { method: "DELETE" }));
+  const res = await wgwFetch(path, { method: "DELETE" });
   await throwUnlessOk(res, "DELETE", path);
 }
 

@@ -21,6 +21,9 @@ vi.mock("@/lib/api/wgw/http", () => ({
   wgwInvalidateAccountReads: vi.fn(),
   wgwSettingsStateRead: { invalidate: vi.fn() },
   wgwReadJson: vi.fn(),
+  wgwSignedInUsername: () => "admin",
+  wgwIsGuestSession: () => false,
+  wgwGuestSharePath: () => null,
 }));
 
 const fetchMock = vi.mocked(wgwFetch);

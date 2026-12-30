@@ -1,8 +1,7 @@
 import { isApiError } from "@/lib/api/api-error";
-import { toApiRelativePath } from "@/lib/api/wgw/wgw-jmap-client";
-import { wgwFetch } from "@/lib/api/wgw/http";
+import { createWgwJmapClient } from "@/lib/api/wgw/wgw-jmap-client";
 import { WgwRequestError } from "@/lib/api/wgw/request-error";
-import { JmapClient } from "@/lib/jmap-client/core/JmapClient";
+import type { JmapClient } from "@/lib/jmap-client/core/JmapClient";
 import { JmapMethodError, JmapRequestError } from "@/lib/jmap-client/core/errors";
 import type { JmapInvocation, JmapSetError } from "@/lib/jmap-client/core/types";
 
@@ -27,12 +26,9 @@ type Args = Record<string, unknown>;
 
 let cachedClient: JmapClient | null = null;
 
-/** One client per page; its session is fetched once. */
+/** One client per page, on the tab's shared session and read cache. */
 function calendarExtrasClient(): JmapClient {
-  cachedClient ??= new JmapClient({
-    sessionUrl: "/jmap/session",
-    fetch: (input, init) => wgwFetch(toApiRelativePath(input), init ?? {}),
-  });
+  cachedClient ??= createWgwJmapClient();
   return cachedClient;
 }
 

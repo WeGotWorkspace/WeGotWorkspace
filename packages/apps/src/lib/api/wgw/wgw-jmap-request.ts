@@ -1,5 +1,6 @@
 import { wgwApiBaseUrl, wgwFetch } from "@/lib/api/wgw/http";
 import { WgwRequestError } from "@/lib/api/wgw/request-error";
+import { createWgwJmapClient } from "@/lib/api/wgw/wgw-jmap-client";
 import {
   JmapClient,
   JmapRequestError,
@@ -15,15 +16,11 @@ export function toApiRelativePath(input: string): string {
   return path.startsWith(base) ? path.slice(base.length) : path;
 }
 
-/** One memoized JMAP client over {@link wgwFetch}; the session is read once per page. */
+/** One memoized JMAP client on the tab's shared session and read cache. */
 export function memoizedWgwJmapClient(): { get(): JmapClient; reset(): void } {
   let cached: JmapClient | null = null;
   return {
-    get: () =>
-      (cached ??= new JmapClient({
-        sessionUrl: "/jmap/session",
-        fetch: (input, init) => wgwFetch(toApiRelativePath(input), init ?? {}),
-      })),
+    get: () => (cached ??= createWgwJmapClient()),
     reset: () => {
       cached = null;
     },
