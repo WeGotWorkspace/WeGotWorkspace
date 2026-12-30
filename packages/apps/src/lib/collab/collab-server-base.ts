@@ -16,6 +16,7 @@ import type { ServerBaseInputs } from "./collab-server-base-math";
  */
 const pending = new WeakMap<Y.Doc, ServerBaseInputs>();
 const resolved = new WeakMap<Y.Doc, Y.Snapshot>();
+const lastLanded = new WeakMap<Y.Doc, Y.Snapshot>();
 const savedListeners = new WeakMap<Y.Doc, Set<(saved: Y.Snapshot) => void>>();
 const readListeners = new WeakMap<Y.Doc, Set<() => void>>();
 
@@ -61,7 +62,13 @@ export function noteServerStateRead(ydoc: Y.Doc, update: Uint8Array): void {
 /** A save of `ydoc` landed; `sent` is the document's snapshot when the request started. */
 export function noteServerSaveLanded(ydoc: Y.Doc, sent: Y.Snapshot): void {
   note(ydoc, { snapshot: sent });
+  lastLanded.set(ydoc, sent);
   for (const listener of savedListeners.get(ydoc) ?? []) listener(sent);
+}
+
+/** What the newest landed save of `ydoc` carried, for a watch that starts after it. */
+export function lastServerSaveLanded(ydoc: Y.Doc): Y.Snapshot | null {
+  return lastLanded.get(ydoc) ?? null;
 }
 
 /** The server holds `known`, learned without a read (a peer's save carried this state). */
