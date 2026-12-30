@@ -65,7 +65,6 @@ trait ReadsTeamContent
             'chat messages' => $has($get('/api/v1/chat/channels/'.$this->resource('channelId').'/messages'), 'walk message'),
             'chat channels' => in_array($this->resource('channelId'), $this->idsOf($user, '/api/v1/chat/channels'), true),
             'drive children' => $has($get('/api/v1/files/children?path='.urlencode('/groups/t1/Launch')), 'plan.md'),
-            'doc comments' => $has($get('/api/v1/files/threads?path='.urlencode('/groups/t1/Launch/plan.md')), 'walk comment'),
             'search contact' => $has($get('/api/v1/search/results?q=Walk'), 'walk-card.vcf'),
         ];
     }
@@ -86,6 +85,7 @@ trait ReadsTeamContent
             'notes' => $queried(JmapCapabilities::NOTES, 'Note/query', $this->made['note']),
             'chat message' => $listed(JmapCapabilities::CHAT, 'ChatMessage/get', ['ids' => [$this->made['message']]]),
             'file nodes' => $listed(JmapCapabilities::FILENODE, 'FileNode/get', ['ids' => [$this->resource('driveFolderId')]]),
+            'doc comments' => str_contains((string) json_encode($this->threadsAs($user)->docThreads('/groups/t1/Launch/plan.md')->json()), 'walk comment'),
         ];
     }
 

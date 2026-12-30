@@ -57,7 +57,10 @@ async function pullWithHistory(
   username: string,
   options: { onChannels?: () => Promise<void>; reset?: boolean } & ChatHistoryOrder,
 ): Promise<MeetChatInboundSyncResult & Pick<MeetChatPullResult, "destroyedChannels">> {
-  const pulled = await pullMeetChatChanges(username, { reset: options.reset });
+  const pulled = await pullMeetChatChanges(username, {
+    reset: options.reset,
+    ...(options.onChannels ? { onChannelPage: options.onChannels } : {}),
+  });
   await options.onChannels?.().catch(() => undefined);
   const missing = await listChatChannelsMissingHistory(username, options.opened?.() ?? null);
   const history = await pullChatHistories(username, missing, options);
@@ -75,6 +78,8 @@ async function pullWithHistory(
  *
  * `onChannels` runs once the channel list is in the cache, before any history:
  * a first visit must not show an empty sidebar until every history is in (#2824).
+ * A first visit with more than one channel page also runs it after each page but
+ * the last, so the sidebar fills from the first page.
  */
 export function syncMeetChatInbound(
   username: string,

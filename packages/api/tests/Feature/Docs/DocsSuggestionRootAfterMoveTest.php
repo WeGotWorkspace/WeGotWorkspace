@@ -10,6 +10,8 @@ use App\Services\Admin\AdminConstants;
 use App\Services\Drive\DriveService;
 use App\Support\WgwSettings;
 use Illuminate\Support\Facades\Storage;
+use Tests\Support\Threads\ThreadsJmapClient;
+use Tests\Support\Threads\ThreadsOverJmap;
 use Tests\Support\WgwDatabaseTestCase;
 use Tests\Support\WgwInstallFixture;
 use Tests\Support\WgwTestDisks;
@@ -21,6 +23,8 @@ use Tests\Support\WgwTestDisks;
  */
 final class DocsSuggestionRootAfterMoveTest extends WgwDatabaseTestCase
 {
+    use ThreadsOverJmap;
+
     private const FROM = '/users/bob/docs/plan.md';
 
     private const TO = '/groups/team/plan.md';
@@ -104,11 +108,11 @@ final class DocsSuggestionRootAfterMoveTest extends WgwDatabaseTestCase
     {
         $this->createSuggestionRoot('bob', self::FROM, self::ROOT_AT_FROM, self::CHANGE);
         $this->as('bob')
-            ->patchJson('/api/v1/files/threads/'.self::ROOT_AT_FROM.'?path='.urlencode(self::FROM), [
+            ->patchDocThread(self::FROM, self::ROOT_AT_FROM, [
                 'archived' => true,
                 'changeId' => self::CHANGE,
             ])
-            ->assertOk();
+            ->assertSucceeded();
 
         $replayed = $this->createSuggestionRoot('bob', self::FROM, self::ROOT_AT_TO, self::CHANGE);
 
@@ -119,13 +123,13 @@ final class DocsSuggestionRootAfterMoveTest extends WgwDatabaseTestCase
     public function test_a_comment_with_the_same_change_id_is_not_the_suggestion_root(): void
     {
         $this->as('bob')
-            ->postJson('/api/v1/files/threads?path='.urlencode(self::FROM), [
+            ->createDocThread(self::FROM, [
                 'id' => self::SECOND_ROOT,
                 'kind' => 'comment',
                 'changeId' => self::CHANGE,
                 'body' => 'about this change',
             ])
-            ->assertCreated();
+            ->assertSucceeded();
 
         $root = $this->createSuggestionRoot('bob', self::FROM, self::ROOT_AT_FROM, self::CHANGE);
 
@@ -157,13 +161,13 @@ final class DocsSuggestionRootAfterMoveTest extends WgwDatabaseTestCase
         string $changeId,
     ): array {
         $thread = $this->as($username)
-            ->postJson('/api/v1/files/threads?path='.urlencode($path), [
+            ->createDocThread($path, [
                 'id' => $id,
                 'kind' => 'suggestion',
                 'changeId' => $changeId,
                 'body' => '',
             ])
-            ->assertCreated()
+            ->assertSucceeded()
             ->json();
         $this->assertSame($changeId, $thread['changeId']);
         // Every root here was first made by Bob.
@@ -177,8 +181,8 @@ final class DocsSuggestionRootAfterMoveTest extends WgwDatabaseTestCase
     {
         /** @var list<array<string, mixed>> $list */
         $list = $this->as($username)
-            ->getJson('/api/v1/files/threads?path='.urlencode($path))
-            ->assertOk()
+            ->docThreads($path)
+            ->assertSucceeded()
             ->json('list');
 
         return array_values(array_filter($list, static fn (array $thread): bool => $thread['kind'] === 'suggestion'));
@@ -200,8 +204,8 @@ final class DocsSuggestionRootAfterMoveTest extends WgwDatabaseTestCase
         return $byChange;
     }
 
-    private function as(string $username): self
+    private function as(string $username): ThreadsJmapClient
     {
-        return $this->withBearer($this->issueBearerTokenFor($username));
+        return $this->threadsAs($username);
     }
 }

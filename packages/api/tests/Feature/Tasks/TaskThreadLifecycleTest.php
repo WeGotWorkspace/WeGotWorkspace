@@ -51,7 +51,7 @@ final class TaskThreadLifecycleTest extends WgwDatabaseTestCase
         $ics = $this->vtodo('milk-1', 'Milk');
         $this->dav('bob', 'PUT', $groceries.'/milk.ics', $ics)->assertCreated();
         $taskId = BaseTaskFixtures::taskIdFromObjectUri('milk.ics', $ics);
-        $this->comment('alice', $taskId, 'Stays in Groceries')->assertCreated();
+        $this->comment('alice', $taskId, 'Stays in Groceries')->assertSucceeded();
 
         $this->dav('bob', 'MOVE', $groceries.'/milk.ics', '', ['HTTP_DESTINATION' => '/calendars/bob/'.$private.'/milk.ics'])
             ->assertCreated();
@@ -59,7 +59,7 @@ final class TaskThreadLifecycleTest extends WgwDatabaseTestCase
         $entries = $this->entries('bob', $taskId);
         $this->assertSame([['field' => 'moved']], array_column($entries, 'activity'));
         $this->assertSame(1, ThreadIndex::query()->where('kind', 'comment')->count());
-        $this->asUser('alice')->getJson($this->threadUrl($taskId, 'entries'))->assertNotFound();
+        $this->taskThread('alice')->entries('task', $taskId)->assertSetError('forbidden');
     }
 
     public function test_delete_then_put_elsewhere_starts_fresh_and_keeps_source_entries(): void
@@ -70,7 +70,7 @@ final class TaskThreadLifecycleTest extends WgwDatabaseTestCase
         $ics = $this->vtodo('milk-1', 'Milk');
         $this->dav('bob', 'PUT', $groceries.'/milk.ics', $ics)->assertCreated();
         $taskId = BaseTaskFixtures::taskIdFromObjectUri('milk.ics', $ics);
-        $this->comment('alice', $taskId, 'Stays in Groceries')->assertCreated();
+        $this->comment('alice', $taskId, 'Stays in Groceries')->assertSucceeded();
 
         $this->dav('bob', 'DELETE', $groceries.'/milk.ics')->assertNoContent();
         $this->dav('bob', 'PUT', $private.'/milk.ics', $ics)->assertCreated();
@@ -85,10 +85,10 @@ final class TaskThreadLifecycleTest extends WgwDatabaseTestCase
         $ics = $this->vtodo('milk-1', 'Milk');
         $this->dav('bob', 'PUT', $groceries.'/milk.ics', $ics)->assertCreated();
         $taskId = BaseTaskFixtures::taskIdFromObjectUri('milk.ics', $ics);
-        $this->comment('alice', $taskId, 'Still here')->assertCreated();
+        $this->comment('alice', $taskId, 'Still here')->assertSucceeded();
 
         $this->dav('bob', 'DELETE', $groceries.'/milk.ics')->assertNoContent();
-        $this->asUser('bob')->getJson($this->threadUrl($taskId, 'entries'))->assertNotFound();
+        $this->taskThread('bob')->entries('task', $taskId)->assertSetError('forbidden');
         $this->dav('bob', 'PUT', $groceries.'/milk.ics', $ics)->assertCreated();
 
         $this->assertSame(['Still here'], array_column($this->entries('alice', $taskId), 'body'));
@@ -97,7 +97,7 @@ final class TaskThreadLifecycleTest extends WgwDatabaseTestCase
     public function test_deleted_task_entries_stay_until_the_owner_deletes_the_list(): void
     {
         $taskId = $this->createTask('bob', $this->listId, 'Milk');
-        $this->comment('alice', $taskId, 'Hidden after the delete')->assertCreated();
+        $this->comment('alice', $taskId, 'Hidden after the delete')->assertSucceeded();
         $etag = $this->tasksAs('bob')->task($taskId)->json('etag');
         $this->tasksAs('bob')->delete($taskId, (string) $etag)->assertSucceeded();
 
@@ -111,14 +111,14 @@ final class TaskThreadLifecycleTest extends WgwDatabaseTestCase
     {
         $taskId = $this->createTask('bob', $this->listId, 'Milk');
         $id = $this->ulid();
-        $this->comment('bob', $taskId, 'Before the Team', ['id' => $id])->assertCreated();
+        $this->comment('bob', $taskId, 'Before the Team', ['id' => $id])->assertSucceeded();
 
         $this->tasksAs('bob')->updateTaskList($this->listId, ['groupSlug' => 'crew'])->assertSucceeded();
 
         $this->assertSame(['Before the Team'], array_column($this->entries('bob', $taskId), 'body'));
         $this->assertSame(['Before the Team'], array_column($this->entries('carol', $taskId), 'body'));
-        $this->comment('bob', $taskId, 'Before the Team', ['id' => $id])->assertOk()->assertJsonPath('id', $id);
-        $this->comment('alice', $taskId, 'After the Team')->assertCreated();
+        $this->comment('bob', $taskId, 'Before the Team', ['id' => $id])->assertJsonPath('id', $id);
+        $this->comment('alice', $taskId, 'After the Team')->assertSucceeded();
         $this->assertSame(['Before the Team', 'After the Team'], array_column($this->entries('bob', $taskId), 'body'));
         $this->assertSame(1, ThreadIndex::query()->distinct()->count('pool_calendarid'));
     }
@@ -128,67 +128,64 @@ final class TaskThreadLifecycleTest extends WgwDatabaseTestCase
         $other = $this->createList('bob', 'Other');
         $otherTask = $this->createTask('bob', $other, 'Eggs');
         for ($i = 0; $i < 6; $i++) {
-            $this->comment('bob', $otherTask, 'Noise '.$i)->assertCreated();
+            $this->comment('bob', $otherTask, 'Noise '.$i)->assertSucceeded();
         }
         $taskId = $this->createTask('bob', $this->listId, 'Milk');
-        $this->comment('bob', $taskId, 'Before the Team')->assertCreated();
-        $state = (string) $this->asUser('bob')->getJson($this->threadUrl($taskId, 'entries'))->assertOk()->json('state');
+        $this->comment('bob', $taskId, 'Before the Team')->assertSucceeded();
+        $state = (string) $this->taskThread('bob')->entries('task', $taskId)->assertSucceeded()->json('state');
 
         $this->tasksAs('bob')->updateTaskList($this->listId, ['groupSlug' => 'crew'])->assertSucceeded();
-        $this->comment('alice', $taskId, 'After the Team')->assertCreated();
+        $this->comment('alice', $taskId, 'After the Team')->assertSucceeded();
         $crew = $this->createList('bob', 'Crew other');
         $this->tasksAs('bob')->updateTaskList($crew, ['groupSlug' => 'crew'])->assertSucceeded();
         $crewTask = $this->createTask('bob', $crew, 'Rope');
         for ($i = 0; $i < 12; $i++) {
-            $this->comment('alice', $crewTask, 'Crew noise '.$i)->assertCreated();
+            $this->comment('alice', $crewTask, 'Crew noise '.$i)->assertSucceeded();
         }
 
-        $this->asUser('bob')->getJson($this->threadUrl($taskId, 'changes').'?since='.$state)
-            ->assertStatus(400)->assertJsonPath('code', 'cannotCalculateChanges');
+        $this->taskThread('bob')->changes('task', $taskId, $state)->assertSetError('cannotCalculateChanges');
     }
 
     public function test_changes_state_taken_after_an_owner_change_keeps_working(): void
     {
         $taskId = $this->createTask('bob', $this->listId, 'Milk');
-        $this->comment('bob', $taskId, 'Before the Team')->assertCreated();
+        $this->comment('bob', $taskId, 'Before the Team')->assertSucceeded();
         $this->tasksAs('bob')->updateTaskList($this->listId, ['groupSlug' => 'crew'])->assertSucceeded();
-        $state = (string) $this->asUser('bob')->getJson($this->threadUrl($taskId, 'entries'))->assertOk()->json('state');
+        $state = (string) $this->taskThread('bob')->entries('task', $taskId)->assertSucceeded()->json('state');
 
-        $new = $this->comment('alice', $taskId, 'After the Team')->assertCreated()->json('id');
+        $new = $this->comment('alice', $taskId, 'After the Team')->assertSucceeded()->json('id');
 
-        $changes = $this->asUser('bob')->getJson($this->threadUrl($taskId, 'changes').'?since='.$state)->assertOk();
+        $changes = $this->taskThread('bob')->changes('task', $taskId, $state)->assertSucceeded();
         $this->assertSame([$new], $changes->json('changed'));
-        $this->asUser('bob')->getJson($this->threadUrl($taskId, 'changes').'?since='.$changes->json('newState'))
-            ->assertOk()->assertJsonPath('changed', []);
+        $this->taskThread('bob')->changes('task', $taskId, (string) $changes->json('newQueryState'))
+            ->assertJsonPath('changed', []);
     }
 
     public function test_changes_state_from_before_a_task_move_is_rejected(): void
     {
         $taskId = $this->createTask('bob', $this->listId, 'Milk');
         $other = $this->createList('bob', 'Other');
-        $this->comment('bob', $taskId, 'Old comment')->assertCreated();
-        $state = (string) $this->asUser('bob')->getJson($this->threadUrl($taskId, 'entries'))->assertOk()->json('state');
+        $this->comment('bob', $taskId, 'Old comment')->assertSucceeded();
+        $state = (string) $this->taskThread('bob')->entries('task', $taskId)->assertSucceeded()->json('state');
 
         $this->moveTask('bob', $taskId, $other)->assertSucceeded();
 
-        $this->asUser('bob')->getJson($this->threadUrl($taskId, 'changes').'?since='.$state)
-            ->assertStatus(400)->assertJsonPath('code', 'cannotCalculateChanges');
+        $this->taskThread('bob')->changes('task', $taskId, $state)->assertSetError('cannotCalculateChanges');
         $this->assertNotContains('Old comment', array_column($this->entries('bob', $taskId), 'body'));
     }
 
     public function test_changes_rejects_a_bare_integer_state(): void
     {
         $taskId = $this->createTask('bob', $this->listId, 'Milk');
-        $this->comment('bob', $taskId, 'One')->assertCreated();
+        $this->comment('bob', $taskId, 'One')->assertSucceeded();
 
-        $this->asUser('bob')->getJson($this->threadUrl($taskId, 'changes').'?since=1')
-            ->assertStatus(400)->assertJsonPath('code', 'cannotCalculateChanges');
+        $this->taskThread('bob')->changes('task', $taskId, '1')->assertSetError('cannotCalculateChanges');
     }
 
     public function test_failed_rehome_rolls_the_owner_change_back(): void
     {
         $taskId = $this->createTask('bob', $this->listId, 'Milk');
-        $this->comment('bob', $taskId, 'Kept')->assertCreated();
+        $this->comment('bob', $taskId, 'Kept')->assertSucceeded();
         $this->app->bind(ThreadLifecycle::class, static fn () => new class
         {
             public function scopeOwnerChanged(string $subjectType, string $scope, string $newOwnerUri): void
@@ -207,7 +204,7 @@ final class TaskThreadLifecycleTest extends WgwDatabaseTestCase
     public function test_sharee_dismiss_keeps_thread_entries(): void
     {
         $taskId = $this->createTask('bob', $this->listId, 'Milk');
-        $this->comment('alice', $taskId, 'Kept')->assertCreated();
+        $this->comment('alice', $taskId, 'Kept')->assertSucceeded();
 
         $this->tasksAs('alice')->deleteTaskList($this->listIdFor('alice', 'Groceries'))->assertSucceeded();
 

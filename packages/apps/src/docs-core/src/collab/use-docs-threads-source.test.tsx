@@ -33,7 +33,7 @@ function thread(id: string): DocsFileThread {
 }
 
 /**
- * A `/files/threads` server that hands out sync states and forgets all of
+ * A Docs threads server that hands out sync states and forgets all of
  * them on `reset()`, like a server whose thread store was rebuilt.
  */
 function createThreadsServer() {
@@ -51,13 +51,13 @@ function createThreadsServer() {
     },
     client: {
       list: vi.fn(async () => {
-        if (server.failList) throw new DocsThreadsRequestError("GET /files/threads failed", 500);
+        if (server.failList) throw new DocsThreadsRequestError("ThreadEntry/query failed", 500);
         return [...threads.values()].map((entry) => entry.thread);
       }),
       changes: vi.fn(async (_path: string, since?: string | null) => {
         if (since && !knownStates.has(since)) {
           throw new DocsThreadsRequestError(
-            "GET /files/threads/changes failed (400)",
+            "ThreadEntry/queryChanges failed",
             400,
             "cannotCalculateChanges",
           );
@@ -165,7 +165,7 @@ describe("useDocsThreadsSource after an expired sync state (#1930)", () => {
     const { result } = await mountSynced(server);
 
     server.client.changes.mockRejectedValueOnce(
-      new DocsThreadsRequestError("GET /files/threads/changes failed (503)", 503),
+      new DocsThreadsRequestError("ThreadEntry/queryChanges failed (503)", 503),
     );
     server.add("t22");
     await polls(2);
@@ -280,7 +280,7 @@ describe("useDocsThreadsSource behind the push doorbell (#2286)", () => {
     server.add("t1");
     const { push } = await mountWithPush(server, true);
     server.client.changes.mockRejectedValueOnce(
-      new DocsThreadsRequestError("GET /files/threads/changes failed (503)", 503),
+      new DocsThreadsRequestError("ThreadEntry/queryChanges failed (503)", 503),
     );
 
     let answers: Array<boolean | void> = [];
