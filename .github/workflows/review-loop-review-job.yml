@@ -348,8 +348,10 @@ jobs:
           RESULT: ${{ steps.agent.outputs.result-file }}
         run: echo "verdict=$(jq -r .verdict "$RESULT")" >> "$GITHUB_OUTPUT"
 
-  # Optional: runs only when REVIEW_LOOP_SECOND_AGENT_TOKEN is set. Its
-  # failure never fails the review; the post job then goes on without it.
+  # Optional: the gate plans it only when REVIEW_LOOP_SECOND_AGENT_TOKEN is
+  # set. This job is the first review of a PR; second-review-after is the
+  # later ones. Its failure never fails the review; the post job then goes on
+  # without it.
   second-review:
     needs: [gate, context]
     if: needs.gate.outputs.second == 'parallel'
@@ -410,7 +412,8 @@ jobs:
 
   # The same reviewer on a later round. A change request from the first
   # reviewer goes to the fixer anyway, so the second one waits for a head the
-  # first approves.
+  # first approves. Keep the condition in step with the download of
+  # review-result-2 in post.
   second-review-after:
     needs: [gate, context, review]
     if: needs.gate.outputs.second == 'after' && needs.review.outputs.verdict == 'approve'
