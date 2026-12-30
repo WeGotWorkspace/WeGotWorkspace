@@ -1,0 +1,9 @@
+{
+  "name": "wgw-perf-harness",
+  "private": true,
+  "type": "module",
+  "description": "Perf harness (#3276). Not a pnpm workspace package: `npm ci --ignore-scripts` here installs the pinned Lighthouse only.",
+  "dependencies": {
+    "lighthouse": "13.9.1"
+  }
+}

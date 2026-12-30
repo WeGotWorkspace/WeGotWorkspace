@@ -17,6 +17,9 @@ use App\Services\Tasks\TaskListRepository;
  * so is `expandRecurrences: true` (`invalidArguments`): the app does not
  * expand recurring tasks. queryState is the account state; changes to a
  * query are not tracked (canCalculateChanges false).
+ *
+ * Filters, sorts and the window run on the stored query index (#3304), so a
+ * page does not parse every task; a `title` or `text` filter reads the tasks.
  */
 final class TaskQueryMethod implements JmapMethodInterface
 {
@@ -55,11 +58,25 @@ final class TaskQueryMethod implements JmapMethodInterface
         $lists = $this->reader->lists($username);
         $listIds = isset($filter['inTaskList']) ? array_intersect([$filter['inTaskList']], array_keys($lists)) : array_keys($lists);
 
-        $tasks = [];
-        foreach ($listIds as $taskListId) {
-            array_push($tasks, ...$this->reader->tasksInList($username, (string) $taskListId));
+        if ($query->readsText()) {
+            // A title or text search reads the tasks: the index holds no task text.
+            $tasks = [];
+            foreach ($listIds as $taskListId) {
+                array_push($tasks, ...$this->reader->tasksInList($username, (string) $taskListId));
+            }
+
+            return $this->queryResponse($username, $queryState, $query->ids($tasks), $position, $limit);
         }
 
-        return $this->queryResponse($username, $queryState, $query->ids($tasks), $position, $limit);
+        $indexed = [];
+        foreach ($listIds as $taskListId) {
+            array_push($indexed, ...$this->reader->queryTasksInList($username, (string) $taskListId));
+        }
+        $response = $this->queryResponse($username, $queryState, $query->ids(array_column($indexed, 'task')), $position, $limit);
+        // Only the ids on the page are handed out, so only theirs get a state row.
+        $restById = array_column(array_column($indexed, 'rest'), null, 'id');
+        $this->reader->recordHandedOut($username, array_values(array_intersect_key($restById, array_flip($response['ids']))));
+
+        return $response;
     }
 }

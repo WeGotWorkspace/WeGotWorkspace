@@ -143,14 +143,15 @@ final class TaskLocator
     }
 
     /**
-     * {@see find()} for many REST ids at once, for notification rows (#3034):
-     * one query for the reachable objects, one for the reader's task lists,
-     * one for the instances of lists the overview does not show, one for the
-     * objects. A task the caller cannot reach (or a dismissed or
-     * hidden share) is left out, as find() returns null for it.
+     * {@see find()} for many REST ids at once, for notification rows (#3034)
+     * and Task/get (#3304): one query for the reachable objects, one for the
+     * reader's task lists, one for the instances of lists the overview does
+     * not show, one for the objects. A task the caller cannot reach (or a
+     * dismissed or hidden share) is left out, as find() returns null for it.
+     * Each task comes with the instance find() reaches it through.
      *
      * @param  list<string>  $taskIds
-     * @return array<string, array{object: CalendarObject, vtodoUid: string|null}> by task id
+     * @return array<string, array{object: CalendarObject, instance: CalendarInstance, vtodoUid: string|null}> by task id
      */
     public function findMany(string $username, array $taskIds): array
     {
@@ -176,9 +177,10 @@ final class TaskLocator
             return [];
         }
 
+        /** @var array<int, CalendarInstance> $listed the instance the overview shows, per calendar */
         $listed = [];
         foreach ($this->collectionAccess->accessibleInstances($username, CollectionKind::TaskList) as $instance) {
-            $listed[(int) $instance->calendarid] = true;
+            $listed[(int) $instance->calendarid] ??= $instance;
         }
         /** @var array<string, array{object: int, calendar: int}> $firstByUri the first reachable object per uri, as find() takes */
         $firstByUri = [];
@@ -200,6 +202,8 @@ final class TaskLocator
         }
         // As instanceFor() does for one list, for all unlisted lists at once:
         // one query, then the visibility rules, so the cost does not grow per row.
+        // The first visible instance per calendar is the one instanceFor() picks.
+        /** @var array<int, CalendarInstance> $reachedUnlisted */
         $reachedUnlisted = [];
         if ($candidateIds !== []) {
             $visible = $this->collectionAccess->visibleHighestAccess(
@@ -207,26 +211,27 @@ final class TaskLocator
                 CalendarInstance::query()->whereIn('id', array_values(array_unique($candidateIds)))->orderBy('id')->get(),
             );
             foreach ($visible as $instance) {
-                $reachedUnlisted[(int) $instance->calendarid] = true;
+                $reachedUnlisted[(int) $instance->calendarid] ??= $instance;
             }
         }
-        /** @var array<string, int> $objectIdByUri */
-        $objectIdByUri = [];
+        /** @var array<string, array{object: int, instance: CalendarInstance}> $reachedByUri */
+        $reachedByUri = [];
         foreach ($firstByUri as $uri => $first) {
-            if (isset($listed[$first['calendar']]) || isset($reachedUnlisted[$first['calendar']])) {
-                $objectIdByUri[$uri] = $first['object'];
+            $instance = $listed[$first['calendar']] ?? $reachedUnlisted[$first['calendar']] ?? null;
+            if ($instance !== null) {
+                $reachedByUri[$uri] = ['object' => $first['object'], 'instance' => $instance];
             }
         }
-        $objects = CalendarObject::query()->whereIn('id', array_values($objectIdByUri))->get()->keyBy('id');
+        $objects = CalendarObject::query()->whereIn('id', array_column($reachedByUri, 'object'))->get()->keyBy('id');
 
         $out = [];
-        foreach ($objectIdByUri as $uri => $objectId) {
-            $object = $objects->get($objectId);
+        foreach ($reachedByUri as $uri => $reached) {
+            $object = $objects->get($reached['object']);
             if (! $object instanceof CalendarObject) {
                 continue;
             }
             foreach ($byUri[$uri] ?? [] as $taskId => $vtodoUid) {
-                $out[(string) $taskId] = ['object' => $object, 'vtodoUid' => $vtodoUid];
+                $out[(string) $taskId] = ['object' => $object, 'instance' => $reached['instance'], 'vtodoUid' => $vtodoUid];
             }
         }
 

@@ -27,6 +27,7 @@ import {
 } from "@/calendar-core/src/calendar-invitee-availability-tag";
 import type { CalendarUILabels } from "@/calendar-core/src/calendar-labels";
 import { useCalendarDisplayPrefs } from "@/calendar-core/src/use-calendar-display-prefs";
+import { useCalendarContactCards } from "@/calendar-core/src/calendar-contact-cards-context";
 import type { ContactCard } from "@/lib/models/contacts-types";
 import { ShareAccessCard } from "@/share-ui/share-access-card";
 import { ShareDialogInput } from "@/share-ui/share-dialog-input";
@@ -54,6 +55,7 @@ export type CalendarInviteesCardProps = {
   sessionEmail?: string;
   /** The viewer: their own row shows their name and username, like a teammate's. */
   self?: CalendarInvitee;
+  /** Suggestions; without it, the Calendar's cached contacts (`CalendarContactCardsContext`). */
   contactCards?: ContactCard[];
   /** Invitee view: hide add/remove. */
   readOnly?: boolean;
@@ -210,7 +212,7 @@ export function CalendarInviteesCard({
   canSubmitEmail = true,
   sessionEmail,
   self,
-  contactCards = [],
+  contactCards: contactCardsProp,
   readOnly = false,
   noTeam = false,
   meetEmailGuestHint,
@@ -218,9 +220,13 @@ export function CalendarInviteesCard({
   className,
   controlSize = "sm",
   onChange,
-  onRefreshContactCards,
+  onRefreshContactCards: onRefreshContactCardsProp,
   availability,
 }: CalendarInviteesCardProps) {
+  const { cards: contactCards, refresh: onRefreshContactCards } = useCalendarContactCards(
+    contactCardsProp,
+    onRefreshContactCardsProp,
+  );
   const locked = busy || readOnly;
   const addFieldId = useId();
   const { locale, timeZone } = useCalendarDisplayPrefs();

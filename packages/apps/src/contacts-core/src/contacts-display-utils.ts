@@ -10,6 +10,7 @@ import {
 import type { ContactCard } from "@/lib/models/contacts-types";
 import { readContactContext, type ContactChannelContext } from "@/lib/models/contacts-edit-draft";
 import type { ContactsUILabels } from "@/contacts-core/src/contacts-labels";
+import { memoPerRecord } from "@/lib/offline/core/stable-rows";
 
 function channelTypeLabel(contextType: ContactChannelContext, labels: ContactsUILabels): string {
   if (contextType === "work") return labels.channelTypeWork;
@@ -223,7 +224,13 @@ function formatPersonListSortName(given: string, surname: string): string {
 export function isContactOrgCard(card: Pick<ContactCard, "kind"> | null | undefined): boolean {
   return card?.kind === "org";
 }
-export function contactListSubtitle(card: ContactCard): string {
+/**
+ * The list fields below are derived once per card version (#3270): a background
+ * sync page re-reads every card, but only the cards it changed are new objects.
+ */
+export const contactListSubtitle = memoPerRecord(function contactListSubtitle(
+  card: ContactCard,
+): string {
   const organizationName = firstOrganizationName(card);
   const personName = contactPersonName(card);
   const displayName = contactDisplayName(card);
@@ -247,17 +254,19 @@ export function contactListSubtitle(card: ContactCard): string {
   }
 
   return "";
-}
+});
 
 /**
  * ListItem `text` slot — primary email, else primary phone.
  * Empty when `contactListSubtitle` already fills the secondary line
  * (company > email > phone), or when neither channel exists.
  */
-export function contactListDetail(card: ContactCard): string {
+export const contactListDetail = memoPerRecord(function contactListDetail(
+  card: ContactCard,
+): string {
   if (contactListSubtitle(card)) return "";
   return contactPrimaryEmail(card) || contactPrimaryPhone(card);
-}
+});
 
 export function contactInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -395,7 +404,9 @@ export function phoneToTelHref(number: string): string {
 }
 
 /** Sort key for contact lists: surname-first for people, display name for orgs/groups. */
-export function contactListSortName(card: ContactCard): string {
+export const contactListSortName = memoPerRecord(function contactListSortName(
+  card: ContactCard,
+): string {
   const organizationName = firstOrganizationName(card);
   const { given, surname } = personSortNameParts(card);
   const personSortName = formatPersonListSortName(given, surname);
@@ -416,7 +427,7 @@ export function contactListSortName(card: ContactCard): string {
   if (personSortName) return personSortName;
   if (organizationName) return organizationName.trim();
   return displayName.trim();
-}
+});
 
 /** First letter bucket for alphabetical list sections (A–Z or #). */
 export function contactListSectionLetter(name: string): string {
@@ -428,12 +439,16 @@ export function contactListSectionLetter(name: string): string {
   return "#";
 }
 
+/** The list order's comparison: `localeCompare` with base sensitivity, one collator for all. */
+const listCollator = new Intl.Collator(undefined, { sensitivity: "base" });
+
+/** Compares two cards by their list sort names. */
+export function compareContactCardsForList(left: ContactCard, right: ContactCard): number {
+  return listCollator.compare(contactListSortName(left), contactListSortName(right));
+}
+
 export function sortContactCardsForList(cards: ContactCard[]): ContactCard[] {
-  return [...cards].sort((left, right) =>
-    contactListSortName(left).localeCompare(contactListSortName(right), undefined, {
-      sensitivity: "base",
-    }),
-  );
+  return [...cards].sort(compareContactCardsForList);
 }
 
 export type ContactListSection = {
@@ -473,20 +488,22 @@ export function safeContactExternalHref(href: string): string {
   }
 }
 
+/** What a search matches against, once per card version. */
+const searchHaystack = memoPerRecord((card: ContactCard) =>
+  [
+    contactDisplayName(card),
+    contactListSubtitle(card),
+    contactListDetail(card),
+    ...collectEmails(card),
+    ...collectPhones(card),
+  ]
+    .join(" ")
+    .toLowerCase(),
+);
+
 export function filterCardsBySearch(cards: ContactCard[], query: string): ContactCard[] {
   const normalizedQuery = query.trim().toLowerCase();
   if (!normalizedQuery) return cards;
 
-  return cards.filter((card) => {
-    const haystack = [
-      contactDisplayName(card),
-      contactListSubtitle(card),
-      contactListDetail(card),
-      ...collectEmails(card),
-      ...collectPhones(card),
-    ]
-      .join(" ")
-      .toLowerCase();
-    return haystack.includes(normalizedQuery);
-  });
+  return cards.filter((card) => searchHaystack(card).includes(normalizedQuery));
 }

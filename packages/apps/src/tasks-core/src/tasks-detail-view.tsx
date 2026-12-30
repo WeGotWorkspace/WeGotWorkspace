@@ -1,17 +1,5 @@
 import { useCallback, useEffect, useRef, type ReactNode } from "react";
-import {
-  Bell,
-  CalendarDays,
-  CircleCheck,
-  CornerLeftUp,
-  Flag,
-  MoreHorizontal,
-  Trash2,
-  Sun,
-  User,
-  X,
-} from "lucide-react";
-import { ActionBar } from "@/action-bar/src/action-bar";
+import { Bell, CalendarDays, CircleCheck, CornerLeftUp, Flag, Sun, User, X } from "lucide-react";
 import { DetailFieldList, DetailFieldRow } from "@/detail-field-row/src/detail-field-row";
 import { NoteDetailView } from "@/note-detail-view/src/note-detail-view";
 import { NotebookSelect } from "@/project-dialog/src/notebook-select";
@@ -410,51 +398,5 @@ function TasksDetailField({
     <DetailFieldRow className="tasks-detail-view__field" icon={icon} title={title}>
       {children}
     </DetailFieldRow>
-  );
-}
-
-type TasksDetailActionBarProps = {
-  task: Task | null;
-  L: TasksUILabels;
-  canMutate: boolean;
-  /** List / view title shown on the mobile back control. */
-  backLabel: string;
-  closeMobileDetail: () => void;
-  onDeleteTask: (taskId: string) => void;
-  /** Who else has the task open (live room only), left of the actions. */
-  presence?: ReactNode;
-};
-
-/**
- * Like `NotesDetailActionBar`: back on phones, then delete. Done is the box left
- * of the title, so the bar has no complete action.
- */
-export function TasksDetailActionBar({
-  task,
-  L,
-  canMutate,
-  backLabel,
-  closeMobileDetail,
-  onDeleteTask,
-  presence,
-}: TasksDetailActionBarProps) {
-  if (!task) return null;
-  return (
-    <ActionBar
-      onBack={closeMobileDetail}
-      backLabel={backLabel}
-      rightLeading={presence}
-      rightActions={[
-        {
-          id: "delete",
-          label: L.delete,
-          onClick: canMutate ? () => onDeleteTask(task.id) : undefined,
-          icon: <Trash2 />,
-          disabled: !canMutate,
-        },
-      ]}
-      rightMenuLabel="More actions"
-      rightMenuIcon={<MoreHorizontal />}
-    />
   );
 }

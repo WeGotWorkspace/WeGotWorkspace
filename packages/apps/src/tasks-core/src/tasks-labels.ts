@@ -95,6 +95,8 @@ export type TasksUILabels = {
   refreshList: string;
   emptyDetail: string;
   selectTask: string;
+  /** The open task's pane could not load (offline before it was cached). */
+  detailLoadFailed: string;
   /** The List / Board switch above the tasks. */
   viewSwitchLabel: string;
   viewList: string;
@@ -223,6 +225,8 @@ export type TasksUILabels = {
   assigneePeople: (count: number) => string;
   assigneeSearch: string;
   assigneeLoading: string;
+  /** Shown in place of the empty label while the other lists are still loading. */
+  tasksLoading: string;
   assigneeLoadFailed: string;
   assigneeConnect: string;
   assigneeNoMatches: string;
@@ -377,6 +381,7 @@ export const defaultTasksLabels: TasksUILabels = {
   refreshList: "Refresh",
   emptyDetail: "Select a task or create a new one.",
   selectTask: "Select a task",
+  detailLoadFailed: "Couldn't open this task. Check your connection and open it again.",
   viewSwitchLabel: "View",
   viewList: "List",
   viewBoard: "Board",
@@ -496,6 +501,7 @@ export const defaultTasksLabels: TasksUILabels = {
   assigneePeople: (count) => `${count} people`,
   assigneeSearch: "Search people",
   assigneeLoading: "Loading people…",
+  tasksLoading: "Loading tasks…",
   assigneeLoadFailed: "Couldn't load people",
   assigneeConnect: "Connect to load people",
   assigneeNoMatches: "No one found",

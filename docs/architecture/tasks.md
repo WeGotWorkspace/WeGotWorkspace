@@ -452,7 +452,7 @@ Artisan (idempotent): `wgw:tasks:migrate-default-vtodos`, `wgw:calendars:provisi
 
 **Calendar app constraint (roadmap):** new calendar creation must remain VEVENT-only; do not expose VTODO-capable collections in the calendar UI.
 
-**Synctoken / changes:** Per-collection `calendarchanges` + `synctoken` — same as Calendar ([jmap-sync-rest-mapping.md](../../packages/api/docs/contacts/jmap-sync-rest-mapping.md)). The JMAP account state that `TaskList` and `Task` share is a composite of these synctokens; per-task rows for `Task/changes` live in `jmap_task_states`.
+**Synctoken / changes:** Per-collection `calendarchanges` + `synctoken` — same as Calendar ([jmap-sync-rest-mapping.md](../../packages/api/docs/contacts/jmap-sync-rest-mapping.md)). The JMAP account state that `TaskList` and `Task` share is a composite of these synctokens; per-task rows for `Task/changes` live in `jmap_task_states`. `Task/query` reads the stored per-task values in `task_query_rows` instead of the VTODOs (#3304).
 
 ---
 

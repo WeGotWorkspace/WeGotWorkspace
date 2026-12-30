@@ -147,7 +147,6 @@ async function saveCollabRoomDoc(
     ydoc,
     markdown: read(),
     authToken,
-    remergeAttempted: { current: false },
     markdownAfterMerge: read,
   }).catch(async (error: unknown) => {
     if (!isArchivedRefusal(error)) throw error;
