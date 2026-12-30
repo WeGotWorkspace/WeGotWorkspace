@@ -159,6 +159,12 @@ const LIVE_PULL_SOURCES = {
     coalesce: { minGapMs: 0 },
     tier0: { kind: "none" },
   },
+  // The caller's own mail signatures (#401): personal, a save in another tab or device rings it.
+  MailSignatures: {
+    pushTypes: ["MailSignature"],
+    coalesce: { minGapMs: 0 },
+    tier0: { kind: "none" },
+  },
 } as const satisfies Record<string, LiveSourceDeclaration>;
 
 export const LIVE_SOURCES = {

@@ -55,6 +55,7 @@ final class JmapCapabilitySet
         DriveContextCapabilityProvider::class,
         NativeClientCapabilityProvider::class,
         SettingsCapabilityProvider::class,
+        MailSignaturesCapabilityProvider::class,
     ];
 
     /** @var list<JmapCapabilityProviderInterface> */

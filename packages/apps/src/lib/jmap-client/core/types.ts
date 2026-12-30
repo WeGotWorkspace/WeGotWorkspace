@@ -54,6 +54,8 @@ export const DRIVE_CONTEXT_CAPABILITY = "https://wegotworkspace.org/jmap/drive-c
 export const QUOTA_CAPABILITY = "urn:ietf:params:jmap:quota";
 /** Vendor (#3221): the caller's own `UserSettings` singleton (profile and account settings). */
 export const SETTINGS_CAPABILITY = "urn:wgw:jmap:settings";
+/** Vendor (#401): the caller's own `MailSignature` objects, the same on every device. */
+export const MAIL_SIGNATURES_CAPABILITY = "urn:wgw:jmap:mail-signatures";
 
 export type JmapAccount = {
   name: string;

@@ -14,6 +14,13 @@ import {
   type MailRemoteImages,
 } from "@/lib/mail-prefs";
 import { defaultMailImageSenders } from "@/lib/api/wgw/mail-image-senders";
+import { defaultMailSignatures } from "@/lib/api/wgw/mail-signatures";
+import { useAppToast } from "@/hooks/use-app-toast";
+import {
+  useMailSignatures,
+  type MailSignature,
+  type MailSignatures,
+} from "@/lib/mail/mail-signatures";
 import type { MailAccount, MailImageSenders } from "@/lib/models/mail-types";
 import { SettingsMailImageSendersDialog } from "@/settings-core/src/settings-mail-image-senders";
 import {
@@ -35,17 +42,20 @@ const isRemoteImages = (value: string): value is MailRemoteImages =>
 
 /**
  * Device settings for Mail: the default mailbox (with more than one), conversations, remote images (and the senders whose images always
- * load, a list kept on the server), then Signatures: any number, each for the mailboxes you pick.
+ * load, a list kept on the server), then Signatures: any number, each for the mailboxes you pick, kept in your account.
  */
 export function SettingsMailPane({
   accounts: givenAccounts,
   imageSenders,
+  signatures,
   continued = false,
 }: {
   /** Stories and tests; the app reads the mailboxes from the JMAP session. */
   accounts?: readonly MailAccount[];
   /** Stories and tests; the app uses the list Mail shares. */
   imageSenders?: MailImageSenders;
+  /** Stories and tests; the app uses the list Mail shares. */
+  signatures?: MailSignatures;
   /** Carries on the card above (the mailboxes in Settings → Mail). */
   continued?: boolean;
 }) {
@@ -53,6 +63,18 @@ export function SettingsMailPane({
   // Signatures show once the mailboxes are known (not offline before a first read).
   const accounts = useSettingsMailAccounts(givenAccounts) ?? [];
   const [senders] = useState(() => imageSenders ?? defaultMailImageSenders());
+  const [signatureStore] = useState(() => signatures ?? defaultMailSignatures());
+  // Offline-first: changes show at once and sync when the server can be reached.
+  const {
+    signatures: signatureList,
+    pendingIds,
+    failedIds,
+    renamed,
+  } = useMailSignatures(signatureStore);
+  const { showError } = useAppToast();
+  const saveSignatures = (next: MailSignature[]) => {
+    signatureStore.save(next).catch(() => showError(T.signaturesSaveError));
+  };
   const { control } = controller.form;
   const [sendersOpen, setSendersOpen] = useState(false);
   const [editing, setEditing] =
@@ -163,26 +185,20 @@ export function SettingsMailPane({
             size="sm"
             label={T.signatureNew}
             onClick={() =>
-              setEditing({
-                signature: newMailSignature(controller.form.getValues("signatures"), accounts),
-                isNew: true,
-              })
+              setEditing({ signature: newMailSignature(signatureList, accounts), isNew: true })
             }
           />
         }
       >
-        <FormField
-          control={control}
-          name="signatures"
-          render={({ field }) => (
-            <SettingsMailSignatures
-              value={field.value}
-              onChange={field.onChange}
-              accounts={accounts}
-              editing={editing}
-              onEditingChange={setEditing}
-            />
-          )}
+        <SettingsMailSignatures
+          value={signatureList}
+          onChange={saveSignatures}
+          accounts={accounts}
+          editing={editing}
+          onEditingChange={setEditing}
+          pendingIds={pendingIds}
+          failedIds={failedIds}
+          renamed={renamed}
         />
         <FormField
           control={control}

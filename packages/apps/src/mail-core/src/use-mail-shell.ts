@@ -8,6 +8,7 @@ import {
   type SetStateAction,
 } from "react";
 import { useMailPrefs } from "@/lib/mail-prefs";
+import { useMailSignatures } from "@/lib/mail/mail-signatures";
 import { useAppToast } from "@/hooks/use-app-toast";
 import type {
   MailAPIOperations,
@@ -65,6 +66,7 @@ export function useMailShell({
 }: UseMailShellArgs) {
   const L = useMemo(() => mergeMailLabels(labels), [labels]);
   const prefs = useMailPrefs();
+  const { signatures, renamed: signatureRenames } = useMailSignatures(operations?.signatures);
   const [threads, setThreads] = useState<MailThread[]>(data.threads);
   useEffect(() => setThreads(data.threads), [data.threads]);
   const [mailboxes, setMailboxes] = useState<MailMailbox[]>(data.mailboxes);
@@ -206,6 +208,8 @@ export function useMailShell({
   return {
     L,
     prefs,
+    signatures,
+    signatureRenames,
     data,
     mailboxes,
     createMailbox,

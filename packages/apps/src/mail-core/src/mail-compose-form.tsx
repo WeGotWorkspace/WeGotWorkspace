@@ -1,9 +1,9 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Paperclip } from "lucide-react";
 import { FormatBarIconButton } from "@/format-bar/src/format-bar";
 import { rememberMailAttachmentFile } from "@/lib/mail/mail-attachment-files";
 import type { MailAccount, MailAddress, MailAttachment } from "@/lib/models/mail-types";
-import { defaultSignatureFor, signaturesFor, useMailPrefs } from "@/lib/mail-prefs";
+import { defaultSignatureFor, signaturesFor, type MailSignature } from "@/lib/mail/mail-signatures";
 import { MailAttachmentChip } from "@/mail-core/src/mail-attachment-chip";
 import { swapComposeSignature } from "@/mail-core/src/mail-compose-signature";
 import type { MailComposeDraft } from "@/mail-core/src/mail-compose-model";
@@ -33,6 +33,10 @@ export type MailComposeFormProps = {
   latestDraft?: () => MailComposeDraft | null;
   onChange: (draft: MailComposeDraft) => void;
   accounts: readonly MailAccount[];
+  /** Your signatures (Settings → Mail): the picker offers those for the From mailbox. */
+  signatures?: readonly MailSignature[];
+  /** Device id => server id of signatures created meanwhile: a draft holding the device id follows. */
+  signatureRenames?: Readonly<Record<string, string>>;
   contacts: readonly MailAddress[];
   L: MailUILabels;
   /** The send was refused: shown under the recipients. */
@@ -42,6 +46,9 @@ export type MailComposeFormProps = {
 
 /** The picker's value for no signature (Select items need a non-empty value). */
 const NO_SIGNATURE = "__none";
+
+const NO_SIGNATURES: readonly MailSignature[] = [];
+const NO_RENAMES: Readonly<Record<string, string>> = {};
 
 let attachmentCounter = 0;
 
@@ -65,6 +72,8 @@ export function MailComposeForm({
   latestDraft,
   onChange,
   accounts,
+  signatures = NO_SIGNATURES,
+  signatureRenames = NO_RENAMES,
   contacts,
   L,
   error,
@@ -97,36 +106,63 @@ export function MailComposeForm({
     [current, onChange],
   );
   const editorRef = useRef<Editor | null>(null);
+  const [editorReady, setEditorReady] = useState(false);
   const onEditorReady = useCallback(
     (editor: Editor | null) => {
       editorRef.current = editor;
+      setEditorReady(editor !== null);
       if (editor && autoFocusBody) editor.commands.focus("start");
     },
     [autoFocusBody],
   );
 
   // Your signatures (Settings → Mail): the picker offers those for the From mailbox.
-  const prefs = useMailPrefs();
+  const resolveSignatureId = <T extends string | null | undefined>(id: T): T | string =>
+    id ? (signatureRenames[id] ?? id) : id;
   const signatureText = (id: string | null | undefined) =>
-    prefs.signatures.find((signature) => signature.id === id)?.text ?? null;
+    signatures.find((signature) => signature.id === id)?.text ?? null;
   const chooseSignature = (id: string | null) => {
-    const from = signatureText(current().signatureId);
-    patch({ signatureId: id });
+    const from = signatureText(resolveSignatureId(current().signatureId));
+    patch({ signatureId: id, signaturePending: false });
     if (editorRef.current) swapComposeSignature(editorRef.current, from, signatureText(id));
   };
   const changeFrom = (accountId: string) => {
-    const signatureId = current().signatureId;
+    const signatureId = resolveSignatureId(current().signatureId);
     patch({ accountId });
     // A signature that is not for the new mailbox gives way to that mailbox's first one.
     if (signatureId === undefined) return;
-    const fits = signaturesFor(prefs, accountId).some((signature) => signature.id === signatureId);
-    if (!fits) chooseSignature(defaultSignatureFor(prefs, accountId)?.id ?? null);
+    const fits = signaturesFor(signatures, accountId).some(
+      (signature) => signature.id === signatureId,
+    );
+    if (!fits) chooseSignature(defaultSignatureFor(signatures, accountId)?.id ?? null);
   };
-  const offered = signaturesFor(prefs, draft.accountId);
+  const offered = signaturesFor(signatures, draft.accountId);
+  // Opened before the list arrived: the mailbox's first signature goes in once it does.
+  const pendingDefault = draft.signaturePending
+    ? defaultSignatureFor(signatures, draft.accountId)
+    : null;
+  useEffect(() => {
+    if (!pendingDefault || !editorReady || !editorRef.current) return;
+    if (current().signatureId === null) {
+      swapComposeSignature(editorRef.current, null, pendingDefault.text);
+      patch({ signatureId: pendingDefault.id, signaturePending: false });
+    } else {
+      patch({ signaturePending: false });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingDefault, editorReady]);
+  const draftSignatureId = resolveSignatureId(draft.signatureId);
+  // A create the server has named since the draft took its signature: the draft follows.
+  useEffect(() => {
+    const id = current().signatureId;
+    const resolved = resolveSignatureId(id);
+    if (id && resolved !== id) patch({ signatureId: resolved });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [signatureRenames, draft.signatureId]);
   const from = accounts.find((account) => account.id === draft.accountId);
   const fromLabel = from ? `${from.name} <${from.address}>` : "";
   const signatureLabel =
-    offered.find((signature) => signature.id === draft.signatureId)?.name ?? L.composeNoSignature;
+    offered.find((signature) => signature.id === draftSignatureId)?.name ?? L.composeNoSignature;
 
   // The editor is made once per session: typing re-renders neither it nor its format bar.
   const attachLabel = L.composeAttach;
@@ -199,7 +235,7 @@ export function MailComposeForm({
             {L.composeSignature}
           </span>
           <Select
-            value={draft.signatureId ?? NO_SIGNATURE}
+            value={draftSignatureId ?? NO_SIGNATURE}
             onValueChange={(id) => chooseSignature(id === NO_SIGNATURE ? null : id)}
           >
             <CollectionGhostSelectTrigger

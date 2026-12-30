@@ -29,6 +29,11 @@ export type MailComposeDraft = {
    * known (a stored draft), so the picker changes nothing in the text until you choose one.
    */
   signatureId?: string | null;
+  /**
+   * Set when the draft opened before your signatures were read: the form puts the mailbox's
+   * first one in once they arrive. Never stored.
+   */
+  signaturePending?: boolean;
 };
 
 const HTML_ESCAPES: Record<string, string> = {

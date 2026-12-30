@@ -1,6 +1,7 @@
 import { useCallback, useMemo } from "react";
 import { formatListDateTime } from "@/lib/datetime/format-list-date";
-import { defaultMailAccountId, defaultSignatureFor } from "@/lib/mail-prefs";
+import { defaultMailAccountId } from "@/lib/mail-prefs";
+import { defaultSignatureFor, signatureInDraft } from "@/lib/mail/mail-signatures";
 import type { MailMessage, MailThread } from "@/lib/models/mail-types";
 import {
   buildReplyDraft,
@@ -26,7 +27,7 @@ export function useMailComposeOpeners({
   clearSaveTimer: () => void;
   startCompose: (draft: MailComposeDraft, draftThreadId: string | null) => void;
 }) {
-  const { L, prefs, data, myEmails } = shell;
+  const { L, prefs, signatures, data, myEmails } = shell;
 
   const quoteLabels = useMemo(
     () => ({
@@ -49,13 +50,16 @@ export function useMailComposeOpeners({
   /** The mailbox's first signature goes under what you write; above the quoted text in replies. */
   const withSignature = useCallback(
     (draft: MailComposeDraft, enabled: boolean): MailComposeDraft => {
-      const signature = enabled ? defaultSignatureFor(prefs, draft.accountId) : null;
+      const signature = enabled ? defaultSignatureFor(signatures, draft.accountId) : null;
       return {
         ...withSignatureBlock(draft, signature?.text ?? ""),
         signatureId: signature?.id ?? null,
+        // No signature yet (the list is unread, stale or empty): the form adds the default when
+        // one arrives, unless the person has chosen otherwise by then.
+        ...(enabled && !signature ? { signaturePending: true } : {}),
       };
     },
-    [prefs],
+    [signatures],
   );
 
   const openNew = useCallback(
@@ -94,10 +98,11 @@ export function useMailComposeOpeners({
     [clearSaveTimer, myEmails, quoteLabels, prefs.signReplies, startCompose, withSignature],
   );
 
-  /** Opens a stored draft for editing. */
+  /** Opens a stored draft for editing, with the signature in its text still swappable. */
   const editDraft = useCallback(
     (thread: MailThread) => {
       const message = lastMessage(thread);
+      const text = message.body.join("\n\n");
       clearSaveTimer();
       startCompose(
         {
@@ -107,13 +112,14 @@ export function useMailComposeOpeners({
           bcc: message.bcc ?? [],
           subject: thread.subject,
           html: message.html ?? paragraphsToHtml(message.body),
-          text: message.body.join("\n\n"),
+          text,
           attachments: message.attachments,
+          signatureId: signatureInDraft(signatures, thread.accountId, text),
         },
         thread.id,
       );
     },
-    [clearSaveTimer, startCompose],
+    [clearSaveTimer, signatures, startCompose],
   );
 
   return { openNew, openAnswer, editDraft };

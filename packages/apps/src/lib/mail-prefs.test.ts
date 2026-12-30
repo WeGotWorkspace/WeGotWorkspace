@@ -2,11 +2,12 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
   defaultMailAccountId,
-  defaultSignatureFor,
+  legacyMailSignaturesOnDevice,
   MAIL_PREFS_DEFAULT,
   readMailPrefs,
-  signaturesFor,
+  writeMailPrefs,
 } from "@/lib/mail-prefs";
+import { defaultSignatureFor, signaturesFor } from "@/lib/mail/mail-signatures";
 
 afterEach(() => localStorage.clear());
 
@@ -26,32 +27,46 @@ describe("mail prefs: remote images", () => {
   });
 });
 
-describe("mail prefs: signatures", () => {
+describe("mail prefs: signatures kept on this device before the account", () => {
   it("turns the old one-per-mailbox texts into signatures for that mailbox", () => {
     localStorage.setItem(
       "wgw.mail.prefs",
       JSON.stringify({ signatures: { acc1: "Alex", acc2: "  " } }),
     );
-    expect(readMailPrefs().signatures).toEqual([
+    expect(legacyMailSignaturesOnDevice.read()).toEqual([
       { id: "sig-acc1", name: "Signature", text: "Alex", accountIds: ["acc1"] },
     ]);
   });
 
-  it("offers a mailbox the signatures for it, in order; the first is the default", () => {
+  it("reads the list, keeps it through a prefs save, and forgets only the signatures", () => {
     localStorage.setItem(
       "wgw.mail.prefs",
       JSON.stringify({
+        threaded: false,
         signatures: [
           { id: "a", name: "Work", text: "A", accountIds: ["team"] },
-          { id: "b", name: "Short", text: "B", accountIds: ["me", "team"] },
           { id: "c", name: "Empty", text: " ", accountIds: ["me"] },
         ],
       }),
     );
-    const prefs = readMailPrefs();
-    expect(signaturesFor(prefs, "team").map((s) => s.id)).toEqual(["a", "b"]);
-    expect(defaultSignatureFor(prefs, "me")?.id).toBe("b");
-    expect(defaultSignatureFor(prefs, "other")).toBeNull();
+    writeMailPrefs({ ...readMailPrefs(), remoteImages: "never" });
+    expect(legacyMailSignaturesOnDevice.read().map((s) => s.id)).toEqual(["a"]);
+
+    legacyMailSignaturesOnDevice.forget();
+    expect(legacyMailSignaturesOnDevice.read()).toEqual([]);
+    expect(readMailPrefs()).toMatchObject({ threaded: false, remoteImages: "never" });
+  });
+});
+
+describe("signatures for a mailbox", () => {
+  it("offers a mailbox the signatures for it, in order; the first is the default", () => {
+    const signatures = [
+      { id: "a", name: "Work", text: "A", accountIds: ["team"] },
+      { id: "b", name: "Short", text: "B", accountIds: ["me", "team"] },
+    ];
+    expect(signaturesFor(signatures, "team").map((s) => s.id)).toEqual(["a", "b"]);
+    expect(defaultSignatureFor(signatures, "me")?.id).toBe("b");
+    expect(defaultSignatureFor(signatures, "other")).toBeNull();
   });
 });
 

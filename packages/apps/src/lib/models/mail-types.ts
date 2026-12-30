@@ -3,6 +3,7 @@
  * holds emails, and read / starred state map to the `$seen` and `$flagged`
  * keywords. The UI works on this shape only; a JMAP source maps to it later.
  */
+import type { MailSignatures } from "@/lib/mail/mail-signatures";
 import type { DriveAPIOperations } from "@/lib/files/drive-types";
 import type { WorkspaceSession } from "@/lib/workspace/workspace-session";
 
@@ -230,6 +231,8 @@ export type MailAPIOperations = {
   subscribeNotices?: (listener: (notices: MailNotice[]) => void) => () => void;
   /** Senders whose remote images always load (shared with Settings → Mail). */
   imageSenders?: MailImageSenders;
+  /** Your signatures, kept in your account (shared with Settings → Mail). */
+  signatures?: MailSignatures;
 };
 
 /** A sender whose remote images always load ("Always from this sender"). */

@@ -10,7 +10,11 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createMailAppBootstrap } from "@/lib/api/mock/mail-bootstrap";
 import { createMockMailOperations } from "@/lib/api/mock/mail-mock-operations";
 import { MAIL_SEED_NOW } from "@/lib/api/mock/mail-seed";
-import { MAIL_PREFS_DEFAULT, writeMailPrefs } from "@/lib/mail-prefs";
+import {
+  createMailSignaturesStore,
+  createMemoryMailSignatures,
+  type StoredMailSignature,
+} from "@/lib/mail/mail-signatures";
 import type { MailAPIOperations, MailSendInput } from "@/lib/models/mail-types";
 import { loadMailComposeForm } from "@/mail-core/src/mail-compose-form-loader";
 import { MailWorkspace } from "@/mail-core/src/mail-workspace";
@@ -273,18 +277,15 @@ describe("Mail: Save as draft", () => {
 });
 
 describe("Mail: signatures in compose", () => {
-  afterEach(() => localStorage.clear());
-
   it("starts with the mailbox's first signature and the picker swaps it in the text", async () => {
-    writeMailPrefs({
-      ...MAIL_PREFS_DEFAULT,
-      signatures: [
-        { id: "full", name: "Full", text: "Alex Morgan\nNorthwind", accountIds: ["me"] },
-        { id: "short", name: "Short", text: "Alex", accountIds: ["me", "support"] },
-        { id: "team", name: "Team only", text: "Support desk", accountIds: ["support"] },
-      ],
-    });
-    await renderMail();
+    // Your signatures live in your account: Mail reads them from the shared store.
+    const signatures = createMemoryMailSignatures([
+      { id: "full", name: "Full", text: "Alex Morgan\nNorthwind", accountIds: ["me"] },
+      { id: "short", name: "Short", text: "Alex", accountIds: ["me", "support"] },
+      { id: "team", name: "Team only", text: "Support desk", accountIds: ["support"] },
+    ]);
+    await renderMail({ signatures });
+    await waitFor(() => expect(signatures.getSnapshot().loaded).toBe(true));
     answer("Reply");
     const dialog = await composer();
     const body = dialog.getByRole("textbox", { name: "Message" });
@@ -301,5 +302,87 @@ describe("Mail: signatures in compose", () => {
     fireEvent.keyDown(dialog.getByRole("combobox", { name: "Signature" }), { key: "Enter" });
     fireEvent.click(await screen.findByRole("option", { name: "No signature" }));
     await waitFor(() => expect(body.textContent).not.toMatch(/--/));
+  });
+
+  it("adds the first signature to a draft opened before the list arrived", async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const signatures = createMailSignaturesStore({
+      read: async () => {
+        await gate;
+        return {
+          signatures: [
+            { id: "full", name: "Full", text: "Northwind desk", accountIds: ["me"], sortOrder: 0 },
+          ],
+          state: "1",
+        };
+      },
+      write: async () => ({ created: {}, notFound: [], refused: {} }),
+    });
+    await renderMail({ signatures });
+    answer("Reply");
+    const dialog = await composer();
+    const body = dialog.getByRole("textbox", { name: "Message" });
+    expect(body.textContent).not.toContain("Northwind");
+    release();
+    await waitFor(() => expect(body.textContent).toContain("Northwind desk"));
+    expect(body.textContent).toContain("Priya Nair wrote:");
+  });
+
+  it("adds a signature that arrives after the list was already read empty", async () => {
+    let list: {
+      id: string;
+      name: string;
+      text: string;
+      accountIds: string[];
+      sortOrder: number;
+    }[] = [];
+    const signatures = createMailSignaturesStore({
+      read: async () => ({ signatures: list, state: String(list.length) }),
+      write: async () => ({ created: {}, notFound: [], refused: {} }),
+    });
+    await renderMail({ signatures });
+    await waitFor(() => expect(signatures.getSnapshot().loaded).toBe(true));
+    answer("Reply");
+    const dialog = await composer();
+    const body = dialog.getByRole("textbox", { name: "Message" });
+    expect(body.textContent).not.toContain("Northwind");
+    list = [{ id: "full", name: "Full", text: "Northwind desk", accountIds: ["me"], sortOrder: 0 }];
+    await signatures.refresh();
+    await waitFor(() => expect(body.textContent).toContain("Northwind desk"));
+  });
+  it("follows a signature from its device id to the server id while a draft is open", async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let rows: StoredMailSignature[] = [];
+    const signatures = createMailSignaturesStore({
+      read: async () => ({ signatures: rows, state: String(rows.length) }),
+      write: async (change) => {
+        await gate;
+        rows = Object.values(change.create).map((fields) => ({ ...fields, id: "srv-1" }));
+        return {
+          created: Object.fromEntries(Object.keys(change.create).map((id) => [id, "srv-1"])),
+          notFound: [],
+          refused: {},
+        };
+      },
+    });
+    await renderMail({ signatures });
+    await waitFor(() => expect(signatures.getSnapshot().loaded).toBe(true));
+    void signatures.save([
+      { id: "device-1", name: "Full", text: "Northwind desk", accountIds: ["me"] },
+    ]);
+    answer("Reply");
+    const dialog = await composer();
+    const body = dialog.getByRole("textbox", { name: "Message" });
+    await waitFor(() => expect(body.textContent).toContain("Northwind desk"));
+    release();
+    await waitFor(() => expect(signatures.getSnapshot().signatures[0]?.id).toBe("srv-1"));
+    await waitFor(() =>
+      expect(dialog.getByRole("combobox", { name: "Signature" }).textContent).toContain("Full"),
+    );
+    fireEvent.keyDown(dialog.getByRole("combobox", { name: "Signature" }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("option", { name: "No signature" }));
+    await waitFor(() => expect(body.textContent).not.toContain("Northwind desk"));
   });
 });

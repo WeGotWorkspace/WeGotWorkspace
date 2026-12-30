@@ -61,6 +61,7 @@ final class PushSourceConformanceTest extends WgwDatabaseTestCase
     /** Sources written to through the generic world; keys of the `writes()` table. */
     private const WRITES = [
         'calendars', 'notes', 'tasks', 'contacts', 'chat', 'files', 'inbox', 'projects', 'mail', 'settings',
+        'mail-signatures',
     ];
 
     protected function setUp(): void
@@ -192,6 +193,13 @@ final class PushSourceConformanceTest extends WgwDatabaseTestCase
                     'using' => [JmapCapabilities::CORE, JmapCapabilities::SETTINGS],
                     'methodCalls' => [['UserSettings/set', ['accountId' => 'alice', 'update' => ['singleton' => ['displayName' => 'Alice Writer']]], 'c1']],
                 ])->assertOk()->assertJsonPath('methodResponses.0.1.updated.singleton', null);
+            }, ['alice']],
+            // Signatures are the user's own, on a Team mailbox too: a Team mate's state stays put.
+            'mail-signatures' => [function () use ($alice) {
+                $this->withBearer($alice())->postJson('/api/v1/jmap', [
+                    'using' => [JmapCapabilities::CORE, JmapCapabilities::MAIL_SIGNATURES],
+                    'methodCalls' => [['MailSignature/set', ['accountId' => 'alice', 'create' => ['s' => ['name' => 'Work', 'text' => 'Alice']]], 'c1']],
+                ])->assertOk()->assertJsonPath('methodResponses.0.0', 'MailSignature/set')->assertJsonPath('methodResponses.0.1.created.s.id', fn ($id) => is_string($id));
             }, ['alice']],
         ];
     }

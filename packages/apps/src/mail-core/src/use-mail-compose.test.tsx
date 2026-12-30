@@ -11,6 +11,7 @@ describe("useMailCompose without an account", () => {
     const shell = {
       L: {},
       prefs: {},
+      signatures: [],
       data: { accounts: [], mailboxes: [], threads: [] },
       mailboxes: [],
       session: { user: { displayName: "Me", email: "me@example.test" } },
@@ -50,6 +51,7 @@ describe("useMailCompose: a draft that cannot be saved", () => {
     const shell = {
       L: defaultMailLabels,
       prefs: { ...MAIL_PREFS_DEFAULT, signReplies: false },
+      signatures: [],
       data: { accounts: [account], mailboxes: [], threads: [] },
       mailboxes: [],
       session: { user: { displayName: "Me", email: "me@example.test" } },
@@ -169,6 +171,7 @@ describe("useMailCompose: reopening a stored draft", () => {
     const shell = {
       L: defaultMailLabels,
       prefs: { ...MAIL_PREFS_DEFAULT, signReplies: false },
+      signatures: [],
       data: { accounts: [], mailboxes: [], threads: [] },
       mailboxes: [],
       session: { user: { displayName: "Me", email: "me@example.test" } },

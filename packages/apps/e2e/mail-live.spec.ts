@@ -33,6 +33,7 @@ const USING = [
   "urn:ietf:params:jmap:core",
   "urn:ietf:params:jmap:mail",
   "urn:ietf:params:jmap:submission",
+  "urn:wgw:jmap:mail-signatures",
 ];
 
 type Call = [string, Record<string, unknown>, string];
@@ -1890,6 +1891,130 @@ test.describe("Mail against Dovecot (#401)", () => {
     } finally {
       await memberContext.close();
       await api(OWNER, "DELETE", "/teams/team/mail/account");
+    }
+  });
+
+  test("signatures live in the account: shared across tabs by push, edited offline, no duplicate after a reload", async ({
+    browser,
+  }) => {
+    test.setTimeout(180_000);
+    const context = await openUser(browser, OWNER);
+    const tabA = (await context.newPage()) as Tab;
+    const tabB = (await context.newPage()) as Tab;
+    const signatures = () =>
+      jmap(OWNER, [["MailSignature/get", { accountId: OWNER, ids: null }, "s"]]);
+    try {
+      // Start clean: no signature from an earlier run.
+      const before = result<{ list: Array<{ id: string }> }>(await signatures(), "s").list;
+      if (before.length > 0) {
+        await jmap(OWNER, [
+          ["MailSignature/set", { accountId: OWNER, destroy: before.map(({ id }) => id) }, "d"],
+        ]);
+      }
+      await openMail(tabB);
+      await openMail(tabA);
+
+      // Tab A: a signature for Personal in Settings → Mail.
+      await tabA.getByRole("button", { name: "Settings", exact: true }).click();
+      const settings = tabA.getByRole("dialog");
+      await settings.getByRole("button", { name: "New signature" }).click();
+      const editor = tabA.getByRole("dialog", { name: "New signature" });
+      await editor.getByLabel("Name").fill("Desk");
+      await editor.getByLabel("Text").fill("Support desk");
+      await editor.getByRole("button", { name: "Save" }).click();
+      await expect(settings.getByText("Desk")).toBeVisible({ timeout: 20_000 });
+
+      // Tab B, no reload: New email starts with it.
+      // The push may land after the click; the open draft takes the signature when it does.
+      await tabB.getByRole("button", { name: "New email", exact: true }).click();
+      await expect(tabB.getByRole("dialog")).toContainText("Support desk", { timeout: 30_000 });
+      await tabB.keyboard.press("Escape");
+
+      // Tab B edits it; tab A shows the new text without a reload.
+      await tabB.getByRole("button", { name: "Settings", exact: true }).click();
+      const settingsB = tabB.getByRole("dialog");
+      await settingsB.getByRole("button", { name: "Edit: Desk" }).click();
+      const editorB = tabB.getByRole("dialog", { name: "Edit signature" });
+      await editorB.getByLabel("Text").fill("Support desk 2");
+      await editorB.getByRole("button", { name: "Save" }).click();
+      await expect
+        .poll(
+          async () =>
+            result<{ list: Array<{ text: string }> }>(await signatures(), "s").list.map(
+              (row) => row.text,
+            ),
+          { timeout: 20_000 },
+        )
+        .toEqual(["Support desk 2"]);
+      // The editor takes the text when it opens: reopen it until tab A has the pushed change.
+      await expect(async () => {
+        await settings.getByRole("button", { name: "Edit: Desk" }).click();
+        try {
+          await expect(tabA.getByLabel("Text")).toHaveValue("Support desk 2", { timeout: 2_000 });
+        } catch (error) {
+          await tabA.keyboard.press("Escape");
+          throw error;
+        }
+      }).toPass({ timeout: 30_000 });
+
+      // Tab A reloads in the middle of an edit: still one signature, no duplicate.
+      await tabA.getByLabel("Text").fill("Half typed");
+      await tabA.reload();
+      await tabA.getByRole("button", { name: "Settings", exact: true }).click();
+      await expect(tabA.getByRole("dialog").getByText("Desk")).toHaveCount(1, { timeout: 30_000 });
+      expect(result<{ list: unknown[] }>(await signatures(), "s").list).toHaveLength(1);
+
+      // Offline: the device copy lists it, and an edit shows at once, waiting to sync.
+      // The dev server has no service worker: block the API, not the shell, for the reload.
+      await context.route("**/api/v1/**", (route) => route.abort("failed"));
+      await tabA.reload();
+      await setTabOffline(tabA, true);
+      await tabA.getByRole("button", { name: "Settings", exact: true }).click();
+      const offline = tabA.getByRole("dialog");
+      await expect(offline.getByText("Desk")).toBeVisible({ timeout: 30_000 });
+      await offline.getByRole("button", { name: "Edit: Desk" }).click();
+      await tabA.getByLabel("Text").fill("Support desk 3");
+      await tabA
+        .getByRole("dialog", { name: "Edit signature" })
+        .getByRole("button", { name: "Save" })
+        .click();
+      await expect(offline.getByRole("img", { name: "Pending sync" })).toBeVisible();
+
+      // A reload while still offline keeps the edit and its place in the queue.
+      await tabA.reload();
+      await tabA.getByRole("button", { name: "Settings", exact: true }).click();
+      await expect(tabA.getByRole("dialog").getByRole("img", { name: "Pending sync" })).toBeVisible(
+        {
+          timeout: 30_000,
+        },
+      );
+
+      // Back online: the queue goes to the server and the dot goes away.
+      await context.unroute("**/api/v1/**");
+      await setTabOffline(tabA, false);
+      await expect
+        .poll(
+          async () =>
+            result<{ list: Array<{ text: string }> }>(await signatures(), "s").list.map(
+              (row) => row.text,
+            ),
+          { timeout: 30_000 },
+        )
+        .toEqual(["Support desk 3"]);
+      await expect(tabA.getByRole("dialog").getByRole("img", { name: "Pending sync" })).toHaveCount(
+        0,
+        {
+          timeout: 30_000,
+        },
+      );
+    } finally {
+      const rows = result<{ list: Array<{ id: string }> }>(await signatures(), "s").list;
+      if (rows.length > 0) {
+        await jmap(OWNER, [
+          ["MailSignature/set", { accountId: OWNER, destroy: rows.map(({ id }) => id) }, "d"],
+        ]);
+      }
+      await context.close();
     }
   });
 });

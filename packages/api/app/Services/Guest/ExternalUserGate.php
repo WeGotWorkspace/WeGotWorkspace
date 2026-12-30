@@ -29,6 +29,7 @@ final class ExternalUserGate
         JmapCapabilities::MAIL,
         JmapCapabilities::MAIL_IETF,
         JmapCapabilities::SUBMISSION,
+        JmapCapabilities::MAIL_SIGNATURES,
         JmapCapabilities::CONTACTS,
         JmapCapabilities::AVAILABILITY,
         JmapCapabilities::QUOTA,
