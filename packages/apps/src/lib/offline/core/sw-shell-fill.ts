@@ -73,7 +73,8 @@ export function fillPaceOverride(raw: string | undefined): Partial<ShellFillPace
 /**
  * `waiting`: entries are missing and no run is going (or a run waits for quiet).
  * `filling`: a request is going out. `offline`: the last run stopped because the
- * connection went away; the next nudge resumes it. `done`: every entry is cached.
+ * connection went away; the next nudge resumes it. `superseded`: a newer worker is
+ * installing or waiting, so this one stopped. `done`: every entry is cached.
  */
 export type ShellFillState = "waiting" | "filling" | "offline" | "superseded" | "done";
 
