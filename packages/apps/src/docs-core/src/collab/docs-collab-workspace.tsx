@@ -498,14 +498,16 @@ function DocsCollabWorkspaceInner({
   const {
     stats: { outline, wordCount, characterCount },
     refresh: refreshTextStats,
-  } = useDocsTextStats(editor, editorFormat, showMarkdownOutline);
+    countSource: countSourceText,
+  } = useDocsTextStats(editor, editorFormat, showMarkdownOutline, viewSource);
 
   const handleMarkdownChange = useCallback(
     (getContent: () => string) => {
       onMarkdownChange(getContent);
-      refreshTextStats();
+      // Outside source view the hook reads the editor after the transaction itself.
+      if (viewSource) countSourceText(getContent());
     },
-    [onMarkdownChange, refreshTextStats],
+    [onMarkdownChange, viewSource, countSourceText],
   );
 
   const handleEditorReady = useCallback(

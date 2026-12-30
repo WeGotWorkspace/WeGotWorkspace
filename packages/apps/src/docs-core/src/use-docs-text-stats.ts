@@ -39,31 +39,43 @@ function sameOutline(a: readonly DocsOutlineItem[], b: readonly DocsOutlineItem[
  * reading `getAcceptedTextEditorContent` whole. Read per top-level block with a cache, and
  * once per burst of edits after the transaction, so a key press in a long document does
  * not rebuild and scan the whole text (#3308 follow-up). `refresh` reads again now.
+ * While `viewSource` is open the editor is not read: the source text is what is saved, so
+ * the caller counts it with `countSource`, and the editor is read again when it closes.
  */
 export function useDocsTextStats(
   editor: Editor | null,
   format: TextEditorContentFormat,
   withOutline: boolean,
-): { stats: DocsTextStats; refresh: () => void } {
+  viewSource = false,
+): { stats: DocsTextStats; refresh: () => void; countSource: (text: string) => void } {
   const [stats, setStats] = useState<DocsTextStats>(EMPTY);
   const cacheRef = useRef<DocsTextStatsCache | null>(null);
 
+  const apply = useCallback(
+    (parts: readonly string[]) => {
+      cacheRef.current ??= new DocsTextStatsCache();
+      const next = cacheRef.current.read(parts, withOutline);
+      setStats((prev) => {
+        const outline = sameOutline(prev.outline, next.outline) ? prev.outline : next.outline;
+        if (
+          prev.wordCount === next.wordCount &&
+          prev.characterCount === next.characterCount &&
+          outline === prev.outline
+        ) {
+          return prev;
+        }
+        return { ...next, outline };
+      });
+    },
+    [withOutline],
+  );
+
   const read = useCallback(() => {
-    if (!editor || editor.isDestroyed) return;
-    cacheRef.current ??= new DocsTextStatsCache();
-    const next = cacheRef.current.read(docsSourceParts(editor, format), withOutline);
-    setStats((prev) => {
-      const outline = sameOutline(prev.outline, next.outline) ? prev.outline : next.outline;
-      if (
-        prev.wordCount === next.wordCount &&
-        prev.characterCount === next.characterCount &&
-        outline === prev.outline
-      ) {
-        return prev;
-      }
-      return { ...next, outline };
-    });
-  }, [editor, format, withOutline]);
+    if (!editor || editor.isDestroyed || viewSource) return;
+    apply(docsSourceParts(editor, format));
+  }, [apply, editor, format, viewSource]);
+
+  const countSource = useCallback((text: string) => apply([text]), [apply]);
 
   useEffect(() => {
     if (!editor || editor.isDestroyed) {
@@ -86,5 +98,5 @@ export function useDocsTextStats(
     };
   }, [editor, read]);
 
-  return { stats, refresh: read };
+  return { stats, refresh: read, countSource };
 }
