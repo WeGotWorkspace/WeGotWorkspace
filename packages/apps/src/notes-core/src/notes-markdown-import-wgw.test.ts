@@ -40,7 +40,6 @@ function row(over: Partial<NotesVjournalNote> = {}): NotesVjournalNote {
     title: "A",
     body: "",
     categories: [],
-    status: null,
     etag: '"e1"',
     ...over,
   };

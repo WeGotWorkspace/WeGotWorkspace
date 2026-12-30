@@ -61,7 +61,7 @@ final class LegacyNotesImportTest extends WgwDatabaseTestCase
         $this->assertSame('Hello body', $welcome['body']);
         $this->assertContains('focus', $welcome['categories']);
         $this->assertTrue($welcome['starred']);
-        $this->assertNotNull($this->notesIn('Drafts', 'CANCELLED')->firstWhere('title', 'Old'));
+        $this->assertNotNull($this->notesIn('Drafts', archived: true)->firstWhere('title', 'Old'));
         $this->assertNotNull($this->notesIn('Roadmap', groupSlug: 'team')->firstWhere('title', 'Team'));
 
         $disk = app(WgwStorage::class)->files();
@@ -303,14 +303,14 @@ final class LegacyNotesImportTest extends WgwDatabaseTestCase
     /**
      * @return Collection<int, array<string, mixed>>
      */
-    private function notesIn(string $notebookName, ?string $status = null, ?string $groupSlug = null): Collection
+    private function notesIn(string $notebookName, ?bool $archived = null, ?string $groupSlug = null): Collection
     {
         $client = $this->withBearer($this->issueBearerTokenFor('bob'));
         $notebook = collect($client->getJson('/api/v1/notes/notebooks')->assertOk()->json('list'))->first(
             fn (array $row): bool => ($row['name'] ?? '') === $notebookName && ($row['groupSlug'] ?? null) === $groupSlug,
         );
         $this->assertIsArray($notebook, 'Notebook missing: '.$notebookName);
-        $query = '/api/v1/notes/items?notebookId='.$notebook['id'].($status !== null ? '&status='.$status : '');
+        $query = '/api/v1/notes/items?notebookId='.$notebook['id'].($archived !== null ? '&archived='.($archived ? 'true' : 'false') : '');
 
         return collect($client->getJson($query)->assertOk()->json('list'));
     }

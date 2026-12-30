@@ -62,8 +62,6 @@ export type NotesVjournalNote = {
   title: string | null;
   body: string;
   categories: string[];
-  /** Deprecated VJOURNAL STATUS (#3140): read `archived`. Cached rows may carry only this. */
-  status?: "FINAL" | "CANCELLED" | null;
   /** Read-only until restored. Rows cached before #3140 lack it. */
   archived?: boolean;
   etag: string;
@@ -97,7 +95,6 @@ export function vjournalNoteFromJmap(note: JmapNote): NotesVjournalNote {
     title: note.title ?? null,
     body: note.body ?? "",
     categories: note.categories ?? [],
-    status: note.status ?? null,
     archived: note.archived,
     etag: note.etag ?? "",
     starred: note.starred,
@@ -483,7 +480,7 @@ export function noteFromVjournal(
     date: displayDate,
     ...(metadataUpdatedAt !== undefined ? { updatedAt: metadataUpdatedAt } : {}),
     starred: row.starred,
-    archived: row.archived ?? row.status === "CANCELLED",
+    archived: row.archived ?? false,
     scope: notebook?.scope,
     groupSlug: notebook?.groupSlug,
     myRights: notebook?.myRights

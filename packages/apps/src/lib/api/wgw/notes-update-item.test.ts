@@ -33,7 +33,6 @@ const activeRow: NotesVjournalNote = {
   title: "Hello",
   body: "Body",
   categories: ["focus"],
-  status: null,
   etag: '"etag-1"',
 };
 

@@ -257,7 +257,7 @@ export async function archiveNoteTokenOnServer(page: Page, token: string): Promi
   await page.evaluate(
     async ({ id, etag }) => {
       const accessToken = localStorage.getItem("wgw.api.access_token");
-      // Archiving is status CANCELLED; field updates need the note's ETag.
+      // Archiving is `archived: true`; field updates need the note's ETag.
       const response = await fetch(`/api/v1/notes/items/${encodeURIComponent(id)}`, {
         method: "PATCH",
         headers: {
@@ -265,7 +265,7 @@ export async function archiveNoteTokenOnServer(page: Page, token: string): Promi
           "Content-Type": "application/json",
           "If-Match": etag,
         },
-        body: JSON.stringify({ status: "CANCELLED" }),
+        body: JSON.stringify({ archived: true }),
       });
       if (!response.ok) {
         throw new Error(`Archive PATCH failed (${response.status}): ${await response.text()}`);

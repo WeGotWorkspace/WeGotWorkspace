@@ -183,7 +183,6 @@ final class NoteJournalConverter
                 'title' => null,
                 'body' => '',
                 'categories' => [],
-                'status' => null,
                 'archived' => false,
             ];
         }
@@ -204,7 +203,6 @@ final class NoteJournalConverter
                 'title' => null,
                 'body' => '',
                 'categories' => [],
-                'status' => null,
                 'archived' => false,
             ];
         }
@@ -214,16 +212,12 @@ final class NoteJournalConverter
         $body = isset($journal->DESCRIPTION) ? (string) $journal->DESCRIPTION : '';
         $categories = NoteTag::normalizeStored($this->categoryParts($journal));
         $status = isset($journal->STATUS) ? strtoupper((string) $journal->STATUS) : null;
-        if ($status !== 'CANCELLED' && $status !== 'FINAL') {
-            $status = null;
-        }
 
         $note = [
             'id' => $uid !== '' ? $uid : $fallbackUid,
             'title' => $title,
             'body' => $body,
             'categories' => $categories,
-            'status' => $status,
             'archived' => $status === 'CANCELLED',
         ];
         $updatedAt = $this->journalUpdatedAt($journal);

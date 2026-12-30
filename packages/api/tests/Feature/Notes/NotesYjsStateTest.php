@@ -635,7 +635,7 @@ final class NotesYjsStateTest extends WgwDatabaseTestCase
         $this->assertFalse($archived->headers->has(CollabExternalWrite::HEADER));
         $this->asUser('bob')->getJson('/api/v1/notes/items/'.$note['id'])
             ->assertOk()
-            ->assertJsonPath('status', 'CANCELLED')
+            ->assertJsonPath('archived', true)
             ->assertJsonPath('body', 'Body');
         // An archived note does not move (#1535): restore it outside the app first.
         $this->rewriteViaCalDav($note['id'], ['status' => 'FINAL']);

@@ -36,16 +36,12 @@ final class NotesController
         $principal = $request->attributes->get(AuthenticateWgwApi::PRINCIPAL_ATTRIBUTE);
         $notebookId = $request->query('notebookId');
         $starred = $request->query('starred');
-        $status = $request->query('status');
 
         return response()->json($this->notes->list(
             $principal['username'],
             is_string($notebookId) ? $notebookId : null,
             filter_var($starred, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE),
-            NoteArchivedField::listFilter(
-                $this->archivedFilter($request),
-                is_string($status) ? $status : null,
-            ),
+            NoteArchivedField::listFilter($this->archivedFilter($request)),
         ));
     }
 

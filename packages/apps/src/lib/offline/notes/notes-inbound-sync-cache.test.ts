@@ -39,7 +39,6 @@ const row = (id: string, title: string): NotesVjournalNote => ({
   title,
   body: "",
   categories: [],
-  status: null,
   etag: `"${id}"`,
 });
 
