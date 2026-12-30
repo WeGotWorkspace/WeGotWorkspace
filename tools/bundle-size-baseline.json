@@ -1,8 +1,8 @@
 {
   "entry": {
-    "gzip": 488106,
-    "brotli": 406568,
-    "reason": "Settings panes load with their panel (#3272): settings-core, zod and react-hook-form, and the offline and API helpers only the panes used, left the entry (-160.7 KiB gzip). Measured as CI main baseline plus the local delta (this branch minus main), 2026-12-29. Earlier: Mail (#401) lands from integration/401-mail (#3060): shared helpers Mail also uses moved into chunks this app loads, so Rollup regrouped them. Measured as CI main baseline plus the local delta merged minus main, 2026-12-28; local builds read calendar ~22 KiB higher than CI, so absolute local numbers are not used."
+    "gzip": 493598,
+    "brotli": 411509,
+    "reason": "Offline row-stability work (#3270, on #3302): the offline stores' row parsers, the mirror cache and stable-rows load at startup, and the shared drag hook uses a stable handler, so the entry grows by about 0.7 KiB gzip over main. Main 92744f9e already builds 492861 gzip locally, inside its margin; this branch builds 493598 / 411509 (local and CI read the entry the same: both measured 659678 before #3272). Set on the merge of main into #3337, 2026-12-30. Earlier: Settings panes load with their panel (#3272): settings-core, zod and react-hook-form, and the offline and API helpers only the panes used, left the entry (-160.7 KiB gzip). Measured as CI main baseline plus the local delta (this branch minus main), 2026-12-29. Earlier: Mail (#401) lands from integration/401-mail (#3060): shared helpers Mail also uses moved into chunks this app loads, so Rollup regrouped them. Measured as CI main baseline plus the local delta merged minus main, 2026-12-28; local builds read calendar ~22 KiB higher than CI, so absolute local numbers are not used."
   },
   "route:admin": {
     "gzip": 46513,
