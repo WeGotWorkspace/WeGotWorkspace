@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
 import { markCollabShapeDoc, type CollabDocumentShape } from "@/lib/collab/collab-document-shape";
-import { serverBaseInputs } from "@/lib/collab/collab-server-base";
+import { serverBaseStore } from "@/lib/collab/collab-server-base";
 import { collabSaveBody } from "./docs-collab-save-body";
 import { TEXT_FIELDS_TITLE, seedTextFields } from "./docs-collab-text-fields";
 
@@ -33,10 +33,9 @@ describe("collabSaveBody, text-fields", () => {
     });
     if (!body) throw new Error("expected a body");
     const held: Y.Snapshot[] = [];
-    const stop = serverBaseInputs.watch(doc, ({ snapshot }) => snapshot && held.push(snapshot));
+    serverBaseStore.watchers.set(doc, ({ snapshot }) => void (snapshot && held.push(snapshot)));
 
     await body.startSave().landed("Buy milk");
-    stop();
 
     expect(held).toHaveLength(1);
     expect(Y.equalSnapshots(held[0]!, Y.snapshot(doc))).toBe(true);
@@ -51,13 +50,12 @@ describe("collabSaveBody, text-fields", () => {
     });
     if (!body) throw new Error("expected a body");
     const held: Y.Snapshot[] = [];
-    const stop = serverBaseInputs.watch(doc, ({ snapshot }) => snapshot && held.push(snapshot));
+    serverBaseStore.watchers.set(doc, ({ snapshot }) => void (snapshot && held.push(snapshot)));
 
     const save = body.startSave();
     const sent = Y.snapshot(doc);
     doc.getText(TEXT_FIELDS_TITLE).insert(9, "!");
     await save.landed("Buy milk");
-    stop();
 
     expect(Y.equalSnapshots(held[0]!, sent)).toBe(true);
   });

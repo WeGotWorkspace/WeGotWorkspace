@@ -1,5 +1,5 @@
 import * as Y from "yjs";
-import type { ServerBaseInputStore, ServerBaseInputs } from "./collab-server-base";
+import type { ServerBaseInputs, ServerBaseStore } from "./collab-server-base";
 
 /**
  * The snapshot math behind `collab-server-base` (#3215), loaded with the orphan-save watch
@@ -10,14 +10,15 @@ import type { ServerBaseInputStore, ServerBaseInputs } from "./collab-server-bas
 const resolved = new WeakMap<Y.Doc, Y.Snapshot>();
 
 /** True once anything is known about what the server holds for `ydoc`. */
-export function hasServerBase(store: ServerBaseInputStore, ydoc: Y.Doc): boolean {
-  return store.peek(ydoc) !== undefined || resolved.has(ydoc);
+export function hasServerBase(store: ServerBaseStore, ydoc: Y.Doc): boolean {
+  return store.facts.has(ydoc) || resolved.has(ydoc);
 }
 
 /** The base of `ydoc`, or null while no snapshot was read and no save landed. */
-export function serverBaseOf(store: ServerBaseInputStore, ydoc: Y.Doc): Y.Snapshot | null {
+export function serverBaseOf(store: ServerBaseStore, ydoc: Y.Doc): Y.Snapshot | null {
   const current = resolved.get(ydoc) ?? null;
-  const inputs = store.take(ydoc);
+  const inputs = store.facts.get(ydoc);
+  store.facts.delete(ydoc);
   if (!inputs) return current;
   const base = foldServerBase(current, inputs);
   if (base) resolved.set(ydoc, base);
@@ -85,7 +86,16 @@ export function snapshotCovers(base: Y.Snapshot, local: Y.Snapshot): boolean {
  * server has it without a request.
  */
 export function snapshotTag(snapshot: Y.Snapshot): string {
-  const bytes = Y.encodeSnapshot(normalizedSnapshot(snapshot));
+  // A canonical text of the state: clients in order, delete ranges sorted and joined.
+  const byClient = (a: [number, unknown], b: [number, unknown]) => a[0] - b[0];
+  const vector = [...snapshot.sv].sort(byClient).map(([client, clock]) => `${client}:${clock}`);
+  const deletes = [...snapshot.ds.clients]
+    .sort(byClient)
+    .map(
+      ([client, ranges]) => `${client}:${mergedRanges(ranges).map((r) => `${r.clock}+${r.len}`)}`,
+    )
+    .filter((entry) => !entry.endsWith(":"));
+  const bytes = new TextEncoder().encode(`${vector}|${deletes}`);
   return `${bytes.length.toString(36)}.${fnv1a(bytes, 2166136261)}.${fnv1a(bytes, 3735928559)}`;
 }
 
@@ -107,17 +117,12 @@ function snapshotOfUpdate(update: Uint8Array): Y.Snapshot {
 function unionSnapshots(a: Y.Snapshot, b: Y.Snapshot): Y.Snapshot {
   const sv = new Map(a.sv);
   for (const [client, clock] of b.sv) sv.set(client, Math.max(sv.get(client) ?? 0, clock));
-  return Y.createSnapshot(Y.mergeDeleteSets([a.ds, b.ds]), sv);
-}
-
-/** Delete ranges sorted and joined per client, so two peers with one state encode it alike. */
-function normalizedSnapshot(snapshot: Y.Snapshot): Y.Snapshot {
   const ds = Y.createDeleteSet();
-  for (const [client, ranges] of snapshot.ds.clients) {
-    const merged = mergedRanges(ranges);
-    if (merged.length > 0) ds.clients.set(client, merged as never);
+  for (const client of new Set([...a.ds.clients.keys(), ...b.ds.clients.keys()])) {
+    const ranges = [...(a.ds.clients.get(client) ?? []), ...(b.ds.clients.get(client) ?? [])];
+    ds.clients.set(client, mergedRanges(ranges) as never);
   }
-  return Y.createSnapshot(ds, snapshot.sv);
+  return Y.createSnapshot(ds, sv);
 }
 
 function mergedRanges(ranges: readonly DeleteRange[]): DeleteRange[] {

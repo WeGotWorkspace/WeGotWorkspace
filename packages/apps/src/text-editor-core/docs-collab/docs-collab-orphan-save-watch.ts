@@ -1,6 +1,6 @@
 import * as Y from "yjs";
 import type * as awarenessProtocol from "y-protocols/awareness";
-import type { ServerBaseInputStore } from "@/lib/collab/collab-server-base";
+import type { ServerBaseInputs, ServerBaseStore } from "@/lib/collab/collab-server-base";
 import {
   hasServerBase,
   noteServerHolds,
@@ -47,7 +47,7 @@ export type OrphanSaveWatch = {
   persistToServer: () => Promise<boolean>;
   scheduleSave: () => void;
   /** The facts `collab-server-base` recorded about what the server holds. */
-  store: ServerBaseInputStore;
+  store: ServerBaseStore;
   /** Whether a doc update came from a peer or storage rather than this tab's typing. */
   isRemoteUpdate: (origin: unknown) => boolean;
   /** Whether the browser is online. */
@@ -139,11 +139,10 @@ export function watchOrphanSaves({
   };
   // A landed save: publish what it carried. A (re)load: the local copy may hold typing a
   // reload cut off before its save.
-  const offStore = store.watch(ydoc, (input) =>
-    input.snapshot ? publishTag(input.snapshot) : arm(),
-  );
+  const onFact = (input: ServerBaseInputs) => (input.snapshot ? publishTag(input.snapshot) : arm());
+  store.watchers.set(ydoc, onFact);
   // A save that landed before this module loaded still says what the server holds.
-  const landed = store.peek(ydoc)?.snapshot;
+  const landed = store.facts.get(ydoc)?.snapshot;
   if (landed) publishTag(landed);
   if (hasServerBase(store, ydoc)) arm();
   return () => {
@@ -151,6 +150,6 @@ export function watchOrphanSaves({
     if (timer !== null) clearTimeout(timer);
     ydoc.off("update", onUpdate);
     awareness.off("change", onAwarenessChange);
-    offStore();
+    if (store.watchers.get(ydoc) === onFact) store.watchers.delete(ydoc);
   };
 }

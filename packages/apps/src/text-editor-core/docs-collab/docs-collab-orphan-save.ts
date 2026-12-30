@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import type * as Y from "yjs";
 import type * as awarenessProtocol from "y-protocols/awareness";
-import { noteServerBase, serverBaseInputs } from "@/lib/collab/collab-server-base";
+import { noteServerBase, serverBaseStore } from "@/lib/collab/collab-server-base";
 import { rememberSidecarEtag } from "@/lib/collab/docs-collab-etag";
 import { isRemoteUpdateOrigin } from "@/lib/collab/docs-collab-utils";
 import { getConnectivitySnapshot } from "@/lib/offline/core/browser-online";
@@ -67,7 +67,7 @@ export function useDocsCollabOrphanSave({
           session,
           persistToServer,
           scheduleSave,
-          store: serverBaseInputs,
+          store: serverBaseStore,
           isRemoteUpdate: (origin) => isRemoteUpdateOrigin(origin, refs.persistenceRef.current),
           online: getConnectivitySnapshot,
         });

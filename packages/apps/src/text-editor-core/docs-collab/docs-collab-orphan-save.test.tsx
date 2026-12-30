@@ -3,7 +3,7 @@ import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as awarenessProtocol from "y-protocols/awareness";
 import * as Y from "yjs";
-import { noteServerBase, serverBaseInputs } from "@/lib/collab/collab-server-base";
+import { noteServerBase, serverBaseStore } from "@/lib/collab/collab-server-base";
 import { orphanSaveVerdict, serverBaseOf, snapshotTag } from "@/lib/collab/collab-server-base-math";
 import { MESH_ORIGIN } from "@/lib/collab/docs-collab-utils";
 import { rememberAbsentSnapshot, useDocsCollabOrphanSave } from "./docs-collab-orphan-save";
@@ -120,13 +120,13 @@ describe("rememberAbsentSnapshot", () => {
     const doc = new Y.Doc();
     seed(doc, "from the file");
     rememberAbsentSnapshot("room-a", doc, { markdown: "from the file" }, seed);
-    expect(orphanSaveVerdict(serverBaseOf(serverBaseInputs, doc)!, Y.snapshot(doc), [])).toBe(
+    expect(orphanSaveVerdict(serverBaseOf(serverBaseStore, doc)!, Y.snapshot(doc), [])).toBe(
       "covered",
     );
 
     const failed = new Y.Doc();
     rememberAbsentSnapshot("room-b", failed, { markdown: "", markdownError: new Error("x") }, seed);
-    expect(serverBaseOf(serverBaseInputs, failed)).toBeNull();
+    expect(serverBaseOf(serverBaseStore, failed)).toBeNull();
   });
 });
 
@@ -160,7 +160,7 @@ describe("useDocsCollabOrphanSave", () => {
     await advance(ORPHAN_SAVE_QUIET_MS * 2);
     expect(persistToServer).not.toHaveBeenCalled();
     // Learned without a request: a later check finds the document covered.
-    expect(orphanSaveVerdict(serverBaseOf(serverBaseInputs, ydoc)!, Y.snapshot(ydoc), [])).toBe(
+    expect(orphanSaveVerdict(serverBaseOf(serverBaseStore, ydoc)!, Y.snapshot(ydoc), [])).toBe(
       "covered",
     );
   });

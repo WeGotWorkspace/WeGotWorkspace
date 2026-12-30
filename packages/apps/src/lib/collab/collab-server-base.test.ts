@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
-import { noteServerBase, serverBaseInputs } from "./collab-server-base";
+import { noteServerBase, serverBaseStore } from "./collab-server-base";
 import {
   noteServerHolds,
   serverBaseOf as serverBaseOfStore,
@@ -8,7 +8,7 @@ import {
   snapshotTag,
 } from "./collab-server-base-math";
 
-const serverBaseOf = (doc: Y.Doc) => serverBaseOfStore(serverBaseInputs, doc);
+const serverBaseOf = (doc: Y.Doc) => serverBaseOfStore(serverBaseStore, doc);
 
 function docWith(text: string, clientID: number): Y.Doc {
   const doc = new Y.Doc();
@@ -93,7 +93,7 @@ describe("server base", () => {
     const server = docWith("stored", 1);
     const local = copyOf(server, 2);
     const watcher = vi.fn();
-    serverBaseInputs.watch(local, watcher);
+    serverBaseStore.watchers.set(local, watcher);
     const read = Y.encodeStateAsUpdate(server);
     noteServerBase(local, { read });
     expect(watcher).toHaveBeenCalledWith({ read });

@@ -24,34 +24,17 @@ export type ServerBaseInputs = {
   seed?: (target: Y.Doc) => void;
 };
 
-type Watcher = (input: ServerBaseInputs) => void;
+/** The recorded facts per document, and the watch to tell of each new one. */
+export const serverBaseStore = {
+  facts: new WeakMap<Y.Doc, ServerBaseInputs>(),
+  watchers: new WeakMap<Y.Doc, (input: ServerBaseInputs) => void>(),
+};
 
-const pending = new WeakMap<Y.Doc, ServerBaseInputs>();
-const watchers = new WeakMap<Y.Doc, Set<Watcher>>();
+export type ServerBaseStore = typeof serverBaseStore;
 
 /** Records a fact about what the server holds for `ydoc`, and tells the watch. */
 export function noteServerBase(ydoc: Y.Doc, input: ServerBaseInputs): void {
-  pending.set(ydoc, { ...pending.get(ydoc), ...input });
-  for (const watcher of watchers.get(ydoc) ?? []) watcher(input);
+  const { facts, watchers } = serverBaseStore;
+  facts.set(ydoc, { ...facts.get(ydoc), ...input });
+  watchers.get(ydoc)?.(input);
 }
-
-/** The recorded facts, as the lazily loaded watch reads them. */
-export const serverBaseInputs = {
-  /** The facts noted since the last take, left in place. */
-  peek: (ydoc: Y.Doc): ServerBaseInputs | undefined => pending.get(ydoc),
-  /** The facts noted since the last take; the caller folds them in. */
-  take: (ydoc: Y.Doc): ServerBaseInputs | undefined => {
-    const inputs = pending.get(ydoc);
-    pending.delete(ydoc);
-    return inputs;
-  },
-  /** Calls `watcher` with each fact noted from now on. Returns the stop. */
-  watch: (ydoc: Y.Doc, watcher: Watcher): (() => void) => {
-    const set = watchers.get(ydoc) ?? new Set<Watcher>();
-    set.add(watcher);
-    watchers.set(ydoc, set);
-    return () => set.delete(watcher);
-  },
-};
-
-export type ServerBaseInputStore = typeof serverBaseInputs;
