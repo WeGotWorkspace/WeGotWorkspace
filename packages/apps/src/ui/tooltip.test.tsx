@@ -111,6 +111,22 @@ describe("Tooltip (mounted on first hover or focus)", () => {
     expect(tooltip()?.textContent).toBe("Save the file");
   });
 
+  it("opens on the first mouse hover under StrictMode", () => {
+    render(
+      <React.StrictMode>
+        <Tip />
+      </React.StrictMode>,
+    );
+    const button = screen.getByRole("button", { name: "Save" });
+
+    fireEvent.pointerMove(button, { pointerType: "mouse" });
+    act(() => {
+      vi.advanceTimersByTime(400);
+    });
+
+    expect(tooltip()?.textContent).toBe("Save the file");
+  });
+
   it("keeps the trigger's own handlers and describedby", () => {
     const onFocus = vi.fn();
     render(

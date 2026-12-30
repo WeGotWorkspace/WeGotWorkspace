@@ -121,8 +121,13 @@ function Tooltip({
   }, []);
 
   const connectBridge = React.useCallback((bridge: Bridge | null) => {
+    const previous = bridgeRef.current;
     bridgeRef.current = bridge;
     if (!bridge && replayedRef.current.length) {
+      // The replayed move set Radix's `hasPointerMoveOpenedRef`, and the unmount cleared its
+      // open timer. Reset it with a leave, or the replay on reconnect would be ignored.
+      const move = replayedRef.current.find((q) => q.name === "onPointerMove");
+      if (move) previous?.handlers.onPointerLeave?.(move.event);
       queueRef.current = replayedRef.current;
       replayedRef.current = [];
     }
