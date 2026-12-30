@@ -1,5 +1,4 @@
-import type { Request } from "@playwright/test";
-import { expect, test } from "./helpers/live-test";
+import { expect, test, type Request } from "./helpers/live-test";
 import { isJmapCall } from "./helpers/jmap-calls";
 import { ADMIN_USING } from "./helpers/admin-settings";
 import { api, OWNER } from "./helpers/live-matrix";
