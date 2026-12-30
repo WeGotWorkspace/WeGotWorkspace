@@ -38,14 +38,22 @@ test.describe("Tasks progressive load in storage mode off", () => {
       resetApiBudgetAfterSetup();
 
       // The queries of list B answer late, so the window for the edits is wide.
-      let queriesOfB = 0;
+      // The re-read after the first load has no list filter: the server answers it at once,
+      // and the answer reaches the page late, after the edit made meanwhile.
+      let rereads = 0;
       await page.route(JMAP_ROUTE, async (route) => {
-        const holdsB = jmapCallsIn(route.request()).some(
-          ([name, args]) =>
-            name === "Task/query" &&
-            (args.filter as { inTaskList?: string } | undefined)?.inTaskList === listB,
-        );
-        if (holdsB) queriesOfB += 1;
+        const queries = jmapCallsIn(route.request()).filter(([name]) => name === "Task/query");
+        const inList = (args: Record<string, unknown>) =>
+          (args.filter as { inTaskList?: string } | undefined)?.inTaskList;
+        const holdsB = queries.some(([, args]) => inList(args) === listB);
+        const isReread = queries.some(([, args]) => inList(args) === undefined);
+        if (isReread) {
+          rereads += 1;
+          const response = await route.fetch();
+          await new Promise((resolve) => setTimeout(resolve, HOLD_MS));
+          await route.fulfill({ response });
+          return;
+        }
         if (holdsB) await new Promise((resolve) => setTimeout(resolve, HOLD_MS));
         await route.continue();
       });
@@ -67,8 +75,9 @@ test.describe("Tasks progressive load in storage mode off", () => {
       await expect(page.getByText(added, { exact: true })).toBeVisible();
       await expect(refresh).toBeDisabled();
 
-      // The edits made the load read again; that read is held too. A third edit lands in it.
-      await expect.poll(() => queriesOfB, { timeout: 60_000 }).toBeGreaterThanOrEqual(2);
+      // The edits made the load read again (unfiltered); its answer is held after the server
+      // sent it. A third edit lands while that stale answer is on its way.
+      await expect.poll(() => rereads, { timeout: 60_000 }).toBeGreaterThanOrEqual(1);
       await expect(refresh).toBeDisabled();
       const otherTitle = `${LIST_A} other`;
       const otherRow = page.locator(".tasks-list-row").filter({
