@@ -17,6 +17,11 @@
   --list-item-intrinsic-block-size: 2.6875rem;
 }
 
+/* A task with a description also renders the two-line preview. */
+.tasks-list-panel__list .list-item__button:has(.list-item__body) {
+  --list-item-intrinsic-block-size: 5.375rem;
+}
+
 /* Quick add: an input on the row inset, a dashed circle where the checkboxes sit. */
 .tasks-list-panel__quick-add {
   @apply relative shrink-0;
