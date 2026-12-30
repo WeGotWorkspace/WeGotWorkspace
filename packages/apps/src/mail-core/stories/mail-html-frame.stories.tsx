@@ -1,7 +1,7 @@
 import "@/mail-core/src/mail-workspace.css";
 import "@/mail-core/src/mail-list-panel.css";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, userEvent, waitFor, within } from "storybook/test";
+import { expect, screen, userEvent, waitFor, within } from "storybook/test";
 import { createMemoryMailImageSenders } from "@/lib/mail/mail-image-senders";
 import { MailHtmlFrame } from "@/mail-core/src/mail-html-frame";
 import { L } from "./mail-story-shared";
@@ -79,7 +79,7 @@ export const AskBeforeLoading: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByRole("button", { name: L.alwaysFromSender })).toBeEnabled();
+    await expect(canvas.getByRole("button", { name: L.remoteImagesOptions })).toBeEnabled();
     await userEvent.click(await canvas.findByRole("button", { name: L.loadRemoteImages }));
     await waitFor(() => expect(canvas.queryByRole("status")).not.toBeInTheDocument());
     // The image now loads from the proxy URL (here a data URL), never from the sender's host.
@@ -98,7 +98,8 @@ export const AlwaysFromThisSender: Story = {
   },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(await canvas.findByRole("button", { name: L.alwaysFromSender }));
+    await userEvent.click(await canvas.findByRole("button", { name: L.remoteImagesOptions }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: L.alwaysFromSender }));
     await waitFor(() => expect(canvas.queryByRole("status")).not.toBeInTheDocument());
     await waitFor(() =>
       expect(args.imageSenders?.getSnapshot().senders.map((s) => s.address)).toEqual([SENDER]),

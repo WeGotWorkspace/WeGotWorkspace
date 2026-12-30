@@ -48,7 +48,7 @@ type PushSubscriptionChangeEvent = ExtendableEvent & {
 };
 
 // No automatic skipWaiting in production: a new worker waits until the page asks for it
-// (the SKIP_WAITING message handled below), which main.tsx sends once per session
+// (the SKIP_WAITING message handled below), which sw-update.ts sends per update
 // (not on localhost / 127.0.0.1, where it returns early).
 // Icons and manifests carry `?v=` (cache bust); without ignoring it every app
 // switch fetched them from the host instead of the precache (shared hosting budget).

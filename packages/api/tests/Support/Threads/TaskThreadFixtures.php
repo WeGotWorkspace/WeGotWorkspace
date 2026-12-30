@@ -22,6 +22,7 @@ trait TaskThreadFixtures
 {
     use TasksOverJmap;
     use TasksTestFixtures;
+    use ThreadsOverJmap;
 
     private const ULID_PREFIX = '01J6Y6M0R2V9GKJ4W1T8Q3';
 
@@ -115,11 +116,13 @@ trait TaskThreadFixtures
     }
 
     /**
+     * ThreadEntry/set create on the task's thread; `id` is the creation id (a ULID).
+     *
      * @param  array<string, mixed>  $extra
      */
-    protected function comment(string $username, string $taskId, string $body, array $extra = []): TestResponse
+    protected function comment(string $username, string $taskId, string $body, array $extra = []): TasksJmapResult
     {
-        return $this->asUser($username)->postJson($this->threadUrl($taskId, 'entries'), ['id' => $extra['id'] ?? $this->ulid(), 'body' => $body, ...$extra]);
+        return $this->taskThread($username)->post('task', $taskId, ['id' => $extra['id'] ?? $this->ulid(), 'body' => $body, ...$extra]);
     }
 
     /**
@@ -127,12 +130,15 @@ trait TaskThreadFixtures
      */
     protected function entries(string $username, string $taskId): array
     {
-        return (array) $this->asUser($username)->getJson($this->threadUrl($taskId, 'entries'))->assertOk()->json('list');
+        return (array) $this->taskThread($username)->entries('task', $taskId)->assertSucceeded()->json('list');
     }
 
-    protected function threadUrl(string $taskId, string $suffix, string $type = 'task'): string
+    /** A thread client for $username, with one token per user. */
+    protected function taskThread(string $username): ThreadsJmapClient
     {
-        return '/api/v1/threads/'.$type.'/'.rawurlencode($taskId).'/'.$suffix;
+        $this->tokens[$username] ??= $this->issueBearerTokenFor($username);
+
+        return $this->threadsAs($username, $this->tokens[$username]);
     }
 
     protected function entryCount(): int

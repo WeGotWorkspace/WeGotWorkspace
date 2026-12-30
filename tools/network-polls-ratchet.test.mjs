@@ -73,6 +73,10 @@ const ALLOWED = {
     "push-down",
     "Docs threads backup pull, runs only while push is down (use-push-pulled-list)",
   ],
+  "lib/offline/core/sw-update.ts::setInterval": [
+    "no-network",
+    "a worker update reload that waits out a call: checks the page's leave guards and idle state, sends no request",
+  ],
   "lib/live/use-push-backup-poll.ts::setInterval": [
     "push-down",
     "the one backup poll of every inbound sync, armed only while push is not healthy (#2296)",
