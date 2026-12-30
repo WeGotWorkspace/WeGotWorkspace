@@ -4,8 +4,7 @@
 // file's current blobId. This tab listed the folder first, so its in-memory listing
 // holds the old blobId. The sync must ask for the node again: a download of the old
 // blobId answers 404, and the file would be marked failed until its next version.
-import type { Response } from "@playwright/test";
-import { expect, test, type Page } from "./helpers/live-test";
+import { expect, test, type Page, type Response } from "./helpers/live-test";
 import { E2E_USERNAME } from "./helpers/notes-live";
 import { deleteDriveFile, putDriveFile, seedDriveFolder } from "./helpers/drive-seed";
 import { isJmapDownload } from "./helpers/jmap-download";

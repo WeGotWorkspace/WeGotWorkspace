@@ -73,6 +73,7 @@ export const liveTierSpecs = [
   "docs-suggestion-reaction-author",
   "docs-tags",
   "docs-version-restore",
+  "drive-content-remote-edit",
   "drive-file-node-push",
   "drive-first-sync",
   "drive-first-sync-concurrent-write",
