@@ -1,5 +1,9 @@
 import { createChatMessageUlid } from "@/lib/offline/meet-chat/chat-ulid";
-import type { VersionCheckpointRow } from "@/lib/offline/versions/versions-schema";
+import type { WgwOfflineDatabase } from "@/lib/offline/core/offline-db";
+import type {
+  VersionCheckpointBaseRow,
+  VersionCheckpointRow,
+} from "@/lib/offline/versions/versions-schema";
 import { sha256Hex, utf8ByteLength } from "@/lib/versions/line-diff";
 import { decideCapture, replayCheckpoints } from "@/lib/versions/offline-checkpoint-rules";
 import {
@@ -10,7 +14,9 @@ import {
   readLatestBase,
   readOpenRun,
   versionsDb,
+  writeLatestBase,
 } from "@/lib/versions/offline-checkpoint-store";
+import { textOfSidecar } from "@/lib/versions/offline-sidecar-text";
 import { serialPerRoom } from "@/lib/versions/offline-room-queue";
 import { notifyOfflineVersionChange } from "@/lib/versions/offline-version-events";
 
@@ -60,7 +66,7 @@ async function captureIntoRun(input: CaptureInput): Promise<CaptureResult | { no
   const now = input.now ?? Date.now();
   let run = await readOpenRun(db, input.room);
   if (!run) {
-    const latest = await readLatestBase(db, input.room);
+    const latest = await readLatestBaseText(db, input.room);
     const nodeId = input.nodeId ?? latest?.nodeId ?? null;
     if (!latest || !nodeId) return "no-base";
     // Nothing typed since the last read or save: no run yet.
@@ -129,6 +135,30 @@ async function captureIntoRun(input: CaptureInput): Promise<CaptureResult | { no
   await putCheckpoint(db, row);
   rememberContent(row.checkpointId, sha256, input.text);
   return { nodeId };
+}
+
+/**
+ * The room's `latest` base with its text. A base background body sync stored
+ * as a sidecar gets its text now, once, and is written back (#3307). A sidecar
+ * that cannot be read leaves the room without a base, as before.
+ */
+async function readLatestBaseText(
+  db: WgwOfflineDatabase,
+  room: string,
+): Promise<VersionCheckpointBaseRow | undefined> {
+  const latest = await readLatestBase(db, room);
+  if (!latest?.sidecar) return latest;
+  const { sidecar, ...base } = latest;
+  let text: string;
+  try {
+    text = await textOfSidecar(room, sidecar);
+  } catch (error) {
+    console.warn("[versions] pinned file base unavailable", error);
+    return undefined;
+  }
+  const row = { ...base, text, baseSha256: await sha256Hex(text) };
+  await writeLatestBase(db, row);
+  return row;
 }
 
 /**

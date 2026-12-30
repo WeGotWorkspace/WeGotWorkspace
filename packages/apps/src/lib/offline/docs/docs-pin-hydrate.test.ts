@@ -6,6 +6,7 @@ import { IndexeddbPersistence } from "y-indexeddb";
 import { hydrateDocsCollabForOffline } from "@/lib/offline/docs/docs-pin-hydrate";
 import { resolveDocsCollabDatabase } from "@/lib/collab/docs-collab-persistence";
 import { isYDocEmpty } from "@/lib/collab/docs-collab-utils";
+import { loadCollabContentCodec } from "@/lib/collab/collab-content-codec";
 
 vi.mock("@/lib/api/wgw/http", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api/wgw/http")>()),
@@ -16,6 +17,12 @@ vi.mock("@/lib/api/wgw/http", async (importOriginal) => ({
 vi.mock("@/lib/offline/core/browser-online", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/offline/core/browser-online")>()),
   getConnectivitySnapshot: () => true,
+}));
+
+const noteCollabHydratedSidecar = vi.hoisted(() => vi.fn(async () => undefined));
+vi.mock("@/lib/versions/offline-collab-base", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/versions/offline-collab-base")>()),
+  noteCollabHydratedSidecar,
 }));
 
 function sidecarBytes(): Uint8Array {
@@ -158,6 +165,30 @@ describe("hydrateDocsCollabForOffline", () => {
     await pending;
 
     expect(await localDocIsEmpty(apiPath)).toBe(true);
+  });
+
+  it("stores the sidecar as it came in, without turning it into text", async () => {
+    const apiPath = nextPath();
+    const bytes = sidecarBytes();
+    const codec = await loadCollabContentCodec();
+    const readContentFromYDoc = vi.spyOn(codec, "readContentFromYDoc");
+    stubFetch({
+      yjs: { status: 200, body: bytes as BodyInit, headers: { "X-Wgw-Version-Id": "v-1" } },
+    });
+
+    await hydrateDocsCollabForOffline({ apiPath });
+
+    expect(readContentFromYDoc).not.toHaveBeenCalled();
+    expect(noteCollabHydratedSidecar).toHaveBeenCalledTimes(1);
+    const [room, , versionId, stored] = noteCollabHydratedSidecar.mock.calls[0]! as unknown as [
+      string,
+      unknown,
+      string,
+      Uint8Array,
+    ];
+    expect(room).toBe(apiPath);
+    expect(versionId).toBe("v-1");
+    expect([...stored]).toEqual([...bytes]);
   });
 
   it("still fetches a kept copy that is empty", async () => {
