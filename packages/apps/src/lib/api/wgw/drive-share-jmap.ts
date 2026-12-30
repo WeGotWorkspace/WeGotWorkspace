@@ -52,7 +52,7 @@ type SetResult = {
   notDestroyed?: Record<string, JmapSetError> | null;
 };
 
-// Not imported from drive-jmap: that module imports this one.
+// Not imported from drive-jmap: that module imports drive-shares, which loads this file.
 function toApiRelativePath(input: string): string {
   const base = wgwApiBaseUrl();
   const url = new URL(input, globalThis.location?.origin ?? "http://localhost");
