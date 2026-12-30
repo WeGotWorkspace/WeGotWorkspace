@@ -114,6 +114,26 @@ final class JmapCalendarExtrasTest extends WgwDatabaseTestCase
             ->assertJsonPath('methodResponses.0.1.type', 'cannotCalculateChanges');
     }
 
+    public function test_changes_that_gave_up_on_a_racing_state_do_not_store_a_snapshot_either(): void
+    {
+        $this->invite('carol', 'first.ics', 'uid-first');
+        $settled = $this->jmapCall('carol', self::INBOX, 'CalendarSchedulingNotification/get', ['ids' => null])['state'];
+
+        $racing = true;
+        $landed = 0;
+        DB::listen(function (QueryExecuted $query) use (&$racing, &$landed): void {
+            if ($racing && str_starts_with($query->sql, 'select * from') && str_contains($query->sql, (new SchedulingObject)->getTable())) {
+                $this->invite('carol', 'raced-'.(++$landed).'.ics', 'uid-raced-'.$landed);
+            }
+        });
+        $changes = $this->jmapCall('carol', self::INBOX, 'CalendarSchedulingNotification/changes', ['sinceState' => $settled]);
+        $racing = false;
+        $this->assertGreaterThan(0, $landed);
+
+        $this->jmap('carol', self::INBOX, [['CalendarSchedulingNotification/changes', ['accountId' => 'carol', 'sinceState' => $changes['newState']], 'c']])
+            ->assertJsonPath('methodResponses.0.1.type', 'cannotCalculateChanges');
+    }
+
     public function test_an_unknown_state_cannot_calculate_changes(): void
     {
         $this->jmap('carol', self::INBOX, [['CalendarSchedulingNotification/changes', ['accountId' => 'carol', 'sinceState' => 'i-never-given'], 'c']])

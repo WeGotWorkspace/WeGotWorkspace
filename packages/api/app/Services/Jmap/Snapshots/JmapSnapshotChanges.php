@@ -12,7 +12,9 @@ use Illuminate\Support\Facades\Cache;
  * and has no change log of its own (#3228): the calendar scheduling inbox and
  * calendar subscriptions.
  *
- * Every answer that hands out a state keeps a snapshot of the list under it:
+ * Every answer that hands out a state keeps a snapshot of the list under it,
+ * written by the list's own read (`remember()`), never by `/changes` or
+ * `/queryChanges`, so a read that gave up on a moving state stores nothing:
  * the ids in result order, each with a hash of its record. A later
  * `/changes` from that state diffs the snapshot with the list now. A state
  * whose snapshot is gone (older than {@see self::TTL_SECONDS}, or from another
@@ -50,7 +52,6 @@ final class JmapSnapshotChanges
             return $body + ['created' => [], 'updated' => [], 'destroyed' => []];
         }
         $before = self::snapshot($type, $username, $sinceState);
-        self::remember($type, $username, $state, $records);
         $old = array_column($before, 1, 0);
         $created = $updated = [];
         $now = [];
@@ -81,7 +82,6 @@ final class JmapSnapshotChanges
             return $body + ['removed' => [], 'added' => []];
         }
         $old = array_column(self::snapshot($type, $username, $sinceQueryState), 1, 0);
-        self::remember($type, $username, $state, $records);
         $removed = [];
         $added = [];
         $now = [];
