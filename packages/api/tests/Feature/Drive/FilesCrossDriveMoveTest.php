@@ -36,6 +36,6 @@ final class FilesCrossDriveMoveTest extends WgwDatabaseTestCase
                 'name' => 'local.md',
                 'destination' => '/groups/team',
             ])
-            ->assertStatus(405);
+            ->assertNotFound();
     }
 }
