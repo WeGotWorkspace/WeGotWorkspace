@@ -79,7 +79,7 @@ final class AdminTeamSetMethod extends AdminDirectorySetMethod
         $this->teams->update(
             $id,
             $displayName,
-            $members !== array_keys($before['memberIds']) ? $members : null,
+            $members !== array_map('strval', array_keys($before['memberIds'])) ? $members : null,
         );
     }
 

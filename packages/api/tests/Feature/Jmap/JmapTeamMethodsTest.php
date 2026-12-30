@@ -110,6 +110,26 @@ final class JmapTeamMethodsTest extends WgwDatabaseTestCase
         $this->assertSame($set['newState'], $this->state('bob'));
     }
 
+    public function test_an_all_digit_team_slug_reads_changes_and_sets_as_a_string(): void
+    {
+        $start = $this->state('dave');
+        $year = $this->seedWgwGroup('principals/groups/2026', 'Class of 2026');
+        $this->addPrincipalToGroup($year, Principal::forUsername('dave'));
+        $this->addPrincipalToGroup($year, Principal::forUsername('bob'));
+        app(TeamRoles::class)->appoint('2026', 'bob');
+
+        $list = $this->teamsJmap('dave', [['Team/get', ['ids' => null], 'c0']])->json('methodResponses.0.1.list');
+        $this->assertSame(['2026', 't1', 't2'], array_column($list, 'id'));
+        $this->assertSame(['created' => ['2026'], 'updated' => [], 'destroyed' => []], $this->changes('dave', $start));
+
+        // The Team admin manages it: `mayManageMembers` reads the slug as a string.
+        $got = $this->teamsJmap('bob', [['Team/get', ['ids' => ['2026']], 'c0']])->json('methodResponses.0.1.list.0');
+        $this->assertSame('2026', $got['id']);
+        $this->assertTrue($got['myRights']['mayManageMembers']);
+        $this->assertNull($this->updateTeamAs('bob', '2026', ['members/erin' => (object) []]));
+        $this->assertSame($this->state('bob'), app(JmapPushStateResolver::class)->resolve('bob', ['Team'])['states']['Team']['state'] ?? null);
+    }
+
     private function state(string $username): string
     {
         return (string) $this->teamsJmap($username, [['Team/get', ['ids' => []], 'c0']])->json('methodResponses.0.1.state');

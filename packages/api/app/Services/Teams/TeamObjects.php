@@ -73,10 +73,12 @@ final class TeamObjects
         foreach ($this->directory->accounts(array_values(array_unique(array_merge(...array_values($memberUris ?: [[]]))))) as $account) {
             $accounts['principals/'.$account['username']] = $account;
         }
-        $admins = $this->roles->teamAdminsByTeam(array_keys($readable));
+        $admins = $this->roles->teamAdminsByTeam(array_map('strval', array_keys($readable)));
 
         $out = [];
         foreach ($readable as $slug => $uri) {
+            // An all-digit slug (`2026`) is an int array key; the slug is always a string.
+            $slug = (string) $slug;
             $principal = $principals->get($uri);
             if ($principal === null) {
                 continue;
@@ -125,7 +127,7 @@ final class TeamObjects
         foreach ($this->read($viewer, $this->accountTeamSlugs($viewer)) as $slug => $entry) {
             $key = $entry['principalId'];
             $tokens[$key] = self::digest($entry['team']);
-            $slugs[$key] = $slug;
+            $slugs[$key] = (string) $slug;
         }
 
         return [$tokens, $slugs];

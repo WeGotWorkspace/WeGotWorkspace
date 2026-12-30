@@ -93,7 +93,7 @@ final class AdminUserSetMethod extends AdminDirectorySetMethod
             $input['password'] = $this->password($after['password']);
         }
         $teams = $this->idSet($after, 'teamIds');
-        if ($teams !== array_keys($before['teamIds'])) {
+        if ($teams !== array_map('strval', array_keys($before['teamIds']))) {
             $input['groups'] = $this->groupUris($teams);
         }
         foreach (['enabled', 'isAdmin'] as $property) {
