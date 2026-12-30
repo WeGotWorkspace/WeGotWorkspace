@@ -1,8 +1,9 @@
-import * as Y from "yjs";
+import type * as Y from "yjs";
 import type * as awarenessProtocol from "y-protocols/awareness";
-import type { ServerBaseInputs, ServerBaseStore } from "@/lib/collab/collab-server-base";
+import type { DocState, ServerBaseInputs, ServerBaseStore } from "@/lib/collab/collab-server-base";
 import {
   hasServerBase,
+  heldBySave,
   noteServerHolds,
   orphanSaveVerdict,
   serverBaseOf,
@@ -100,7 +101,7 @@ export function watchOrphanSaves({
     }
     const base = serverBaseOf(store, ydoc);
     if (!base || !mayTakeOver() || refs.saveInFlightRef.current) return;
-    const local = Y.snapshot(ydoc);
+    const local = store.stateOf(ydoc);
     const verdict = orphanSaveVerdict(base, local, [...peerTags.values()]);
     if (verdict === "peer-saved") noteServerHolds(ydoc, local);
     if (verdict !== "save") return;
@@ -132,17 +133,22 @@ export function watchOrphanSaves({
   };
   ydoc.on("update", onUpdate);
   awareness.on("change", onAwarenessChange);
-  const publishTag = (sent: Y.Snapshot) => {
+  const publishTag = (sent: DocState) => {
     if (awareness.getLocalState() !== null) {
       awareness.setLocalStateField(SAVED_TAG_FIELD, snapshotTag(sent));
     }
   };
   // A landed save: publish what it carried. A (re)load: the local copy may hold typing a
   // reload cut off before its save.
-  const onFact = (input: ServerBaseInputs) => (input.snapshot ? publishTag(input.snapshot) : arm());
+  const onFact = (input: ServerBaseInputs) => {
+    const held = heldBySave(input);
+    if (held) publishTag(held);
+    else arm();
+  };
   store.watchers.set(ydoc, onFact);
   // A save that landed before this module loaded still says what the server holds.
-  const landed = store.facts.get(ydoc)?.snapshot;
+  const facts = store.facts.get(ydoc);
+  const landed = facts && heldBySave(facts);
   if (landed) publishTag(landed);
   if (hasServerBase(store, ydoc)) arm();
   return () => {

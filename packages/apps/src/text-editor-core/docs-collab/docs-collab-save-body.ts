@@ -1,6 +1,6 @@
 import * as Y from "yjs";
 import { collabShapeOf, shapeHolding } from "@/lib/collab/collab-document-shape";
-import { noteServerBase } from "@/lib/collab/collab-server-base";
+import { docStateOf, noteServerBase, type DocState } from "@/lib/collab/collab-server-base";
 import { readContentFromYDoc } from "./docs-collab-editor-surface";
 import {
   isTextFieldsDoc,
@@ -74,15 +74,12 @@ export function collabSaveBody(
     },
     startSave: () => {
       // What the server holds once this save lands (#3215): at least the state sent now.
-      const sent = Y.snapshot(ydoc);
+      const sent = docStateOf(ydoc);
       const textFieldsBase = textFields ? textFieldsSaveBase(ydoc) : null;
       return {
         landed: async (saved) => {
           const write = await textFieldsBase?.landed(saved);
-          // The `base` write is part of what this save recorded: when nothing else
-          // changed since the send, peers then match the tag of the state after it.
-          const held = write && Y.equalSnapshots(write.before, sent) ? write.after : sent;
-          noteServerBase(ydoc, { snapshot: held });
+          noteServerBase(ydoc, { snapshot: sent, write });
         },
       };
     },
@@ -112,7 +109,7 @@ export function markdownForSave(ydoc: Y.Doc, editorMarkdown: string): string {
  * snapshots just before and after that write.
  */
 function textFieldsSaveBase(ydoc: Y.Doc): {
-  landed: (savedDescription: string) => Promise<{ before: Y.Snapshot; after: Y.Snapshot }>;
+  landed: (savedDescription: string) => Promise<{ before: DocState; after: DocState }>;
 } {
   const token = textFieldsMetaToken(ydoc);
   const { title } = readTextFields(ydoc);
@@ -123,9 +120,9 @@ function textFieldsSaveBase(ydoc: Y.Doc): {
   return {
     landed: async (description) => {
       const contentTag = await textFieldsContentTag({ title, description });
-      const before = Y.snapshot(ydoc);
+      const before = docStateOf(ydoc);
       writeTextFieldsBaseIfUnchanged(ydoc, token, { contentTag, title, description, vector });
-      return { before, after: Y.snapshot(ydoc) };
+      return { before, after: docStateOf(ydoc) };
     },
   };
 }

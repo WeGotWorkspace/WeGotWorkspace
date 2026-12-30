@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
 import { markCollabShapeDoc, type CollabDocumentShape } from "@/lib/collab/collab-document-shape";
-import { serverBaseStore } from "@/lib/collab/collab-server-base";
+import { docStateOf, serverBaseStore, type DocState } from "@/lib/collab/collab-server-base";
+import { heldBySave, snapshotTag } from "@/lib/collab/collab-server-base-math";
 import { collabSaveBody } from "./docs-collab-save-body";
 import { TEXT_FIELDS_TITLE, seedTextFields } from "./docs-collab-text-fields";
 
@@ -32,13 +33,13 @@ describe("collabSaveBody, text-fields", () => {
       markdownOverrideRef: { current: null },
     });
     if (!body) throw new Error("expected a body");
-    const held: Y.Snapshot[] = [];
-    serverBaseStore.watchers.set(doc, ({ snapshot }) => void (snapshot && held.push(snapshot)));
+    const held: (DocState | undefined)[] = [];
+    serverBaseStore.watchers.set(doc, (input) => void held.push(heldBySave(input)));
 
     await body.startSave().landed("Buy milk");
 
     expect(held).toHaveLength(1);
-    expect(Y.equalSnapshots(held[0]!, Y.snapshot(doc))).toBe(true);
+    expect(snapshotTag(held[0]!)).toBe(snapshotTag(docStateOf(doc)));
   });
 
   it("keeps the sent state as held when a peer edit arrived meanwhile", async () => {
@@ -49,15 +50,16 @@ describe("collabSaveBody, text-fields", () => {
       markdownOverrideRef: { current: null },
     });
     if (!body) throw new Error("expected a body");
-    const held: Y.Snapshot[] = [];
-    serverBaseStore.watchers.set(doc, ({ snapshot }) => void (snapshot && held.push(snapshot)));
+    const held: (DocState | undefined)[] = [];
+    serverBaseStore.watchers.set(doc, (input) => void held.push(heldBySave(input)));
 
     const save = body.startSave();
-    const sent = Y.snapshot(doc);
+    const sent = docStateOf(doc);
     doc.getText(TEXT_FIELDS_TITLE).insert(9, "!");
     await save.landed("Buy milk");
 
-    expect(Y.equalSnapshots(held[0]!, sent)).toBe(true);
+    expect(snapshotTag(held[0]!)).toBe(snapshotTag(sent));
+    expect(snapshotTag(sent)).not.toBe(snapshotTag(docStateOf(doc)));
   });
 });
 

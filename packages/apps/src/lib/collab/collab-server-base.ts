@@ -1,4 +1,4 @@
-import type * as Y from "yjs";
+import * as Y from "yjs";
 
 /**
  * What the server is known to hold for one open collab document (#3215): the Yjs state of
@@ -15,11 +15,32 @@ import type * as Y from "yjs";
  * older one did. The watch, loaded after the join, takes them and folds them into a
  * snapshot with `collab-server-base-math`.
  */
+export type DeleteRange = { clock: number; len: number };
+
+/** A document state: the clock each client reached, and the ranges deleted per client. */
+export type DocState = { sv: Map<number, number>; ds: Map<number, readonly DeleteRange[]> };
+
+/**
+ * The state of `ydoc` now. Built from what the save path's own encoders already use, so it
+ * adds no Yjs code to the routes.
+ */
+export function docStateOf(ydoc: Y.Doc): DocState {
+  return {
+    sv: Y.decodeStateVector(Y.encodeStateVector(ydoc)),
+    ds: Y.createDeleteSetFromStructStore(ydoc.store).clients,
+  };
+}
+
 export type ServerBaseInputs = {
   /** A snapshot read from the server: its full stored state as one update. */
   read?: Uint8Array;
-  /** The document's snapshot when a save that landed started. */
-  snapshot?: Y.Snapshot;
+  /** The document's state when a save that landed started. */
+  snapshot?: DocState;
+  /**
+   * The doc just before and after the `base` a text-fields save records once it lands. When
+   * `before` is `snapshot`, the save holds `after`: peers then match its tag.
+   */
+  write?: { before: DocState; after: DocState };
   /** The server stores no state, only text: this writes that text's seed into an empty doc. */
   seed?: (target: Y.Doc) => void;
 };
@@ -28,6 +49,7 @@ export type ServerBaseInputs = {
 export const serverBaseStore = {
   facts: new WeakMap<Y.Doc, ServerBaseInputs>(),
   watchers: new WeakMap<Y.Doc, (input: ServerBaseInputs) => void>(),
+  stateOf: docStateOf,
 };
 
 export type ServerBaseStore = typeof serverBaseStore;
