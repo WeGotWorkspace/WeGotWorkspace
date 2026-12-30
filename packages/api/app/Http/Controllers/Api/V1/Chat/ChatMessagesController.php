@@ -24,17 +24,18 @@ final class ChatMessagesController
     {
         $principal = $request->attributes->get(AuthenticateWgwApi::PRINCIPAL_ATTRIBUTE);
         $since = $request->query('since');
-        // `before` is the old name of `cursor`, kept one release (#3141).
-        $before = $request->query('cursor') ?? $request->query('before');
+        $cursor = $request->query('cursor');
         $limit = $request->query('limit');
 
-        return response()->json($this->messages->list(
+        $page = $this->messages->list(
             $principal['username'],
             $channelId,
             is_string($since) && $since !== '' ? $since : null,
-            is_string($before) && $before !== '' ? $before : null,
+            is_string($cursor) && $cursor !== '' ? $cursor : null,
             is_numeric($limit) ? (int) $limit : null,
-        ));
+        );
+
+        return response()->json(['list' => $page['list'], 'nextCursor' => $page['nextCursor']]);
     }
 
     public function store(ChatMessageCreateRequest $request, string $channelId): JsonResponse

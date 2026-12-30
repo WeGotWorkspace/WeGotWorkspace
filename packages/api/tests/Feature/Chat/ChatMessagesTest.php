@@ -54,7 +54,8 @@ final class ChatMessagesTest extends WgwDatabaseTestCase
 
         // The sharee reads the same message under the same channel id.
         $list = $this->asUser('bob')->getJson($this->messagesPath())->assertOk()->json();
-        $this->assertFalse($list['hasMore']);
+        $this->assertNull($list['nextCursor']);
+        $this->assertArrayNotHasKey('hasMore', $list);
         $this->assertCount(1, $list['list']);
         $this->assertSame($id, $list['list'][0]['id']);
 
@@ -327,22 +328,22 @@ final class ChatMessagesTest extends WgwDatabaseTestCase
         }
 
         $window = $this->asUser('alice')->getJson($this->messagesPath().'?limit=3')->assertOk()->json();
-        $this->assertTrue($window['hasMore']);
+        $this->assertSame($ids[2], $window['nextCursor']);
         $this->assertSame(array_slice($ids, 2), array_column($window['list'], 'id'));
 
         $since = $this->asUser('alice')->getJson($this->messagesPath().'?since='.$ids[1].'&limit=2')->assertOk()->json();
         $this->assertSame([$ids[2], $ids[3]], array_column($since['list'], 'id'));
-        $this->assertTrue($since['hasMore']);
+        $this->assertSame($ids[3], $since['nextCursor']);
 
-        $before = $this->asUser('alice')->getJson($this->messagesPath().'?before='.$ids[3].'&limit=2')->assertOk()->json();
+        $before = $this->asUser('alice')->getJson($this->messagesPath().'?cursor='.$ids[3].'&limit=2')->assertOk()->json();
         $this->assertSame([$ids[1], $ids[2]], array_column($before['list'], 'id'));
-        $this->assertTrue($before['hasMore']);
+        $this->assertSame($ids[1], $before['nextCursor']);
 
-        $beforeAll = $this->asUser('alice')->getJson($this->messagesPath().'?before='.$ids[1].'&limit=5')->assertOk()->json();
+        $beforeAll = $this->asUser('alice')->getJson($this->messagesPath().'?cursor='.$ids[1].'&limit=5')->assertOk()->json();
         $this->assertSame([$ids[0]], array_column($beforeAll['list'], 'id'));
-        $this->assertFalse($beforeAll['hasMore']);
+        $this->assertNull($beforeAll['nextCursor']);
 
-        $this->asUser('alice')->getJson($this->messagesPath().'?since='.$ids[0].'&before='.$ids[3])->assertStatus(400);
+        $this->asUser('alice')->getJson($this->messagesPath().'?since='.$ids[0].'&cursor='.$ids[3])->assertStatus(400);
         $this->asUser('alice')->getJson($this->messagesPath().'?since='.$this->ulid('ZZ'))->assertStatus(400);
     }
 
@@ -367,7 +368,6 @@ final class ChatMessagesTest extends WgwDatabaseTestCase
         $page3 = $this->asUser('alice')->getJson($this->messagesPath().'?limit=2&cursor='.$page2['nextCursor'])->assertOk()->json();
         $this->assertSame([$ids[0]], array_column($page3['list'], 'id'));
         $this->assertNull($page3['nextCursor']);
-        $this->assertFalse($page3['hasMore']);
 
         // Forward paging reports where it continues too.
         $forward = $this->asUser('alice')->getJson($this->messagesPath().'?since='.$ids[0].'&limit=2')->assertOk()->json();

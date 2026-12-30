@@ -12347,15 +12347,6 @@
             "description": "Return messages before this ULID cursor (exclusive), for history backfill. Send the `nextCursor` of the last page."
           },
           {
-            "name": "before",
-            "in": "query",
-            "deprecated": true,
-            "schema": {
-              "type": "string"
-            },
-            "description": "Old name of `cursor`, kept one release (#3141)."
-          },
-          {
             "name": "limit",
             "in": "query",
             "schema": {
