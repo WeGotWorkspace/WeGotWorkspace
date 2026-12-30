@@ -292,6 +292,8 @@ describe("useDocsCollabOrphanSave", () => {
     let fail: () => void = () => undefined;
     let imports = 0;
     const watchOrphanSaves = vi.fn(() => () => undefined);
+    // Earlier cases loaded the real watch: drop it so this factory is the one that runs.
+    vi.resetModules();
     vi.doMock("./docs-collab-orphan-save-watch", async () => {
       if (++imports > 1) return { watchOrphanSaves };
       await new Promise<void>((_, reject) => {
@@ -301,11 +303,10 @@ describe("useDocsCollabOrphanSave", () => {
     });
     try {
       const { ydoc } = await setup();
-      // The chunk request is still pending while a peer types.
-      await settleImports();
+      // The chunk request is still pending while a peer types: do not wait for it to settle.
+      await vi.waitFor(() => expect(imports).toBe(1));
       receiveFromPeer(ydoc, " typed by the leaver");
       fail();
-      await settleImports();
       await advance(0);
       // No further event: the missed trigger alone leads to the next try.
       await advance(2_000);
