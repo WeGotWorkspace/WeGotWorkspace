@@ -6439,11 +6439,6 @@ export interface components {
             etag?: components["schemas"]["DavEtag"];
             /** @description RRULE-only; clients expand instances per JMAP Tasks draft. RFC 8984 form, the same as calendar events: byDay as NDay objects, byMonth as strings, with byHour/byMinute/bySecond (#3145). */
             recurrenceRules?: components["schemas"]["CalendarRecurrenceRule"][];
-            /**
-             * @deprecated
-             * @description Old form, kept one release (#3145); use `recurrenceRules`. The same rules with byDay as iCalendar strings and byMonth as numbers. Sent whenever recurrenceRules is; ignored on writes.
-             */
-            recurrenceRulesLegacy?: components["schemas"]["TaskRecurrenceRule"][];
             /** @description EXDATE values for excluded recurrence instances. */
             excludedRecurrenceDates?: string[];
             /** @description Per-instance patches keyed by recurrence id (RECURRENCE-ID). */
@@ -6494,8 +6489,8 @@ export interface components {
             priority?: number | null;
             categories?: string[];
             privacy?: string | null;
-            /** @description RFC 8984 form (CalendarRecurrenceRule). For one release the old TaskRecurrenceRule form is also accepted, per rule (#3145): iCalendar byDay strings and numeric byMonth values are read as the old form. */
-            recurrenceRules?: (components["schemas"]["CalendarRecurrenceRule"] | components["schemas"]["TaskRecurrenceRule"])[];
+            /** @description RFC 8984 form, the same as calendar events. */
+            recurrenceRules?: components["schemas"]["CalendarRecurrenceRule"][];
             excludedRecurrenceDates?: string[];
             recurrenceOverrides?: {
                 [key: string]: components["schemas"]["TaskRecurrenceOverride"];
@@ -6537,8 +6532,8 @@ export interface components {
             priority?: number | null;
             categories?: string[];
             privacy?: string | null;
-            /** @description RFC 8984 form (CalendarRecurrenceRule). For one release the old TaskRecurrenceRule form is also accepted, per rule (#3145): iCalendar byDay strings and numeric byMonth values are read as the old form. */
-            recurrenceRules?: (components["schemas"]["CalendarRecurrenceRule"] | components["schemas"]["TaskRecurrenceRule"])[];
+            /** @description RFC 8984 form, the same as calendar events. */
+            recurrenceRules?: components["schemas"]["CalendarRecurrenceRule"][];
             excludedRecurrenceDates?: string[];
             recurrenceOverrides?: {
                 [key: string]: components["schemas"]["TaskRecurrenceOverride"];
@@ -6683,11 +6678,6 @@ export interface components {
              * @description When the source last changed, UTC; null when unknown.
              */
             modifiedAt: string | null;
-            /**
-             * @deprecated
-             * @description Deprecated: read `modifiedAt`. The same time in Unix seconds, 0 when unknown; removed in #3146.
-             */
-            modifiedTime: number;
             snippet?: string | null;
             tokenScore: number;
             /** @description FileNode id (fn-…) for a file result with a live FileNode; omitted otherwise. */
@@ -6702,55 +6692,17 @@ export interface components {
             extensions: string[];
             /** Format: date-time */
             modifiedFrom: string | null;
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `modifiedFrom`.
-             */
-            modified_from?: number | null;
             /** Format: date-time */
             modifiedTo: string | null;
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `modifiedTo`.
-             */
-            modified_to?: number | null;
             pathPrefix: string | null;
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `pathPrefix`.
-             */
-            path_prefix?: string | null;
         };
         /** @description REST response for GET /search/results, paged with cursor and nextCursor. */
         UnifiedSearchResponse: {
             list: components["schemas"]["UnifiedSearchResult"][];
             query: string;
             limit: number;
-            /**
-             * @deprecated
-             * @description Old paging, kept one release (#3141); use `nextCursor`.
-             */
-            offset: number;
-            /**
-             * @deprecated
-             * @description Old paging, kept one release (#3141); use `nextCursor`.
-             */
-            hasMore: boolean;
             sources: string[];
             filters: components["schemas"]["UnifiedSearchFilters"];
-            /**
-             * @deprecated
-             * @description Deprecated: the same fields with the list as results, sent for one release (#3120). Read the top-level fields.
-             */
-            data?: {
-                query: string;
-                limit: number;
-                offset: number;
-                hasMore: boolean;
-                sources: string[];
-                filters: components["schemas"]["UnifiedSearchFilters"];
-                results: components["schemas"]["UnifiedSearchResult"][];
-            };
             /** @description Opaque cursor for the next page, to send as `cursor`. Null on the last page. */
             nextCursor: string | null;
         };
@@ -7561,12 +7513,6 @@ export interface components {
             categories: string[];
             /** @description An archived note is read-only until it is restored. */
             archived: boolean;
-            /**
-             * @deprecated
-             * @description Deprecated: read `archived`. The stored VJOURNAL STATUS; removed in #3146.
-             * @enum {string|null}
-             */
-            status: "FINAL" | "CANCELLED" | null;
             etag: string;
             starred?: boolean;
             /** @description Entity tag of the note's text: sha1 of DESCRIPTION and SUMMARY. Only `GET /notes/items/{noteId}` sends it. A collaborative save names it in `X-Wgw-External-Write` after the person saw an outside edit. A tag, move, or archive does not change it. */
@@ -7585,14 +7531,8 @@ export interface components {
             title?: string | null;
             body?: string;
             categories?: string[];
-            /** @description True archives the note, false restores it. Wins over `status` when both are sent. */
+            /** @description True archives the note, false restores it. */
             archived?: boolean;
-            /**
-             * @deprecated
-             * @description Deprecated: send `archived`. CANCELLED archives, FINAL restores; removed in #3146.
-             * @enum {string|null}
-             */
-            status?: "FINAL" | "CANCELLED" | null;
             /** @description Optional client-chosen UUID for the note id. Kept when free. A UID of a note the caller can see is a 409 (a retry into the same notebook returns that note). Any other taken UID, or a value that is not a UUID, is replaced by a server-minted UUID: the response id is authoritative. */
             uid?: string;
         };
@@ -7606,14 +7546,8 @@ export interface components {
             categoriesAdd?: string[];
             /** @description Tags to remove from the set stored in the journal, before categoriesAdd. An invalid or stale tag is allowed so it can always be removed. Do not send with categories. */
             categoriesRemove?: string[];
-            /** @description True archives the note, false restores it. Wins over `status` when both are sent. */
+            /** @description True archives the note, false restores it. */
             archived?: boolean;
-            /**
-             * @deprecated
-             * @description Deprecated: send `archived`. CANCELLED archives, FINAL restores; removed in #3146.
-             * @enum {string|null}
-             */
-            status?: "FINAL" | "CANCELLED" | null;
             /** @description Yjs document state as a list of bytes (0-255). Omitted leaves the stored state unchanged. The collaborative PUT is the save that writes this state. Rejected with 413 above 5 MiB. */
             yjs?: number[];
         };
@@ -7779,11 +7713,6 @@ export interface components {
         };
         ChatMessageListResponse: {
             list: components["schemas"]["ChatMessage"][];
-            /**
-             * @deprecated
-             * @description Old paging, kept one release (#3141); use `nextCursor`.
-             */
-            hasMore?: boolean;
             /** @description Message id that continues the walk: send it as `cursor` for older messages, or as `since` when paging forward with `since`. Null at the end. */
             nextCursor: string | null;
         };
@@ -7928,10 +7857,16 @@ export interface components {
             /** Format: uri */
             endpoint: string;
         };
-        /** @description Network class the peer measured for itself before joining. */
-        RtcNetClass: ("open" | "symmetric" | "udp_blocked" | "unknown") | "udp-blocked";
-        /** @description Wire capability a peer advertises at join. Stored on the peer row and mirrored on rosters. */
-        RtcPeerCapability: ("bin" | "ice_batch" | "ticket" | "meet_dc" | "yjs_http" | "relay_jit" | "since_ack") | ("ice-batch" | "meet-dc" | "yjs-http" | "relay-jit" | "since-ack");
+        /**
+         * @description Network class the peer measured for itself before joining.
+         * @enum {string}
+         */
+        RtcNetClass: "open" | "symmetric" | "udp_blocked" | "unknown";
+        /**
+         * @description Wire capability a peer advertises at join. Stored on the peer row and mirrored on rosters.
+         * @enum {string}
+         */
+        RtcPeerCapability: "bin" | "ice_batch" | "ticket" | "meet_dc" | "yjs_http" | "relay_jit" | "since_ack";
         /**
          * @description Collaboration rights computed by the server at join from the drive share rights. Fail-closed: a peer row without a server-written value reads as `read`.
          * @enum {string}
@@ -8035,8 +7970,11 @@ export interface components {
             id?: number;
             from: string;
             to?: string;
-            /** @description `relay_hint` is server-inserted only: a client that sends it is answered with `bad_type`. */
-            type: ("offer" | "answer" | "ice" | "bye" | "chat" | "yjs" | "yjs_sv" | "relay_hint") | ("yjs-sv" | "relay-hint");
+            /**
+             * @description `relay_hint` is server-inserted only: a client that sends it is answered with `bad_type`.
+             * @enum {string}
+             */
+            type: "offer" | "answer" | "ice" | "bye" | "chat" | "yjs" | "yjs_sv" | "relay_hint";
             payload?: unknown;
         };
         RtcPollResponse: {
@@ -8055,7 +7993,8 @@ export interface components {
             /** @description Sending peer on meeting rooms. */
             from?: string;
             to: string;
-            type: ("offer" | "answer" | "ice" | "bye" | "yjs" | "yjs_sv") | "yjs-sv";
+            /** @enum {string} */
+            type: "offer" | "answer" | "ice" | "bye" | "yjs" | "yjs_sv";
             payload?: unknown;
         };
         RtcRelayRequest: {
@@ -9446,16 +9385,6 @@ export interface components {
             instance?: string;
             /** @description Stable machine code (not_found, rate_limited). Clients classify on the HTTP status and this field. */
             code?: string;
-            /**
-             * @deprecated
-             * @description Old error body, kept one release (#3142): the same sentence as `detail`; on the realtime routes the machine code. Read `detail` and `code`.
-             */
-            error?: string;
-            /**
-             * @deprecated
-             * @description Old realtime error body, kept one release (#3142): the sentence now in `detail`.
-             */
-            message?: string;
         };
         /** @description Outcome of the last search reindex. */
         AdminSearchReindexResult: {
@@ -9571,7 +9500,7 @@ export interface components {
             roomId: string;
             path: string;
         };
-        /** @description Nothing was imported: the shared error body (code nothing_imported, error names the first reason) with each per-item reason under errors. A missing id or unreadable body is a plain Error with code bad_request. */
+        /** @description Nothing was imported: the shared error body (code nothing_imported, detail names the first reason) with each per-item reason under errors. A missing id or unreadable body is a plain Error with code bad_request. */
         CalendarEventImportFailed: components["schemas"]["ProblemDetails"] & {
             list?: unknown[];
             errors?: components["schemas"]["CalendarEventImportError"][];
@@ -9580,7 +9509,7 @@ export interface components {
                 tasks: number;
             };
         };
-        /** @description Nothing was imported: the shared error body (code nothing_imported, error names the first reason) with each per-item reason under errors. A missing id or unreadable body is a plain Error with code bad_request. */
+        /** @description Nothing was imported: the shared error body (code nothing_imported, detail names the first reason) with each per-item reason under errors. A missing id or unreadable body is a plain Error with code bad_request. */
         ContactCardImportFailed: components["schemas"]["ProblemDetails"] & {
             list?: unknown[];
             errors?: components["schemas"]["ContactCardImportError"][];
@@ -9606,7 +9535,7 @@ export interface components {
             bySetPosition?: number[];
             firstDayOfWeek?: string;
         };
-        /** @description Nothing was imported: the shared error body (code nothing_imported, error names the first reason) with each per-item reason under errors. A missing id or unreadable body is a plain Error with code bad_request. */
+        /** @description Nothing was imported: the shared error body (code nothing_imported, detail names the first reason) with each per-item reason under errors. A missing id or unreadable body is a plain Error with code bad_request. */
         TaskImportFailed: components["schemas"]["ProblemDetails"] & {
             list?: unknown[];
             errors?: components["schemas"]["TaskImportError"][];
@@ -9629,15 +9558,10 @@ export interface components {
             /** @description Opaque cursor for the next page, to send as `cursor`. Null on the last page. */
             nextCursor: string | null;
         };
-        /** @description A refusal of the collab log routes (#2446): RFC 9457 problem details, sent as application/problem+json. `code` is the stable machine code; `error` repeats it for the shared collab client (#3085 phase 1). `epoch_changed` adds `epoch` (the document's current epoch) and `archived` (whether the client's own epoch can still be fetched from the archive route). */
+        /** @description A refusal of the collab log routes (#2446): RFC 9457 problem details, sent as application/problem+json. `code` is the stable machine code. `epoch_changed` adds `epoch` (the document's current epoch) and `archived` (whether the client's own epoch can still be fetched from the archive route). */
         CollabLogProblem: components["schemas"]["ProblemDetails"] & {
             /** @description `epoch_changed`, `epochs_disabled`, `client_outdated`, `epoch_archive_gone`, `collab_update_too_large`, `collab_log_full`, `collab_base_too_large`, `markdown_too_large`, `precondition_failed`, `precondition_required`, `external_write`, `invalid_body`, `invalid_fold`, `invalid_epoch`, `not_found`, `forbidden`, `title_required`, or another code of the shared collab save. */
             code: string;
-            /**
-             * @deprecated
-             * @description Deprecated: the same value as `code`.
-             */
-            error: string;
             epoch?: string;
             archived?: boolean;
         };
@@ -10233,13 +10157,8 @@ export interface operations {
             query?: {
                 notebookId?: string;
                 starred?: boolean;
-                /** @description True lists only archived notes, false only the rest. Wins over `status`. */
+                /** @description True lists only archived notes, false only the rest. */
                 archived?: boolean;
-                /**
-                 * @deprecated
-                 * @description Deprecated: use `archived`. `active` or `CANCELLED`; removed in #3146.
-                 */
-                status?: "active" | "CANCELLED";
             };
             header?: never;
             path?: never;
@@ -11821,11 +11740,6 @@ export interface operations {
                 limit?: number;
                 /** @description The `nextCursor` of the previous page; leave out for the first page. */
                 cursor?: string;
-                /**
-                 * @deprecated
-                 * @description Old paging, accepted one release (#3141); use `cursor`. Results to skip.
-                 */
-                offset?: number;
                 /** @description Where to look; all sources when left out. */
                 "sources[]"?: ("file" | "note" | "carddav")[];
                 /** @description File categories, such as `document`. */
@@ -11838,21 +11752,6 @@ export interface operations {
                 modifiedTo?: string;
                 /** @description Only files under this storage path, such as `users/alice`. */
                 pathPrefix?: string;
-                /**
-                 * @deprecated
-                 * @description Old name, kept one release (#3139); use `modifiedFrom`.
-                 */
-                modified_from?: string;
-                /**
-                 * @deprecated
-                 * @description Old name, kept one release (#3139); use `modifiedTo`.
-                 */
-                modified_to?: string;
-                /**
-                 * @deprecated
-                 * @description Old name, kept one release (#3139); use `pathPrefix`.
-                 */
-                path_prefix?: string;
             };
             header?: never;
             path?: never;
@@ -13540,7 +13439,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["CollabLogProblem"];
                 };
             };
-            /** @description `external_write` — SUMMARY or DESCRIPTION changed outside the app since the state was written, and the request did not name that content in `X-Wgw-External-Write`. Nothing is written. A tag, move, or archive alone does not refuse. `note_archived` — the note is archived (STATUS:CANCELLED). Nothing is written; restore the note first. Both codes are in `error` and `code`. `epoch_changed` (with `epoch` and `archived`), `epochs_disabled` (phase setting off, or a compaction), `external_write`, or `client_outdated` for an old client on a document with a log. */
+            /** @description `external_write` — SUMMARY or DESCRIPTION changed outside the app since the state was written, and the request did not name that content in `X-Wgw-External-Write`. Nothing is written. A tag, move, or archive alone does not refuse. `note_archived` — the note is archived (STATUS:CANCELLED). Nothing is written; restore the note first. Both codes are in `code`. `epoch_changed` (with `epoch` and `archived`), `epochs_disabled` (phase setting off, or a compaction), `external_write`, or `client_outdated` for an old client on a document with a log. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -13642,7 +13541,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["JmapForbidden"];
             404: components["responses"]["JmapNotFound"];
-            /** @description `alreadyExists` — a move would put the note in a notebook that already holds its UID. `note_archived` — the note is archived (STATUS:CANCELLED) and the patch carries `title`, `body`, `categories`, `categoriesAdd`, `categoriesRemove`, `notebookId`, or `yjs`. Nothing is written. A patch with only `status` (restore, or archive again) is accepted. The code is in `error` and `code`. Phase 2 (#2446): `client_outdated` for a `yjs` state on a note with a log. */
+            /** @description `alreadyExists` — a move would put the note in a notebook that already holds its UID. `note_archived` — the note is archived (STATUS:CANCELLED) and the patch carries `title`, `body`, `categories`, `categoriesAdd`, `categoriesRemove`, `notebookId`, or `yjs`. Nothing is written. A patch with only `archived` (restore, or archive again) is accepted. The code is in `code`. Phase 2 (#2446): `client_outdated` for a `yjs` state on a note with a log. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -13866,11 +13765,6 @@ export interface operations {
                 since?: string;
                 /** @description Return messages before this ULID cursor (exclusive), for history backfill. Send the `nextCursor` of the last page. */
                 cursor?: string;
-                /**
-                 * @deprecated
-                 * @description Old name of `cursor`, kept one release (#3141).
-                 */
-                before?: string;
                 /** @description Page size cap. */
                 limit?: number;
             };
