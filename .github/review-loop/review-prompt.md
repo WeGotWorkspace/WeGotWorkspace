@@ -99,8 +99,8 @@ not take your bar from them.
 - An earlier loop review may be a CI failure ("CI failed on the approved
   head") with a log excerpt. Check that the change since then addresses
   that failure. You cannot run CI; it runs again after you approve.
-- A second reviewer may review the same PR in parallel, and earlier loop
-  reviews may combine both. Check every earlier blocking item, whoever raised
+- A second reviewer may review the same PR, and earlier loop reviews may
+  combine both. Check every earlier blocking item, whoever raised
   it.
 - The fixer may reject a blocking item it found to be wrong, with what it
   checked in its commit message, or in a PR comment when it changed nothing.

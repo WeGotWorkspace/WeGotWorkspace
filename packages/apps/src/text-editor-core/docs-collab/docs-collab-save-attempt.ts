@@ -8,7 +8,6 @@ import { versionSaveHeaders } from "./docs-collab-version-save";
 import { VERSION_HEADERS } from "@/lib/versions/types";
 import {
   collabErrorStatus,
-  isExternalWriteRefusal,
   isServerDivergenceError,
   SERVER_ORIGIN,
 } from "@/lib/collab/docs-collab-utils";
@@ -20,8 +19,6 @@ export type CollabSaveAttempt = {
   ydoc: Y.Doc;
   markdown: string;
   authToken?: string;
-  /** Stays set when a remerge fails, so a later attempt does not loop. */
-  remergeAttempted: { current: boolean };
   /** Body to send after the server snapshot has been merged in. */
   markdownAfterMerge: () => string;
   /**
@@ -36,10 +33,20 @@ export type CollabSaveAttempt = {
 export type CollabSaveAttemptResult = { status: "skipped" } | { status: "saved"; markdown: string };
 
 /**
+ * Reload-merge-save rounds one save may take. A collaborator who saves between
+ * this browser's reload and its PUT costs one round; with several people typing
+ * that race is normal, so one round was not enough.
+ */
+export const MAX_REMERGE_ROUNDS = 3;
+
+/**
  * The shared save both apps use. One attempt, then on 409/412/428 reload the
- * snapshot, merge, and save once more. A room with no server id yet does not
- * touch the server. A divergence that survives that remerge is reported; a
- * merge that lands is not.
+ * snapshot, merge, and save again, up to MAX_REMERGE_ROUNDS times. Every save
+ * starts with a full set of rounds: a refusal never carries over to the next
+ * save, so the stored ETag is always refreshed (the old one-shot flag left the
+ * save retrying a stale ETag for good). A room with no server id yet does not
+ * touch the server. A divergence that survives every round is reported; a merge
+ * that lands is not.
  */
 export async function persistCollabSave(
   input: CollabSaveAttempt,
@@ -82,32 +89,36 @@ export async function persistCollabSave(
     try {
       await attemptSave(savedMarkdown);
     } catch (firstError) {
-      const canRemerge =
-        isServerDivergenceError(firstError) &&
-        !input.remergeAttempted.current &&
-        getConnectivitySnapshot();
-      if (!canRemerge) throw firstError;
+      let refusal: unknown = firstError;
+      for (let round = 0; ; round += 1) {
+        const canRemerge =
+          isServerDivergenceError(refusal) &&
+          round < MAX_REMERGE_ROUNDS &&
+          getConnectivitySnapshot();
+        if (!canRemerge) throw refusal;
 
-      input.remergeAttempted.current = true;
-      const reload = await loadYjsSnapshot(
-        input.urls.yjsUrl,
-        input.ydoc,
-        input.authToken,
-        SERVER_ORIGIN,
-      );
-      rememberSidecarEtag(input.room, reload.etag);
-      if (!reload.applied) throw firstError;
-      savedMarkdown = input.markdownAfterMerge();
-      await attemptSave(savedMarkdown);
+        const reload = await loadYjsSnapshot(
+          input.urls.yjsUrl,
+          input.ydoc,
+          input.authToken,
+          SERVER_ORIGIN,
+        );
+        rememberSidecarEtag(input.room, reload.etag);
+        if (!reload.applied) throw refusal;
+        savedMarkdown = input.markdownAfterMerge();
+        try {
+          await attemptSave(savedMarkdown);
+          break;
+        } catch (error) {
+          refusal = error;
+        }
+      }
     }
 
-    input.remergeAttempted.current = false;
     version.landed();
     return { status: "saved", markdown: savedMarkdown };
   } catch (error) {
     if (heldOverride !== null && overrideRef) overrideRef.current = heldOverride;
-    // A person answers this one. The next 412 from a collaborator must still remerge.
-    if (isExternalWriteRefusal(error)) input.remergeAttempted.current = false;
     if (isServerDivergenceError(error) && getConnectivitySnapshot()) {
       reportDocsSyncConflicts([input.room]);
     }
