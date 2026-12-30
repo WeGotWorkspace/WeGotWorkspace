@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Jmap;
 
+use App\Services\Jmap\Admin\AdminSecurityPolicySource;
 use App\Services\Jmap\Push\JmapPushStateResolver;
 use Tests\Support\AdminOverJmap;
 use Tests\Support\AdminTestFixtures;
@@ -89,7 +90,7 @@ final class JmapPushAdminStateTest extends WgwDatabaseTestCase
 
         $after = $this->states()['AdminSecurityPolicy'];
         $this->assertNotSame($before, $after);
-        $this->assertSame($after, app(\App\Services\Jmap\Admin\AdminSecurityPolicySource::class)->state());
+        $this->assertSame($after, app(AdminSecurityPolicySource::class)->state());
     }
 
     private function assertMoves(string $type, callable $write): void
