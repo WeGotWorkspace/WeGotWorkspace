@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Paperclip } from "lucide-react";
 import { FormatBarIconButton } from "@/format-bar/src/format-bar";
 import { rememberMailAttachmentFile } from "@/lib/mail/mail-attachment-files";
@@ -102,9 +102,11 @@ export function MailComposeForm({
     [current, onChange],
   );
   const editorRef = useRef<Editor | null>(null);
+  const [editorReady, setEditorReady] = useState(false);
   const onEditorReady = useCallback(
     (editor: Editor | null) => {
       editorRef.current = editor;
+      setEditorReady(editor !== null);
       if (editor && autoFocusBody) editor.commands.focus("start");
     },
     [autoFocusBody],
@@ -129,6 +131,20 @@ export function MailComposeForm({
     if (!fits) chooseSignature(defaultSignatureFor(signatures, accountId)?.id ?? null);
   };
   const offered = signaturesFor(signatures, draft.accountId);
+  // Opened before the list arrived: the mailbox's first signature goes in once it does.
+  const pendingDefault = draft.signaturePending
+    ? defaultSignatureFor(signatures, draft.accountId)
+    : null;
+  useEffect(() => {
+    if (!pendingDefault || !editorReady || !editorRef.current) return;
+    if (current().signatureId === null) {
+      swapComposeSignature(editorRef.current, null, pendingDefault.text);
+      patch({ signatureId: pendingDefault.id, signaturePending: false });
+    } else {
+      patch({ signaturePending: false });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingDefault, editorReady]);
   const from = accounts.find((account) => account.id === draft.accountId);
   const fromLabel = from ? `${from.name} <${from.address}>` : "";
   const signatureLabel =

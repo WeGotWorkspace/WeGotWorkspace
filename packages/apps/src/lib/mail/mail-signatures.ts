@@ -1,5 +1,6 @@
 import { useEffect, useSyncExternalStore } from "react";
-import { useJmapPushConnected, useJmapStateChange } from "@/lib/api/wgw/use-jmap-state-change";
+import { useLivePull } from "@/lib/live/use-live-pull";
+import { useJmapPushConnected } from "@/lib/api/wgw/use-jmap-state-change";
 
 /** A signature you wrote, and the mailboxes compose may offer it for. */
 export type MailSignature = {
@@ -288,14 +289,13 @@ export function createMemoryMailSignatures(
 }
 
 const EMPTY: MailSignaturesState = { signatures: [], loaded: false, synced: false };
-const MAIL_SIGNATURE_TYPES = ["MailSignature"];
 const NO_SUBSCRIPTION = () => () => {};
 
 /** The list, read once per session when first used. Without a store: empty. */
 export function useMailSignatures(store: MailSignatures | undefined): MailSignaturesState {
   useEffect(() => store?.ensureLoaded(), [store]);
   // Another tab or device saved: read the list again.
-  useJmapStateChange(MAIL_SIGNATURE_TYPES, async () => (await store?.refresh()) ?? true);
+  useLivePull("MailSignatures", () => store?.refresh() ?? true, { enabled: store !== undefined });
   const connected = useJmapPushConnected();
   useEffect(() => {
     if (connected) void store?.refresh();

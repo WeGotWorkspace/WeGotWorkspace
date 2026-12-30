@@ -27,7 +27,7 @@ export function useMailComposeOpeners({
   clearSaveTimer: () => void;
   startCompose: (draft: MailComposeDraft, draftThreadId: string | null) => void;
 }) {
-  const { L, prefs, signatures, data, myEmails } = shell;
+  const { L, prefs, signatures, signaturesLoaded, data, myEmails } = shell;
 
   const quoteLabels = useMemo(
     () => ({
@@ -54,9 +54,11 @@ export function useMailComposeOpeners({
       return {
         ...withSignatureBlock(draft, signature?.text ?? ""),
         signatureId: signature?.id ?? null,
+        // The list has not been read yet: the form adds the default when it arrives.
+        ...(enabled && !signaturesLoaded ? { signaturePending: true } : {}),
       };
     },
-    [signatures],
+    [signatures, signaturesLoaded],
   );
 
   const openNew = useCallback(

@@ -1927,7 +1927,7 @@ test.describe("Mail against Dovecot (#401)", () => {
       await expect(settings.getByText("Desk")).toBeVisible({ timeout: 20_000 });
 
       // Tab B, no reload: New email starts with it.
-      await tabB.getByRole("button", { name: "Compose", exact: true }).click();
+      await tabB.getByRole("button", { name: "New email", exact: true }).click();
       await expect(tabB.getByRole("dialog")).toContainText("Support desk", { timeout: 30_000 });
       await tabB.keyboard.press("Escape");
 
@@ -1947,8 +1947,16 @@ test.describe("Mail against Dovecot (#401)", () => {
           { timeout: 20_000 },
         )
         .toEqual(["Support desk 2"]);
-      await settings.getByRole("button", { name: "Edit: Desk" }).click();
-      await expect(tabA.getByLabel("Text")).toHaveValue("Support desk 2", { timeout: 30_000 });
+      // The editor takes the text when it opens: reopen it until tab A has the pushed change.
+      await expect(async () => {
+        await settings.getByRole("button", { name: "Edit: Desk" }).click();
+        try {
+          await expect(tabA.getByLabel("Text")).toHaveValue("Support desk 2", { timeout: 2_000 });
+        } catch (error) {
+          await tabA.keyboard.press("Escape");
+          throw error;
+        }
+      }).toPass({ timeout: 30_000 });
 
       // Tab A reloads in the middle of an edit: still one signature, no duplicate.
       await tabA.getByLabel("Text").fill("Half typed");
@@ -1958,8 +1966,10 @@ test.describe("Mail against Dovecot (#401)", () => {
       expect(result<{ list: unknown[] }>(await signatures(), "s").list).toHaveLength(1);
 
       // Offline: the device copy lists it, and the controls are disabled.
+      // The dev server has no service worker: block the API, not the shell, for the reload.
+      await context.route("**/api/v1/**", (route) => route.abort("failed"));
+      await tabA.reload();
       await setTabOffline(tabA, true);
-      await tabA.reload().catch(() => {});
       await tabA.getByRole("button", { name: "Settings", exact: true }).click();
       const offline = tabA.getByRole("dialog");
       await expect(offline.getByText("Desk")).toBeVisible({ timeout: 30_000 });
@@ -1967,6 +1977,7 @@ test.describe("Mail against Dovecot (#401)", () => {
       await expect(offline.getByRole("button", { name: "Edit: Desk" })).toBeDisabled();
 
       // Back online: enabled again, and a save works.
+      await context.unroute("**/api/v1/**");
       await setTabOffline(tabA, false);
       await expect(offline.getByRole("button", { name: "New signature" })).toBeEnabled({
         timeout: 30_000,
