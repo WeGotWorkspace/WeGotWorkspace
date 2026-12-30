@@ -1,4 +1,4 @@
-import { isValidElement, useRef } from "react";
+import { isValidElement, useLayoutEffect, useRef } from "react";
 
 type AnyItem = object;
 
@@ -103,12 +103,17 @@ export function useSameArray<A extends readonly unknown[]>(items: A | undefined)
   return last.current;
 }
 
-/** One function for the component's lifetime that calls the latest `handler`. */
+/**
+ * One function for the component's lifetime that calls the latest `handler`. The latest one
+ * is set in a layout effect, so call it from events, not while rendering.
+ */
 export function useStableHandler<A extends unknown[], R>(
   handler: (...args: A) => R,
 ): (...args: A) => R {
   const latest = useRef(handler);
-  latest.current = handler;
+  useLayoutEffect(() => {
+    latest.current = handler;
+  });
   const stable = useRef<((...args: A) => R) | null>(null);
   stable.current ??= (...args: A) => latest.current(...args);
   return stable.current;

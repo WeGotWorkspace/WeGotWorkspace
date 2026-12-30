@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { useStableHandler } from "@/hooks/use-stable-handler";
+import { useStableHandler } from "@/lib/use-stable-items";
 import { Tag as TagIcon } from "lucide-react";
 import { resolveDriveFileApiPath } from "@/drive-core/src/drive-batch-utils";
 import { driveLabels } from "@/drive-core/src/drive-labels";
@@ -105,12 +105,13 @@ export function useDriveTags({ shell, list }: { shell: DriveShellState; list: Dr
 
   // Every tag in use on the device's file tree, for autocomplete (the same list as the sidebar).
   const tagSuggestions = useFileTreeTags(currentUsername);
+  const onNothingWritable = useCallback(() => showError(driveLabels.tagsNoneWritable), [showError]);
   const { openFor, dialog, rowEditor } = useTagDialog({
     fileById,
     canEdit: canEditTags,
     change,
     suggestions: tagSuggestions,
-    onNothingWritable: () => showError(driveLabels.tagsNoneWritable),
+    onNothingWritable,
   });
   /** The selection bar's Tag action: the dialog over the selection. */
   const openBulk = useCallback(() => openFor(selectedIds), [openFor, selectedIds]);

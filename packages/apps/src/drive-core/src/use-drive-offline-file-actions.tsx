@@ -68,12 +68,11 @@ export function useDriveOfflineFileActions({
     [onChanged, show, showError, username],
   );
 
-  // The rows call this while they render, and a row re-renders when its own availability
-  // changes. Reading the set from a ref keeps one identity while copies land, so the other
-  // memoised rows skip that render (#3270). The ref is written during render on purpose:
-  // the rows below read it in the same render.
+  // Read while a row renders, which follows this render: a copy landing changes the row's own
+  // availability flag, not this function, so the other memoised rows keep still (#3270).
   const availableIds = useRef(offlineAvailableIds);
   availableIds.current = offlineAvailableIds;
+
   const extraFileActions = useCallback(
     (file: DriveFile): ActionBarAction[] => {
       if (!username || file.kind === "folder" || !file.apiPath) return [];

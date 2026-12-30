@@ -82,7 +82,13 @@ describe("DriveListRow", () => {
 
   it("repaints every row when a shared handler changes", () => {
     const { rerender } = render(<DriveListView {...props} />);
-    rerender(<DriveListView {...props} onOpen={() => {}} />);
+    rerender(<DriveListView {...props} onShare={() => {}} />);
     expect(Object.fromEntries(avatarRenders)).toEqual({ a: 2, b: 2, c: 2 });
+  });
+
+  it("keeps rows still when onOpen changes", () => {
+    const { rerender } = render(<DriveListView {...props} />);
+    rerender(<DriveListView {...props} onOpen={() => {}} />);
+    expect(Object.fromEntries(avatarRenders)).toEqual({ a: 1, b: 1, c: 1 });
   });
 });

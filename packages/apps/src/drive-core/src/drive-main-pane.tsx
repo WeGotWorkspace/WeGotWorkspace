@@ -1,6 +1,6 @@
 import type { RowTagEditor } from "@/drive-core/src/drive-row-tags";
 import { useCallback, useMemo, useRef, type ReactNode } from "react";
-import { useStableHandler } from "@/hooks/use-stable-handler";
+import { useStableHandler } from "@/lib/use-stable-items";
 import { Cloud, CloudAlert, CloudOff, Download, FolderX } from "lucide-react";
 import { Button } from "@/button/src/button";
 import { useConnectivity } from "@/hooks/use-connectivity";
@@ -125,11 +125,6 @@ export function DriveMainPane({
   const dismissUploadNotices = operations?.dismissUploadNotices;
 
   // The list's handlers stay the same between renders, so its memoised rows skip a sync tick.
-  // The mutations are new functions on every render; rows only call them on a click.
-  const stableToggleStar = useStableHandler(toggleStar);
-  const stableRenameItem = useStableHandler(requestRenameItem);
-  const stableMoveItem = useStableHandler(requestMoveItem);
-  const stableDeleteItem = useStableHandler(requestDeleteItem);
   const downloadQueuedUpload = operations?.downloadQueuedUpload;
   const handleDownload = useCallback(
     (file: DriveFile) => {
@@ -226,11 +221,11 @@ export function DriveMainPane({
     onSelect: selectUnlessPlaceholder,
     onOpen: openFileOverride ?? openFile,
     onLongPress: longPressUnlessPlaceholder,
-    onStar: stableToggleStar,
+    onStar: toggleStar,
     onDownload: handleDownload,
-    onRename: stableRenameItem,
-    onMove: stableMoveItem,
-    onTrash: stableDeleteItem,
+    onRename: requestRenameItem,
+    onMove: requestMoveItem,
+    onTrash: requestDeleteItem,
     onShare: shareEnabled ? handleShare : undefined,
     fileCanShare: shareEnabled ? fileCanShare : undefined,
     fileCanManageStructure,

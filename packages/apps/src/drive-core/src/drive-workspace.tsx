@@ -8,10 +8,10 @@ import { useSelectedProjectIds } from "@/lib/projects/use-project-filter";
 import { useDriveProjectScope } from "@/drive-core/src/use-drive-project-scope";
 import { TooltipProvider } from "@/ui/tooltip";
 import { useCallback, useMemo, useState } from "react";
-import { useStableHandler } from "@/hooks/use-stable-handler";
 import { ChevronRight, Download, Files, PanelRight } from "lucide-react";
 import { IconButton } from "@/button/src/button";
 import { useAppToast } from "@/hooks/use-app-toast";
+import { useStableHandler } from "@/lib/use-stable-items";
 import { NoticeBar } from "@/notice-bar/src/notice-bar";
 import { useSyncRetryNotice } from "@/notice-bar/src/use-sync-retry-notice";
 import { AppSidebar } from "@/app-sidebar/src/app-sidebar";
@@ -128,6 +128,7 @@ export function DriveWorkspace({
   const activeMayManageStructure =
     activeFile?.mayManageStructure ?? fetchedActiveMayManageStructure;
 
+  const { openShareDialog } = shareDialog;
   const handleOpenShareForFile = useCallback(
     (apiPath: string, title: string) => {
       // The active item may be a file the listing does not show (opened from
@@ -135,10 +136,10 @@ export function DriveWorkspace({
       const entry =
         controller.files.find((file) => file.apiPath === apiPath) ??
         (controller.active?.apiPath === apiPath ? controller.active : undefined);
-      shareDialog.openShareDialog(apiPath, title, entry ? entry.kind === "folder" : true);
+      openShareDialog(apiPath, title, entry ? entry.kind === "folder" : true);
       onOpenShare?.(apiPath);
     },
-    [controller.active, controller.files, onOpenShare, shareDialog],
+    [controller.active, controller.files, onOpenShare, openShareDialog],
   );
 
   const {
@@ -189,8 +190,7 @@ export function DriveWorkspace({
     [pinOfflineFile],
   );
 
-  // Called on a click only: one identity keeps the memoised list rows from re-rendering
-  // when the controller or the availability set changes (#3270).
+  // One identity: a Drive row repaints for its own change, not for the guard's (#3270).
   const guardedOpenFile = useStableHandler((file: DriveFile) => {
     // A file placeholder has nothing on the server to open yet. A folder of
     // a folder upload opens: it lists what is uploading into it (#1620).

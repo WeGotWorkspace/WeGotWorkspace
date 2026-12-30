@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useStableHandler } from "@/lib/use-stable-items";
 import type { DriveFile } from "@/lib/files/drive-models";
 import {
   type FolderDropZoneProps,
@@ -157,6 +158,12 @@ export function DriveListView({
   const rowTagsLabels = useMemo(() => driveRowTagsLabelsFrom(labels), [labels]);
   // One row's tag editor at a time: opening another closes the first.
   const [tagEditorId, setTagEditorId] = useState<string | null>(null);
+  // The page builds these anew each render: one identity here keeps a badge change to one row.
+  const openStable = useStableHandler(onOpen);
+  const starStable = useStableHandler(onStar);
+  const renameStable = useStableHandler(onRename);
+  const moveStable = useStableHandler(onMove);
+  const trashStable = useStableHandler(onTrash);
   // One object for every row: memoised rows re-render only when it or their own state changes.
   const shared = useMemo<DriveListRowShared>(
     () => ({
@@ -180,12 +187,12 @@ export function DriveListView({
       itemDragHandlers,
       folderDropZoneProps,
       onSelect,
-      onOpen,
-      onStar,
+      onOpen: openStable,
+      onStar: starStable,
       onDownload,
-      onRename,
-      onMove,
-      onTrash,
+      onRename: renameStable,
+      onMove: moveStable,
+      onTrash: trashStable,
       onShare,
       onLongPress,
       onMakeOfflineAvailable,
@@ -211,12 +218,12 @@ export function DriveListView({
       itemDragHandlers,
       folderDropZoneProps,
       onSelect,
-      onOpen,
-      onStar,
+      openStable,
+      starStable,
       onDownload,
-      onRename,
-      onMove,
-      onTrash,
+      renameStable,
+      moveStable,
+      trashStable,
       onShare,
       onLongPress,
       onMakeOfflineAvailable,

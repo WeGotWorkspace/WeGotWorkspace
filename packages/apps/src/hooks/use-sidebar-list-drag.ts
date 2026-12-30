@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from "react";
-import { useStableHandler } from "@/hooks/use-stable-handler";
+import { useStableHandler } from "@/lib/use-stable-items";
 
 export type ListDropZoneProps = {
   isDropTarget: boolean;
