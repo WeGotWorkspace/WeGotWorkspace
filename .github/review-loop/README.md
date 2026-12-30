@@ -150,11 +150,32 @@ secret decisions for a human.
 ## Second reviewer
 
 With `REVIEW_LOOP_SECOND_AGENT_TOKEN` set, a second reviewer from another
-vendor reviews in parallel with the first. Different model families miss
-different things. It only reviews; the fixer stays the first agent.
+vendor reviews too. Different model families miss different things. It only
+reviews; the fixer stays the first agent.
 
-- Both reviewers get the same prompt and context. The loop posts one review:
-  a change request from either one is a change request, and each finding
+When it runs is decided per review, by the gate job:
+
+| Review | Second reviewer |
+|--------|-----------------|
+| First review of the PR | In parallel with the first reviewer |
+| Later review, first reviewer approves | After the first reviewer |
+| Later review, first reviewer requests changes | Waits for a later round |
+| Push of a polish round it approved | Skipped |
+| A commit it already approved | Skipped |
+
+- In 40 PRs from December 2026, the second reviewer was the only one to block
+  28 of 188 later reviews, most of them right after a fix. So it stays on
+  every fix the first reviewer approves. It never found anything after a
+  polish round, and in 45 of those reviews the first reviewer blocked too, so
+  the PR went back to the fixer either way.
+- The cost is time: a later round the first reviewer approves takes both
+  reviews one after the other.
+- The review says when the second reviewer waited or was skipped, and why.
+- A hidden marker in the review body records that it took part. Only the loop
+  sets the marker, as with polish.
+
+- Both reviewers get the same prompt and context. The loop posts one review
+  per round: a change request from either one is a change request, and each finding
   says which reviewer raised it. The fixer and the round count see one
   review per round, as before.
 - The second reviewer runs on its own runner with no GitHub credentials. The
