@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   addRelaySlot,
   adoptRelaySlot,
-  linkSendTracks,
   mediaSenderFor,
   openIdleMediaSendSlots,
   RELAY_SLOT_STREAM_ID,
@@ -67,37 +66,6 @@ describe("reserveMediaSendSlots", () => {
       stream(track("audio"), track("video")),
     );
     expect(full).not.toHaveBeenCalled();
-  });
-});
-
-describe("linkSendTracks", () => {
-  it("starts a new link from the screen share the other links send, not the camera (#3210)", () => {
-    const mic = track("audio");
-    const camera = track("video");
-    const screen = track("video");
-    expect(linkSendTracks(stream(mic, camera), new Map([["video", screen]]))).toEqual([
-      mic,
-      screen,
-    ]);
-  });
-
-  it("falls back to the stream's own track once the replaced one ended", () => {
-    const mic = track("audio");
-    const camera = track("video");
-    const ended = track("video", "ended");
-    expect(linkSendTracks(stream(mic, camera), new Map([["video", ended]]))).toEqual([mic, camera]);
-    expect(linkSendTracks(stream(mic, camera))).toEqual([mic, camera]);
-  });
-
-  it("sends a share without a camera, and reserves no extra video slot for it", () => {
-    const mic = track("audio");
-    const screen = track("video");
-    const local = stream(mic);
-    const tracks = linkSendTracks(local, new Map([["video", screen]]));
-    expect(tracks).toEqual([mic, screen]);
-    const addTransceiver = vi.fn();
-    reserveMediaSendSlots({ addTransceiver } as unknown as RTCPeerConnection, local, tracks);
-    expect(addTransceiver).not.toHaveBeenCalled();
   });
 });
 

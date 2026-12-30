@@ -5,7 +5,7 @@
  * Without a slot the track has nowhere to go, because the mesh only renegotiates
  * from the initiator side.
  */
-const MEDIA_KINDS = ["audio", "video"] as const;
+export const MEDIA_KINDS = ["audio", "video"] as const;
 
 export type MediaKind = (typeof MEDIA_KINDS)[number];
 
@@ -96,25 +96,6 @@ function transceiverKind(transceiver: RTCRtpTransceiver): string | undefined {
 
 function sends(direction: RTCRtpTransceiverDirection): boolean {
   return direction === "sendrecv" || direction === "sendonly";
-}
-
-/**
- * The tracks a new link starts with: for each kind, the live track every other
- * link sends (`replaceTrack` put it there, as a screen share does), else the
- * local stream's own. Without this a link opened during a screen share starts
- * from the camera, which the stream still holds (#3210).
- */
-export function linkSendTracks(
-  stream: MediaStream | null,
-  sent: ReadonlyMap<MediaKind, MediaStreamTrack> = new Map(),
-): MediaStreamTrack[] {
-  const tracks: MediaStreamTrack[] = [];
-  for (const kind of MEDIA_KINDS) {
-    const replaced = sent.get(kind);
-    if (replaced && replaced.readyState !== "ended") tracks.push(replaced);
-    else tracks.push(...(stream?.getTracks().filter((track) => track.kind === kind) ?? []));
-  }
-  return tracks;
 }
 
 /** Initiator: add an empty send-receive slot for each kind the link does not send. */

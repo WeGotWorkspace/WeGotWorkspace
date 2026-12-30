@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { meetLabels } from "@/meet-core/src/meet-labels";
+import { meetSharePauseLabels } from "@/meet-core/src/meet-share-pause-labels";
 import {
   applyMeetSharePause,
   meetSharePausesWhenHidden,
@@ -85,7 +86,7 @@ describe("applyMeetSharePause", () => {
     expect(setScreenPaused).toHaveBeenLastCalledWith(false);
     expect(show).toHaveBeenCalledWith(
       meetLabels.sharePausedForSharer,
-      expect.objectContaining({ description: meetLabels.sharePausedWhy }),
+      expect.objectContaining({ description: meetSharePauseLabels.why }),
     );
   });
 

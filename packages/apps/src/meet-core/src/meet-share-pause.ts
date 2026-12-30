@@ -1,5 +1,6 @@
 import type { AppToastApi } from "@/hooks/use-app-toast";
 import { meetLabels } from "@/meet-core/src/meet-labels";
+import { meetSharePauseLabels } from "@/meet-core/src/meet-share-pause-labels";
 
 /** How long the sharer's "paused while you were away" toast stays, with time to read why. */
 const SHARE_PAUSED_TOAST_MS = 12_000;
@@ -71,7 +72,7 @@ export function applyMeetSharePause(
   if (paused) return;
   toast.show(meetLabels.sharePausedForSharer, {
     severity: "info",
-    description: meetLabels.sharePausedWhy,
+    description: meetSharePauseLabels.why,
     duration: SHARE_PAUSED_TOAST_MS,
   });
 }

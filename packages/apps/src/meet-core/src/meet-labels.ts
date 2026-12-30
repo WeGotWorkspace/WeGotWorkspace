@@ -69,8 +69,6 @@ export const meetLabels = {
   sharePausedForViewers: (name: string) =>
     `Screen sharing paused. ${name} switched to another app.`,
   sharePausedForSharer: "Screen sharing paused while you're in another app",
-  sharePausedWhy:
-    "Phones, iPhone in particular, stop or slow down screen sharing in the background. It continues when you come back to the call.",
   participantsTooltip: (count: number) => `${count} of 4 participants`,
   toggleChatShow: "Show chat",
   toggleChatHide: "Hide chat",
