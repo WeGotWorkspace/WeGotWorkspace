@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { shareUnchanged } from "@/lib/offline/core/stable-rows";
 
 /**
@@ -9,13 +9,13 @@ import { shareUnchanged } from "@/lib/offline/core/stable-rows";
  * with non-plain parts (a Date, a class instance) it never settles.
  */
 export function useSharedValue<T>(next: T): T {
-  const [held, setHeld] = useState(next);
-  const lastInput = useRef(next);
-  // The same input as last render: nothing to walk.
-  if (next === lastInput.current) return held;
-  lastInput.current = next;
-  const shared = shareUnchanged(held, next);
+  // The input lives in state beside the held value, so a render React throws away cannot
+  // advance the skip below while its `setState` is dropped.
+  const [held, setHeld] = useState({ input: next, value: next });
+  // The same input as the committed state: nothing to walk.
+  if (next === held.input) return held.value;
+  const shared = shareUnchanged(held.value, next);
   // Remember it for the next render (React's "state from the previous render" pattern).
-  if (shared !== held) setHeld(() => shared);
+  setHeld({ input: next, value: shared });
   return shared;
 }
