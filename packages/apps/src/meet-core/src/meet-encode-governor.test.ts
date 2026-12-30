@@ -2,11 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   ENCODE_CAP_LEVELS,
   ENCODE_GOVERNOR_TUNING,
+  capViewForEncode,
   MeetEncodeGovernor,
   liveCameraTrackId,
   type EncodeLink,
 } from "@/meet-core/src/meet-encode-governor";
-import { capHintEncoding, HINT_RUNGS, PREFETCH_RUNG } from "@/meet-core/src/meet-video-hints";
+import { hintEncodingForView } from "@/meet-core/src/meet-video-hints";
 
 /** `count` links that each encoded `fps` over the last second, targets `target`. */
 function feed(target: number | null, fps: number, count: number, reason: string | null = "none") {
@@ -135,24 +136,25 @@ describe("MeetEncodeGovernor", () => {
   });
 });
 
-describe("capHintEncoding", () => {
-  const top = HINT_RUNGS.at(-1)!;
-  it("only lowers: rung at or below the cap's height, the lower frame rate", () => {
-    const featured = { height: top.height, maxBitrate: top.maxBitrate, maxFramerate: 24 };
-    expect(capHintEncoding(featured, null)).toEqual(featured);
-    expect(capHintEncoding(featured, { height: 270, fps: 12 })).toEqual({
-      height: 270,
-      maxBitrate: 250_000,
-      maxFramerate: 12,
-    });
-    const small = { height: 180, maxBitrate: 120_000, maxFramerate: 10 };
-    expect(capHintEncoding(small, { height: 360, fps: 15 })).toEqual(small);
-    const prefetch = {
-      height: PREFETCH_RUNG.height,
-      maxBitrate: PREFETCH_RUNG.maxBitrate,
-      maxFramerate: 5,
-    };
-    expect(capHintEncoding(prefetch, ENCODE_CAP_LEVELS.at(-1))).toEqual(prefetch);
+describe("capViewForEncode", () => {
+  const pinned = { on: true as const, w: 720, h: 1280, dpr: 2, feat: true };
+  const sent = (view: Parameters<typeof capViewForEncode>[0]) => {
+    const out = capViewForEncode(view, { height: 270, fps: 12 });
+    return out?.on ? hintEncodingForView(out, "p720") : out;
+  };
+  it("a pinned tile is sent at the cap's rung and frame rate, never above", () => {
+    expect(hintEncodingForView(pinned, "p720")).toMatchObject({ height: 720, maxFramerate: 24 });
+    expect(sent(pinned)).toEqual({ height: 270, maxBitrate: 250_000, maxFramerate: 12 });
+  });
+  it("only lowers: a smaller view or a lower viewer cap stays as it is", () => {
+    const small = { on: true as const, w: 160, h: 90, dpr: 1, feat: false, maxH: 180, maxFps: 10 };
+    expect(sent(small)).toEqual(hintEncodingForView(small, "p720"));
+    expect(capViewForEncode(pinned, null)).toBe(pinned);
+    expect(capViewForEncode({ on: false }, ENCODE_CAP_LEVELS[0])).toEqual({ on: false });
+  });
+  it("a prefetch view keeps the prefetch rung", () => {
+    const prefetch = { on: true as const, w: 16, h: 9, dpr: 1, feat: false };
+    expect(sent(prefetch)).toEqual(hintEncodingForView(prefetch, "p720"));
   });
 });
 

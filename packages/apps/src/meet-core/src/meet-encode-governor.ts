@@ -1,4 +1,6 @@
 import { sharedPeerStats } from "@/lib/rtc/stats";
+import type { MeetDcView } from "@/lib/rtc/session/meet-data-channel";
+import { VIEW_HINT_TUNING } from "@/meet-core/src/meet-video-hints";
 
 /**
  * Encode governor (#3023): a sender that cannot encode what its viewers ask
@@ -276,4 +278,26 @@ export async function meetCameraEncodeLinks(
     }),
   );
   return out.filter((link): link is EncodeLink => link !== null);
+}
+
+/**
+ * The view a hinted camera link is encoded for under the governor's cap: the
+ * cap rides on the view's own `maxH` and `maxFps`, so the hint ladder picks
+ * the rung at or below the cap and the lower frame rate. A featured view
+ * ignores `maxFps`, so it is sent as a plain tile of the same size: still
+ * the largest rung its size asks for, never above the cap. The caller keeps
+ * the original view for the featured link's ceiling. Only ever lowers.
+ */
+export function capViewForEncode(
+  view: MeetDcView | null | undefined,
+  cap: EncodeCap | null | undefined,
+): MeetDcView | null | undefined {
+  if (!cap || !view?.on) return view;
+  const capped = {
+    ...view,
+    maxH: Math.min(view.maxH ?? cap.height, cap.height),
+    maxFps: Math.min(view.maxFps ?? cap.fps, cap.fps),
+  };
+  // A featured tile this small does not exist; dropping `feat` would make it a prefetch.
+  return view.h < VIEW_HINT_TUNING.prefetchBelowCssPx ? capped : { ...capped, feat: false };
 }

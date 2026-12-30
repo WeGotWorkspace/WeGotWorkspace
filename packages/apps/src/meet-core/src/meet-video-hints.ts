@@ -209,26 +209,6 @@ export function clampHintToCeiling(
   };
 }
 
-/**
- * The encode governor's cap (#3023) on a hinted encoding: the rung at or below
- * the cap's height and the lower frame rate. Only ever lowers; the prefetch
- * rung sits below every cap.
- */
-export function capHintEncoding(
-  encoding: HintEncoding,
-  cap: { height: number; fps: number } | null | undefined,
-): HintEncoding {
-  if (!cap) return encoding;
-  const maxFramerate = Math.min(encoding.maxFramerate, cap.fps);
-  if (encoding.height <= cap.height) return { ...encoding, maxFramerate };
-  const rung = HINT_RUNGS.filter((step) => step.height <= cap.height).at(-1) ?? BOTTOM_RUNG;
-  return {
-    height: rung.height,
-    maxBitrate: Math.min(encoding.maxBitrate, rung.maxBitrate),
-    maxFramerate,
-  };
-}
-
 /** What one link's camera sends for a valid hint: a clamped encoding, or paused. */
 export function hintEncodingForView(
   view: MeetDcView,

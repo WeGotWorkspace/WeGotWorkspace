@@ -1,4 +1,5 @@
 import type { MeetDcView } from "@/lib/rtc/session/meet-data-channel";
+import { capViewForEncode, type EncodeCap } from "@/meet-core/src/meet-encode-governor";
 import {
   applyPeerVideoSenders,
   cameraMaxProfileIsAudio,
@@ -68,7 +69,7 @@ export type MeetSendTree = {
    * The encode governor's cap (#3023): every hinted camera link stays within
    * this height and frame rate while the encoder cannot keep up. Absent: none.
    */
-  encodeCap?: { height: number; fps: number } | null;
+  encodeCap?: EncodeCap | null;
 };
 
 /**
@@ -179,9 +180,8 @@ export async function applyMeetSendEncodings(
         screenTrackId: prefs.screenTrackId,
         cameraOn,
         cameraBlocked,
-        view,
+        view: upliftBps === undefined ? capViewForEncode(view, tree?.encodeCap) : view,
         upliftBps,
-        encodeCap: upliftBps === undefined ? tree?.encodeCap : undefined,
         shareCapBps:
           upliftBps !== undefined || !view?.on
             ? undefined
