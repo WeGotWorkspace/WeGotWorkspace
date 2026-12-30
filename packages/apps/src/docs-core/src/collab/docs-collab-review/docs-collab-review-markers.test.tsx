@@ -2,7 +2,7 @@
 import { render } from "@testing-library/react";
 import type { Editor } from "@tiptap/react";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import type { DocsUILabels } from "@/docs-core/src/docs-labels";
+import { docsLabels } from "@/docs-core/src/docs-labels";
 import type { DocsCommentThread } from "@/text-editor-core/docs-collab/docs-comments-types";
 import type { DocsSuggestionWithThread } from "@/text-editor-core/docs-collab/docs-suggestions-types";
 import { DocsCollabReviewMarkers } from "./docs-collab-review-markers";
@@ -104,9 +104,7 @@ describe("DocsCollabReviewMarkers", () => {
     const { container } = render(
       <DocsCollabReviewMarkers
         editor={editor}
-        labels={
-          { reviewMarkerComment: "Comment", reviewMarkerSuggestion: "Suggestion" } as DocsUILabels
-        }
+        labels={docsLabels}
         threads={[
           thread("c-late"),
           thread("c-1"),
@@ -158,9 +156,7 @@ describe("DocsCollabReviewMarkers", () => {
     const { container } = render(
       <DocsCollabReviewMarkers
         editor={editor}
-        labels={
-          { reviewMarkerComment: "Comment", reviewMarkerSuggestion: "Suggestion" } as DocsUILabels
-        }
+        labels={docsLabels}
         threads={Array.from({ length: 50 }, (_, i) => thread(`c-${i}`))}
         suggestions={[]}
         activeThreadId={null}
