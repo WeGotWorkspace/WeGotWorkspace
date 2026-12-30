@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from "react";
+import { useStableHandler } from "@/lib/use-stable-items";
 
 export type ListDropZoneProps = {
   isDropTarget: boolean;
@@ -18,18 +19,17 @@ export function useSidebarListDrag(selectedIds: string[]) {
   const [dropTargetKey, setDropTargetKey] = useState<string | null>(null);
   const draggingRef = useRef<string[] | null>(null);
 
-  const beginDrag = useCallback(
-    (itemId: string, e?: React.DragEvent) => {
-      const ids = selectedIds.includes(itemId) && selectedIds.length > 1 ? selectedIds : [itemId];
-      draggingRef.current = ids;
-      setDraggingIds(ids);
-      if (e?.dataTransfer) {
-        e.dataTransfer.effectAllowed = "move";
-        e.dataTransfer.setData("text/plain", itemId);
-      }
-    },
-    [selectedIds],
-  );
+  // Called on drag start only: a selection change then keeps `itemDragHandlers`, so
+  // memoised list rows skip that render (#3270).
+  const beginDrag = useStableHandler((itemId: string, e?: React.DragEvent) => {
+    const ids = selectedIds.includes(itemId) && selectedIds.length > 1 ? selectedIds : [itemId];
+    draggingRef.current = ids;
+    setDraggingIds(ids);
+    if (e?.dataTransfer) {
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/plain", itemId);
+    }
+  });
 
   const endDrag = useCallback(() => {
     draggingRef.current = null;
