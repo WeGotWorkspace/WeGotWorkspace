@@ -4,11 +4,10 @@ import {
   fetchFileVersionContent,
   fetchFileVersions,
   FileVersionsRequestError,
-  renameFileVersion,
   resetFileVersionBlobIdsForTests,
-  restoreFileVersionOnServer,
   uploadFileVersionCheckpoints,
 } from "@/lib/api/wgw/file-versions";
+import { renameFileVersion, restoreFileVersionOnServer } from "@/lib/api/wgw/file-versions-panel";
 import { JmapMethodError, VERSIONS_CAPABILITY } from "@/lib/jmap-client";
 
 /**
@@ -81,6 +80,27 @@ describe("file versions over JMAP", () => {
     await expect(fetchFileVersions("fn-1", { limit: 2 })).resolves.toMatchObject({
       nextBefore: "2",
     });
+  });
+
+  it("reads a page longer than one get allows in gets of at most 500 ids, in query order", async () => {
+    const ids = Array.from({ length: 501 }, (_, i) => `v${i}`);
+    request.mockResolvedValueOnce({
+      methodResponses: [["FileVersion/query", { ids, total: 501, position: 0 }, "q"]],
+    });
+    call.mockImplementation(async (_method: string, args: { ids: string[] }) => ({
+      list: [...args.ids].reverse().map((id) => version(id)),
+      notFound: [],
+    }));
+
+    const page = await fetchFileVersions("fn-1", { limit: 501 });
+
+    expect(request.mock.calls[0]![0]).toHaveLength(1);
+    expect(call.mock.calls.map(([method, args]) => [method, args.ids.length])).toEqual([
+      ["FileVersion/get", 500],
+      ["FileVersion/get", 1],
+    ]);
+    expect(page.versions.map((v) => v.versionId)).toEqual(ids);
+    expect(page.nextBefore).toBeNull();
   });
 
   it("reads content from the blob of a listed version, keeping a byte order mark", async () => {

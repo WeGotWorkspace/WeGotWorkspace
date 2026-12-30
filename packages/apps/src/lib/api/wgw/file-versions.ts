@@ -7,8 +7,10 @@ import {
   type DriveJmapSession,
 } from "@/lib/api/wgw/drive-jmap";
 import { wgwErrorMessageFromBody, wgwFetch } from "@/lib/api/wgw/http";
+import { DEFAULT_MAX_OBJECTS_IN_GET, getInChunks } from "@/lib/jmap-client/core/get-chunks";
 import {
   CORE_CAPABILITY,
+  type GetResponse,
   JmapMethodError,
   JmapRequestError,
   VERSIONS_CAPABILITY,
@@ -19,7 +21,6 @@ import type {
   FileVersionCheckpointUploadRequest,
   FileVersionRecord,
   FileVersionList,
-  FileVersionRestoreResult,
   VersionErrorCode,
 } from "@/lib/versions/types";
 
@@ -29,10 +30,13 @@ import type {
  * and renaming are `FileVersion/set`, the server restore is
  * `FileVersion/restore` and offline checkpoints are
  * `FileVersion/importCheckpoints`. Errors keep the server's HTTP `status` and
- * `code`, so callers classify them as before.
+ * `code`, so callers classify them as before. Renaming and the server restore,
+ * which only the history panel uses, are in `file-versions-panel.ts` and load
+ * with the panel; `versionCall`, `call`, `remember` and `setFailure` are shared
+ * with it.
  */
 
-const USING = [CORE_CAPABILITY, VERSIONS_CAPABILITY];
+export const USING = [CORE_CAPABILITY, VERSIONS_CAPABILITY];
 
 /** One page of the history panel. */
 export const FILE_VERSIONS_PAGE_SIZE = 50;
@@ -86,7 +90,7 @@ function fromErrorArgs(
  * the request, into a `FileVersionsRequestError`. A fetch that never reached
  * the server is rethrown as it is, so offline handling still sees it.
  */
-async function versionCall<T>(
+export async function versionCall<T>(
   what: string,
   run: (session: DriveJmapSession) => Promise<T>,
 ): Promise<T> {
@@ -102,7 +106,7 @@ async function versionCall<T>(
   }
 }
 
-function call<T>(
+export function call<T>(
   session: DriveJmapSession,
   method: string,
   args: Record<string, unknown>,
@@ -118,23 +122,17 @@ function call<T>(
 /** Blob ids of the versions this tab has listed, so reading content takes one request. */
 const blobIds = new Map<string, string>();
 
-function remember<T extends FileVersion>(records: T[]): T[] {
+export function remember<T extends FileVersion>(records: T[]): T[] {
   return records.map((record) => {
     if (typeof record.blobId === "string") blobIds.set(record.versionId, record.blobId);
     return record;
   });
 }
 
-/** `maxObjectsInGet` of the JMAP session: ids one `get` call may carry. */
-const MAX_OBJECTS_IN_GET = 500;
-
-function chunk<T>(items: T[], size: number): T[][] {
-  const out: T[][] = [];
-  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
-  return out;
-}
-
-function setFailure(what: string, error: JmapSetError | undefined): FileVersionsRequestError {
+export function setFailure(
+  what: string,
+  error: JmapSetError | undefined,
+): FileVersionsRequestError {
   return fromErrorArgs(what, error ?? { type: "serverFail" });
 }
 
@@ -157,7 +155,7 @@ export async function fetchFileVersions(
     ] as const;
     // The get chains off the query while one call can carry its ids; a longer
     // page (a push reload of a long history) is fetched in chunks after it.
-    const chained = limit <= MAX_OBJECTS_IN_GET;
+    const chained = limit <= DEFAULT_MAX_OBJECTS_IN_GET;
     const response = await session.client.request(
       chained
         ? [
@@ -183,30 +181,37 @@ export async function fetchFileVersions(
     if (!Array.isArray(query?.ids)) {
       throw new UnexpectedApiResponseError("FileVersion/query returned no versions");
     }
-    const records: FileVersionRecord[] = [];
-    const gets = chained
-      ? [response.methodResponses[1]]
-      : (
-          await Promise.all(
-            chunk(query.ids as string[], MAX_OBJECTS_IN_GET).map(async (ids, i) => {
-              const got = await session.client.request(
-                [["FileVersion/get", { accountId: session.accountId, ids }, `g${i}`]],
-                USING,
-                options.signal ? { signal: options.signal } : undefined,
-              );
-              return got.methodResponses[0];
-            }),
-          )
-        ).map((r) => r);
-    for (const [getName, getArgs] of gets.map((r) => r ?? [])) {
-      if (getName === "error") {
-        throw new JmapMethodError("FileVersion/get", "g", getArgs as { type: string });
-      }
+    const listOf = (getArgs: unknown): FileVersionRecord[] => {
       const list = (getArgs as { list?: unknown } | undefined)?.list;
       if (!Array.isArray(list)) {
         throw new UnexpectedApiResponseError("FileVersion/query returned no versions");
       }
-      records.push(...(list as FileVersionRecord[]));
+      return list as FileVersionRecord[];
+    };
+    let records: FileVersionRecord[];
+    if (chained) {
+      const [getName, getArgs] = response.methodResponses[1] ?? [];
+      if (getName === "error") {
+        throw new JmapMethodError("FileVersion/get", "g", getArgs as { type: string });
+      }
+      records = listOf(getArgs);
+    } else {
+      // A longer page reads its versions in gets of at most `maxObjectsInGet` ids.
+      const got = await getInChunks(
+        query.ids as string[],
+        DEFAULT_MAX_OBJECTS_IN_GET,
+        async (ids) => {
+          const page = await call<GetResponse<FileVersionRecord>>(
+            session,
+            "FileVersion/get",
+            { ids },
+            options.signal,
+          );
+          listOf(page);
+          return page;
+        },
+      );
+      records = got.list;
     }
     // The order is the query's; get answers in the order of its ids, minus any it could not find.
     const byId = new Map(records.map((record) => [record.versionId, record]));
@@ -313,7 +318,7 @@ export async function uploadFileVersionCheckpointBlob(text: string): Promise<str
   return blobId;
 }
 
-type SetResult = {
+export type SetResult = {
   created?: Record<string, FileVersionRecord> | null;
   updated?: Record<string, FileVersionRecord | null> | null;
   notCreated?: Record<string, JmapSetError> | null;
@@ -331,56 +336,6 @@ export async function createNamedFileVersion(nodeId: string, name: string): Prom
     if (!created.versionId)
       throw new UnexpectedApiResponseError("FileVersion/set returned no version");
     return remember([created])[0]!;
-  });
-}
-
-/** `FileVersion/set` update: renames a version, or clears its name with null. */
-export async function renameFileVersion(
-  versionId: string,
-  name: string | null,
-): Promise<FileVersion> {
-  return versionCall("FileVersion/set", async (session) => {
-    const response = await session.client.request(
-      [
-        [
-          "FileVersion/set",
-          { accountId: session.accountId, update: { [versionId]: { name } } },
-          "s",
-        ],
-        ["FileVersion/get", { accountId: session.accountId, ids: [versionId] }, "g"],
-      ],
-      USING,
-    );
-    const [setName, setArgs] = response.methodResponses[0] ?? [];
-    if (setName === "error")
-      throw new JmapMethodError("FileVersion/set", "s", setArgs as { type: string });
-    const result = setArgs as SetResult;
-    if (!result.updated || !(versionId in result.updated)) {
-      throw setFailure("FileVersion/set", result.notUpdated?.[versionId]);
-    }
-    const [, getArgs] = response.methodResponses[1] ?? [];
-    const record = (getArgs as { list?: FileVersionRecord[] } | undefined)?.list?.[0];
-    if (!record?.versionId)
-      throw new UnexpectedApiResponseError("FileVersion/set returned no version");
-    return remember([record])[0]!;
-  });
-}
-
-/** `FileVersion/restore`: the server restore, used when no editor is open. */
-export async function restoreFileVersionOnServer(
-  versionId: string,
-): Promise<FileVersionRestoreResult> {
-  return versionCall("FileVersion/restore", async (session) => {
-    const result = await call<Partial<FileVersionRestoreResult>>(session, "FileVersion/restore", {
-      id: versionId,
-    });
-    if (!result.restored) {
-      throw new UnexpectedApiResponseError("FileVersion/restore returned no version");
-    }
-    return {
-      restored: remember([result.restored])[0]!,
-      beforeRestoreVersionId: result.beforeRestoreVersionId ?? null,
-    };
   });
 }
 

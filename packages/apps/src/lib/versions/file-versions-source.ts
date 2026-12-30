@@ -2,9 +2,8 @@ import {
   createNamedFileVersion,
   fetchFileVersionContent,
   fetchFileVersions,
-  renameFileVersion,
-  restoreFileVersionOnServer,
 } from "@/lib/api/wgw/file-versions";
+import { renameFileVersion, restoreFileVersionOnServer } from "@/lib/api/wgw/file-versions-panel";
 import type { FileVersion, FileVersionList, FileVersionRestoreResult } from "@/lib/versions/types";
 
 /**
