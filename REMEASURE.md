@@ -384,3 +384,54 @@ Notes on the spike tables:
   - Mail 79 (push + three fill calls, 20 each).
 
 Raw data and scripts: branch `perf/remeasure-3263`, `tools/perf-spike/results/run4-wave1-landed/` (spike JSON, Lighthouse runs per variant, CI tables, `lighthouse-costs.md`, `summary.md`).
+
+## Follow-up: Mail idle minute on main after #3295 merged
+
+Posted on #3295. Comment text:
+
+> **Mail lead: the total is 41 per minute, just above the 40 target.** Mail's own traffic is 22 per minute and the push stream is 19. The extra point is `Mailbox/get` at 8 per minute. On an earlier head of this PR it measured 0. See the note below the table.
+
+### Mail idle minute: v0.1.139 vs `main` with #3295
+
+Count for #3263 / #2780, after #3295 merged.
+
+**Setup:**
+
+- The Mail scenario from `tools/perf-spike` (`measure.spec.ts`, timing pass, `SPIKE_ONLY=mail`), with a fresh browser profile per run.
+- A local test Dovecot built from `docker/dovecot/`, with alice reset and filled by `seed-dev-big-mailbox.php` (5,000 messages, 30 folders), the same seed as the earlier count.
+- The idle minute is the 60 s after the scenario's interactions.
+
+**Builds** (both production builds):
+
+- **v0.1.139**: tag `v0.1.139`, `8541ebbd`.
+- **main**: `3bbbfc84`, which includes #3295 and #3342.
+
+Both builds ran against the same API on `main` and the same mailbox. The runs alternated between the two builds, 3 per build.
+
+The numbers are relative: one 4-vCPU cloud container, not device timings. Requests count what reached the server.
+
+| Idle API requests per minute | v0.1.139: mean (runs) | main: mean (runs) |
+|---|---:|---:|
+| **Total** | 112 (177 / 79 / 79) | 41 (41 / 41 / 41) |
+| `POST /jmap Email/changes` | 26 (37 / 20 / 20) | 5 (5 / 5 / 5) |
+| `POST /jmap Mailbox/get` | 26 (37 / 20 / 20) | 8 (8 / 8 / 8) |
+| `POST /jmap Email/query+Email/get+Email/query` | 26 (37 / 20 / 20) | 5 (5 / 5 / 5) |
+| `GET /jmap/events/{types}/{closeafter}/{ping}` | 19 (19 / 19 / 19) | 19 (19 / 19 / 19) |
+| `POST /jmap Email/get` | 10 (30 / 0 / 0) | 1 (1 / 1 / 1) |
+| `GET /jmap/session` | 6 (17 / 0 / 0) | 0 (0 / 0 / 0) |
+| `POST /jmap Email/query+Email/get` | 0 (0 / 0 / 0) | 3 (3 / 3 / 3) |
+| API requests, cold load | 27 (26 / 27 / 27) | 24 (24 / 24 / 24) |
+| API requests, warm load | 21 (20 / 21 / 21) | 21 (21 / 21 / 21) |
+| Cold ready ms | 1560 (2109 / 1361 / 1211) | 1186 (1246 / 1142 / 1170) |
+| Idle TBT ms / min | 16 (10 / 19 / 20) | 14 (18 / 11 / 13) |
+
+- **v0.1.139: 79 per minute in a settled state.** The first v0.1.139 run (177) was the first load after the mailbox was re-seeded: `GET /jmap/session` ran 17 times and `Email/get` 30 times while the new mailbox was first read. Runs 2 and 3 give 79, the same as the earlier `main` count on this PR (79). A separate probe showed every idle request on both builds returned 200, with no JMAP `error` responses.
+- **main: 41 per minute (41 / 41 / 41).** This is a drop of 38 from settled v0.1.139.
+  - `Email/changes` and the `Email/query+Email/get+Email/query` fill each drop from 20 to 5.
+  - `Email/query+Email/get` is new at 3 per minute.
+  - `Mailbox/get` is at 8 per minute. On an earlier head of this PR (`f167469c`, same setup; the final head is `1c7ca457`) it was 0, and the total was 38. Something else on `main` since then brings it back. One candidate is #3342 (fallback poll backoff), but this count doesn't isolate it.
+  - The push stream reconnects 19 times a minute on both builds and is unchanged.
+- **Cold load:** 27 → 24 API requests. Warm load is unchanged at 21.
+- **Timing:** cold ready and idle TBT are within noise.
+
+Raw data: branch `perf/remeasure-3263`, `tools/perf-spike/results/run5-mail-main-3295/`.
