@@ -27,6 +27,11 @@ export type SettingsSlice = {
    */
   forCollaborators?: boolean;
   render: (props: SettingsSliceRenderProps) => ReactNode;
+  /**
+   * Starts loading the slice's lazy code. {@link preloadSettingsPanel} calls it for every
+   * slice of a panel at once, so a panel's chunks do not load one after another (#3272).
+   */
+  preload?: () => Promise<void>;
 };
 
 export type SettingsPanel = {
@@ -95,6 +100,22 @@ export function slicesFor(
   return [...slices.values()].filter(
     (slice) => slice.panelIds.includes(panelId) && sliceIsReachable(slice, ctx),
   );
+}
+
+/**
+ * Starts loading the code of every slice of a panel; safe to call more than once. Resolves
+ * when they have all loaded (or failed: the panel shows that when it renders).
+ */
+export function preloadSettingsPanel(panelId: SettingsPanelId): Promise<void> {
+  const loads = [...slices.values()]
+    .filter((slice) => slice.panelIds.includes(panelId))
+    .map((slice) => slice.preload?.());
+  return Promise.allSettled(loads).then(() => undefined);
+}
+
+/** Starts loading every slice's code, so moving between panels does not wait. */
+export function preloadAllSettingsPanels(): void {
+  for (const slice of slices.values()) void slice.preload?.().catch(() => undefined);
 }
 
 export function panelsForNav(ctx: SettingsReachabilityContext): SettingsPanel[] {

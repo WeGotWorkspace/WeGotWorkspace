@@ -167,6 +167,11 @@ export class MeshPeerRegistry {
     this.onSendFailed?.(remoteId, error);
   }
 
+  /** The track `replaceSenderTrack` last put on every peer, per kind; a new link starts from it. */
+  sentTracksByKind(): ReadonlyMap<MediaKind, MediaStreamTrack> {
+    return this.sentTracks;
+  }
+
   /**
    * Put `track` on every peer: on the sender that carries `kind`, or on the empty
    * send slot an audio-only join left for it.
