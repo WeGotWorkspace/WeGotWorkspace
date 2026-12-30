@@ -82,7 +82,7 @@ export type MailControllerState = ReturnType<typeof useMailController>;
 
 /**
  * A backend whose list carries only previews loads the bodies of a conversation when it opens
- * (#401). The answer replaces the conversation in place; a failure leaves the preview.
+ * (#401). The answer replaces the conversation in place; a failure shows the preview.
  */
 function useMailThreadBodies(shell: ReturnType<typeof useMailShell>, activeId: string) {
   const { operations, setThreads } = shell;
@@ -106,7 +106,20 @@ function useMailThreadBodies(shell: ReturnType<typeof useMailShell>, activeId: s
           ),
         );
       })
-      .catch(() => {});
+      .catch(() => {
+        if (cancelled) return;
+        // The body did not come: show the preview rather than quiet lines that never end.
+        setThreads((prev) =>
+          prev.map((thread) =>
+            thread.id === activeId
+              ? {
+                  ...thread,
+                  messages: thread.messages.map(({ bodyPending: _pending, ...message }) => message),
+                }
+              : thread,
+          ),
+        );
+      });
     return () => {
       cancelled = true;
     };

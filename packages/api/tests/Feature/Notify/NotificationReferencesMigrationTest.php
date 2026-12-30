@@ -158,9 +158,9 @@ final class NotificationReferencesMigrationTest extends WgwDatabaseTestCase
         $taskId = $this->createTask('bob', $listId, 'Milk');
         $this->patchTask('bob', $taskId, ['participants' => ['u:alice' => ['@type' => 'Participant', 'roles' => ['attendee']]]]);
         $this->patchTask('alice', $taskId, ['workflowStatus' => 'completed', 'progress' => 100]);
-        $this->comment('alice', $taskId, 'carol, oat?', ['mentions' => [['id' => 'carol']]])->assertCreated();
-        $entryId = (string) $this->comment('alice', $taskId, 'carol, still oat?', ['mentions' => [['id' => 'carol']]])->assertCreated()->json('id');
-        $this->comment('bob', $taskId, 'no mention here')->assertCreated();
+        $this->comment('alice', $taskId, 'carol, oat?', ['mentions' => [['id' => 'carol']]])->assertSucceeded();
+        $entryId = (string) $this->comment('alice', $taskId, 'carol, still oat?', ['mentions' => [['id' => 'carol']]])->assertSucceeded()->json('id');
+        $this->comment('bob', $taskId, 'no mention here')->assertSucceeded();
 
         $this->assertMigratesLikeNew('alice', $this->row('alice', 'tasks', 'assigned'), ['actorUsername']);
         $this->assertMigratesLikeNew('bob', $this->row('bob', 'tasks', 'status_changed'), ['actorUsername']);
@@ -564,12 +564,12 @@ final class NotificationReferencesMigrationTest extends WgwDatabaseTestCase
 
     private function docComment(string $path, string $suffix, string $as, string $body): void
     {
-        $this->asUser($as)->postJson('/api/v1/files/threads?path='.urlencode($path), [
+        $this->taskThread($as)->createDocThread($path, [
             'id' => self::ID_PREFIX.$suffix,
             'kind' => 'comment',
             'body' => $body,
             'anchorText' => 'Plan',
-        ])->assertCreated();
+        ])->assertSucceeded();
     }
 
     /**

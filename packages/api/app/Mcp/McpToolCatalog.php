@@ -25,6 +25,10 @@ use App\Mcp\Tools\DriveReadTool;
 use App\Mcp\Tools\DriveSearchTool;
 use App\Mcp\Tools\DriveShareTool;
 use App\Mcp\Tools\DriveWriteTool;
+use App\Mcp\Tools\MailboxListTool;
+use App\Mcp\Tools\MailReadTool;
+use App\Mcp\Tools\MailSearchTool;
+use App\Mcp\Tools\MailSendTool;
 use App\Mcp\Tools\MeetChannelListTool;
 use App\Mcp\Tools\MeetChannelWriteTool;
 use App\Mcp\Tools\MeetCreateScheduledTool;
@@ -36,6 +40,10 @@ use App\Mcp\Tools\NotebookWriteTool;
 use App\Mcp\Tools\NotesQueryTool;
 use App\Mcp\Tools\NotesSearchTool;
 use App\Mcp\Tools\NoteWriteTool;
+use App\Mcp\Tools\SheetsReadTool;
+use App\Mcp\Tools\SheetsSearchTool;
+use App\Mcp\Tools\SheetsShareTool;
+use App\Mcp\Tools\SheetsWriteTool;
 use App\Mcp\Tools\TaskListShareTool;
 use App\Mcp\Tools\TaskListWriteTool;
 use App\Mcp\Tools\TasksListTool;
@@ -63,6 +71,10 @@ final class McpToolCatalog
             $tools[] = DocsReadTool::class;
             $tools[] = DocsWriteTool::class;
             $tools[] = DocsShareTool::class;
+            $tools[] = SheetsSearchTool::class;
+            $tools[] = SheetsReadTool::class;
+            $tools[] = SheetsWriteTool::class;
+            $tools[] = SheetsShareTool::class;
         }
         if ((bool) ($cfg[WgwSettings::CALENDAR_ENABLED] ?? true)) {
             $tools[] = CalendarListTool::class;
@@ -93,6 +105,12 @@ final class McpToolCatalog
             $tools[] = NotesQueryTool::class;
             $tools[] = NoteWriteTool::class;
         }
+
+        // Mail has no app switch: a user without a connected mail account simply has no accounts.
+        $tools[] = MailboxListTool::class;
+        $tools[] = MailSearchTool::class;
+        $tools[] = MailReadTool::class;
+        $tools[] = MailSendTool::class;
 
         $tools[] = MeetChannelListTool::class;
         $tools[] = MeetChannelWriteTool::class;

@@ -17,7 +17,7 @@ use Illuminate\Database\Query\JoinClause;
  * Push state of the `DocThread` type (#2286, docs/architecture/jmap-push.md).
  *
  * Docs comment threads live in one hidden VJOURNAL pool per file owner (a user or a Team).
- * An open document pulls `files/threads/changes` when this state moves, instead of polling.
+ * An open document calls `ThreadEntry/queryChanges` when this state moves, instead of polling.
  *
  * A root that is a whole owner tree (`users/<name>`, `groups/<slug>`) can read every thread
  * in that owner's pool, so its part of the state is the pool's sync token. A share root deeper

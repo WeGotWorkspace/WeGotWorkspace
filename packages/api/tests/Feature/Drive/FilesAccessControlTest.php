@@ -4,14 +4,17 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Drive;
 
+use App\Services\Jmap\JmapCapabilities;
 use App\Storage\WgwStorage;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\DriveTestFixtures;
+use Tests\Support\InteractsWithFileNodeStars;
 use Tests\Support\WgwDatabaseTestCase;
 
 final class FilesAccessControlTest extends WgwDatabaseTestCase
 {
     use DriveTestFixtures;
+    use InteractsWithFileNodeStars;
 
     protected function setUp(): void
     {
@@ -97,13 +100,10 @@ final class FilesAccessControlTest extends WgwDatabaseTestCase
      */
     public static function guestFilesRoutesProvider(): iterable
     {
-        yield 'GET context' => ['GET', '/api/v1/files/context', null];
         yield 'GET children' => ['GET', '/api/v1/files/children?path=/users/bob', null];
-        yield 'GET search' => ['GET', '/api/v1/files?search=ab', null];
         yield 'GET content' => ['GET', '/api/v1/files/content?path=/users/bob/x.md', null];
-        yield 'POST star' => ['POST', '/api/v1/files/star?path=/users/bob/x.md', null];
-        yield 'DELETE star' => ['DELETE', '/api/v1/files/star?path=/users/bob/x.md', null];
-        yield 'GET starred' => ['GET', '/api/v1/files/starred', null];
+        // Context, search and stars are JMAP since #3222: the envelope needs the same bearer.
+        yield 'POST jmap' => ['POST', '/api/v1/jmap', ['using' => [JmapCapabilities::CORE], 'methodCalls' => []]];
     }
 
     #[DataProvider('guestFilesRoutesProvider')]
@@ -125,11 +125,7 @@ final class FilesAccessControlTest extends WgwDatabaseTestCase
         $this->createDriveFile($this->userBearerToken(), '/users/bob', 'findme-bob.md');
         $this->createDriveFile($this->carolBearerToken(), '/users/carol', 'findme-carol.md');
 
-        $results = $this->withBearer($this->userBearerToken())
-            ->getJson('/api/v1/files?search=findme');
-
-        $results->assertOk();
-        $names = array_column((array) $results->json('data.files'), 'name');
+        $names = $this->searchNames($this->userBearerToken(), 'findme');
         $this->assertContains('findme-bob.md', $names);
         $this->assertNotContains('findme-carol.md', $names);
     }
@@ -141,22 +137,45 @@ final class FilesAccessControlTest extends WgwDatabaseTestCase
             $this->createDriveFile($token, '/users/bob', 'pagehit-'.$suffix.'.md');
         }
 
-        $names = [];
-        $cursor = null;
+        $ids = [];
+        $position = 0;
         $pages = 0;
         do {
-            $url = '/api/v1/files?search=pagehit&limit=2'.($cursor === null ? '' : '&cursor='.$cursor);
-            $page = $this->withBearer($token)->getJson($url)->assertOk()->json();
-            $this->assertLessThanOrEqual(2, count($page['list']));
-            array_push($names, ...array_column($page['list'], 'name'));
-            $cursor = $page['nextCursor'];
+            $page = $this->starJmap($token, [
+                ['FileNode/query', [
+                    'accountId' => 'bob',
+                    'filter' => ['nodeType' => 'file', 'nameMatch' => '*pagehit*'],
+                    'position' => $position,
+                    'limit' => 2,
+                ], 'q0'],
+            ])->assertOk()->json('methodResponses.0.1');
+            $this->assertLessThanOrEqual(2, count($page['ids']));
+            array_push($ids, ...$page['ids']);
+            $position += 2;
             $pages++;
-        } while ($cursor !== null && $pages < 10);
+        } while ($position < $page['total'] && $pages < 10);
 
         $this->assertSame(3, $pages);
-        $this->assertCount(5, array_unique($names));
+        $this->assertCount(5, array_unique($ids));
+    }
 
-        $this->withBearer($token)->getJson('/api/v1/files?search=pagehit&cursor=garbage')->assertStatus(400);
+    /**
+     * Drive search is FileNode/query on the name since #3222.
+     *
+     * @return list<string>
+     */
+    private function searchNames(string $token, string $text): array
+    {
+        $response = $this->starJmap($token, [
+            ['FileNode/query', ['accountId' => 'bob', 'filter' => ['nodeType' => 'file', 'nameMatch' => '*'.$text.'*']], 'q0'],
+            ['FileNode/get', [
+                'accountId' => 'bob',
+                '#ids' => ['resultOf' => 'q0', 'name' => 'FileNode/query', 'path' => '/ids'],
+                'properties' => ['name'],
+            ], 'g0'],
+        ])->assertOk();
+
+        return array_column((array) $response->json('methodResponses.1.1.list'), 'name');
     }
 
     public function test_notes_directory_is_hidden_from_children_listing(): void

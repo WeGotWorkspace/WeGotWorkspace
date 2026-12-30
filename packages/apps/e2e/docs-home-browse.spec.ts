@@ -9,6 +9,7 @@ import {
   seedDocAtPath,
 } from "./helpers/docs-live";
 import { deleteDriveFile, seedDriveFolder } from "./helpers/drive-seed";
+import { isJmapDownload } from "./helpers/jmap-download";
 
 test.describe("Docs home browse (live app)", () => {
   test("uploaded My Drive .md appears in home list and opens in the editor", async ({ page }) => {
@@ -129,7 +130,8 @@ test.describe("Docs home with more than 80 documents", () => {
       test.setTimeout(180_000);
       const byteReads: string[] = [];
       page.on("request", (request) => {
-        if (request.url().includes("/files/content")) byteReads.push(request.url());
+        const url = request.url();
+        if (url.includes("/files/content") || isJmapDownload(url)) byteReads.push(url);
       });
       await useViewSortedByName(page, view);
       await gotoDocsHome(page);

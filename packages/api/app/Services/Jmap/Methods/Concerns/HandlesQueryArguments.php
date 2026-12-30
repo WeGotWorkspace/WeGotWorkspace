@@ -40,15 +40,16 @@ trait HandlesQueryArguments
      * claiming another sort would silently lie.
      *
      * @param  array<string, mixed>  $args
+     * @param  string  $order  the fixed order, named in the refusal
      */
-    private function rejectQuerySort(array $args): void
+    private function rejectQuerySort(array $args, string $order = 'id'): void
     {
         $sort = $args['sort'] ?? [];
         if (! is_array($sort) || ! array_is_list($sort)) {
             throw new JmapMethodException('invalidArguments', 'sort must be null or an array of comparators.');
         }
         if ($sort !== []) {
-            throw new JmapMethodException('unsupportedSort', 'Sorting is not supported; results are ordered by id.');
+            throw new JmapMethodException('unsupportedSort', 'Sorting is not supported; results are ordered by '.$order.'.');
         }
     }
 

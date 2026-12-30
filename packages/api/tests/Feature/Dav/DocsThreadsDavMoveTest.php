@@ -18,6 +18,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
+use Tests\Support\Threads\ThreadsJmapClient;
+use Tests\Support\Threads\ThreadsOverJmap;
 use Tests\Support\WgwDatabaseTestCase;
 use Tests\Support\WgwInstallFixture;
 use Tests\Support\WgwTestDisks;
@@ -29,6 +31,8 @@ use Tests\Support\WgwTestDisks;
  */
 final class DocsThreadsDavMoveTest extends WgwDatabaseTestCase
 {
+    use ThreadsOverJmap;
+
     private const FROM = '/users/bob/docs/plan.md';
 
     private const TO = '/users/bob/docs/renamed.md';
@@ -252,7 +256,7 @@ final class DocsThreadsDavMoveTest extends WgwDatabaseTestCase
 
     private function createThread(string $path, string $id = self::THREAD): void
     {
-        $this->asBob()->postJson('/api/v1/files/threads?path='.urlencode($path), [
+        $this->asBob()->createDocThread($path, [
             'id' => $id,
             'kind' => 'comment',
             'body' => 'please clarify',
@@ -260,15 +264,15 @@ final class DocsThreadsDavMoveTest extends WgwDatabaseTestCase
             'anchorFrom' => 0,
             'anchorTo' => 4,
             'anchorOccurrence' => 0,
-        ])->assertCreated();
+        ])->assertSucceeded();
     }
 
     private function reply(string $path, string $threadId, string $id): void
     {
-        $this->asBob()->postJson('/api/v1/files/threads/'.$threadId.'/replies?path='.urlencode($path), [
+        $this->asBob()->replyDocThread($path, $threadId, [
             'id' => $id,
             'body' => 'working on it',
-        ])->assertOk();
+        ])->assertSucceeded();
     }
 
     /**
@@ -279,17 +283,17 @@ final class DocsThreadsDavMoveTest extends WgwDatabaseTestCase
     {
         /** @var list<array<string, mixed>> $list */
         $list = $this->asBob()
-            ->getJson('/api/v1/files/threads?path='.urlencode($path))
-            ->assertOk()
+            ->docThreads($path)
+            ->assertSucceeded()
             ->json('list');
         $this->assertSame($expected, array_map(static fn (array $thread): string => (string) $thread['id'], $list), $message);
 
         return $list;
     }
 
-    private function asBob(): self
+    private function asBob(): ThreadsJmapClient
     {
-        return $this->withBearer($this->issueBearerTokenFor('bob'));
+        return $this->threadsAs('bob');
     }
 
     /** @return array{username: string, role: string} */

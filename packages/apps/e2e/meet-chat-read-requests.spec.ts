@@ -10,6 +10,10 @@ import { api, chatMessageId, openUser, OWNER, passwordFor, sleep } from "./helpe
  * - open: a reload of `/meet` after the first visit filled the device copy.
  * - receive: a writer outside the browser posts one message in the open channel.
  *
+ * The channel list pages through `ChatChannel/query` (paging rule #3134): no
+ * `ChatChannel/get` with `ids: null`, at most 100 channels a page.
+ * `WGW_CHAT_READ_REQUESTS_CHANNELS=250` measures many channels.
+ *
  * `WGW_CHAT_READ_REQUESTS_REPORT=1` only prints the counts (used to measure the
  * path before this change); otherwise the counts are asserted.
  */
@@ -21,7 +25,31 @@ const SETTLE_MS = 12_000;
 
 test.use({ storageState: { cookies: [], origins: [] }, actionTimeout: 20_000 });
 
-type Counted = { route: string; chatJmap: boolean };
+type Counted = {
+  route: string;
+  chatJmap: boolean;
+  /** `ChatChannel/get` with `ids: null` in this request. */
+  channelGetAll?: boolean;
+  /** The `limit` of each `ChatChannel/query` in this request. */
+  channelPages?: number[];
+};
+
+type MethodCall = [string, Record<string, unknown>, string];
+
+function channelListCalls(body: string): Pick<Counted, "channelGetAll" | "channelPages"> {
+  let calls: MethodCall[] = [];
+  try {
+    calls = (JSON.parse(body) as { methodCalls?: MethodCall[] }).methodCalls ?? [];
+  } catch {
+    calls = [];
+  }
+  return {
+    channelGetAll: calls.some(([name, args]) => name === "ChatChannel/get" && args.ids === null),
+    channelPages: calls
+      .filter(([name]) => name === "ChatChannel/query")
+      .map(([, args]) => Number(args.limit)),
+  };
+}
 
 function chatRequest(request: Request): Counted | null {
   const url = new URL(request.url());
@@ -31,7 +59,7 @@ function chatRequest(request: Request): Counted | null {
   if (path === "/jmap" && request.method() === "POST") {
     const body = request.postData() ?? "";
     if (/"Chat(Channel|Message)\/(get|changes|query)/.test(body)) {
-      return { route: "POST /jmap (read)", chatJmap: true };
+      return { route: "POST /jmap (read)", chatJmap: true, ...channelListCalls(body) };
     }
     // The read marker of the open channel is a write (`ChatChannel/set`): listed, not a read.
     return /"Chat(Channel|Message)\/set"/.test(body)
@@ -140,6 +168,7 @@ test(`chat reads: open Meet and receive one message (${CHANNELS} channels)`, asy
       firstVisit: tally(firstVisit),
       open: tally(reopen),
       receive: tally(receive),
+      firstVisitChannelPages: firstVisit.flatMap((entry) => entry.channelPages ?? []).length,
     };
     console.log(`[chat-read-requests] ${JSON.stringify(report)}`);
     if (REPORT_ONLY) return;
@@ -152,15 +181,28 @@ test(`chat reads: open Meet and receive one message (${CHANNELS} channels)`, asy
           entry.route !== "GET /chat/dm-people",
       );
     expect(restReads(firstVisit), "REST chat reads on a first visit").toEqual([]);
-    // A snapshot, then every channel's history window in one request.
+    // The snapshot (one channel page per 100), then the history windows (16 channels a
+    // request). The reader also has the Team default channel and a DM.
+    const listed = CHANNELS + 2;
     expect(
       firstVisit.filter((entry) => entry.chatJmap).length,
       "JMAP chat reads on a first visit",
-    ).toBeLessThanOrEqual(2);
+    ).toBeLessThanOrEqual(Math.ceil(listed / 100) + Math.ceil(listed / 16));
     expect(restReads(reopen), "REST chat reads on open").toEqual([]);
     expect(restReads(receive), "REST chat reads on receive").toEqual([]);
     expect(reopen.filter((entry) => entry.chatJmap)).toHaveLength(1);
     expect(receive.filter((entry) => entry.chatJmap)).toHaveLength(1);
+
+    const all = [...firstVisit, ...reopen, ...receive];
+    expect(
+      all.filter((entry) => entry.channelGetAll),
+      "ChatChannel/get with ids null",
+    ).toEqual([]);
+    const pages = firstVisit.flatMap((entry) => entry.channelPages ?? []);
+    expect(pages.length, "channel list pages on the first visit").toBeGreaterThanOrEqual(
+      Math.ceil(CHANNELS / 100),
+    );
+    expect(pages.every((limit) => limit > 0 && limit <= 100)).toBe(true);
   } finally {
     await context?.close();
     for (const id of channelIds) await api(writer, "DELETE", `/chat/channels/${id}`);

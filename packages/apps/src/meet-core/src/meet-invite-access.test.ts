@@ -17,7 +17,11 @@ function io(overrides: Partial<MeetInviteAccessIo> = {}): MeetInviteAccessIo {
   return {
     hasSession: async () => false,
     getChannel: async () => null,
-    listChannels: async () => CHANNELS,
+    // The server's `room` filter, over the fixture channels.
+    findChannelForRoom: async (room) => {
+      const id = meetInviteChannelIdForRoom(CHANNELS, room);
+      return CHANNELS.find((row) => row.id === id) ?? null;
+    },
     ...overrides,
   };
 }
@@ -109,6 +113,34 @@ describe("resolveMeetInviteDestination", () => {
       io({ hasSession: async () => true }),
     );
     expect(result).toEqual({ access: "member", channelId: "chat-standup", kind: "meeting" });
+  });
+
+  it("asks for the room's one channel, not the channel list", async () => {
+    const findChannelForRoom = vi.fn(async () => CHANNELS[1]!);
+    const result = await resolveMeetInviteDestination(
+      { room: "H8Y8-EWP6-AL8N" },
+      io({ hasSession: async () => true, findChannelForRoom }),
+    );
+    expect(findChannelForRoom).toHaveBeenCalledWith("H8Y8-EWP6-AL8N");
+    expect(result).toEqual({ access: "member", channelId: "chat-standup", kind: "meeting" });
+  });
+
+  it("ignores a channel that does not belong to the room, and a failed lookup", async () => {
+    const stray = await resolveMeetInviteDestination(
+      { room: "aaaa-bbbb-cccc" },
+      io({ hasSession: async () => true, findChannelForRoom: async () => CHANNELS[0]! }),
+    );
+    expect(stray).toEqual({ access: "member", channelId: null });
+    const failed = await resolveMeetInviteDestination(
+      { room: "h8y8-ewp6-al8n" },
+      io({
+        hasSession: async () => true,
+        findChannelForRoom: async () => {
+          throw new Error("offline");
+        },
+      }),
+    );
+    expect(failed).toEqual({ access: "member", channelId: null });
   });
 
   it("keeps a signed-in visitor in the Meet workspace for an ad-hoc meeting room", async () => {

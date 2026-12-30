@@ -97,10 +97,14 @@ export function queuedEmail(
   };
 }
 
-/** The body of a queued draft, so the composer opens it again with what was written. */
+/**
+ * The body of a queued draft, so the composer opens it again with what was written; also of a
+ * queued send, so a reply that waits in the conversation shows its text, not placeholder lines.
+ */
 export function queuedDraftBody(write: PendingMailWrite): [string, MailBodyView] | null {
   const { payload } = write;
-  if (payload.kind !== "draft" || payload.discard) return null;
+  if (payload.kind !== "draft" && payload.kind !== "send") return null;
+  if (payload.kind === "draft" && payload.discard) return null;
   const { input } = payload;
   const view = {
     body: textParagraphs(input.text),

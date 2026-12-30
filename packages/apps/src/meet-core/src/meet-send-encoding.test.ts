@@ -505,3 +505,57 @@ describe("direct send budget (#2839)", () => {
     expect(enc?.maxFramerate).toBeLessThanOrEqual(10);
   });
 });
+
+describe("encode cap (#3023)", () => {
+  const prefs = { lowData: false, screenMode: "text" as const, screenTrackId: null };
+  const pinned = { on: true as const, w: 1280, h: 720, dpr: 2, feat: true };
+
+  it("holds a pinned link within the cap and leaves a link without a hint as today", async () => {
+    const camera = { kind: "video", id: "cam", enabled: true, contentHint: "" };
+    const [a, b] = [sender(camera), sender(camera)];
+    const [linkA, linkB] = [connection(false, a), connection(false, b)];
+    const hints: MeetViewHints = new Map([["A", { pc: linkA.pc, view: pinned }]]);
+    await applyLinks(
+      [
+        { remoteId: "A", pc: linkA.pc },
+        { remoteId: "B", pc: linkB.pc },
+      ],
+      9,
+      limits,
+      prefs,
+      true,
+      hints,
+      { paused: new Set(), uplift: new Map(), encodeCap: { height: 270, fps: 12 } },
+    );
+    expect(a.setParameters.mock.calls.at(-1)?.[0].encodings?.[0]).toMatchObject({
+      maxBitrate: 250_000,
+      maxFramerate: 12,
+      scaleResolutionDownBy: 720 / 270,
+    });
+    // No hint: today's profile for 9 peers (360p, 24 fps), whatever the cap.
+    expect(b.setParameters.mock.calls.at(-1)?.[0].encodings?.[0]).toMatchObject({
+      maxBitrate: VIDEO_PROFILE_SPECS.p360.maxBitrate,
+      maxFramerate: VIEW_HINT_TUNING.fpsLarge,
+    });
+  });
+
+  it("never raises a link above the admin ceiling", async () => {
+    const camera = { kind: "video", id: "cam", enabled: true, contentHint: "" };
+    const a = sender(camera);
+    const linkA = connection(false, a);
+    const hints: MeetViewHints = new Map([["A", { pc: linkA.pc, view: pinned }]]);
+    await applyLinks(
+      [{ remoteId: "A", pc: linkA.pc }],
+      9,
+      { maxVideoProfile: "p180", maxVideoProfileRelay: "p180" },
+      prefs,
+      true,
+      hints,
+      { paused: new Set(), uplift: new Map(), encodeCap: { height: 540, fps: 15 } },
+    );
+    expect(a.setParameters.mock.calls.at(-1)?.[0].encodings?.[0]).toMatchObject({
+      maxBitrate: 120_000,
+      maxFramerate: 15,
+    });
+  });
+});
