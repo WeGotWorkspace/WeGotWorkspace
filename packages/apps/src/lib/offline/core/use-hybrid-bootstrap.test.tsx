@@ -85,6 +85,29 @@ describe("useHybridBootstrap", () => {
     expect(result.current.complete).toBe(true);
   });
 
+  it("shows the failure when the full load rejects after the first paint", async () => {
+    const first = { from: "page-1" };
+    let report!: (partial: typeof first) => void;
+    let rejectLive!: (error: Error) => void;
+    const load = (onProgress?: (partial: typeof first) => void) => {
+      report = onProgress!;
+      return new Promise<typeof first>((_, reject) => {
+        rejectLive = reject;
+      });
+    };
+    const readCache = () => Promise.resolve(null);
+    const { result } = renderHook(() => useHybridBootstrap({ load, readCache }));
+    await waitFor(() => expect(report).toEqual(expect.any(Function)));
+    report(first);
+    await waitFor(() => expect(result.current.phase).toBe("ready"));
+
+    rejectLive(new Error("rest failed"));
+    await waitFor(() => expect(result.current.phase).toBe("error"));
+    expect(result.current.error?.message).toBe("rest failed");
+    expect(result.current.complete).toBe(false);
+    expect(result.current.data).toEqual(first);
+  });
+
   it("loads live data when readCache never settles", async () => {
     const live = { from: "live" };
     const load = vi.fn(() => Promise.resolve(live));
@@ -111,5 +134,36 @@ describe("useHybridBootstrap", () => {
     expect(result.current.data).toEqual(live);
     expect(result.current.complete).toBe(true);
     expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps unchanged rows when a patch lands the same data again (#3270)", async () => {
+    type Boot = { rows: { id: string; name: string }[] };
+    const cached: Boot = {
+      rows: [
+        { id: "a", name: "A" },
+        { id: "b", name: "B" },
+      ],
+    };
+    const load = () => new Promise<Boot>(() => undefined);
+    const readCache = () => Promise.resolve(cached);
+    const { result } = renderHook(() => useHybridBootstrap<Boot>({ load, readCache }));
+    await waitFor(() => expect(result.current.data).toBe(cached));
+
+    result.current.patchBootstrap(() => ({
+      rows: [
+        { id: "a", name: "A" },
+        { id: "b", name: "B" },
+      ],
+    }));
+    await waitFor(() => expect(result.current.data).toBe(cached));
+
+    result.current.patchBootstrap(() => ({
+      rows: [
+        { id: "a", name: "A" },
+        { id: "b", name: "B2" },
+      ],
+    }));
+    await waitFor(() => expect(result.current.data?.rows[1]?.name).toBe("B2"));
+    expect(result.current.data?.rows[0]).toBe(cached.rows[0]);
   });
 });

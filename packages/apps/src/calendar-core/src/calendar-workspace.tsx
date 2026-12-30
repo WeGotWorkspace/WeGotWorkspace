@@ -14,7 +14,6 @@ import { useTeamAvailability } from "@/calendar-core/src/use-team-availability";
 import { useAppToast } from "@/hooks/use-app-toast";
 import { useCalendarInvitationToasts } from "@/calendar-core/src/use-calendar-invitation-toasts";
 import { useLinkedEventOpen } from "@/calendar-core/src/use-linked-event-open";
-import { TooltipProvider } from "@/ui/tooltip";
 import { WorkspaceAppLayout } from "@/workspace-shell/src/workspace-app-layout";
 import { WorkspaceApp } from "@/workspace-app/src/workspace-app";
 import { ActionBar } from "@/action-bar/src/action-bar";
@@ -25,7 +24,7 @@ import { CalendarWorkspaceHeader } from "@/calendar-core/src/calendar-workspace-
 import { CalendarWorkspaceSidebar } from "@/calendar-core/src/calendar-workspace-sidebar";
 import { CalendarSearchResultsList } from "@/calendar-core/src/calendar-search-results";
 import {
-  calendarListRows,
+  useCalendarListRows,
   useCalendarListSelection,
 } from "@/calendar-core/src/use-calendar-list-selection";
 import { useCalendarListDetail } from "@/calendar-core/src/use-calendar-list-detail";
@@ -42,6 +41,7 @@ import { CalendarInvitationsPanel } from "@/calendar-core/src/calendar-invitatio
 import { CalendarInvitationsTrigger } from "@/calendar-core/src/calendar-invitations-trigger";
 import { linkOpen, useCalendarInvitations } from "@/calendar-core/src/use-calendar-invitations";
 import { useCalendarContactInvitees } from "@/calendar-core/src/use-calendar-contact-invitees";
+import { CalendarWorkspaceProviders } from "@/calendar-core/src/calendar-workspace-providers";
 import { CalendarCalendarDialog } from "@/calendar-core/src/calendar-calendar-dialog";
 import { CalendarImportDialog } from "@/calendar-core/src/calendar-import-dialog";
 import { ICS_FILE_ACCEPT, icsFileFromList } from "@/calendar-core/src/calendar-ics-import";
@@ -227,8 +227,8 @@ export function CalendarWorkspace({
     onError: invitationToasts.handleInvitationError,
     onSchedulingConflict: invitationToasts.handleSchedulingConflict,
   });
+  // Cached cards stay out of this state: a sync page renders the picker and overlay (#3270).
   const contacts = useCalendarContactInvitees(session.user.username);
-  const { cards: contactCards, refreshCards } = contacts;
   const inviteeNotifications = useMemo(
     () =>
       filterInviteeNotifications(invitations.notifications, [
@@ -293,13 +293,6 @@ export function CalendarWorkspace({
   const icsFileInputRef = useRef<HTMLInputElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
-  useWorkspaceListKeyboardShortcuts({
-    searchInputRef,
-    selectedCount: 0,
-    onRequestDeleteSelection: () => {},
-    onUndoQueuedAction: undoLatest,
-    listNavigationEnabled: false,
-  });
   const [eventPreview, setEventPreview] = useState<{
     model: CalendarEventPreviewModel;
     origin?: CalendarEventSelectionOrigin;
@@ -712,13 +705,10 @@ export function CalendarWorkspace({
     [dateRange, listEvents, listLayout, surfaceDisplay.timezone, visibleCalendarIds],
   );
   const activeEventKey = liveEventPreview ? eventPreviewOccurrenceKey(liveEventPreview) : undefined;
-  const listRows = useMemo(
-    () => calendarListRows(periodDays, searching ? searchResults : null),
-    [periodDays, searchResults, searching],
-  );
+  const listRows = useCalendarListRows(periodDays, searching ? searchResults : null);
   const listSelection = useCalendarListSelection({
     L,
-    rows: listRows,
+    rows: listRows.rows,
     resetKey: `${presentation}|${view}|${anchor}|${searching ? searchQuery : ""}`,
     activeKey: activeEventKey ?? "",
     calendars,
@@ -729,6 +719,13 @@ export function CalendarWorkspace({
     moveEvents: (keys, calendarId) => moveCalendarEvents(keys, calendarId, editor),
   });
   const multiSelected = listLayout && listSelection.multiSelected;
+  useWorkspaceListKeyboardShortcuts({
+    searchInputRef,
+    selectedCount: 0,
+    onRequestDeleteSelection: () => {},
+    onUndoQueuedAction: undoLatest,
+    onNavigateList: listLayout ? listSelection.navigateListByKeyboard : undefined,
+  });
 
   const sidebarEl = (
     <CalendarWorkspaceSidebar
@@ -851,6 +848,7 @@ export function CalendarWorkspace({
       labels={L}
       locale={locale}
       selection={listSelection.selection}
+      onPaintedKeysChange={listRows.onPaintedKeysChange}
     />
   ) : (
     <CalendarEventList
@@ -897,8 +895,6 @@ export function CalendarWorkspace({
     onJoinMeeting,
   };
   const contactProps = {
-    contactCards,
-    onRefreshContactCards: refreshCards,
     canSubmitEmail: invitations.canSubmitEmail,
   };
   /** An RSVP answers the event's invitation (its id), or the event itself without one. */
@@ -1038,7 +1034,7 @@ export function CalendarWorkspace({
   );
 
   return (
-    <TooltipProvider delayDuration={300}>
+    <CalendarWorkspaceProviders contacts={contacts}>
       {listLayout ? (
         <WorkspaceApp
           ref={listWorkspaceRef}
@@ -1139,8 +1135,6 @@ export function CalendarWorkspace({
           onClose={closeEditor}
           onSave={saveEditor}
           invitees={invitations.invitees}
-          contactCards={contactCards}
-          onRefreshContactCards={refreshCards}
           canSubmitEmail={invitations.canSubmitEmail}
           noTeam={attendeePickerNoTeam}
           sessionEmail={sessionEmail}
@@ -1215,6 +1209,6 @@ export function CalendarWorkspace({
         />
       ) : null}
       <CalendarRecurrenceScopeDialog dialog={recurrenceScopeDialog} labels={L} />
-    </TooltipProvider>
+    </CalendarWorkspaceProviders>
   );
 }

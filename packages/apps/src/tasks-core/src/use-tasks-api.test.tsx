@@ -29,11 +29,13 @@ vi.mock("@/lib/live/use-hybrid-bootstrap", () => ({
     load: vi.fn(),
     successVersion: 1,
     patchBootstrap: mockPatchBootstrap,
+    complete: true,
   }),
 }));
 
 vi.mock("@/lib/offline/tasks/tasks-hybrid-operations", () => ({
-  createHybridTasksOperations: vi.fn(),
+  // The real one always returns operations; the hook wraps them to see writes during a load.
+  createHybridTasksOperations: vi.fn(() => ({})),
   getTasksSyncRunner: () => ({ flush: mockFlush }),
 }));
 

@@ -26,9 +26,16 @@ export type VersionCheckpointBaseRow = {
   /** FileNode id the checkpoints are uploaded for. Null until known. */
   nodeId: string | null;
   baseVersionId: string;
-  /** sha256 of `text` as this browser stored it, never the server's hash. */
+  /** sha256 of `text` as this browser stored it, never the server's hash. Empty while `sidecar` is set. */
   baseSha256: string;
+  /** Empty while `sidecar` is set. */
   text: string;
+  /**
+   * A `latest` base from background body sync (#3307): the sidecar update as it
+   * came in. Its text is computed when a checkpoint first needs it, never during
+   * the sync; then the row is written again with `text` and without `sidecar`.
+   */
+  sidecar?: Uint8Array;
   /** When the row was written (ms). */
   createdAt: number;
   /** A collab save landed after this run: it takes no more checkpoints. */

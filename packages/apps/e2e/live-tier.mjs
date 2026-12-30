@@ -248,6 +248,8 @@ export const liveTierSpecs = [
   "tasks-ics-import",
   "tasks-inbound-sync",
   "tasks-list-pages",
+  "tasks-list-progressive-off",
+  "tasks-list-progressive-write",
   "tasks-list-windowed",
   "tasks-live-text",
   "tasks-orphan-save",

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { readBrowserOnline } from "@/lib/offline/core/browser-online";
 import { guardOfflineCacheStep } from "@/lib/offline/core/offline-cache-guard";
+import { shareUnchanged } from "@/lib/offline/core/stable-rows";
 
 type HybridPhase = "loading" | "ready" | "error";
 
@@ -21,23 +22,40 @@ export function useHybridBootstrap<T>({
    * the first online visit, #2100) from a load failure.
    */
   const [error, setError] = useState<Error | null>(null);
-  const [data, setData] = useState<T | null>(null);
+  const [data, setRawData] = useState<T | null>(null);
+  /**
+   * Every landed snapshot (a progress page, a cache re-read, a refresh) keeps the
+   * identity of the rows that did not change, and the whole value when nothing did,
+   * so a background sync page re-renders only the rows it changed (#3270).
+   */
+  const setData = useCallback((next: T | null | ((prev: T | null) => T | null)) => {
+    setRawData((prev) => {
+      const value = typeof next === "function" ? (next as (p: T | null) => T | null)(prev) : next;
+      return value === null ? null : shareUnchanged(prev as T, value);
+    });
+  }, []);
   const [successVersion, setSuccessVersion] = useState(0);
   /** Finished snapshot. Progressive pages paint while this stays false. */
   const [complete, setComplete] = useState(false);
 
-  const applySuccess = useCallback((next: T) => {
-    setData(next);
-    setPhase("ready");
-    setError(null);
-    setSuccessVersion((v) => v + 1);
-  }, []);
+  const applySuccess = useCallback(
+    (next: T) => {
+      setData(next);
+      setPhase("ready");
+      setError(null);
+      setSuccessVersion((v) => v + 1);
+    },
+    [setData],
+  );
 
-  const publishInPlace = useCallback((next: T) => {
-    setData(next);
-    setPhase("ready");
-    setError(null);
-  }, []);
+  const publishInPlace = useCallback(
+    (next: T) => {
+      setData(next);
+      setPhase("ready");
+      setError(null);
+    },
+    [setData],
+  );
 
   const run = useCallback(() => {
     setPhase("loading");
@@ -59,12 +77,19 @@ export function useHybridBootstrap<T>({
         setComplete(true);
       })
       .catch((e: unknown) => {
+        if (painted) {
+          // The rest of the load failed: the partial view must not pass as complete, and
+          // there may be no cache for the poll to rebuild it from. The list stays; retry reloads.
+          setError(e instanceof Error ? e : new Error(String(e)));
+          setPhase("error");
+          return;
+        }
         setData(null);
         setError(e instanceof Error ? e : new Error(String(e)));
         setPhase("error");
         setComplete(false);
       });
-  }, [applySuccess, load, publishInPlace]);
+  }, [applySuccess, load, publishInPlace, setData]);
 
   useEffect(() => {
     let cancelled = false;
@@ -93,11 +118,14 @@ export function useHybridBootstrap<T>({
     return () => {
       cancelled = true;
     };
-  }, [applySuccess, cacheTimeoutMs, load, readCache, run]);
+  }, [applySuccess, cacheTimeoutMs, load, readCache, run, setData]);
 
-  const patchBootstrap = useCallback((updater: (prev: T | null) => T | null) => {
-    setData(updater);
-  }, []);
+  const patchBootstrap = useCallback(
+    (updater: (prev: T | null) => T | null) => {
+      setData(updater);
+    },
+    [setData],
+  );
 
   return { phase, error, data, load: run, successVersion, patchBootstrap, complete };
 }

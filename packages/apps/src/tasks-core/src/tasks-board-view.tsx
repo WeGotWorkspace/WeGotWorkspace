@@ -17,8 +17,7 @@ import {
   TasksBoardQuickViewFooter,
 } from "@/tasks-core/src/tasks-board-quick-view";
 import type { TasksBoardQuickAdd } from "@/tasks-core/src/tasks-board-column";
-import { TasksDetailView } from "@/tasks-core/src/tasks-detail-view";
-import { TasksThreadSection } from "@/tasks-core/src/tasks-thread-section";
+import { LazyTasksDetailView, LazyTasksThreadSection } from "@/tasks-core/src/tasks-detail-lazy";
 import type { TasksDetailViewProps } from "@/tasks-core/src/tasks-detail-view";
 
 export type TasksBoardViewProps = {
@@ -132,7 +131,7 @@ export function TasksBoardView({
   const renderDetail = (task: Task, footer: ReactNode) => {
     const subtasks = subtasksUiFor?.(task, openSubtask);
     return (
-      <TasksDetailView
+      <LazyTasksDetailView
         key={task.id}
         task={task}
         L={L}
@@ -209,7 +208,7 @@ export function TasksBoardView({
         {detailTask
           ? renderDetail(
               detailTask,
-              <TasksThreadSection
+              <LazyTasksThreadSection
                 key={`${detailTask.id}:${detailTask.taskListId}`}
                 task={detailTask}
                 canPost={writable(detailTask)}
