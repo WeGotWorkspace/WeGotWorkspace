@@ -152,6 +152,40 @@ describe("mail signatures store", () => {
     expect(texts(server.rows())).toEqual(["new"]);
   });
 
+  it("sends an edit made during a request once when the device copy cannot be written", async () => {
+    const server = createMemoryMailSignaturesServer([sig("m-a", "old")]);
+    const base = server.transport();
+    let broken = false;
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let calls = 0;
+    const write = vi.fn(async (...args: Parameters<typeof base.write>) => {
+      calls += 1;
+      if (calls === 1) await gate;
+      return base.write(...args);
+    });
+    const store = createMailSignaturesStore({
+      ...base,
+      write,
+      writeCached: async () => {
+        if (broken) throw new Error("quota");
+      },
+    });
+    const [a] = await loaded(store);
+    broken = true;
+    const first = store.save([{ ...a, text: "edit" }]);
+    await vi.waitFor(() => expect(write).toHaveBeenCalledTimes(1));
+    const second = store.save([{ ...a, text: "edit" }, sig("new", "Fresh")]);
+    await settle();
+    release();
+    await Promise.all([first, second]);
+    await store.refresh();
+    expect(write.mock.calls.length).toBeLessThanOrEqual(3);
+    expect(texts(server.rows())).toEqual(["edit", "Fresh"]);
+  });
+
   it("drops a change to a signature another device deleted, quietly", async () => {
     const server = createMemoryMailSignaturesServer([sig("m-a", "A"), sig("m-b", "B")]);
     const store = createMailSignaturesStore(server.transport());

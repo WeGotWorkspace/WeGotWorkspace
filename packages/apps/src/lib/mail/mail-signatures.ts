@@ -243,8 +243,8 @@ export function createMailSignaturesStore(
   let inflight: MailSignatureOp[] = [];
   /** Changes made in this tab that the device copy does not have yet. */
   let local: MailSignatureOp[] = [];
-  /** Changes moved out of `local` into `pending` that the device copy does not hold yet. */
-  let unsaved: MailSignatureOp[] = [];
+  /** The last write of the device copy failed: memory is the truth until one succeeds. */
+  let storeFailed = false;
   let state: MailSignaturesState = {
     signatures: [],
     loaded: false,
@@ -308,24 +308,22 @@ export function createMailSignaturesStore(
     } catch {
       disk = undefined;
     }
-    if (disk !== undefined) {
+    if (disk !== undefined && !storeFailed) {
       if (disk && !state.synced) server = disk.server;
       pending = disk ? [...disk.pending] : [];
       failed = disk ? [...disk.failed] : [];
     }
     const mine = local;
     local = [];
-    unsaved = mine;
     queue(mine, false);
   };
   const store = async () => {
     try {
       await transport.writeCached?.({ server, pending, failed });
-      unsaved = [];
+      storeFailed = false;
     } catch {
-      // Not on the device yet: the next step replays these over the device copy.
-      local = [...unsaved, ...local];
-      unsaved = [];
+      // Not on the device yet: `adopt` keeps memory over the device copy until a write succeeds.
+      storeFailed = true;
     }
   };
   /** Keeps this tab's changes in the device copy without dropping another tab's. */
@@ -358,7 +356,6 @@ export function createMailSignaturesStore(
       pending = sent;
       const mine = local;
       local = [];
-      unsaved = [...unsaved, ...mine];
       queue(mine, false);
       publish();
       await store();
@@ -388,7 +385,6 @@ export function createMailSignaturesStore(
     const later = local.map((op) => withId(op, result.created));
     local = [];
     pending = [];
-    unsaved = later;
     queue(later, false);
     publish();
     await store();
