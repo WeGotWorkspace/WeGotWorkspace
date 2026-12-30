@@ -98,15 +98,20 @@ export function startShellFillNudges(
       if (!status?.done) return;
       done = true;
       if (interval !== null) page.clearInterval(interval);
+      interval = null;
     });
   };
   page.setTimeout(() => {
     nudge();
-    if (!done) interval = page.setInterval(nudge, SHELL_FILL_NUDGE.everyMs);
+    if (!done && interval === null) interval = page.setInterval(nudge, SHELL_FILL_NUDGE.everyMs);
   }, SHELL_FILL_NUDGE.firstDelayMs);
-  // A first visit gets its worker after load: nudge once it takes control.
+  // A first visit gets its worker after load, and an update brings a new worker whose
+  // chunks are not cached yet: nudge as soon as it takes control (the page's own files
+  // are stored at once; the rest follows at the pace).
   container.addEventListener("controllerchange", () => {
-    page.setTimeout(nudge, SHELL_FILL_NUDGE.firstDelayMs);
+    done = false;
+    nudge();
+    if (interval === null) interval = page.setInterval(nudge, SHELL_FILL_NUDGE.everyMs);
   });
   page.addEventListener("online", nudge);
 }

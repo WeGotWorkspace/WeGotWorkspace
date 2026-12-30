@@ -95,6 +95,8 @@ test.describe("Tasks progressive load with writes", () => {
       const renamedA = `A renamed ${RUN}`;
       expect((await patchTask(inB.id, { title: renamedB })).status).toBe(200);
       expect((await patchTask(inA.id, { title: renamedA })).status).toBe(200);
+      // The writes landed while the rest was still loading.
+      await expect(refresh).toBeDisabled();
 
       await expect(rows).toHaveAttribute("data-workspace-list-rows", String(TASK_COUNT), {
         timeout: 90_000,

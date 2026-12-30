@@ -91,7 +91,7 @@ export function useTasksAPI(source?: TasksApiSource, options?: UseTasksAPIOption
   const runBootstrap = useCallback(
     (onProgress?: (partial: TasksAppBootstrap) => void) => {
       editedDuringLoad.current = false;
-      return resolvedSource.loadBootstrap(
+      const loaded = resolvedSource.loadBootstrap(
         onProgress
           ? {
               firstListId,
@@ -100,6 +100,13 @@ export function useTasksAPI(source?: TasksApiSource, options?: UseTasksAPIOption
               },
             }
           : undefined,
+      );
+      if (!onProgress) return loaded;
+      // The snapshot was read before the edit and the inbound pull does nothing when
+      // storage is off, so the final result would put the old copy back. Read again
+      // (the edit has landed by then, in every storage mode).
+      return loaded.then((result) =>
+        editedDuringLoad.current ? resolvedSource.loadBootstrap() : result,
       );
     },
     [resolvedSource, firstListId],
@@ -235,6 +242,7 @@ export function useTasksAPI(source?: TasksApiSource, options?: UseTasksAPIOption
     listLoading: phase === "loading",
     // The refresh control spins while the other lists load, as on a reconnect.
     listRefreshing: listRefreshing || reconnectSyncing || loadingRest,
+    loadingRest,
     refreshList,
     session: data?.session ?? mockWorkspaceSession,
     data: data?.data ?? placeholderData,

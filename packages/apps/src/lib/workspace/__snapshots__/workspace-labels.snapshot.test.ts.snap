@@ -4172,6 +4172,7 @@ exports[`workspace label snapshot > resolved labels match the snapshot: tasks 1`
   ],
   "tasksDisabledMessage": "Tasks are disabled for this workspace.",
   "tasksDisabledTitle": "Tasks unavailable",
+  "tasksLoading": "Loading tasks…",
   "toastCompleteUndone": "Completion undone.",
   "toastDeleteUndone": "Deletion undone.",
   "toastListDeleted": "List deleted",

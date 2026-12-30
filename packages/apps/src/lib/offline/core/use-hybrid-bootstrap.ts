@@ -78,8 +78,10 @@ export function useHybridBootstrap<T>({
       })
       .catch((e: unknown) => {
         if (painted) {
-          // The list the user is working in stays; the poll or a refresh recovers the rest.
-          setComplete(true);
+          // The rest of the load failed: the partial view must not pass as complete, and
+          // there may be no cache for the poll to rebuild it from. The list stays; retry reloads.
+          setError(e instanceof Error ? e : new Error(String(e)));
+          setPhase("error");
           return;
         }
         setData(null);

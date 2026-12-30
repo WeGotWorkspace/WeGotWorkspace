@@ -66,4 +66,42 @@ describe("useTasksAPI on a cold load (#3271)", () => {
     await act(async () => finish());
     expect(seen).toHaveLength(1);
   });
+  it("tells the views apart from empty ones while the other lists load", async () => {
+    const { source, finish } = slowSource();
+    const { result } = renderHook(() => useTasksAPI(source, { firstListId: listId }));
+    await waitFor(() => expect(result.current.phase).toBe("ready"));
+    expect(result.current.loadingRest).toBe(true);
+    await act(async () => finish());
+    expect(result.current.loadingRest).toBe(false);
+  });
+
+  it("reads again when a task was edited during the load", async () => {
+    const edited: TasksAppBootstrap = {
+      ...full,
+      data: { ...full.data, tasks: full.data.tasks.slice(1) },
+    };
+    let calls = 0;
+    let finish: () => void = () => {};
+    let operations: ReturnType<TasksApiSource["createOperations"]>;
+    const source: TasksApiSource = {
+      loadBootstrap: (options) => {
+        calls += 1;
+        if (calls > 1) return Promise.resolve(edited);
+        options?.onProgress?.(partial);
+        return new Promise((resolve) => (finish = () => resolve(full)));
+      },
+      createOperations: () => {
+        operations = { deleteTask: vi.fn(() => Promise.resolve()) } as never;
+        return operations;
+      },
+    };
+    const { result } = renderHook(() => useTasksAPI(source, { firstListId: listId }));
+    await waitFor(() => expect(result.current.phase).toBe("ready"));
+    await act(async () => {
+      await result.current.operations?.deleteTask?.("x");
+    });
+    await act(async () => finish());
+    await waitFor(() => expect(result.current.data.tasks).toHaveLength(edited.data.tasks.length));
+    expect(calls).toBe(2);
+  });
 });

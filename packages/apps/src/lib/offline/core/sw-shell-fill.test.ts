@@ -161,6 +161,17 @@ describe("ShellFill order and state", () => {
     expect(sent).toHaveLength(ENTRIES.length - 2);
   });
 
+  it("stores what the page loaded at once, without the quiet wait or the pace", async () => {
+    const { fill, sent } = harness();
+    fill.noteAppRequest();
+    const run = fill.start([ENTRIES[20].url, ENTRIES[1].url]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sent).toEqual(expect.arrayContaining([ENTRIES[20].url, ENTRIES[1].url]));
+    expect(sent).toHaveLength(2);
+    await runUntilSettled(run);
+    expect(new Set(sent).size).toBe(sent.length);
+  });
+
   it("joins the run that is going instead of starting a second one", async () => {
     const { fill } = harness();
     const first = fill.start();

@@ -190,8 +190,9 @@ export class ShellFill {
 
   /**
    * Start a run, or join the one going. `first` lists URLs the page already
-   * loaded: they come first (usually straight from the HTTP cache), so the
-   * page that started the fill opens offline soonest.
+   * loaded: they are stored at once and unpaced (a first visit loaded them
+   * before any worker took control, so nothing else would cache them), so the
+   * page that started the fill opens offline right away.
    */
   start(first: readonly string[] = []): Promise<void> {
     this.running ??= this.run(first).finally(() => {
@@ -225,12 +226,45 @@ export class ShellFill {
     }
     this.state = "waiting";
     const stop = { reason: null as ShellFillState | null };
+    await this.storeLoaded(queue, first, stop);
+    if (queue.length === 0 || stop.reason !== null) {
+      const status = await this.status();
+      if (!status.done) this.state = stop.reason ?? "waiting";
+      return;
+    }
     const lanes = Array.from({ length: Math.max(1, this.pace.concurrency) }, (_, lane) =>
       this.lane(lane, queue, deadline, stop),
     );
     await Promise.all(lanes);
     const status = await this.status();
     if (!status.done) this.state = stop.reason ?? "waiting";
+  }
+
+  /** Store the entries the page loaded, a few at a time and without the pace; they leave `queue`. */
+  private async storeLoaded(
+    queue: ShellFillEntry[],
+    first: readonly string[],
+    stop: { reason: ShellFillState | null },
+  ): Promise<void> {
+    const early = new Set(first);
+    const now = queue.filter((entry) => early.has(entry.url));
+    if (now.length === 0 || !this.deps.isOnline()) return;
+    const batch = 6;
+    for (let at = 0; at < now.length && stop.reason === null; at += batch) {
+      await Promise.all(
+        now.slice(at, at + batch).map(async (entry) => {
+          this.fetched += 1;
+          try {
+            const result = await this.deps.fetchAndStore(entry);
+            if (result === "busy") return;
+            if (result === "missing") this.missing.add(entry.cacheKey);
+            queue.splice(queue.indexOf(entry), 1);
+          } catch {
+            stop.reason ??= "offline";
+          }
+        }),
+      );
+    }
   }
 
   private async pending(first: readonly string[]): Promise<ShellFillEntry[]> {

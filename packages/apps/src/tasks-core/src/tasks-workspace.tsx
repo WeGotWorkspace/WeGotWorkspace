@@ -142,6 +142,7 @@ export function TasksWorkspace({
   labels,
   operations,
   listRefreshing = false,
+  loadingRest = false,
   bootstrapRevision = 0,
   onRefreshList,
   onLogout,
@@ -448,6 +449,7 @@ export function TasksWorkspace({
         list={(c) =>
           TasksListPanel({
             L,
+            loadingRest,
             sidebarOpen: c.sidebarOpen,
             onToggleSidebar: c.toggleSidebar,
             viewLabel,

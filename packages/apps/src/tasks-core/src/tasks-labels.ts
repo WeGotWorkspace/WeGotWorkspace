@@ -225,6 +225,8 @@ export type TasksUILabels = {
   assigneePeople: (count: number) => string;
   assigneeSearch: string;
   assigneeLoading: string;
+  /** Shown in place of the empty label while the other lists are still loading. */
+  tasksLoading: string;
   assigneeLoadFailed: string;
   assigneeConnect: string;
   assigneeNoMatches: string;
@@ -499,6 +501,7 @@ export const defaultTasksLabels: TasksUILabels = {
   assigneePeople: (count) => `${count} people`,
   assigneeSearch: "Search people",
   assigneeLoading: "Loading people…",
+  tasksLoading: "Loading tasks…",
   assigneeLoadFailed: "Couldn't load people",
   assigneeConnect: "Connect to load people",
   assigneeNoMatches: "No one found",

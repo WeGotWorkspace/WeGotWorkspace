@@ -76,6 +76,7 @@ export function TasksApp({ apiSource }: TasksAppProps = {}) {
     successVersion,
     bootstrapRevision,
     listRefreshing,
+    loadingRest,
     refreshList,
     data,
     session,
@@ -253,6 +254,7 @@ export function TasksApp({ apiSource }: TasksAppProps = {}) {
               session={session}
               operations={operations}
               listRefreshing={listRefreshing}
+              loadingRest={loadingRest}
               bootstrapRevision={bootstrapRevision}
               onRefreshList={refreshList}
               initialView={initialView}

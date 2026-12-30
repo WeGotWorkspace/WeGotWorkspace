@@ -85,6 +85,29 @@ describe("useHybridBootstrap", () => {
     expect(result.current.complete).toBe(true);
   });
 
+  it("shows the failure when the full load rejects after the first paint", async () => {
+    const first = { from: "page-1" };
+    let report!: (partial: typeof first) => void;
+    let rejectLive!: (error: Error) => void;
+    const load = (onProgress?: (partial: typeof first) => void) => {
+      report = onProgress!;
+      return new Promise<typeof first>((_, reject) => {
+        rejectLive = reject;
+      });
+    };
+    const readCache = () => Promise.resolve(null);
+    const { result } = renderHook(() => useHybridBootstrap({ load, readCache }));
+    await waitFor(() => expect(report).toEqual(expect.any(Function)));
+    report(first);
+    await waitFor(() => expect(result.current.phase).toBe("ready"));
+
+    rejectLive(new Error("rest failed"));
+    await waitFor(() => expect(result.current.phase).toBe("error"));
+    expect(result.current.error?.message).toBe("rest failed");
+    expect(result.current.complete).toBe(false);
+    expect(result.current.data).toEqual(first);
+  });
+
   it("loads live data when readCache never settles", async () => {
     const live = { from: "live" };
     const load = vi.fn(() => Promise.resolve(live));
