@@ -35,7 +35,7 @@ final class UpdateHappyPathTest extends WgwDatabaseTestCase
         $this->assertTrue($checked['updateAvailable']);
         $this->assertSame('0.1.0', $checked['installedVersion']);
         $this->assertSame('0.2.0', $checked['latest']['version']);
-        $this->assertSame(self::PACKAGE_URL, $checked['latest']['package_url']);
+        $this->assertSame(self::PACKAGE_URL, $checked['latest']['packageUrl']);
         $this->assertFalse($checked['inProgress']);
 
         $this->withBackupDatabase(function (\PDO $pdo) use ($ops): void {

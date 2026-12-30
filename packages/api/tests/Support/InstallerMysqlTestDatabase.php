@@ -50,12 +50,12 @@ final class InstallerMysqlTestDatabase
 
     /**
      * @return array{
-     *     db_driver: string,
-     *     mysql_host: string,
-     *     mysql_port: int,
-     *     mysql_db: string,
-     *     mysql_user: string,
-     *     mysql_password: string
+     *     dbDriver: string,
+     *     mysqlHost: string,
+     *     mysqlPort: int,
+     *     mysqlDb: string,
+     *     mysqlUser: string,
+     *     mysqlPassword: string
      * }
      */
     public static function installerPayload(string $database): array
@@ -63,12 +63,12 @@ final class InstallerMysqlTestDatabase
         $admin = self::adminConfig();
 
         return [
-            'db_driver' => 'mysql',
-            'mysql_host' => $admin['host'],
-            'mysql_port' => $admin['port'],
-            'mysql_db' => $database,
-            'mysql_user' => $admin['user'],
-            'mysql_password' => $admin['password'],
+            'dbDriver' => 'mysql',
+            'mysqlHost' => $admin['host'],
+            'mysqlPort' => $admin['port'],
+            'mysqlDb' => $database,
+            'mysqlUser' => $admin['user'],
+            'mysqlPassword' => $admin['password'],
         ];
     }
 

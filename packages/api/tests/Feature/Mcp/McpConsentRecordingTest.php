@@ -112,7 +112,7 @@ final class McpConsentRecordingTest extends WgwDatabaseTestCase
         $grants = $this->withBearer($this->userBearerToken())
             ->getJson('/api/v1/settings/mcp-grants')
             ->assertOk()
-            ->json('grants');
+            ->json('list');
 
         $byName = array_column($grants, 'clientRegistration', 'clientName');
         $this->assertSame(['Claude' => 'cimd', 'Claude Code' => 'dcr'], $byName);
@@ -132,7 +132,7 @@ final class McpConsentRecordingTest extends WgwDatabaseTestCase
         $this->withBearer($this->userBearerToken())
             ->getJson('/api/v1/settings/mcp-grants')
             ->assertOk()
-            ->assertJsonPath('grants', []);
+            ->assertJsonPath('list', [])->assertJsonMissingPath('grants');
     }
 
     public function test_older_grant_connects_at_first_token_not_last_refresh(): void

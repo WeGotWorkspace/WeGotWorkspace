@@ -232,10 +232,10 @@ final class WgwInstallEnvTest extends TestCase
 
         $this->getJson('/api/v1/installer/bootstrap')
             ->assertOk()
-            ->assertJsonPath('state.db_driver', 'mysql')
-            ->assertJsonPath('state.db.mysql_host', 'db')
-            ->assertJsonPath('state.db.mysql_db', 'wgw')
-            ->assertJsonPath('state.db.mysql_user', 'wgw');
+            ->assertJsonPath('state.dbDriver', 'mysql')
+            ->assertJsonPath('state.db.mysqlHost', 'db')
+            ->assertJsonPath('state.db.mysqlDb', 'wgw')
+            ->assertJsonPath('state.db.mysqlUser', 'wgw');
     }
 
     public function test_wgw_install_command_runs_headless_sqlite_install(): void

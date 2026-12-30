@@ -34,31 +34,31 @@ final class AdminProviderApiTest extends ProviderTestCase
     {
         $this->admin()->getJson('/api/v1/admin/federation/provider')->assertOk()
             ->assertJsonPath('enabled', false)
-            ->assertJsonPath('allowed_origins', [])
+            ->assertJsonPath('allowedOrigins', [])
             ->assertJsonPath('issuer', $this->settings()->issuer());
     }
 
     public function test_admin_turns_the_switch_on_and_sets_origins(): void
     {
-        $this->admin()->putJson('/api/v1/admin/federation/provider', ['enabled' => true, 'allowed_origins' => ['https://Host.example/', 'https://work.example:8443', 'https://host.example']])
+        $this->admin()->putJson('/api/v1/admin/federation/provider', ['enabled' => true, 'allowedOrigins' => ['https://Host.example/', 'https://work.example:8443', 'https://host.example']])
             ->assertOk()
             ->assertJsonPath('enabled', true)
-            ->assertJsonPath('allowed_origins', ['https://host.example', 'https://work.example:8443']);
+            ->assertJsonPath('allowedOrigins', ['https://host.example', 'https://work.example:8443']);
         $this->assertTrue($this->settings()->isEnabled());
         $this->getJson('/.well-known/openid-configuration')->assertOk();
 
         $this->admin()->putJson('/api/v1/admin/federation/provider', ['enabled' => false])->assertOk()->assertJsonPath('enabled', false)
-            ->assertJsonPath('allowed_origins', ['https://host.example', 'https://work.example:8443']);
+            ->assertJsonPath('allowedOrigins', ['https://host.example', 'https://work.example:8443']);
         $this->getJson('/.well-known/openid-configuration')->assertNotFound();
     }
 
     public function test_bad_origins_and_bodies_are_refused(): void
     {
         foreach (['http://host.example', 'https://host.example/path', 'https://user@host.example', 'host.example', 'ftp://host.example', 'https://host.example?x=1', 'https://', 'javascript:alert(1)', 123, ''] as $bad) {
-            $this->admin()->putJson('/api/v1/admin/federation/provider', ['allowed_origins' => [$bad]])->assertStatus(400);
+            $this->admin()->putJson('/api/v1/admin/federation/provider', ['allowedOrigins' => [$bad]])->assertStatus(400);
         }
-        $this->admin()->putJson('/api/v1/admin/federation/provider', ['allowed_origins' => 'https://host.example'])->assertStatus(400);
-        $this->admin()->putJson('/api/v1/admin/federation/provider', ['allowed_origins' => array_fill(0, 101, 'https://host.example')])->assertStatus(400);
+        $this->admin()->putJson('/api/v1/admin/federation/provider', ['allowedOrigins' => 'https://host.example'])->assertStatus(400);
+        $this->admin()->putJson('/api/v1/admin/federation/provider', ['allowedOrigins' => array_fill(0, 101, 'https://host.example')])->assertStatus(400);
         $this->admin()->putJson('/api/v1/admin/federation/provider', ['enabled' => 'yes'])->assertStatus(400);
         $this->admin()->putJson('/api/v1/admin/federation/provider', [])->assertStatus(400);
         $this->assertSame([], $this->settings()->allowedOrigins());
@@ -92,7 +92,7 @@ final class AdminProviderApiTest extends ProviderTestCase
         $list = $this->admin()->getJson('/api/v1/admin/federation/clients')->assertOk();
         $this->assertStringNotContainsString($secret, (string) $list->getContent());
         $this->assertStringNotContainsString('secret_hash', (string) $list->getContent());
-        $list->assertJsonPath('list.0.confidential', true);
+        $list->assertJsonPath('list.0.confidential', true)->assertJsonMissingPath('clients')->assertJsonMissingPath('list.0.created_at');
     }
 
     public function test_client_registration_rejects_unsafe_uris(): void
@@ -150,10 +150,11 @@ final class AdminProviderApiTest extends ProviderTestCase
 
     public function test_admin_sets_origins_under_the_camel_case_name(): void
     {
-        // The web app sends only allowedOrigins (#3139).
         $this->admin()->putJson('/api/v1/admin/federation/provider', ['enabled' => true, 'allowedOrigins' => ['https://Host.example/']])
             ->assertOk()
             ->assertJsonPath('allowedOrigins', ['https://host.example'])
-            ->assertJsonPath('allowed_origins', ['https://host.example']);
+            ->assertJsonMissingPath('allowed_origins');
+        // The old snake_case name is no longer read.
+        $this->admin()->putJson('/api/v1/admin/federation/provider', ['allowed_origins' => ['https://other.example']])->assertStatus(400);
     }
 }

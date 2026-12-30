@@ -34,7 +34,7 @@ final class AppPasswordsController
     {
         $appPasswords = $this->appPasswords->listFor($this->username($request));
 
-        return ListResponse::json($appPasswords, legacy: ['appPasswords' => $appPasswords]);
+        return ListResponse::json($appPasswords);
     }
 
     public function store(AppPasswordCreateRequest $request): JsonResponse

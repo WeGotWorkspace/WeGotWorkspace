@@ -1501,14 +1501,6 @@
                       "items": {
                         "$ref": "#/components/schemas/FederationPartner"
                       }
-                    },
-                    "partners": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/FederationPartner"
-                      },
-                      "deprecated": true,
-                      "description": "Deprecated: the same items as list, sent for one release so a cached older app keeps working (#3120). Read list."
                     }
                   }
                 }
@@ -1915,14 +1907,6 @@
                       "items": {
                         "$ref": "#/components/schemas/FederationPerson"
                       }
-                    },
-                    "people": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/FederationPerson"
-                      },
-                      "deprecated": true,
-                      "description": "Deprecated: the same items as list, sent for one release so a cached older app keeps working (#3120). Read list."
                     }
                   }
                 }
@@ -2865,14 +2849,6 @@
                       "items": {
                         "$ref": "#/components/schemas/FederationClient"
                       }
-                    },
-                    "clients": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/FederationClient"
-                      },
-                      "deprecated": true,
-                      "description": "Deprecated: the same items as list, sent for one release so a cached older app keeps working (#3120). Read list."
                     }
                   }
                 }
@@ -3842,7 +3818,7 @@
             }
           },
           "400": {
-            "description": "Neither or both of `code` and `recovery_code` (`bad_request`)",
+            "description": "Neither or both of `code` and `recoveryCode` (`bad_request`)",
             "content": {
               "application/problem+json": {
                 "schema": {

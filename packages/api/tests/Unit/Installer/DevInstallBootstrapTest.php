@@ -174,11 +174,11 @@ final class DevInstallBootstrapTest extends TestCase
         $mysql = InstallerMysqlTestDatabase::installerPayload($this->mysqlDatabase);
         config(['wgw.install' => [
             'db_driver' => 'mysql',
-            'db_host' => $mysql['mysql_host'],
-            'db_port' => (string) $mysql['mysql_port'],
-            'db_database' => $mysql['mysql_db'],
-            'db_user' => $mysql['mysql_user'],
-            'db_password' => $mysql['mysql_password'],
+            'db_host' => $mysql['mysqlHost'],
+            'db_port' => (string) $mysql['mysqlPort'],
+            'db_database' => $mysql['mysqlDb'],
+            'db_user' => $mysql['mysqlUser'],
+            'db_password' => $mysql['mysqlPassword'],
         ]]);
 
         $bootstrap = app(DevInstallBootstrap::class);

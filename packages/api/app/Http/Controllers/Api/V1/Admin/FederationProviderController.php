@@ -26,8 +26,7 @@ final class FederationProviderController
     public function update(Request $request): JsonResponse
     {
         $enabled = $request->input('enabled');
-        // allowed_origins: old name, accepted one release (#3139).
-        $origins = $request->input('allowedOrigins', $request->input('allowed_origins'));
+        $origins = $request->input('allowedOrigins');
         if ($enabled === null && $origins === null) {
             throw new ApiHttpException(400, 'Send enabled and/or allowedOrigins.', 'bad_request');
         }
@@ -69,15 +68,13 @@ final class FederationProviderController
     }
 
     /**
-     * @return array{enabled: bool, allowedOrigins: list<string>, allowed_origins: list<string>, issuer: string}
+     * @return array{enabled: bool, allowedOrigins: list<string>, issuer: string}
      */
     private function body(): array
     {
         return [
             'enabled' => $this->settings->isEnabled(),
-            'allowedOrigins' => $origins = $this->settings->allowedOrigins(),
-            // Old name, kept one release (#3139); #3146 removes it.
-            'allowed_origins' => $origins,
+            'allowedOrigins' => $this->settings->allowedOrigins(),
             'issuer' => $this->settings->issuer(),
         ];
     }

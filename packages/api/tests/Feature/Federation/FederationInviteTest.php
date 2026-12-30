@@ -87,6 +87,7 @@ final class FederationInviteTest extends WgwDatabaseTestCase
         // The token is not in any later read.
         $list = $this->withBearer($this->adminBearerToken())->getJson(self::BASE."/partners/{$this->partner->id}/people");
         $this->assertStringNotContainsString($token, (string) $list->getContent());
+        $list->assertJsonMissingPath('people');
     }
 
     public function test_acceptance_needs_the_token_and_the_matching_username(): void

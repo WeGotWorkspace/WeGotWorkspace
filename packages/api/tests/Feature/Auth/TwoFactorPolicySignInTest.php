@@ -60,7 +60,7 @@ final class TwoFactorPolicySignInTest extends WgwDatabaseTestCase
             ->assertJsonPath('deadline', Carbon::now()->addDays(7)->utc()->toIso8601String());
         $this->assertNull($setup->json('access_token'));
         $this->assertSame([], $setup->headers->getCookies());
-        $this->assertStringStartsWith('otpauth://totp/', (string) $setup->json('otpauth_uri'));
+        $this->assertStringStartsWith('otpauth://totp/', (string) $setup->json('otpauthUri'));
     }
 
     public function test_everyone_can_skip_during_the_grace_period_and_the_skip_is_counted(): void
@@ -129,7 +129,7 @@ final class TwoFactorPolicySignInTest extends WgwDatabaseTestCase
         $done = $this->setUpWith((string) $setup->json('challenge'), $this->code($secret))->assertOk();
 
         $done->assertJsonPath('status', 'ok');
-        $this->assertCount(10, (array) $done->json('recovery_codes'));
+        $this->assertCount(10, (array) $done->json('recoveryCodes'));
         $this->assertNotNull($done->getCookie('wgw_refresh', false));
         $this->assertNotNull(UserMfa::query()->where('username', 'bob')->value('enabled_at'));
         // The access token works: the epoch was read after two-factor went on.
@@ -210,7 +210,7 @@ final class TwoFactorPolicySignInTest extends WgwDatabaseTestCase
             'code' => $this->code((string) $setup->json('secret')),
             'intent' => $this->intent(),
         ])->assertOk()->assertJsonPath('status', 'ok');
-        $this->assertCount(10, (array) $done->json('recovery_codes'));
+        $this->assertCount(10, (array) $done->json('recoveryCodes'));
         $this->assertAuthenticated('web');
     }
 

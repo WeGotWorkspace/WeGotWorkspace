@@ -31,7 +31,7 @@ final class MfaChallengeController
             $challenge,
             AuthChallenge::CLIENT_SPA,
             $this->stringInput($request, 'code'),
-            $this->stringInput($request, 'recoveryCode') ?? $this->stringInput($request, 'recovery_code'),
+            $this->stringInput($request, 'recoveryCode'),
             (string) $request->ip(),
             $request->getHost(),
         );
@@ -87,8 +87,6 @@ final class MfaChallengeController
         $body = (new AuthTokenResource($payload))->resolve();
         if ($recoveryCodes !== null) {
             $body['recoveryCodes'] = $recoveryCodes;
-            // Old name, kept one release (#3139); #3146 removes it.
-            $body['recovery_codes'] = $recoveryCodes;
         }
 
         return response()->json($body)->withCookie($this->refreshCookie->issue($payload['refresh_token']));

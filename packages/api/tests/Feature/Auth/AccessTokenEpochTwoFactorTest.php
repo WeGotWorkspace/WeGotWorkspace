@@ -48,7 +48,7 @@ final class AccessTokenEpochTwoFactorTest extends WgwDatabaseTestCase
         $old = $this->accessTokenFor('bob');
         $before = $this->epochOf('bob');
 
-        $replace = $this->verifyChallenge($this->challengeFor('bob'), ['recovery_code' => $turnedOn['recovery_codes'][0]])
+        $replace = $this->verifyChallenge($this->challengeFor('bob'), ['recoveryCode' => $turnedOn['recovery_codes'][0]])
             ->assertJsonPath('status', 'mfa_replace_required');
         $done = $this->replaceWithChallenge(
             (string) $replace->json('challenge'),

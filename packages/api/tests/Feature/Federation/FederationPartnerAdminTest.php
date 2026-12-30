@@ -39,7 +39,7 @@ final class FederationPartnerAdminTest extends WgwDatabaseTestCase
         $this->withBearer($this->userBearerToken())->getJson(self::BASE.'/partners')->assertForbidden();
         $this->withBearer($this->userBearerToken())->postJson(self::BASE.'/partners', ['address' => 'https://home.example'])->assertForbidden();
         $this->assertSame([], $this->discovery->requested, 'a refused caller causes no fetch');
-        $this->withBearer($this->adminBearerToken())->getJson(self::BASE.'/partners')->assertOk()->assertJson(['partners' => []]);
+        $this->withBearer($this->adminBearerToken())->getJson(self::BASE.'/partners')->assertOk()->assertJsonPath('list', [])->assertJsonMissingPath('partners');
     }
 
     public function test_add_approve_suspend_remove_and_add_again(): void
@@ -73,7 +73,7 @@ final class FederationPartnerAdminTest extends WgwDatabaseTestCase
 
         $this->withBearer($token)->deleteJson(self::BASE."/partners/{$id}")->assertNoContent();
         $this->assertSame('ended', $person->refresh()->state);
-        $this->withBearer($token)->getJson(self::BASE.'/partners')->assertOk()->assertJson(['partners' => []]);
+        $this->withBearer($token)->getJson(self::BASE.'/partners')->assertOk()->assertJsonPath('list', [])->assertJsonMissingPath('partners');
         $this->withBearer($token)->postJson(self::BASE."/partners/{$id}/approve", ['issuer' => 'https://home.example'])->assertNotFound();
 
         // The address can be added again: a new row, and the old identities do not revive.
