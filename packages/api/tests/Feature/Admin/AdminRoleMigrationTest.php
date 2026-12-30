@@ -80,7 +80,7 @@ final class AdminRoleMigrationTest extends WgwDatabaseTestCase
             );
 
             $files = $this->withBearer($token)->getJson('/api/v1/files/children?path=/groups')->assertOk();
-            $this->assertContains('administrators', array_column((array) $files->json('data.files'), 'name'));
+            $this->assertContains('administrators', array_column((array) $files->json('list'), 'name'));
 
             $channels = (array) $this->withBearer($token)->getJson('/api/v1/chat/channels')->assertOk()->json('list');
             $this->assertContains('administrators', array_column($channels, 'groupSlug'));

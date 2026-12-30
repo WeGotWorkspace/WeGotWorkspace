@@ -309,7 +309,7 @@ final class JmapDownloadTicketTest extends WgwDatabaseTestCase
             'defaultAccess' => 'view',
             'shareWith' => ['carol' => ['access' => 'view']],
         ])->assertCreated();
-        $shareId = (string) $share->json('data.id');
+        $shareId = (string) $share->json('id');
 
         $carol = $this->carolBearerToken();
         $path = $this->ticketPath($this->issueTicket($carol, $this->blobIdFor('shared.txt', $carol, 'carol'), 'shared.txt', 'carol'));

@@ -175,7 +175,7 @@ final class DocsAccessControlTest extends WgwDatabaseTestCase
             ->getJson('/api/v1/files/children?path=/users/bob');
 
         $listing->assertOk()->assertJsonFragment(['name' => 'visible.md']);
-        $names = array_column((array) $listing->json('data.files'), 'name');
+        $names = array_column((array) $listing->json('list'), 'name');
         $this->assertNotContains('.notes', $names);
     }
 

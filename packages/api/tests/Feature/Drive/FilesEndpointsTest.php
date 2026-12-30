@@ -59,7 +59,7 @@ final class FilesEndpointsTest extends WgwDatabaseTestCase
 
         $listing = $this->withBearer($token)->getJson('/api/v1/files/children?path=/users/alice');
         $listing->assertOk()
-            ->assertJsonPath('data.location', '/users/alice/')
+            ->assertJsonPath('location', '/users/alice/')
             ->assertJsonFragment(['name' => 'welcome.txt', 'type' => 'file'])
             ->assertJsonMissing(['name' => '.welcome.txt.yjs']);
 

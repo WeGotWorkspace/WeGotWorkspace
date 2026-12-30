@@ -114,33 +114,9 @@
     },
     "additionalProperties": false
   },
-  "FileVersionList": {
-    "type": "object",
-    "required": [
-      "versions",
-      "nextBefore"
-    ],
-    "properties": {
-      "versions": {
-        "type": "array",
-        "description": "Newest `effectiveTime` first. The open head, when there is one, is first on the first page.",
-        "items": {
-          "$ref": "#/components/schemas/FileVersion"
-        }
-      },
-      "nextBefore": {
-        "type": [
-          "string",
-          "null"
-        ],
-        "description": "Opaque cursor for the next (older) page, to pass as `before`. Null on the last page."
-      }
-    },
-    "additionalProperties": false
-  },
   "FileVersionListResponse": {
     "type": "object",
-    "required": ["list", "nextBefore", "nextCursor"],
+    "required": ["list", "nextCursor"],
     "properties": {
       "list": {
         "type": "array",
@@ -148,19 +124,6 @@
         "items": {
           "$ref": "#/components/schemas/FileVersion"
         }
-      },
-      "nextBefore": {
-        "type": [
-          "string",
-          "null"
-        ],
-        "description": "Old name of `nextCursor`, kept one release (#3141). Opaque cursor for the next (older) page, to pass as `before`. Null on the last page.",
-        "deprecated": true
-      },
-      "data": {
-        "$ref": "#/components/schemas/FileVersionList",
-        "deprecated": true,
-        "description": "Deprecated: versions and nextBefore, sent for one release (#3120). Read the top-level fields."
       },
       "nextCursor": {"type": ["string", "null"], "description": "Opaque cursor for the next (older) page, to send as `cursor`. Null on the last page."}
     },
@@ -264,11 +227,6 @@
       "gapAfter": {
         "type": "boolean",
         "description": "Changes after this version were not recorded (a recording failure). The UI shows \"Some changes between <time> and <time> were not recorded\"."
-      },
-      "data": {
-        "$ref": "#/components/schemas/FileVersion",
-        "deprecated": true,
-        "description": "Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146)."
       }
     },
     "additionalProperties": false
@@ -350,11 +308,6 @@
           "null"
         ],
         "description": "The `before_restore` version sealed just before the restore, so the person can go back in one click. Null when the content already matched a sealed version and nothing new was sealed."
-      },
-      "data": {
-        "$ref": "#/components/schemas/FileVersionRestoreResult",
-        "deprecated": true,
-        "description": "Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146)."
       }
     },
     "additionalProperties": false
@@ -606,11 +559,6 @@
         "items": {
           "type": "string"
         }
-      },
-      "data": {
-        "$ref": "#/components/schemas/FileVersionCheckpointUploadResult",
-        "deprecated": true,
-        "description": "Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146)."
       }
     },
     "additionalProperties": false

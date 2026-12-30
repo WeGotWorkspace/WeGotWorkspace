@@ -41,7 +41,7 @@ final class FileVersionsApiTest extends VersionHistoryTestCase
         do {
             $query = ['nodeId' => $id, 'limit' => '1'] + ($cursor === null ? [] : ['cursor' => $cursor]);
             $page = $this->withBearer($this->token)->getJson('/api/v1/files/versions?'.http_build_query($query))->assertOk();
-            $this->assertSame($page->json('nextBefore'), $page->json('nextCursor'));
+            $this->assertArrayNotHasKey('nextBefore', (array) $page->json());
             foreach ((array) $page->json('list') as $version) {
                 $seen[] = $version['versionId'];
             }
@@ -57,22 +57,22 @@ final class FileVersionsApiTest extends VersionHistoryTestCase
         $id = $this->historyOf(self::DOC, ["one\n", "two\n", "three\n", "four\n"]);
 
         $first = $this->listAs($this->token, $id, 2)->assertOk();
-        $this->assertNull($first->json('data.versions.0.sealedAt'));
-        $this->assertSame(['Alice'], $first->json('data.versions.0.savedBy'));
-        $this->assertCount(2, $first->json('data.versions'));
-        $cursor = (string) $first->json('data.nextBefore');
+        $this->assertNull($first->json('list.0.sealedAt'));
+        $this->assertSame(['Alice'], $first->json('list.0.savedBy'));
+        $this->assertCount(2, $first->json('list'));
+        $cursor = (string) $first->json('nextCursor');
         $this->assertNotSame('', $cursor);
 
-        $seen = [$first->json('data.versions.0.versionId'), $first->json('data.versions.1.versionId')];
-        $times = [$first->json('data.versions.1.effectiveTime')];
+        $seen = [$first->json('list.0.versionId'), $first->json('list.1.versionId')];
+        $times = [$first->json('list.1.effectiveTime')];
         while ($cursor !== '') {
             $page = $this->listAs($this->token, $id, 2, $cursor)->assertOk();
-            foreach ($page->json('data.versions') as $v) {
+            foreach ($page->json('list') as $v) {
                 $this->assertNotNull($v['sealedAt']);
                 $seen[] = $v['versionId'];
                 $times[] = $v['effectiveTime'];
             }
-            $cursor = (string) $page->json('data.nextBefore');
+            $cursor = (string) $page->json('nextCursor');
         }
         $this->assertSame(count(FileVersion::query()->where('document_id', $id)->get()), count(array_unique($seen)));
         $sorted = $times;
@@ -85,15 +85,15 @@ final class FileVersionsApiTest extends VersionHistoryTestCase
         $id = $this->historyOf(self::DOC, ["one\n", "two\n", "three\n"]);
 
         $page = $this->listAs($this->token, $id, 1)->assertOk();
-        $this->assertNull($page->json('data.versions.0.sealedAt'));
-        $seen = [$page->json('data.versions.0.versionId')];
-        $cursor = (string) $page->json('data.nextBefore');
+        $this->assertNull($page->json('list.0.sealedAt'));
+        $seen = [$page->json('list.0.versionId')];
+        $cursor = (string) $page->json('nextCursor');
         $this->assertNotSame('', $cursor);
         while ($cursor !== '') {
             $page = $this->listAs($this->token, $id, 1, $cursor)->assertOk();
-            $this->assertCount(1, $page->json('data.versions'));
-            $seen[] = $page->json('data.versions.0.versionId');
-            $cursor = (string) $page->json('data.nextBefore');
+            $this->assertCount(1, $page->json('list'));
+            $seen[] = $page->json('list.0.versionId');
+            $cursor = (string) $page->json('nextCursor');
         }
         $this->assertSame(FileVersion::query()->where('document_id', $id)->count(), count(array_unique($seen)));
     }
@@ -143,14 +143,14 @@ final class FileVersionsApiTest extends VersionHistoryTestCase
         $this->assertNotNull($head);
 
         $named = $this->withBearer($this->token)->postJson('/api/v1/files/versions', ['nodeId' => $id, 'name' => 'Draft for Bob'])
-            ->assertCreated()->assertJsonPath('data.versionId', $head->version_id)->assertJsonPath('data.name', 'Draft for Bob');
-        $this->assertNotNull($named->json('data.sealedAt'));
+            ->assertCreated()->assertJsonPath('versionId', $head->version_id)->assertJsonPath('name', 'Draft for Bob');
+        $this->assertNotNull($named->json('sealedAt'));
         $this->assertNull($this->openHeadOf($id));
 
         $this->withBearer($this->token)->patchJson('/api/v1/files/versions/'.$head->version_id, ['name' => 'Final'])
-            ->assertOk()->assertJsonPath('data.name', 'Final');
+            ->assertOk()->assertJsonPath('name', 'Final');
         $this->withBearer($this->token)->patchJson('/api/v1/files/versions/'.$head->version_id, ['name' => null])
-            ->assertOk()->assertJsonPath('data.name', null);
+            ->assertOk()->assertJsonPath('name', null);
         $this->withBearer($this->token)->patchJson('/api/v1/files/versions/'.$head->version_id, ['name' => str_repeat('x', 201)])
             ->assertStatus(400);
         $this->withBearer($this->token)->postJson('/api/v1/files/versions', ['nodeId' => $id, 'name' => ''])->assertStatus(400);
@@ -196,7 +196,7 @@ final class FileVersionsApiTest extends VersionHistoryTestCase
             'defaultAccess' => 'edit',
         ])->assertCreated();
         $this->flushHeaders();
-        $guest = (string) $this->postJson('/api/v1/files/share-sessions', ['token' => (string) $share->json('data.publicToken')])
+        $guest = (string) $this->postJson('/api/v1/files/share-sessions', ['token' => (string) $share->json('publicToken')])
             ->assertOk()->json('access_token');
 
         $this->listAs($guest, $id)->assertNotFound();
@@ -213,19 +213,19 @@ final class FileVersionsApiTest extends VersionHistoryTestCase
         $response = $this->withBearer($this->token)->postJson('/api/v1/files/versions/'.$source->version_id.'/restore')->assertOk();
 
         $this->assertSame("one\n", $this->files()->get(self::DOC));
-        $before = FileVersion::query()->where('version_id', $response->json('data.beforeRestoreVersionId'))->sole();
+        $before = FileVersion::query()->where('version_id', $response->json('beforeRestoreVersionId'))->sole();
         $this->assertSame(FileVersion::LABEL_BEFORE_RESTORE, $before->label);
         $this->assertSame(hash('sha256', "three\n"), $before->content_sha256);
-        $response->assertJsonPath('data.restored.label', FileVersion::LABEL_RESTORED_FROM)
-            ->assertJsonPath('data.restored.restoredFrom', $source->version_id);
-        $this->assertNotNull($response->json('data.restored.sealedAt'));
+        $response->assertJsonPath('restored.label', FileVersion::LABEL_RESTORED_FROM)
+            ->assertJsonPath('restored.restoredFrom', $source->version_id);
+        $this->assertNotNull($response->json('restored.sealedAt'));
         $this->assertNull($this->openHeadOf($id));
         $this->assertSame([], app(VersionLocks::class)->heldIds());
 
         // Restoring the text the file already holds writes nothing.
         $again = $this->withBearer($this->token)->postJson('/api/v1/files/versions/'.$source->version_id.'/restore')->assertOk();
-        $this->assertNull($again->json('data.beforeRestoreVersionId'));
-        $this->assertSame($response->json('data.restored.versionId'), $again->json('data.restored.versionId'));
+        $this->assertNull($again->json('beforeRestoreVersionId'));
+        $this->assertSame($response->json('restored.versionId'), $again->json('restored.versionId'));
     }
 
     /** An open editor applies a server restore as an outside write (#1349). */
@@ -292,8 +292,8 @@ final class FileVersionsApiTest extends VersionHistoryTestCase
         $head = $this->openHeadOf($id);
         $this->assertNotNull($head);
         $this->assertSame(['bob'], $head->edited_by);
-        $this->listAs($this->token, $id)->assertJsonPath('data.versions.0.editedBy', ['Bob'])
-            ->assertJsonPath('data.versions.0.savedBy', ['Alice']);
+        $this->listAs($this->token, $id)->assertJsonPath('list.0.editedBy', ['Bob'])
+            ->assertJsonPath('list.0.savedBy', ['Alice']);
     }
 
     public function test_the_31st_version_write_in_a_minute_is_429(): void
@@ -317,7 +317,7 @@ final class FileVersionsApiTest extends VersionHistoryTestCase
         $id = $this->historyOf(self::DOC, ["one\n"]);
         $this->withBearer($this->token)->getJson('/api/v1/files/versions?nodeId=nope')->assertStatus(400);
         $this->withBearer($this->token)->getJson('/api/v1/files/versions?nodeId='.$id.'&limit=0')->assertStatus(400);
-        $this->withBearer($this->token)->getJson('/api/v1/files/versions?nodeId='.$id.'&before=not-a-cursor')->assertStatus(400);
+        $this->withBearer($this->token)->getJson('/api/v1/files/versions?nodeId='.$id.'&cursor=not-a-cursor')->assertStatus(400);
         // A version id that is not a ULID never reaches the controller.
         foreach (['GET' => '/content', 'POST' => '/restore', 'PATCH' => ''] as $method => $suffix) {
             $this->withBearer($this->token)->json($method, '/api/v1/files/versions/not-a-ulid'.$suffix, ['name' => 'x'])->assertNotFound();
@@ -357,14 +357,14 @@ final class FileVersionsApiTest extends VersionHistoryTestCase
         return $this->nodeId($key);
     }
 
-    private function listAs(string $token, string $nodeId, ?int $limit = null, ?string $before = null): TestResponse
+    private function listAs(string $token, string $nodeId, ?int $limit = null, ?string $cursor = null): TestResponse
     {
         $query = ['nodeId' => $nodeId];
         if ($limit !== null) {
             $query['limit'] = (string) $limit;
         }
-        if ($before !== null) {
-            $query['before'] = $before;
+        if ($cursor !== null) {
+            $query['cursor'] = $cursor;
         }
 
         return $this->withBearer($token)->getJson('/api/v1/files/versions?'.http_build_query($query));

@@ -133,7 +133,6 @@ final class DriveSharePresenter
             'path' => $path,
             'name' => basename($path),
             'size' => $isDir ? 0 : max(0, $disk->size($key)),
-            'time' => $time,
             'modifiedAt' => IsoTime::fromUnix($time),
             'permissions' => 0,
             'myRights' => $rights,

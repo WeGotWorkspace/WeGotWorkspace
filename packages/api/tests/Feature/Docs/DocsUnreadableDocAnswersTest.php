@@ -77,7 +77,7 @@ final class DocsUnreadableDocAnswersTest extends WgwDatabaseTestCase
             ->assertProblem('forbidden', 'forbidden');
 
         $this->withBearer($this->userBearerToken())
-            ->deleteJson('/api/v1/files/shares/'.$share->json('data.id'))
+            ->deleteJson('/api/v1/files/shares/'.$share->json('id'))
             ->assertOk();
 
         $this->withBearer($carol)->get($this->collabUrl(self::PATH))
@@ -94,7 +94,7 @@ final class DocsUnreadableDocAnswersTest extends WgwDatabaseTestCase
             'defaultAccess' => 'view',
         ])->assertCreated();
         $guest = (string) $this->postJson('/api/v1/files/share-sessions', [
-            'token' => (string) $share->json('data.publicToken'),
+            'token' => (string) $share->json('publicToken'),
         ])->assertOk()->json('access_token');
 
         foreach ([self::PATH, '/users/bob/docs/other.md'] as $path) {

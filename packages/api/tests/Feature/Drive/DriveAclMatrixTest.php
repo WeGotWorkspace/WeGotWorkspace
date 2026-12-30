@@ -81,7 +81,7 @@ final class DriveAclMatrixTest extends WgwDatabaseTestCase
     {
         $this->listWorkspace($role)
             ->assertOk()
-            ->assertJsonPath('data.location', self::WORKSPACE.'/')
+            ->assertJsonPath('location', self::WORKSPACE.'/')
             ->assertJsonFragment(['name' => 'plan.md', 'type' => 'file']);
 
         $download = $this->download(self::PLAN, $role);
@@ -330,10 +330,10 @@ final class DriveAclMatrixTest extends WgwDatabaseTestCase
         $this->withBearer($this->token($role))
             ->getJson('/api/v1/files/shares/at-path?path='.urlencode(self::PLAN))
             ->assertOk()
-            ->assertJsonPath('data.myRights.mayView', true)
-            ->assertJsonPath('data.myRights.mayEditContent', $mayEditContent)
-            ->assertJsonPath('data.myRights.mayManageStructure', $mayManageStructure)
-            ->assertJsonPath('data.myRights.mayShare', $mayShare);
+            ->assertJsonPath('myRights.mayView', true)
+            ->assertJsonPath('myRights.mayEditContent', $mayEditContent)
+            ->assertJsonPath('myRights.mayManageStructure', $mayManageStructure)
+            ->assertJsonPath('myRights.mayShare', $mayShare);
     }
 
     #[DataProvider('granteeProvider')]
@@ -377,7 +377,7 @@ final class DriveAclMatrixTest extends WgwDatabaseTestCase
             ->deleteJson('/api/v1/files/shares/'.$this->shareId)
             ->assertOk()
             ->assertJsonPath('deleted', true)
-            ->assertJsonPath('data', 'Deleted');
+            ->assertJsonPath('deleted', true);
 
         $this->assertRevoked('editor');
         $this->assertRevoked('viewer');
@@ -393,9 +393,9 @@ final class DriveAclMatrixTest extends WgwDatabaseTestCase
         $this->withBearer($this->token('viewer'))
             ->getJson('/api/v1/files/shares/at-path?path='.urlencode(self::PLAN))
             ->assertOk()
-            ->assertJsonPath('data.myRights.mayEditContent', true)
-            ->assertJsonPath('data.myRights.mayManageStructure', true)
-            ->assertJsonPath('data.myRights.mayShare', false);
+            ->assertJsonPath('myRights.mayEditContent', true)
+            ->assertJsonPath('myRights.mayManageStructure', true)
+            ->assertJsonPath('myRights.mayShare', false);
 
         $this->writeCollab(self::PLAN, 'viewer', "after upgrade\n")->assertOk();
         $this->withBearer($this->token('viewer'))->postJson('/api/v1/files/shares', [
@@ -414,10 +414,10 @@ final class DriveAclMatrixTest extends WgwDatabaseTestCase
         $this->withBearer($this->token('editor'))
             ->getJson('/api/v1/files/shares/at-path?path='.urlencode(self::PLAN))
             ->assertOk()
-            ->assertJsonPath('data.myRights.mayView', true)
-            ->assertJsonPath('data.myRights.mayEditContent', false)
-            ->assertJsonPath('data.myRights.mayManageStructure', false)
-            ->assertJsonPath('data.myRights.mayShare', false);
+            ->assertJsonPath('myRights.mayView', true)
+            ->assertJsonPath('myRights.mayEditContent', false)
+            ->assertJsonPath('myRights.mayManageStructure', false)
+            ->assertJsonPath('myRights.mayShare', false);
 
         $this->writeCollab(self::PLAN, 'editor', "after downgrade\n")
             ->assertForbidden()
@@ -454,7 +454,7 @@ final class DriveAclMatrixTest extends WgwDatabaseTestCase
             // Invited people never get `full` (Epic #2840); `edit` still writes but never re-shares.
             'access' => 'edit',
         ])->assertCreated();
-        $inviteToken = (string) DriveShareGrant::query()->findOrFail((string) $invite->json('data.id'))->invite_token_cipher;
+        $inviteToken = (string) DriveShareGrant::query()->findOrFail((string) $invite->json('id'))->invite_token_cipher;
         $this->assertNotSame('', $inviteToken);
 
         $this->assertRevoked('dave');
@@ -522,7 +522,7 @@ final class DriveAclMatrixTest extends WgwDatabaseTestCase
             'defaultAccess' => self::EDITOR_ACCESS,
             'shareWith' => ['groups/team' => ['access' => self::EDITOR_ACCESS]],
         ])->assertCreated()
-            ->assertJsonPath('data.shareWith.groups/team.access', self::EDITOR_ACCESS);
+            ->assertJsonPath('shareWith.groups/team.access', self::EDITOR_ACCESS);
 
         $memberDownload = $this->download($path, 'editor');
         $memberDownload->assertOk();

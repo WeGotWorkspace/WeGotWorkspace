@@ -122,7 +122,7 @@ final class DriveShareAccessMatrixTest extends WgwDatabaseTestCase
         ]);
         $response->assertCreated();
 
-        return (string) $response->json('data.publicToken');
+        return (string) $response->json('publicToken');
     }
 
     /**
@@ -155,15 +155,15 @@ final class DriveShareAccessMatrixTest extends WgwDatabaseTestCase
         $folder = $this->withBearer($this->ownerToken)->postJson('/api/v1/files/shares', [
             'path' => self::SHARE_ROOT, 'kind' => 'public', 'defaultAccess' => 'view',
         ])->assertCreated();
-        $this->withBearer($this->ownerToken)->patchJson('/api/v1/files/shares/'.$folder->json('data.id'), [
-            'defaultAccess' => 'edit', 'updatedAt' => $folder->json('data.updatedAt'),
-        ])->assertOk()->assertJsonPath('data.defaultAccess', 'edit');
+        $this->withBearer($this->ownerToken)->patchJson('/api/v1/files/shares/'.$folder->json('id'), [
+            'defaultAccess' => 'edit', 'updatedAt' => $folder->json('updatedAt'),
+        ])->assertOk()->assertJsonPath('defaultAccess', 'edit');
 
         $file = $this->withBearer($this->ownerToken)->postJson('/api/v1/files/shares', [
             'path' => self::SHARE_ROOT.'/plan.md', 'kind' => 'public', 'defaultAccess' => 'view',
         ])->assertCreated();
-        $this->withBearer($this->ownerToken)->patchJson('/api/v1/files/shares/'.$file->json('data.id'), [
-            'defaultAccess' => 'edit', 'updatedAt' => $file->json('data.updatedAt'),
+        $this->withBearer($this->ownerToken)->patchJson('/api/v1/files/shares/'.$file->json('id'), [
+            'defaultAccess' => 'edit', 'updatedAt' => $file->json('updatedAt'),
         ])->assertStatus(400);
     }
 
@@ -283,7 +283,7 @@ final class DriveShareAccessMatrixTest extends WgwDatabaseTestCase
             'defaultAccess' => 'view',
         ])->assertCreated();
 
-        $publicToken = (string) $share->json('data.publicToken');
+        $publicToken = (string) $share->json('publicToken');
         $guestToken = (string) $this->postJson('/api/v1/files/share-sessions', [
             'token' => $publicToken,
         ])->assertOk()->json('access_token');

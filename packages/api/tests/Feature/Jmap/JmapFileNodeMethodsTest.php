@@ -529,14 +529,14 @@ final class JmapFileNodeMethodsTest extends WgwDatabaseTestCase
         $homeListing = $this->withBearer($this->userBearerToken())
             ->getJson('/api/v1/files/children?path=/users/bob')
             ->assertOk();
-        $driveNames = array_column((array) $homeListing->json('data.files'), 'name');
+        $driveNames = array_column((array) $homeListing->json('list'), 'name');
         $this->assertContains('visible.txt', $driveNames);
         $this->assertNotContains('.notes', $driveNames);
 
         $groupListing = $this->withBearer($this->userBearerToken())
             ->getJson('/api/v1/files/children?path=/groups/team')
             ->assertOk();
-        $groupDriveNames = array_column((array) $groupListing->json('data.files'), 'name');
+        $groupDriveNames = array_column((array) $groupListing->json('list'), 'name');
         $this->assertNotContains('.notes', $groupDriveNames);
     }
 

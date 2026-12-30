@@ -44,7 +44,7 @@ final class AccessTokenEpochOtherTokensTest extends WgwDatabaseTestCase
             'path' => self::SHARE_ROOT,
             'kind' => 'public',
             'defaultAccess' => 'view',
-        ])->assertCreated()->json('data.publicToken');
+        ])->assertCreated()->json('publicToken');
         $guest = (string) $this->postJson('/api/v1/files/share-sessions', ['token' => $publicToken])
             ->assertOk()
             ->json('access_token');

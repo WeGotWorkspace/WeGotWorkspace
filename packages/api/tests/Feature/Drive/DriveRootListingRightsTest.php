@@ -110,7 +110,7 @@ final class DriveRootListingRightsTest extends WgwDatabaseTestCase
     {
         $files = $this->withBearer($token)->getJson('/api/v1/files/children?path='.rawurlencode($dir))
             ->assertOk()
-            ->json('data.files');
+            ->json('list');
         $rights = [];
         foreach ($files as $entry) {
             $rights[(string) $entry['path']] = $entry['myRights'];

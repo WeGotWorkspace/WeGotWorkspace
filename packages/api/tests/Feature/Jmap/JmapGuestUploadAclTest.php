@@ -107,7 +107,7 @@ final class JmapGuestUploadAclTest extends WgwDatabaseTestCase
         $this->guestUpload($guest, $accountId, 'before')->assertCreated();
 
         $owner = $this->withBearer($this->userBearerToken());
-        $updatedAt = $owner->getJson('/api/v1/files/shares/'.$link['id'])->assertOk()->json('data.updatedAt');
+        $updatedAt = $owner->getJson('/api/v1/files/shares/'.$link['id'])->assertOk()->json('updatedAt');
         $owner->patchJson('/api/v1/files/shares/'.$link['id'], $change + ['updatedAt' => $updatedAt])->assertOk();
 
         $this->guestUpload($guest, $accountId, 'after')->assertForbidden();

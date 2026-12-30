@@ -36,7 +36,7 @@ final class DriveShareSessionRateLimitTest extends WgwDatabaseTestCase
             'password' => 'correct-password',
         ])->assertCreated();
 
-        $publicToken = (string) $share->json('data.publicToken');
+        $publicToken = (string) $share->json('publicToken');
 
         for ($i = 0; $i < 10; $i++) {
             $this->postJson('/api/v1/files/share-sessions', [

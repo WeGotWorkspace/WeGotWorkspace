@@ -40,12 +40,12 @@ final class DocsFileNodeLocateTest extends WgwDatabaseTestCase
         $this->withBearer($this->userBearerToken())
             ->getJson('/api/v1/files/node?id='.$id)
             ->assertOk()
-            ->assertExactJson(['id' => $id, 'path' => '/users/bob/plan.md', 'data' => ['id' => $id, 'path' => '/users/bob/plan.md']]);
+            ->assertExactJson(['id' => $id, 'path' => '/users/bob/plan.md']);
 
         $this->withBearer($this->userBearerToken())
             ->getJson('/api/v1/files/node?path='.rawurlencode('/users/bob/plan.md'))
             ->assertOk()
-            ->assertExactJson(['id' => $id, 'path' => '/users/bob/plan.md', 'data' => ['id' => $id, 'path' => '/users/bob/plan.md']]);
+            ->assertExactJson(['id' => $id, 'path' => '/users/bob/plan.md']);
     }
 
     public function test_id_follows_a_rename_and_a_move(): void
@@ -189,7 +189,7 @@ final class DocsFileNodeLocateTest extends WgwDatabaseTestCase
             'defaultAccess' => 'view',
         ])->assertCreated();
         $guestToken = (string) $this->postJson('/api/v1/files/share-sessions', [
-            'token' => (string) $share->json('data.publicToken'),
+            'token' => (string) $share->json('publicToken'),
         ])->assertOk()->json('access_token');
 
         $this->withBearer($guestToken)

@@ -213,7 +213,7 @@ final class CollabRoomAccessTest extends WgwDatabaseTestCase
             'shareWith' => ['carol' => ['access' => 'view']],
         ]);
         $created->assertCreated();
-        $this->shareId = (string) $created->json('data.id');
+        $this->shareId = (string) $created->json('id');
     }
 
     private function revokeShare(): void

@@ -45,7 +45,7 @@ final class VersionHistory
      * Newest `effective_time` first; the open head leads the first page.
      * `before` is an opaque cursor on (`effective_time`, `version_id`).
      *
-     * @return array{versions: list<FileVersion>, nextBefore: string|null}
+     * @return array{versions: list<FileVersion>, nextCursor: string|null}
      */
     public function page(JmapFileNode $node, ?string $before, int $limit): array
     {
@@ -66,7 +66,7 @@ final class VersionHistory
         }
         if (count($versions) >= $limit) {
             // The head alone fills the page: the cursor starts the sealed list.
-            return ['versions' => $versions, 'nextBefore' => (clone $query)->exists() ? self::START_CURSOR : null];
+            return ['versions' => $versions, 'nextCursor' => (clone $query)->exists() ? self::START_CURSOR : null];
         }
         $rows = $query->orderByDesc('effective_time')->orderByDesc('version_id')
             ->limit($limit - count($versions) + 1)->get()->all();
@@ -77,7 +77,7 @@ final class VersionHistory
 
         return [
             'versions' => $versions,
-            'nextBefore' => $more && $last !== null ? self::encodeCursor($last) : null,
+            'nextCursor' => $more && $last !== null ? self::encodeCursor($last) : null,
         ];
     }
 

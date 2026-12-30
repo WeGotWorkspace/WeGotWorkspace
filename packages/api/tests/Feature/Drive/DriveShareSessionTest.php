@@ -42,7 +42,7 @@ final class DriveShareSessionTest extends WgwDatabaseTestCase
             'defaultAccess' => 'view',
         ])->assertCreated();
 
-        $publicToken = (string) $share->json('data.publicToken');
+        $publicToken = (string) $share->json('publicToken');
 
         $session = $this->postJson('/api/v1/files/share-sessions', [
             'token' => $publicToken,
@@ -95,7 +95,7 @@ final class DriveShareSessionTest extends WgwDatabaseTestCase
             'password' => 'super-secret',
         ])->assertCreated();
 
-        $publicToken = (string) $share->json('data.publicToken');
+        $publicToken = (string) $share->json('publicToken');
 
         $this->postJson('/api/v1/files/share-sessions', [
             'token' => $publicToken,
@@ -132,8 +132,8 @@ final class DriveShareSessionTest extends WgwDatabaseTestCase
             'password' => 'super-secret',
         ])->assertCreated();
 
-        $publicToken = (string) $share->json('data.publicToken');
-        $shareId = (string) $share->json('data.id');
+        $publicToken = (string) $share->json('publicToken');
+        $shareId = (string) $share->json('id');
 
         $this->withBearer($ownerToken)->deleteJson('/api/v1/files/shares/'.$shareId)->assertOk();
 
@@ -153,11 +153,11 @@ final class DriveShareSessionTest extends WgwDatabaseTestCase
             'defaultAccess' => 'view',
         ])->assertCreated();
 
-        $publicToken = (string) $share->json('data.publicToken');
+        $publicToken = (string) $share->json('publicToken');
         $this->assertNotSame('', $publicToken);
-        $this->assertNull($share->json('data.expiresAt'));
+        $this->assertNull($share->json('expiresAt'));
 
-        $row = DriveShare::query()->where('id', (string) $share->json('data.id'))->first();
+        $row = DriveShare::query()->where('id', (string) $share->json('id'))->first();
         $this->assertNotNull($row);
         $this->assertNull($row->getRawOriginal('public_token'));
         $this->assertSame(DriveShare::hashPublicToken($publicToken), (string) $row->public_token_hash);

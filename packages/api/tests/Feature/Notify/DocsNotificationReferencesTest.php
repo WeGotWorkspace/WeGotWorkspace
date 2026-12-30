@@ -284,7 +284,7 @@ final class DocsNotificationReferencesTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['alice' => ['access' => 'comment']],
-        ])->assertCreated()->json('data.id');
+        ])->assertCreated()->json('id');
     }
 
     private function comment(string $path, string $suffix, string $as, string $body): void

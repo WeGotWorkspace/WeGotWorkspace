@@ -62,7 +62,7 @@ final class DocsTextFileCollabTest extends WgwDatabaseTestCase
         $this->withBearer($this->adminBearerToken())
             ->getJson('/api/v1/files/shares/at-path?path='.urlencode(self::PATH))
             ->assertOk()
-            ->assertJsonPath('data.myRights.mayComment', true)
-            ->assertJsonPath('data.myRights.mayEditContent', false);
+            ->assertJsonPath('myRights.mayComment', true)
+            ->assertJsonPath('myRights.mayEditContent', false);
     }
 }

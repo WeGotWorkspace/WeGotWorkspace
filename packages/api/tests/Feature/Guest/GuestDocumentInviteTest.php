@@ -61,12 +61,12 @@ final class GuestDocumentInviteTest extends WgwDatabaseTestCase
         $response = $this->invite('bob', $shareId, ' Gina@Outside.Example ', 'edit');
 
         $response->assertCreated()
-            ->assertJsonPath('data.email', 'gina@outside.example')
-            ->assertJsonPath('data.access', 'edit')
-            ->assertJsonPath('data.mailed', true)
-            ->assertJsonPath('data.inviteLink', null);
-        $this->assertArrayNotHasKey('inviteToken', (array) $response->json('data'));
-        $this->assertNotNull($response->json('data.expiresAt'));
+            ->assertJsonPath('email', 'gina@outside.example')
+            ->assertJsonPath('access', 'edit')
+            ->assertJsonPath('mailed', true)
+            ->assertJsonPath('inviteLink', null);
+        $this->assertArrayNotHasKey('inviteToken', (array) $response->json());
+        $this->assertNotNull($response->json('expiresAt'));
 
         $token = $this->mailedToken('gina@outside.example', 'Bob');
         $grant = DriveShareGrant::query()->sole();
@@ -85,8 +85,8 @@ final class GuestDocumentInviteTest extends WgwDatabaseTestCase
 
         $link = (string) $this->invite('bob', $shareId, 'gina@outside.example', 'view')
             ->assertCreated()
-            ->assertJsonPath('data.mailed', false)
-            ->json('data.inviteLink');
+            ->assertJsonPath('mailed', false)
+            ->json('inviteLink');
 
         $this->assertMatchesRegularExpression(self::LINK, $link);
         Mail::assertNothingSent();
@@ -104,9 +104,9 @@ final class GuestDocumentInviteTest extends WgwDatabaseTestCase
             'email' => 'Gina@Outside.Example',
             'access' => 'view',
         ])->assertCreated()
-            ->assertJsonPath('data.mailed', false)
-            ->assertJsonPath('data.inviteLink', null)
-            ->assertJsonPath('data.existingAccount', true);
+            ->assertJsonPath('mailed', false)
+            ->assertJsonPath('inviteLink', null)
+            ->assertJsonPath('existingAccount', true);
 
         $this->assertNoSignInToken($response);
         $grant = DriveShareGrant::query()->where('share_id', $shareId)->sole();
@@ -130,8 +130,8 @@ final class GuestDocumentInviteTest extends WgwDatabaseTestCase
 
         $response = $this->asUser('bob')->postJson('/api/v1/files/shares/'.$shareId.'/invites/'.$pendingId.'/resend')
             ->assertOk()
-            ->assertJsonPath('data.inviteLink', null)
-            ->assertJsonPath('data.existingAccount', true);
+            ->assertJsonPath('inviteLink', null)
+            ->assertJsonPath('existingAccount', true);
 
         $this->assertNoSignInToken($response);
         $grant = DriveShareGrant::query()->findOrFail($pendingId);
@@ -143,7 +143,7 @@ final class GuestDocumentInviteTest extends WgwDatabaseTestCase
     {
         $this->mailOff();
         $shareId = $this->shareOf('bob', '/users/bob/plan.md');
-        $link = (string) $this->invite('bob', $shareId, 'gina@outside.example', 'view')->json('data.inviteLink');
+        $link = (string) $this->invite('bob', $shareId, 'gina@outside.example', 'view')->json('inviteLink');
         preg_match(self::LINK, $link, $m);
         // Gina joins through someone else's mailed invitation first.
         $this->mailOn();
@@ -155,7 +155,7 @@ final class GuestDocumentInviteTest extends WgwDatabaseTestCase
             ->assertStatus(409)
             ->assertJsonPath('code', 'existing_account')
             ->assertJsonMissingPath('access_token')
-            ->assertJsonMissingPath('data.access_token');
+            ->assertJsonMissingPath('access_token');
         $grant = DriveShareGrant::query()->where('share_id', $shareId)->sole();
         $this->assertSame('active', $grant->status);
         $this->assertSame($username, $grant->grantee_user);
@@ -166,7 +166,7 @@ final class GuestDocumentInviteTest extends WgwDatabaseTestCase
     {
         $this->mailOff();
         $shareId = $this->shareOf('bob', '/users/bob/plan.md');
-        $link = (string) $this->invite('bob', $shareId, 'gina@outside.example', 'view')->json('data.inviteLink');
+        $link = (string) $this->invite('bob', $shareId, 'gina@outside.example', 'view')->json('inviteLink');
         preg_match(self::LINK, $link, $m);
         $guest = $this->seedGuest();
         $this->app->make(GuestIdentities::class)->block($guest->username);
@@ -199,7 +199,7 @@ final class GuestDocumentInviteTest extends WgwDatabaseTestCase
         $shareId = $this->shareOf('alice', '/groups/team/budget.md');
         $this->invite('alice', $shareId, 'gina@outside.example', 'view')
             ->assertCreated()
-            ->assertJsonPath('data.existingAccount', false);
+            ->assertJsonPath('existingAccount', false);
 
         $this->accept($this->mailedToken('gina@outside.example', 'Alice'), null)->assertOk();
     }
@@ -387,28 +387,28 @@ final class GuestDocumentInviteTest extends WgwDatabaseTestCase
     public function test_pending_invitations_are_listed_resent_and_revoked(): void
     {
         $shareId = $this->shareOf('bob', '/users/bob/plan.md');
-        $inviteId = (string) $this->invite('bob', $shareId, 'gina@outside.example', 'view')->assertCreated()->json('data.id');
+        $inviteId = (string) $this->invite('bob', $shareId, 'gina@outside.example', 'view')->assertCreated()->json('id');
         $old = $this->mailedToken('gina@outside.example', 'Bob');
 
         $this->asUser('bob')->getJson('/api/v1/files/shares/'.$shareId.'/invites')
             ->assertOk()
-            ->assertJsonCount(1, 'data')
-            ->assertJsonPath('data.0.id', $inviteId)
-            ->assertJsonPath('data.0.email', 'gina@outside.example')
-            ->assertJsonPath('data.0.access', 'view')
-            ->assertJsonPath('data.0.expired', false);
+            ->assertJsonCount(1, 'list')
+            ->assertJsonPath('list.0.id', $inviteId)
+            ->assertJsonPath('list.0.email', 'gina@outside.example')
+            ->assertJsonPath('list.0.access', 'view')
+            ->assertJsonPath('list.0.expired', false);
         $this->asUser('alice')->getJson('/api/v1/files/shares/'.$shareId.'/invites')->assertNotFound();
 
         Mail::fake();
         Carbon::setTestNow(Carbon::now()->addDays(20));
         try {
-            $this->asUser('bob')->getJson('/api/v1/files/shares/'.$shareId.'/invites')->assertJsonPath('data.0.expired', true);
+            $this->asUser('bob')->getJson('/api/v1/files/shares/'.$shareId.'/invites')->assertJsonPath('list.0.expired', true);
             $resent = $this->asUser('bob')->postJson('/api/v1/files/shares/'.$shareId.'/invites/'.$inviteId.'/resend')
                 ->assertOk()
-                ->assertJsonPath('data.id', $inviteId)
-                ->assertJsonPath('data.mailed', true)
-                ->assertJsonPath('data.inviteLink', null);
-            $this->assertArrayNotHasKey('inviteToken', (array) $resent->json('data'));
+                ->assertJsonPath('id', $inviteId)
+                ->assertJsonPath('mailed', true)
+                ->assertJsonPath('inviteLink', null);
+            $this->assertArrayNotHasKey('inviteToken', (array) $resent->json());
             $new = $this->mailedToken('gina@outside.example', 'Bob');
             $this->assertNotSame($old, $new);
             $this->accept($old, 'Gina')->assertNotFound();
@@ -418,7 +418,7 @@ final class GuestDocumentInviteTest extends WgwDatabaseTestCase
 
         $this->asUser('bob')->deleteJson('/api/v1/files/shares/'.$shareId.'/invites/'.$inviteId)->assertOk();
         $this->accept($new, 'Gina')->assertNotFound();
-        $this->asUser('bob')->getJson('/api/v1/files/shares/'.$shareId.'/invites')->assertJsonCount(0, 'data');
+        $this->asUser('bob')->getJson('/api/v1/files/shares/'.$shareId.'/invites')->assertJsonCount(0, 'list');
         $this->asUser('bob')->postJson('/api/v1/files/shares/'.$shareId.'/invites/'.$inviteId.'/resend')->assertNotFound();
     }
 
@@ -463,7 +463,7 @@ final class GuestDocumentInviteTest extends WgwDatabaseTestCase
         $username = (string) $this->accept($this->mailedToken('gina@outside.example', 'Bob'), 'Gina')->json('username');
 
         $this->patchShare('bob', $shareId, [$username => ['access' => 'edit']])
-            ->assertOk()->assertJsonPath('data.shareWith.'.$username.'.access', 'edit');
+            ->assertOk()->assertJsonPath('shareWith.'.$username.'.access', 'edit');
         $this->patchShare('bob', $shareId, [$username => ['access' => 'full']])
             ->assertStatus(400);
         $this->assertSame('edit', DriveShareGrant::query()->sole()->access);
@@ -529,7 +529,7 @@ final class GuestDocumentInviteTest extends WgwDatabaseTestCase
     /** @param  array<string, mixed>  $shareWith */
     private function patchShare(string $owner, string $shareId, array $shareWith): TestResponse
     {
-        $updatedAt = (string) $this->asUser($owner)->getJson('/api/v1/files/shares/'.$shareId)->assertOk()->json('data.updatedAt');
+        $updatedAt = (string) $this->asUser($owner)->getJson('/api/v1/files/shares/'.$shareId)->assertOk()->json('updatedAt');
 
         return $this->asUser($owner)->patchJson('/api/v1/files/shares/'.$shareId, ['shareWith' => $shareWith, 'updatedAt' => $updatedAt]);
     }
@@ -546,7 +546,7 @@ final class GuestDocumentInviteTest extends WgwDatabaseTestCase
         return (string) $this->asUser($owner)->postJson('/api/v1/files/shares', [
             'path' => $path,
             'kind' => 'member',
-        ])->assertCreated()->json('data.id');
+        ])->assertCreated()->json('id');
     }
 
     private function invite(string $caller, string $shareId, string $email, string $access): TestResponse

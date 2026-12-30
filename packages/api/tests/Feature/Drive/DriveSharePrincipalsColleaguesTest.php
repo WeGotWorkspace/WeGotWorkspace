@@ -87,7 +87,7 @@ final class DriveSharePrincipalsColleaguesTest extends WgwDatabaseTestCase
      */
     private function principals(string $username, string $query): array
     {
-        $data = $this->response($username, $query)['data'] ?? [];
+        $data = $this->response($username, $query)['list'] ?? [];
         $principals = array_map(static fn (array $row): string => (string) $row['principal'], (array) $data);
         sort($principals);
 

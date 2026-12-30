@@ -6,13 +6,12 @@ namespace App\Http\Controllers\Api\V1\Files;
 
 use App\Exceptions\ApiHttpException;
 use App\Http\Middleware\AuthenticateWgwApi;
-use App\Http\Support\ResourceResponse;
 use App\Services\Drive\DriveFileNodeLocator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 /**
- * GET /files/node?id=fn-… or ?path=/… → `{id, path}` (#1751; the deprecated `data` copy is sent beside it for one release).
+ * GET /files/node?id=fn-… or ?path=/… → `{id, path}` (#1751).
  * Signed-in users only; guests stay on paths.
  */
 final class FileNodeLocateController
@@ -39,7 +38,7 @@ final class FileNodeLocateController
             throw new ApiHttpException(404, $e->getMessage(), 'not_found');
         }
 
-        return ResourceResponse::withLegacyData($location);
+        return new JsonResponse($location);
     }
 
     private function queryString(Request $request, string $name): ?string

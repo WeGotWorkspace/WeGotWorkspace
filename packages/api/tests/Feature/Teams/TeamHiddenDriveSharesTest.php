@@ -77,7 +77,7 @@ final class TeamHiddenDriveSharesTest extends WgwDatabaseTestCase
         $this->assertNotContains('Projects', $this->fileNodeNames('carol'));
         $this->assertCannotCalculateChanges('carol', $carolState);
         $this->asUser('bob')->getJson('/api/v1/files/shares/'.$shareId)->assertOk()
-            ->assertJsonMissingPath('data.shareWith.carol');
+            ->assertJsonMissingPath('shareWith.carol');
         $this->assertNotContains('carol', $this->effectiveGrantees('bob', self::FILE));
         $this->assertSame([], $this->byPrincipalPaths('bob', 'carol'));
         $this->assertSame($rows, $this->grantRowSnapshot());
@@ -98,7 +98,7 @@ final class TeamHiddenDriveSharesTest extends WgwDatabaseTestCase
         $this->assertSame([self::FOLDER], $this->sharedWithMePaths('carol'));
         $this->asUser('carol')->get('/api/v1/files/content?path='.urlencode(self::FILE))->assertOk();
         $this->asUser('bob')->getJson('/api/v1/files/shares/'.$shareId)->assertOk()
-            ->assertJsonPath('data.shareWith.groups/t3.access', 'view');
+            ->assertJsonPath('shareWith.groups/t3.access', 'view');
         $rows = $this->grantRowSnapshot();
 
         $this->leave('bob', 't3');
@@ -116,7 +116,7 @@ final class TeamHiddenDriveSharesTest extends WgwDatabaseTestCase
         $this->assertSame([self::FOLDER], $this->sharedWithMePaths('carol'));
         $this->asUser('carol')->get('/api/v1/files/content?path='.urlencode(self::FILE))->assertOk();
         $this->asUser('bob')->getJson('/api/v1/files/shares/'.$shareId)->assertOk()
-            ->assertJsonPath('data.shareWith.groups/t3.access', 'view');
+            ->assertJsonPath('shareWith.groups/t3.access', 'view');
         $this->assertSame($rows, $this->grantRowSnapshot());
     }
 
@@ -143,7 +143,7 @@ final class TeamHiddenDriveSharesTest extends WgwDatabaseTestCase
         $this->assertSame([], $this->sharedWithMePaths('carol'));
         $this->assertNotContains('Board', $this->fileNodeNames('carol'));
         $this->asUser('alice')->getJson('/api/v1/files/shares/'.$shareId)->assertOk()
-            ->assertJsonMissingPath('data.shareWith.carol');
+            ->assertJsonMissingPath('shareWith.carol');
         $this->assertNotContains('carol', $this->effectiveGrantees('alice', '/users/alice/Board'));
     }
 
@@ -154,13 +154,13 @@ final class TeamHiddenDriveSharesTest extends WgwDatabaseTestCase
         $carolGrant = $this->carolGrantRow();
         $count = DriveShareGrant::query()->count();
 
-        $updatedAt = (string) $this->asUser('bob')->getJson('/api/v1/files/shares/'.$shareId)->assertOk()->json('data.updatedAt');
+        $updatedAt = (string) $this->asUser('bob')->getJson('/api/v1/files/shares/'.$shareId)->assertOk()->json('updatedAt');
         $this->asUser('bob')->patchJson('/api/v1/files/shares/'.$shareId, [
             'updatedAt' => $updatedAt,
             'shareWith' => ['alice' => ['access' => 'edit']],
         ])->assertOk()
-            ->assertJsonPath('data.shareWith.alice.access', 'edit')
-            ->assertJsonMissingPath('data.shareWith.carol');
+            ->assertJsonPath('shareWith.alice.access', 'edit')
+            ->assertJsonMissingPath('shareWith.carol');
 
         $this->assertSame($carolGrant, $this->carolGrantRow());
         $this->assertSame($count, DriveShareGrant::query()->count());
@@ -199,7 +199,7 @@ final class TeamHiddenDriveSharesTest extends WgwDatabaseTestCase
         $stream = $this->readEventSource($this->token('carol'), 'FileNode');
         $seq = app(FileNodeIndexService::class)->currentSeq();
 
-        $updatedAt = (string) $this->asUser('bob')->getJson('/api/v1/files/shares/'.$shareId)->assertOk()->json('data.updatedAt');
+        $updatedAt = (string) $this->asUser('bob')->getJson('/api/v1/files/shares/'.$shareId)->assertOk()->json('updatedAt');
         $this->asUser('bob')->patchJson('/api/v1/files/shares/'.$shareId, [
             'updatedAt' => $updatedAt,
             'shareWith' => ['carol' => ['access' => 'edit']],
@@ -305,7 +305,7 @@ final class TeamHiddenDriveSharesTest extends WgwDatabaseTestCase
 
         $this->assertContains('guest@example.com', $this->effectiveGrantees('bob', self::FILE));
         $guest = (string) $this->postJson('/api/v1/files/share-sessions', [
-            'token' => (string) $public->json('data.publicToken'),
+            'token' => (string) $public->json('publicToken'),
         ])->assertOk()->json('access_token');
         $this->withBearer($guest)->getJson('/api/v1/files/children?path='.urlencode(self::FOLDER))->assertOk();
     }
@@ -325,7 +325,7 @@ final class TeamHiddenDriveSharesTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => $shareWith,
-        ])->assertCreated()->json('data.id');
+        ])->assertCreated()->json('id');
     }
 
     private function assertSharedWithCarol(string $shareId): void
@@ -334,7 +334,7 @@ final class TeamHiddenDriveSharesTest extends WgwDatabaseTestCase
         $this->asUser('carol')->get('/api/v1/files/content?path='.urlencode(self::FILE))->assertOk();
         $this->assertContains('Projects', $this->fileNodeNames('carol'));
         $this->asUser('bob')->getJson('/api/v1/files/shares/'.$shareId)->assertOk()
-            ->assertJsonPath('data.shareWith.carol.access', 'view');
+            ->assertJsonPath('shareWith.carol.access', 'view');
         $this->assertContains('carol', $this->effectiveGrantees('bob', self::FILE));
         $this->assertSame([self::FOLDER], $this->byPrincipalPaths('bob', 'carol'));
     }
@@ -344,7 +344,7 @@ final class TeamHiddenDriveSharesTest extends WgwDatabaseTestCase
         $this->assertSame([], $this->sharedWithMePaths('carol'));
         $this->asUser('carol')->get('/api/v1/files/content?path='.urlencode(self::FILE))->assertNotFound();
         $this->asUser('bob')->getJson('/api/v1/files/shares/'.$shareId)->assertOk()
-            ->assertJsonMissingPath('data.shareWith.groups/t3');
+            ->assertJsonMissingPath('shareWith.groups/t3');
     }
 
     /**
@@ -353,7 +353,7 @@ final class TeamHiddenDriveSharesTest extends WgwDatabaseTestCase
     private function shareBadges(string $owner): array
     {
         $entry = collect((array) $this->asUser($owner)->getJson('/api/v1/files/children?path=/users/bob')
-            ->assertOk()->json('data.files'))->firstWhere('name', 'Projects');
+            ->assertOk()->json('list'))->firstWhere('name', 'Projects');
         $this->assertIsArray($entry);
 
         return [
@@ -369,7 +369,7 @@ final class TeamHiddenDriveSharesTest extends WgwDatabaseTestCase
     {
         return array_values(array_map(
             static fn (array $row): string => (string) $row['share']['path'],
-            (array) $this->asUser($username)->getJson('/api/v1/files/shared-with-me')->assertOk()->json('data'),
+            (array) $this->asUser($username)->getJson('/api/v1/files/shared-with-me')->assertOk()->json('list'),
         ));
     }
 
@@ -381,7 +381,7 @@ final class TeamHiddenDriveSharesTest extends WgwDatabaseTestCase
         return array_values(array_map(
             static fn (array $row): string => (string) $row['principal'],
             (array) $this->asUser($owner)->getJson('/api/v1/files/shares/at-path?path='.urlencode($path))
-                ->assertOk()->json('data.effectiveGrants'),
+                ->assertOk()->json('effectiveGrants'),
         ));
     }
 
@@ -393,7 +393,7 @@ final class TeamHiddenDriveSharesTest extends WgwDatabaseTestCase
         return array_values(array_map(
             static fn (array $row): string => (string) $row['source']['sharePath'],
             (array) $this->asUser($owner)->getJson('/api/v1/files/shares/by-principal?principal='.urlencode($principal))
-                ->assertOk()->json('data.entries'),
+                ->assertOk()->json('list'),
         ));
     }
 

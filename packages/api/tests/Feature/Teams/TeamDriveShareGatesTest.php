@@ -65,7 +65,7 @@ final class TeamDriveShareGatesTest extends WgwDatabaseTestCase
         $create('bob', 'carol')->assertStatus(400)->assertProblem('Unknown user.', 'bad_request');
         $this->assertSame(0, DriveShareGrant::query()->count());
 
-        $create('bob', 'alice')->assertCreated()->assertJsonPath('data.shareWith.alice.access', 'view');
+        $create('bob', 'alice')->assertCreated()->assertJsonPath('shareWith.alice.access', 'view');
         $create('alice', 'groups/team')->assertCreated();
     }
 
@@ -76,7 +76,7 @@ final class TeamDriveShareGatesTest extends WgwDatabaseTestCase
             $shares[$owner] = $this->asUser($owner)->postJson('/api/v1/files/shares', [
                 'path' => '/users/'.$owner.'/gate.md',
                 'kind' => 'member',
-            ])->assertCreated()->json('data.id');
+            ])->assertCreated()->json('id');
         }
         $update = fn (string $caller, string $target): TestResponse => $this->asUser($caller)
             ->patchJson('/api/v1/files/shares/'.$shares[$caller], [
@@ -131,7 +131,7 @@ final class TeamDriveShareGatesTest extends WgwDatabaseTestCase
             'path' => '/users/bob/gate.md',
             'kind' => 'member',
             'shareWith' => ['alice' => ['access' => 'view']],
-        ])->assertCreated()->json('data.id');
+        ])->assertCreated()->json('id');
         $grant = DriveShareGrant::query()->where('grantee_user', 'alice')->firstOrFail()->getAttributes();
 
         // alice leaves "team": a new grant for her is refused, and her old grant stays as it is.
@@ -156,7 +156,7 @@ final class TeamDriveShareGatesTest extends WgwDatabaseTestCase
 
     private function updatedAt(string $owner, string $shareId): string
     {
-        return (string) $this->asUser($owner)->getJson('/api/v1/files/shares/'.$shareId)->assertOk()->json('data.updatedAt');
+        return (string) $this->asUser($owner)->getJson('/api/v1/files/shares/'.$shareId)->assertOk()->json('updatedAt');
     }
 
     private function asUser(string $username): static

@@ -160,12 +160,12 @@ final class DriveGranteeStructureTest extends WgwDatabaseTestCase
         $this->withBearer($this->token('editor'))
             ->getJson('/api/v1/files/shared-with-me')
             ->assertOk()
-            ->assertJsonPath('data.0.share.path', '/users/alice/workspace-renamed');
+            ->assertJsonPath('list.0.share.path', '/users/alice/workspace-renamed');
 
         $this->withBearer($this->token('editor'))
             ->getJson('/api/v1/files/shares/at-path?path='.urlencode('/users/alice/workspace-renamed/plan.md'))
             ->assertOk()
-            ->assertJsonPath('data.myRights.mayView', true);
+            ->assertJsonPath('myRights.mayView', true);
     }
 
     public function test_shared_with_me_exposes_the_share_root_node_without_structure_rights(): void
@@ -175,8 +175,8 @@ final class DriveGranteeStructureTest extends WgwDatabaseTestCase
         $this->withBearer($this->token('editor'))
             ->getJson('/api/v1/files/shared-with-me')
             ->assertOk()
-            ->assertJsonPath('data.0.fileNodeId', $workspaceId)
-            ->assertJsonPath('data.0.entry.myRights.mayManageStructure', false);
+            ->assertJsonPath('list.0.fileNodeId', $workspaceId)
+            ->assertJsonPath('list.0.entry.myRights.mayManageStructure', false);
     }
 
     public function test_grantee_cannot_move_a_shared_file_into_their_own_trash(): void
@@ -228,7 +228,7 @@ final class DriveGranteeStructureTest extends WgwDatabaseTestCase
             'defaultAccess' => 'view',
         ])->assertCreated();
         $guestToken = (string) $this->postJson('/api/v1/files/share-sessions', [
-            'token' => $public->json('data.publicToken'),
+            'token' => $public->json('publicToken'),
         ])->assertOk()->json('access_token');
 
         $this->moveNode('owner', $workspaceId, $trashId)->assertOk()
@@ -237,7 +237,7 @@ final class DriveGranteeStructureTest extends WgwDatabaseTestCase
         $this->withBearer($this->token('editor'))
             ->getJson('/api/v1/files/shared-with-me')
             ->assertOk()
-            ->assertJsonPath('data', []);
+            ->assertJsonPath('list', []);
 
         $this->fileNodeJmap([
             ['FileNode/get', ['accountId' => 'bob', 'ids' => [$planId]], 'g0'],

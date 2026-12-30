@@ -56,7 +56,7 @@ final class GuestBellTest extends WgwDatabaseTestCase
         $this->assertSame(1, $this->rowsFor('alice'));
         $marker = app(NotificationInboxMarkers::class)->markerFor('alice');
 
-        $updatedAt = $this->asBob()->getJson('/api/v1/files/shares/'.$shareId)->assertOk()->json('data.updatedAt');
+        $updatedAt = $this->asBob()->getJson('/api/v1/files/shares/'.$shareId)->assertOk()->json('updatedAt');
         $this->asBob()->patchJson('/api/v1/files/shares/'.$shareId, [
             'shareWith' => ['alice' => null],
             'updatedAt' => $updatedAt,
@@ -81,7 +81,7 @@ final class GuestBellTest extends WgwDatabaseTestCase
             ->where('principal', 'alice')->where('action', 'mentioned')->count();
         $this->assertSame(1, $mentions());
 
-        $updatedAt = $this->asBob()->getJson('/api/v1/files/shares/'.$shareId)->assertOk()->json('data.updatedAt');
+        $updatedAt = $this->asBob()->getJson('/api/v1/files/shares/'.$shareId)->assertOk()->json('updatedAt');
         $this->asBob()->patchJson('/api/v1/files/shares/'.$shareId, [
             'shareWith' => ['alice' => null],
             'updatedAt' => $updatedAt,
@@ -110,7 +110,7 @@ final class GuestBellTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['alice' => ['access' => 'comment']],
-        ])->assertCreated()->json('data.id');
+        ])->assertCreated()->json('id');
         $rootId = $this->ulid('GA');
         $this->commentAs('alice', $this->issueBearerTokenFor('alice'), $rootId, 'from alice');
         $this->replyAsBob($rootId, 'GB', 'answer');
@@ -217,7 +217,7 @@ final class GuestBellTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['alice' => ['access' => 'comment']],
-        ])->assertCreated()->json('data.id');
+        ])->assertCreated()->json('id');
     }
 
     private function commentAs(string $account, string $token, string $rootId, string $body): void

@@ -75,7 +75,7 @@ final class DriveShareShareeManagementTest extends WgwDatabaseTestCase
         $this->withBearer($owner)->patchJson('/api/v1/files/shares/'.$share['id'], [
             'updatedAt' => $share['updatedAt'],
             'shareWith' => ['carol' => ['access' => 'edit']],
-        ])->assertOk()->assertJsonPath('data.shareWith.carol.access', 'edit');
+        ])->assertOk()->assertJsonPath('shareWith.carol.access', 'edit');
         $this->withBearer($owner)->deleteJson('/api/v1/files/shares/'.$share['id'].'/invites/'.$share['inviteId'])
             ->assertOk();
         $this->withBearer($owner)->deleteJson('/api/v1/files/shares/'.$share['id'])->assertOk();
@@ -94,7 +94,7 @@ final class DriveShareShareeManagementTest extends WgwDatabaseTestCase
             'defaultAccess' => 'view',
             'shareWith' => $shareWith,
         ])->assertCreated();
-        $id = (string) $created->json('data.id');
+        $id = (string) $created->json('id');
         $invite = $this->withBearer($owner)->postJson('/api/v1/files/shares/'.$id.'/invites', [
             'email' => 'guest@example.com',
             'access' => 'view',
@@ -102,8 +102,8 @@ final class DriveShareShareeManagementTest extends WgwDatabaseTestCase
 
         return [
             'id' => $id,
-            'updatedAt' => (string) $this->withBearer($owner)->getJson('/api/v1/files/shares/'.$id)->json('data.updatedAt'),
-            'inviteId' => (string) $invite->json('data.id'),
+            'updatedAt' => (string) $this->withBearer($owner)->getJson('/api/v1/files/shares/'.$id)->json('updatedAt'),
+            'inviteId' => (string) $invite->json('id'),
         ];
     }
 

@@ -59,9 +59,9 @@ trait SharedWorkspaceFixture
             ],
         ]);
         $created->assertCreated()
-            ->assertJsonPath('data.shareWith.bob.access', self::EDITOR_ACCESS)
-            ->assertJsonPath('data.shareWith.carol.access', self::VIEWER_ACCESS);
-        $this->shareId = (string) $created->json('data.id');
+            ->assertJsonPath('shareWith.bob.access', self::EDITOR_ACCESS)
+            ->assertJsonPath('shareWith.carol.access', self::VIEWER_ACCESS);
+        $this->shareId = (string) $created->json('id');
         $this->assertNotSame('', $this->shareId);
     }
 
@@ -124,7 +124,7 @@ trait SharedWorkspaceFixture
         return (string) $this->withBearer($this->token('owner'))
             ->getJson('/api/v1/files/shares/'.$this->shareId)
             ->assertOk()
-            ->json('data.updatedAt');
+            ->json('updatedAt');
     }
 
     /**

@@ -100,10 +100,10 @@ final class FilesNotFoundAnswersTest extends WgwDatabaseTestCase
 
         $this->withBearer($bob)->getJson('/api/v1/files/children?path=/users/bob')
             ->assertOk()
-            ->assertJsonPath('data.files', []);
+            ->assertJsonPath('list', []);
         $this->withBearer($bob)->getJson('/api/v1/files/children?path=/users/bob/.Trash')
             ->assertOk()
-            ->assertJsonPath('data.files', []);
+            ->assertJsonPath('list', []);
     }
 
     public function test_a_missing_file_in_reach_is_not_found(): void
@@ -136,14 +136,14 @@ final class FilesNotFoundAnswersTest extends WgwDatabaseTestCase
             'defaultAccess' => 'view',
         ])->assertCreated();
         $guest = (string) $this->postJson('/api/v1/files/share-sessions', [
-            'token' => (string) $share->json('data.publicToken'),
+            'token' => (string) $share->json('publicToken'),
         ])->assertOk()->json('access_token');
 
         $this->withBearer($guest)->getJson('/api/v1/files/children?path=/users/bob/shared')->assertOk();
         $this->assertPathNotFound($this->withBearer($guest)->getJson('/api/v1/files/children?path=/users/bob'));
         $this->assertPathNotFound($this->withBearer($guest)->get('/api/v1/files/content?path=/users/bob/outside.md'));
 
-        $this->withBearer($bob)->deleteJson('/api/v1/files/shares/'.$share->json('data.id'))->assertOk();
+        $this->withBearer($bob)->deleteJson('/api/v1/files/shares/'.$share->json('id'))->assertOk();
 
         $this->assertPathNotFound($this->withBearer($guest)->getJson('/api/v1/files/children?path=/users/bob/shared'));
     }

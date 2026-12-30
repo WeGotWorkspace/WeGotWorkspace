@@ -147,6 +147,6 @@ final class FilesShareeStarTest extends WgwDatabaseTestCase
             ],
         ])->assertCreated();
 
-        return (string) $response->json('data.id');
+        return (string) $response->json('id');
     }
 }

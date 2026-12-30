@@ -8,15 +8,12 @@ use Tests\Support\DriveTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
 /**
- * Files answers that still send their old `data` copy say so with a
- * `Deprecation` header (RFC 9745) until #3146 removes the copy (#3138).
+ * Files answers send one resource as itself: no old `data` copy and no
+ * `Deprecation` header (#3138, #3146).
  */
 final class FilesDeprecationHeaderTest extends WgwDatabaseTestCase
 {
     use DriveTestFixtures;
-
-    /** 2026-12-26T00:00:00Z, the day the Files answers dropped their wrapper. */
-    private const DEPRECATED_SINCE = '@1798243200';
 
     protected function setUp(): void
     {
@@ -30,7 +27,7 @@ final class FilesDeprecationHeaderTest extends WgwDatabaseTestCase
         parent::tearDown();
     }
 
-    public function test_resource_answers_and_the_share_delete_send_the_header(): void
+    public function test_resource_answers_and_the_share_delete_carry_no_old_copy(): void
     {
         $token = $this->userBearerToken();
 
@@ -39,11 +36,11 @@ final class FilesDeprecationHeaderTest extends WgwDatabaseTestCase
             'kind' => 'public',
             'defaultAccess' => 'view',
         ]);
-        $create->assertCreated()->assertHeader('Deprecation', self::DEPRECATED_SINCE);
+        $create->assertCreated()->assertHeaderMissing('Deprecation')->assertJsonMissingPath('data');
 
         $this->withBearer($token)->deleteJson('/api/v1/files/shares/'.$create->json('id'))
             ->assertOk()
-            ->assertHeader('Deprecation', self::DEPRECATED_SINCE)
-            ->assertJsonPath('data', 'Deleted');
+            ->assertHeaderMissing('Deprecation')
+            ->assertExactJson(['deleted' => true]);
     }
 }

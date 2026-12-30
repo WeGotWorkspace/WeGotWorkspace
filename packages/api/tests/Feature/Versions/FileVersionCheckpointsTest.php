@@ -33,7 +33,7 @@ final class FileVersionCheckpointsTest extends VersionHistoryTestCase
 
         $response = $this->upload($base['versionId'], $base['sha256'], $this->scripts($this->lines(40), $texts, ['name' => [2 => 'On the train']]))->assertOk();
 
-        $ids = $response->json('data.versionIds');
+        $ids = $response->json('versionIds');
         $this->assertCount(3, $ids);
         $id = $this->nodeId(self::DOC);
         $stored = array_map(fn (string $v): FileVersion => FileVersion::query()->where('version_id', $v)->sole(), $ids);
@@ -65,9 +65,9 @@ final class FileVersionCheckpointsTest extends VersionHistoryTestCase
         $base = $this->baseFrom($this->collabSave(self::DOC, "a\n"));
         $checkpoints = $this->scripts("a\n", ["a\nb\n", "a\nb\nc\n"]);
 
-        $first = $this->upload($base['versionId'], $base['sha256'], $checkpoints)->assertOk()->json('data.versionIds');
+        $first = $this->upload($base['versionId'], $base['sha256'], $checkpoints)->assertOk()->json('versionIds');
         $count = FileVersion::query()->count();
-        $again = $this->upload($base['versionId'], $base['sha256'], $checkpoints)->assertOk()->json('data.versionIds');
+        $again = $this->upload($base['versionId'], $base['sha256'], $checkpoints)->assertOk()->json('versionIds');
 
         $this->assertSame($first, $again);
         $this->assertSame($count, FileVersion::query()->count());
@@ -100,7 +100,7 @@ final class FileVersionCheckpointsTest extends VersionHistoryTestCase
         // The browser fetches the head's content and diffs its first checkpoint against it.
         $headText = (string) $this->withBearer($this->token)->get('/api/v1/files/versions/'.$head.'/content')->assertOk()->getContent();
         $this->assertSame("shared\npeer\n", $headText);
-        $this->upload($head, hash('sha256', $headText), $this->scripts($headText, $offline))->assertOk()->assertJsonCount(1, 'data.versionIds');
+        $this->upload($head, hash('sha256', $headText), $this->scripts($headText, $offline))->assertOk()->assertJsonCount(1, 'versionIds');
     }
 
     public function test_a_hash_mismatch_rejects_the_whole_batch_and_stores_nothing(): void
@@ -165,7 +165,7 @@ final class FileVersionCheckpointsTest extends VersionHistoryTestCase
         ]);
         $this->assertSame('application/octet-stream', $server['CONTENT_TYPE']);
 
-        $this->call('POST', '/api/v1/files/versions/checkpoints', server: $server, content: $body)->assertOk()->assertJsonCount(1, 'data.versionIds');
+        $this->call('POST', '/api/v1/files/versions/checkpoints', server: $server, content: $body)->assertOk()->assertJsonCount(1, 'versionIds');
         $this->assertSame([], $parsedAtMatch);
     }
 
@@ -223,7 +223,7 @@ final class FileVersionCheckpointsTest extends VersionHistoryTestCase
         $saved = (string) $save->json('versionId');
 
         $tip = $this->upload($base['versionId'], $base['sha256'], $this->scripts("a\n", ["a\nb\n"]), null, $saved)
-            ->assertOk()->json('data.versionIds.0');
+            ->assertOk()->json('versionIds.0');
 
         $linked = FileVersion::query()->where('version_id', $saved)->sole();
         $this->assertSame($tip, $linked->merge_parent_version_id);
@@ -237,7 +237,7 @@ final class FileVersionCheckpointsTest extends VersionHistoryTestCase
         $this->travel(5)->seconds();
         $this->collabSave(self::DOC, "a\npeer\n");
         $head = $this->upload($base['versionId'], $base['sha256'], $this->scripts("a\n", ["a\nmine\n"]))->assertStatus(409)->json('headVersionId');
-        $tip = $this->upload((string) $head, hash('sha256', "a\npeer\n"), $this->scripts("a\npeer\n", ["a\npeer\nmine\n"]))->assertOk()->json('data.versionIds.0');
+        $tip = $this->upload((string) $head, hash('sha256', "a\npeer\n"), $this->scripts("a\npeer\n", ["a\npeer\nmine\n"]))->assertOk()->json('versionIds.0');
 
         $put = $this->withBearer($this->token)
             ->putCollaboration('/api/v1/files/collaboration?path='.urlencode('/'.self::DOC), "a\npeer\nmine\n", null, [VersionHeaders::MERGES_CHECKPOINT => $tip])
@@ -255,7 +255,7 @@ final class FileVersionCheckpointsTest extends VersionHistoryTestCase
     public function test_a_byte_identical_merge_save_links_the_sealed_head(): void
     {
         $base = $this->baseFrom($this->collabSave(self::DOC, "a\n"));
-        $tip = $this->upload($base['versionId'], $base['sha256'], $this->scripts("a\n", ["a\nmine\n"]))->assertOk()->json('data.versionIds.0');
+        $tip = $this->upload($base['versionId'], $base['sha256'], $this->scripts("a\n", ["a\nmine\n"]))->assertOk()->json('versionIds.0');
         $this->travel(5)->seconds();
         $peer = (string) $this->collabSave(self::DOC, "a\nmine\n")->json('versionId');
 
@@ -307,7 +307,7 @@ final class FileVersionCheckpointsTest extends VersionHistoryTestCase
         // A source that is gone does not block the upload.
         $checkpoints = [...$checkpoints, ...$this->scripts("a\n", ["a\nc\n"], ['restoredFrom' => [0 => $this->newUlid()]])];
 
-        $ids = $this->upload($base['versionId'], $base['sha256'], $checkpoints)->assertOk()->json('data.versionIds');
+        $ids = $this->upload($base['versionId'], $base['sha256'], $checkpoints)->assertOk()->json('versionIds');
 
         $restored = FileVersion::query()->where('version_id', $ids[1])->sole();
         $this->assertSame(FileVersion::LABEL_RESTORED_FROM, $restored->label);

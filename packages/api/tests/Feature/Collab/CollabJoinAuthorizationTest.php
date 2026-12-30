@@ -72,7 +72,7 @@ final class CollabJoinAuthorizationTest extends WgwDatabaseTestCase
             'path' => '/users/bob/workspace',
             'kind' => 'public',
             'defaultAccess' => 'view',
-        ])->assertCreated()->json('data.publicToken');
+        ])->assertCreated()->json('publicToken');
         $guestToken = (string) $this->postJson('/api/v1/files/share-sessions', [
             'token' => $publicToken,
         ])->assertOk()->json('access_token');

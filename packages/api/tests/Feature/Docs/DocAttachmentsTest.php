@@ -53,7 +53,7 @@ final class DocAttachmentsTest extends WgwDatabaseTestCase
         $listing = $this->withBearer($this->userBearerToken())
             ->getJson('/api/v1/files/children?path=/users/bob');
         $listing->assertOk()->assertJsonFragment(['name' => 'report.md']);
-        $listed = array_column((array) $listing->json('data.files'), 'name');
+        $listed = array_column((array) $listing->json('list'), 'name');
         $this->assertNotContains('.attachments', $listed);
     }
 

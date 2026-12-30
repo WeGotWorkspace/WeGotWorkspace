@@ -50,7 +50,7 @@ final class GuestLiveEditingTest extends WgwDatabaseTestCase
         $this->shareId = (string) $this->withBearer($this->userBearerToken())->postJson('/api/v1/files/shares', [
             'path' => self::DOC_PATH,
             'kind' => 'member',
-        ])->assertCreated()->json('data.id');
+        ])->assertCreated()->json('id');
     }
 
     protected function tearDown(): void
@@ -92,7 +92,7 @@ final class GuestLiveEditingTest extends WgwDatabaseTestCase
         $bobPeer = $this->join($this->userBearerToken(), 'Bob')->assertOk()->json('peerId');
         $this->assertContains($username, $this->rosterUsers($bobPeer));
 
-        $updatedAt = (string) $this->withBearer($this->userBearerToken())->getJson('/api/v1/files/shares/'.$this->shareId)->json('data.updatedAt');
+        $updatedAt = (string) $this->withBearer($this->userBearerToken())->getJson('/api/v1/files/shares/'.$this->shareId)->json('updatedAt');
         $this->withBearer($this->userBearerToken())->patchJson('/api/v1/files/shares/'.$this->shareId, [
             'shareWith' => [$username => null],
             'updatedAt' => $updatedAt,
@@ -130,7 +130,7 @@ final class GuestLiveEditingTest extends WgwDatabaseTestCase
         $otherShare = (string) $this->withBearer($this->userBearerToken())->postJson('/api/v1/files/shares', [
             'path' => '/users/bob/workspace/other.md',
             'kind' => 'member',
-        ])->assertCreated()->json('data.id');
+        ])->assertCreated()->json('id');
         [$username, $bearer] = $this->invitedGuest('gina@outside.example', 'Gina Outside', 'edit');
         $this->flushHeaders();
         $this->withBearer($this->userBearerToken())->postJson('/api/v1/files/shares/'.$otherShare.'/invites', [
@@ -175,7 +175,7 @@ final class GuestLiveEditingTest extends WgwDatabaseTestCase
         $node = app(FileNodeIndexService::class)->liveByKey(ltrim(self::DOC_PATH, '/'));
         $this->assertNotNull($node);
         $nodeId = (string) $node->node_id;
-        $versions = (array) $this->withBearer($this->userBearerToken())->getJson('/api/v1/files/versions?nodeId='.$nodeId)->assertOk()->json('data.versions');
+        $versions = (array) $this->withBearer($this->userBearerToken())->getJson('/api/v1/files/versions?nodeId='.$nodeId)->assertOk()->json('list');
         // savedBy and editedBy are display names: the guest shows as the name they gave on accept.
         $names = array_merge(...array_map(static fn (array $v): array => [...$v['savedBy'], ...$v['editedBy']], $versions));
         $this->assertContains('Gina Outside', $names);

@@ -613,7 +613,7 @@ final class ChatFilesTest extends WgwDatabaseTestCase
             'defaultAccess' => 'view',
             'shareWith' => array_map(static fn (string $access): array => ['access' => $access], $grants),
             ...$extra,
-        ])->assertCreated()->json('data.id');
+        ])->assertCreated()->json('id');
     }
 
     /**

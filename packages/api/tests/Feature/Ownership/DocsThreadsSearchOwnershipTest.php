@@ -378,7 +378,7 @@ final class DocsThreadsSearchOwnershipTest extends WgwDatabaseTestCase implement
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => [$grantee => ['access' => $access]],
-        ])->assertCreated()->json('data.id');
+        ])->assertCreated()->json('id');
     }
 
     private function createThread(string $author, string $path, string $body, ?string $changeId = null): string
