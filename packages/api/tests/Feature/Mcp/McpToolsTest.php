@@ -331,8 +331,10 @@ final class McpToolsTest extends WgwDatabaseTestCase
             ->assertSee('meet_channel_list')
             ->assertSee('meet_create_scheduled')
             ->assertSee('mailClient')
+            ->assertSee('sheets_write')
+            ->assertSee('mail_search')
+            ->assertSee('mail_send')
             ->assertDontSee('mail_status')
-            ->assertDontSee('mail_send')
             ->assertDontSee('CalendarListTool');
     }
 
@@ -378,6 +380,10 @@ final class McpToolsTest extends WgwDatabaseTestCase
             'drive_search' => McpScopes::DRIVE_READ,
             'drive_share' => McpScopes::DRIVE_SHARE,
             'drive_write' => McpScopes::DRIVE_WRITE,
+            'mail_read' => McpScopes::MAIL_READ,
+            'mail_search' => McpScopes::MAIL_READ,
+            'mail_send' => McpScopes::MAIL_SEND,
+            'mailbox_list' => McpScopes::MAIL_READ,
             'meet_channel_list' => McpScopes::MEET_READ,
             'meet_channel_write' => McpScopes::MEET_WRITE,
             'meet_create_scheduled' => McpScopes::MEET_WRITE,
@@ -389,6 +395,10 @@ final class McpToolsTest extends WgwDatabaseTestCase
             'notebook_write' => McpScopes::NOTES_WRITE,
             'notes_query' => McpScopes::NOTES_READ,
             'notes_search' => McpScopes::NOTES_READ,
+            'sheets_read' => McpScopes::SHEETS_READ,
+            'sheets_search' => McpScopes::SHEETS_READ,
+            'sheets_share' => McpScopes::DRIVE_SHARE,
+            'sheets_write' => McpScopes::SHEETS_WRITE,
             'task_write' => McpScopes::TASKS_WRITE,
             'tasklist_share' => McpScopes::TASKS_WRITE,
             'tasklist_write' => McpScopes::TASKS_WRITE,
