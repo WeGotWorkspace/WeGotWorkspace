@@ -2,11 +2,36 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import type { Editor } from "@tiptap/react";
 import type { DocsUILabels } from "@/docs-core/src/docs-labels";
 import { escapeCommentIdForSelector } from "@/text-editor-core/src/text-editor-comment-commands";
-import { escapeTrackChangeIdForSelector } from "@/text-editor-core/src/text-editor-track-changes";
 import type { DocsCommentThread } from "@/text-editor-core/docs-collab/docs-comments-types";
 import type { DocsSuggestionWithThread } from "@/text-editor-core/docs-collab/docs-suggestions-types";
 import { ReviewMarkerDot } from "@/ui/review-marker-dot";
 import "./docs-collab-review-markers.css";
+
+/** The first element (in document order) carrying each comment id and change id. */
+function firstMarks(dom: HTMLElement): {
+  comments: Map<string, Element>;
+  changes: Map<string, Element>;
+} {
+  const comments = new Map<string, Element>();
+  const changes = new Map<string, Element>();
+  for (const el of dom.querySelectorAll("[data-comment-id], [data-change-id]")) {
+    const comment = el.getAttribute("data-comment-id");
+    if (comment !== null && !comments.has(comment)) comments.set(comment, el);
+    const change = el.getAttribute("data-change-id");
+    if (change !== null && !changes.has(change)) changes.set(change, el);
+  }
+  return { comments, changes };
+}
+
+function sameMarkers(a: readonly Marker[], b: readonly Marker[]): boolean {
+  return (
+    a.length === b.length &&
+    a.every((m, i) => {
+      const n = b[i]!;
+      return m.key === n.key && m.top === n.top && m.left === n.left && m.active === n.active;
+    })
+  );
+}
 
 type Marker = {
   key: string;
@@ -63,9 +88,11 @@ export function DocsCollabReviewMarkers({
     const edge = (dom.closest(".text-editor-sheet__surface") ?? dom).getBoundingClientRect().right;
     const left = Math.min(edge - hostRect.left + EDGE_GAP_PX, hostRect.width - EDGE_WINDOW_PX);
 
+    // One pass over the editor for every mark: a query per thread costs a full document
+    // walk each, twice per key press on a long document with many comments.
+    const marks = firstMarks(dom);
     const found: Marker[] = [];
-    const add = (kind: Marker["kind"], id: string, selector: string, active: boolean): void => {
-      const mark = dom.querySelector(selector);
+    const add = (kind: Marker["kind"], id: string, mark: Element | undefined, active: boolean) => {
       if (!mark) return;
       const rect = mark.getBoundingClientRect();
       // The line the passage starts on: its first client rect, not the whole span's box.
@@ -82,12 +109,7 @@ export function DocsCollabReviewMarkers({
 
     for (const thread of threads) {
       if (thread.resolved || thread.messages.length === 0) continue;
-      add(
-        "comment",
-        thread.id,
-        `[data-comment-id="${escapeCommentIdForSelector(thread.id)}"]`,
-        thread.id === activeThreadId,
-      );
+      add("comment", thread.id, marks.comments.get(thread.id), thread.id === activeThreadId);
     }
     for (const suggestion of suggestions) {
       if (suggestion.archived) continue;
@@ -96,7 +118,7 @@ export function DocsCollabReviewMarkers({
       add(
         onlyRemoves ? "removal" : "suggestion",
         suggestion.changeId,
-        `[data-change-id="${escapeTrackChangeIdForSelector(suggestion.changeId)}"]`,
+        marks.changes.get(suggestion.changeId),
         suggestion.changeId === activeChangeId,
       );
     }
@@ -108,7 +130,8 @@ export function DocsCollabReviewMarkers({
       run = previous && found[i]!.top - previous.top < SAME_LINE_PX ? run + 1 : 0;
       found[i]!.left += run * DOT_STEP_PX;
     }
-    setMarkers(found);
+    // Most key presses move no dot: keep the old list so nothing re-renders.
+    setMarkers((previous) => (sameMarkers(previous, found) ? previous : found));
   }, [activeChangeId, activeThreadId, editor, suggestions, threads]);
 
   useLayoutEffect(() => {

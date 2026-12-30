@@ -134,4 +134,43 @@ describe("DocsCollabReviewMarkers", () => {
       { kind: "comment", active: "false", top: "410px", left: "586px" },
     ]);
   });
+
+  it("reads every mark in one pass, not one query per thread", () => {
+    const editor = fakeEditor(
+      Array.from(
+        { length: 50 },
+        (_, i) => `<p><span data-comment-id="c-${i}" data-top="${i * 30}">x</span></p>`,
+      ).join(""),
+    );
+    const dom = editor.view.dom as HTMLElement;
+    let single = 0;
+    let all = 0;
+    const one = dom.querySelector.bind(dom);
+    const many = dom.querySelectorAll.bind(dom);
+    dom.querySelector = ((selector: string) => {
+      single += 1;
+      return one(selector);
+    }) as typeof dom.querySelector;
+    dom.querySelectorAll = ((selector: string) => {
+      all += 1;
+      return many(selector);
+    }) as typeof dom.querySelectorAll;
+    const { container } = render(
+      <DocsCollabReviewMarkers
+        editor={editor}
+        labels={
+          { reviewMarkerComment: "Comment", reviewMarkerSuggestion: "Suggestion" } as DocsUILabels
+        }
+        threads={Array.from({ length: 50 }, (_, i) => thread(`c-${i}`))}
+        suggestions={[]}
+        activeThreadId={null}
+        activeChangeId={null}
+        onOpenComment={() => undefined}
+        onOpenSuggestion={() => undefined}
+      />,
+    );
+    expect(dots(container)).toHaveLength(50);
+    expect(single).toBe(0);
+    expect(all).toBe(1);
+  });
 });
