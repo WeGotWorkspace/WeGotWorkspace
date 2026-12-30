@@ -54,9 +54,10 @@ const WATCH_RETRY_MAX_MS = 60_000;
 /**
  * Starts the orphan-save watch for a joined, editable session (#3215). The watch is a lazy
  * chunk; when it does not load (offline, or a deploy removed the old file), the facts it
- * needs stay recorded and the load is tried again with backoff, on reconnect and on the next
- * peer update. Until it loads the tab just does not take over a peer's unsaved typing; its
- * own saves are not touched.
+ * needs stay recorded and the load is tried again on the next trigger that can lead to
+ * orphaned typing: reconnecting, a peer's update or a peer leaving. Tries back off (2 s
+ * doubling to a minute) and never repeat on their own, so a quiet tab sends nothing. Until it
+ * loads the tab only does not take over a peer's unsaved typing; its own saves are untouched.
  */
 export function useDocsCollabOrphanSave({
   refs,
@@ -66,15 +67,17 @@ export function useDocsCollabOrphanSave({
 }: OrphanSaveOptions): void {
   useEffect(() => {
     if (!session) return undefined;
+    const { ydoc, awareness } = session;
     let stop: (() => void) | null = null;
     let live = true;
     let loading = false;
     let failures = 0;
+    let nextTryAt = 0;
     let retry: ReturnType<typeof setTimeout> | undefined;
     const load = () => {
+      retry = undefined;
       if (!live || stop || loading) return;
       loading = true;
-      clearTimeout(retry);
       import("./docs-collab-orphan-save-watch").then(
         ({ watchOrphanSaves }) => {
           loading = false;
@@ -92,23 +95,29 @@ export function useDocsCollabOrphanSave({
         },
         () => {
           loading = false;
-          retry = setTimeout(load, Math.min(WATCH_RETRY_MAX_MS, 2_000 * 2 ** failures++));
+          nextTryAt = Date.now() + Math.min(WATCH_RETRY_MAX_MS, 2_000 * 2 ** failures++);
         },
       );
     };
-    // A failed load is tried again at once on reconnect or on a peer's update.
-    const retryNow = () => failures > 0 && getConnectivitySnapshot() && load();
+    // After a failed load: one try at the next backoff slot, once something happens.
+    const retrySoon = () => {
+      if (failures === 0 || stop || loading || retry !== undefined) return;
+      if (!getConnectivitySnapshot()) return;
+      retry = setTimeout(load, Math.max(0, nextTryAt - Date.now()));
+    };
     const onUpdate = (_update: Uint8Array, origin: unknown) => {
-      if (isRemoteUpdateOrigin(origin, refs.persistenceRef.current)) retryNow();
+      if (isRemoteUpdateOrigin(origin, refs.persistenceRef.current)) retrySoon();
     };
     load();
-    const offOnline = subscribeBrowserOnline(retryNow);
-    session.ydoc.on("update", onUpdate);
+    const offOnline = subscribeBrowserOnline(retrySoon);
+    ydoc.on("update", onUpdate);
+    awareness.on("change", retrySoon);
     return () => {
       live = false;
       clearTimeout(retry);
       offOnline();
-      session.ydoc.off("update", onUpdate);
+      ydoc.off("update", onUpdate);
+      awareness.off("change", retrySoon);
       stop?.();
     };
   }, [persistToServer, refs, scheduleSave, session]);
