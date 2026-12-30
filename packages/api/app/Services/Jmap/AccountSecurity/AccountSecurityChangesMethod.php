@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace App\Services\Jmap\AccountSecurity;
 
 use App\Services\Jmap\JmapCapabilities;
-use App\Services\Jmap\JmapMethodException;
 use App\Services\Jmap\Methods\Concerns\ValidatesChangesArguments;
 use App\Services\Jmap\Methods\JmapMethodInterface;
+use App\Services\Jmap\Snapshots\DigestMapChanges;
 
 /**
  * `Foo/changes` of an account-security type (#3229): the diff between the
@@ -37,20 +37,11 @@ abstract class AccountSecurityChangesMethod implements JmapMethodInterface
     {
         $since = $this->sinceState($args);
         $records = $this->type->records($username, false);
-        $maxChanges = $args['maxChanges'] ?? null;
-        $changes = $this->states->changesSince($this->type, $username, $since, $records, is_int($maxChanges) ? $maxChanges : null);
-        if ($changes === null) {
-            throw new JmapMethodException('cannotCalculateChanges', 'Sync state is invalid or expired.');
-        }
 
-        return [
-            'accountId' => $username,
-            'oldState' => $since,
-            'newState' => $changes['newState'],
-            'hasMoreChanges' => $changes['hasMoreChanges'],
-            'created' => $changes['created'],
-            'updated' => $changes['updated'],
-            'destroyed' => $changes['destroyed'],
-        ];
+        return DigestMapChanges::response(
+            $username,
+            $since,
+            $this->states->changesSince($this->type, $username, $since, $records, DigestMapChanges::maxChanges($args)),
+        );
     }
 }
