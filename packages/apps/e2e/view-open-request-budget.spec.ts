@@ -101,8 +101,6 @@ const RELOADED_ON_FIRST_PUSH = new Set([
   "GET /notifications",
   "GET /calendars/scheduling/notifications",
   "GET /calendars/subscriptions",
-  "GET /files/starred",
-  "GET /files/context",
   // The Overview's recent files and Meet's people directory.
   "GET /search/results",
   "GET /chat/dm-people",

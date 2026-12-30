@@ -110,6 +110,7 @@ export function SheetsCollabWorkspace({
     autoJoin: true,
     urls: externalWriteRequest.urls,
     wire,
+    readOnly,
   });
   const collabSession = collab.session;
   const doc = collabSession?.ydoc ?? null;

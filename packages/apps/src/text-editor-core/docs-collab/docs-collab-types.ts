@@ -157,6 +157,11 @@ export type UseDocsCollabOptions = {
    * IndexedDB content always take precedence over this fallback.
    */
   seedContent?: string;
+  /**
+   * This person may not change the document (a viewer). The session then never saves on
+   * its own behalf, such as typing a peer left unsaved (#3215).
+   */
+  readOnly?: boolean;
 };
 
 /** Why a save stopped for good. `forbidden` lifts on reconnect; the others stay. */

@@ -1,8 +1,9 @@
 import type { AppToastApi } from "@/hooks/use-app-toast";
 import { meetLabels } from "@/meet-core/src/meet-labels";
+import { meetSharePauseLabels } from "@/meet-core/src/meet-share-pause-labels";
 
-/** How long the sharer's "paused while you were away" toast stays. */
-const SHARE_PAUSED_TOAST_MS = 8000;
+/** How long the sharer's "paused while you were away" toast stays, with time to read why. */
+const SHARE_PAUSED_TOAST_MS = 12_000;
 
 /**
  * Whether a screen share stops while this page is in the background. iPhone
@@ -55,9 +56,10 @@ export function watchMeetSharePause(host: MeetSharePauseHost): () => void {
 
 /**
  * Keep the pause in the call store, post it as HTTP media too, and tell the
- * sharer when they are back. The HTTP post lands after the share start in each
- * peer's mailbox, so an older media message cannot clear the pause on their
- * next poll (the data channel alone does not order against HTTP).
+ * sharer when they are back, with why a phone pauses its share (#3210).
+ * The HTTP post lands after the share start in each peer's mailbox, so an
+ * older media message cannot clear the pause on their next poll (the data
+ * channel alone does not order against HTTP).
  */
 export function applyMeetSharePause(
   paused: boolean,
@@ -70,6 +72,7 @@ export function applyMeetSharePause(
   if (paused) return;
   toast.show(meetLabels.sharePausedForSharer, {
     severity: "info",
+    description: meetSharePauseLabels.why,
     duration: SHARE_PAUSED_TOAST_MS,
   });
 }

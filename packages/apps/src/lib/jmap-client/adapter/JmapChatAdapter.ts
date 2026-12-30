@@ -134,7 +134,7 @@ export class JmapChatAdapter extends JmapInboundAdapter {
       await this.#options.pull({ reset: true });
       return;
     }
-    const channels = await this.#chat.getChannels(this.accountId);
+    const channels = await this.#chat.getAllChannels(this.accountId);
     const messages = await this.#chat.getAllMessages(this.accountId);
     if (this.#options.onRefetchAll) {
       this.#options.onRefetchAll({ channels: channels.list, messages: messages.list });

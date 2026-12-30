@@ -4,6 +4,7 @@ import {
   CORE_CAPABILITY,
   FILENODE_CAPABILITY,
   FILENODE_SHARE_FLAGS_CAPABILITY,
+  FILENODE_STARS_CAPABILITY,
   FILENODE_TREE_CAPABILITY,
   FILENODE_VERSION_CHECK_CAPABILITY,
   type ChangesResponse,
@@ -28,13 +29,14 @@ const FILENODE_EXTENSIONS = [
   FILENODE_VERSION_CHECK_CAPABILITY,
   FILENODE_TREE_CAPABILITY,
   FILENODE_SHARE_FLAGS_CAPABILITY,
+  FILENODE_STARS_CAPABILITY,
 ];
 
 /**
  * `using` for FileNode calls. Each extension the server advertises is listed
  * too: the version check (#1500, reads carry `contentHashPending` and an update
- * may carry `expectedBlobId`), the tree keyset and `path` (#2063 S1), and share
- * flags on get (#2063 S3). Never listed when not advertised.
+ * may carry `expectedBlobId`), the tree keyset and `path` (#2063 S1), share
+ * flags on get (#2063 S3), and the caller's stars (#3222). Never listed when not advertised.
  */
 export function fileNodeUsing(client: JmapClient): string[] {
   if (!client.isConnected) return FILENODE_USING;
@@ -181,13 +183,18 @@ export class JmapFileNodesClient {
   async queryAndGetFileNodes(
     accountId: JmapId,
     filter: JmapFileNodeFilter,
-    options: { signal?: AbortSignal } = {},
+    options: { signal?: AbortSignal; limit?: number } = {},
   ): Promise<GetResponse<JmapFileNode>> {
     const queryCallId = this.client.nextCallId();
     const getCallId = this.client.nextCallId();
+    const queryArgs = {
+      accountId,
+      filter,
+      ...(options.limit !== undefined ? { limit: options.limit } : {}),
+    };
     const response = await this.client.request(
       [
-        ["FileNode/query", { accountId, filter }, queryCallId],
+        ["FileNode/query", queryArgs, queryCallId],
         [
           "FileNode/get",
           {

@@ -391,6 +391,7 @@ export function NotesWorkspace({
           urls={noteBodyCollab.urls}
           wire={noteBodyCollab.wire}
           localDisplayName={noteBodyCollab.userName}
+          readOnly={shareReadOnly}
           documentTitle={active.title?.trim() || L.titlePlaceholder}
           onBodyMarkdownChange={(markdown, source) => {
             applyLocalBodyMarkdown(active.id, markdown, {
@@ -402,7 +403,14 @@ export function NotesWorkspace({
         </NoteCollabSession>
       );
     },
-    [active, applyLocalBodyMarkdown, collabSessionActive, L.titlePlaceholder, noteBodyCollab],
+    [
+      active,
+      applyLocalBodyMarkdown,
+      collabSessionActive,
+      L.titlePlaceholder,
+      noteBodyCollab,
+      shareReadOnly,
+    ],
   );
 
   const handleRetrySync = useCallback(async () => {

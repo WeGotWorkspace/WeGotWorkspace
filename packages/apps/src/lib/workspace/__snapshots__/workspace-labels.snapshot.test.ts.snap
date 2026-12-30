@@ -176,6 +176,7 @@ exports[`workspace label snapshot > resolved labels match the snapshot: calendar
   "eventMeetChannelsEmpty": "No channels yet",
   "eventMeetChannelsError": "Could not load channels. Try again",
   "eventMeetChannelsLoading": "Loading channels…",
+  "eventMeetChannelsMore": "More channels",
   "eventMeetDeadLink": "This meeting is not active. Ask the host for a fresh invite link.",
   "eventMeetEmailGuestsNoAccessHint": "Email guests will receive a calendar invite but cannot join this Meet. The channel is members-only.",
   "eventMeetJoin": "Join",
@@ -2009,6 +2010,7 @@ exports[`workspace label snapshot > resolved labels match the snapshot: mail 1`]
   ],
   "attachmentsMore": "More for all attachments",
   "bcc": "Bcc",
+  "bodyNeedsConnection": "Only the start of this message is on this device. The rest loads when you're back online.",
   "cc": "Cc",
   "compose": "New email",
   "composeAddRecipient": "Add recipient",
@@ -2230,7 +2232,8 @@ exports[`workspace label snapshot > resolved labels match the snapshot: mail 1`]
   "quoteSubject": "Subject",
   "quoteTo": "To",
   "refreshList": "Check for new mail",
-  "remoteImagesBlocked": "Images from the web are hidden to protect your privacy.",
+  "remoteImagesBlocked": "Images are hidden",
+  "remoteImagesOptions": "More ways to load images",
   "reply": "Reply",
   "replyAll": "Reply all",
   "saveAllToDrive": "Save all to Drive",
@@ -2456,14 +2459,18 @@ exports[`workspace label snapshot > resolved labels match the snapshot: mcpScope
   "docs.write": "Create, update, and delete Docs files",
   "drive": "Read and write Drive files and folders (legacy grant)",
   "drive.read": "Read and search Drive files and folders",
-  "drive.share": "Share Drive files and Docs with workspace members",
+  "drive.share": "Share Drive files, Docs, and Sheets with workspace members",
   "drive.write": "Create, update, move, and delete Drive files and folders",
+  "mail.read": "Read and search mailboxes and messages",
+  "mail.send": "Send mail as you",
   "meet.read": "Read Meet channels and messages",
   "meet.write": "Create, update, and delete Meet channels and messages",
   "notes.read": "Read and search notes and notebooks",
   "notes.write": "Create, update, delete, and share notes and notebooks",
   "offline_access": "Refresh token (always issued)",
   "settings": "Read your profile and user settings",
+  "sheets.read": "Read and search Sheets spreadsheets",
+  "sheets.write": "Create, update, and delete Sheets spreadsheets",
   "tasks": "Read and write tasks and task lists (legacy grant)",
   "tasks.read": "Read tasks and task lists",
   "tasks.write": "Create, update, delete, and share tasks and task lists",
@@ -2965,6 +2972,12 @@ exports[`workspace label snapshot > resolved labels match the snapshot: meet 1`]
   "youLabel": "You",
   "youWereLetIn": "You were let in.",
   "yourNameLabel": "Your name",
+}
+`;
+
+exports[`workspace label snapshot > resolved labels match the snapshot: meetSharePause 1`] = `
+{
+  "why": "Phones, iPhone in particular, stop or slow down screen sharing in the background. It continues when you come back to the call.",
 }
 `;
 
@@ -3749,6 +3762,7 @@ exports[`workspace label snapshot > resolved labels match the snapshot: tasks 1`
     "Alarm Alpha",
     "Alarm Alpha",
   ],
+  "detailLoadFailed": "Couldn't open this task. Check your connection and open it again.",
   "detailNotesPlaceholder": "Add notes…",
   "dueAllDay": "All day",
   "dueLabel": "Due",
@@ -4162,6 +4176,7 @@ exports[`workspace label snapshot > resolved labels match the snapshot: tasks 1`
   ],
   "tasksDisabledMessage": "Tasks are disabled for this workspace.",
   "tasksDisabledTitle": "Tasks unavailable",
+  "tasksLoading": "Loading tasks…",
   "toastCompleteUndone": "Completion undone.",
   "toastDeleteUndone": "Deletion undone.",
   "toastListDeleted": "List deleted",

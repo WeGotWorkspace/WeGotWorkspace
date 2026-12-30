@@ -1,4 +1,3 @@
-import { apiErrorText } from "@/lib/api/wgw/error-text";
 import { WgwGuestSessionMissingError } from "@/lib/api/wgw/guest-session-missing-error";
 import { WgwRequestError } from "@/lib/api/wgw/request-error";
 import {
@@ -13,15 +12,11 @@ import {
   wgwGuestSharePath,
   wgwIsGuestSession,
   wgwReadJson,
-  wgwSignedInUsername,
 } from "@/lib/api/wgw/http";
-import { createTabSharedRead, TAB_READ_KEEP_MS } from "@/lib/api/wgw/tab-shared-read";
 import type {
   WgwDriveDirectoryEntry,
-  WgwDriveSearchResponse,
   WgwDriveListingResponse,
   WgwDriveRestEntry,
-  WgwDriveStarsResponse,
   WgwDriveUserData,
 } from "@/lib/api/wgw/types";
 import type { DriveAPIOperations, DriveAppBootstrap, DriveUIData } from "@/lib/files/drive-types";
@@ -48,38 +43,11 @@ import {
   uploadFileNodes,
 } from "@/lib/api/wgw/drive-jmap";
 
+/** Stars and search load on first use, which keeps them out of the entry bundle. */
+const loadStars = () => import("@/lib/api/wgw/drive-jmap-stars");
+
 function pathQuery(path: string): string {
   return `path=${encodeURIComponent(normalizePath(path))}`;
-}
-
-/** `GET /files/starred`: the Drive list, its sidebar and the offline outbox ask together on open. */
-const starredRead = createTabSharedRead<string[]>({
-  load: async () => {
-    const res = await wgwFetch("/files/starred", { method: "GET" });
-    if (!res.ok) throw new WgwRequestError(`GET /files/starred failed (${res.status})`, res.status);
-    const payload = (await wgwReadJson(res)) as WgwDriveStarsResponse;
-    return payload.list ?? [];
-  },
-  identity: () => wgwSignedInUsername() ?? "",
-  keepMs: TAB_READ_KEEP_MS,
-  dropOnPush: true,
-});
-
-/** Drive `POST|DELETE /files/star` — used by Drive and Notes (Docs-identical). */
-export async function setDriveFileStar(
-  path: string,
-  starred: boolean,
-  opts?: { signal?: AbortSignal },
-): Promise<void> {
-  const target = `/files/star?${pathQuery(path)}`;
-  await starredRead.afterWrite(async () => {
-    if (starred) {
-      await postJson(target, {}, opts);
-      return;
-    }
-    const res = await wgwFetch(target, { method: "DELETE", signal: opts?.signal });
-    if (!res.ok) throw new WgwRequestError(`DELETE /files/star failed (${res.status})`, res.status);
-  });
 }
 
 function isVisibleDriveEntry(entry: WgwDriveDirectoryEntry): boolean {
@@ -182,8 +150,8 @@ async function fetchGuestState(dir: string, opts?: { signal?: AbortSignal }): Pr
 }
 
 /**
- * Guest share sessions do not call `/files/context`. Fabricate DriveUIData.user for
- * local shell state. OpenAPI DriveUserData only allows role "user" and roots
+ * Guest share sessions have no JMAP Session to read the Drive context from.
+ * Fabricate DriveUIData.user for local shell state. OpenAPI DriveUserData only allows role "user" and roots
  * `/users`|`/groups`; guest bootstrap uses a share-scoped root path instead.
  */
 function guestDriveUser(username: string, rootPath: string): WgwDriveUserData {
@@ -279,63 +247,6 @@ export async function fetchDriveLiveBootstrap(): Promise<DriveAppBootstrap> {
   return { session, data: driveState };
 }
 
-function isDuplicateItemError(message: string | undefined): boolean {
-  if (!message) return false;
-  const normalized = message.toLowerCase();
-  return normalized.includes("already exists");
-}
-
-async function postJson(path: string, body: object, opts?: { signal?: AbortSignal }) {
-  const res = await wgwFetch(path, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-    signal: opts?.signal,
-  });
-  if (res.ok) return;
-  if (res.status === 400) {
-    try {
-      if (isDuplicateItemError(apiErrorText(await wgwReadJson(res)) ?? undefined)) return;
-    } catch {
-      // fall through
-    }
-  }
-  throw new WgwRequestError(`POST ${path} failed (${res.status})`, res.status);
-}
-
-function createSharedDriveOperations(): Pick<
-  DriveAPIOperations,
-  "search" | "listStars" | "setStar"
-> {
-  return {
-    async search(query, opts) {
-      // The server answers at most 100 matches a page; follow `nextCursor` until `limit` is met.
-      const want = Math.max(1, opts?.limit ?? 100);
-      const found: WgwDriveDirectoryEntry[] = [];
-      let cursor: string | null = null;
-      do {
-        const params = new URLSearchParams();
-        params.set("search", query.trim());
-        params.set("limit", String(Math.min(100, want - found.length)));
-        if (cursor) params.set("cursor", cursor);
-        const res = await wgwFetch(`/files?${params.toString()}`, { signal: opts?.signal });
-        if (!res.ok)
-          throw new WgwRequestError(`GET /files?search= failed (${res.status})`, res.status);
-        const payload = (await wgwReadJson(res)) as WgwDriveSearchResponse;
-        found.push(...payload.list.map(driveEntryFromRest).filter(isVisibleDriveEntry));
-        cursor = payload.nextCursor ?? null;
-      } while (cursor && found.length < want);
-      return found;
-    },
-    async listStars(opts) {
-      return [...(await starredRead.read(opts))];
-    },
-    async setStar(input, opts) {
-      await setDriveFileStar(input.path, input.starred, opts);
-    },
-  };
-}
-
 /**
  * Guests cannot upload yet: they will use the same upload queue and JMAP path
  * as signed-in users (Epic #1499). Until then the Drive UI offers no upload
@@ -365,10 +276,8 @@ function wakeDrivePaths<T>(paths: readonly string[], result: T): T {
 
 function createGuestWgwDriveOperations(initialCwd: string): DriveAPIOperations {
   let cwd = normalizePath(initialCwd);
-  const shared = createSharedDriveOperations();
 
   return {
-    ...shared,
     async search() {
       return [];
     },
@@ -458,20 +367,19 @@ function createGuestWgwDriveOperations(initialCwd: string): DriveAPIOperations {
 
 function createSignedInWgwDriveOperations(initialCwd: string): DriveAPIOperations {
   let cwd = normalizePath(initialCwd);
-  const shared = createSharedDriveOperations();
-  // The signed-in user does not change while these operations live: one
-  // `GET /files/context` for every blob read, not one per preview.
-  let userRequest: Promise<WgwDriveUserData> | null = null;
-  const driveUser = (): Promise<WgwDriveUserData> => {
-    userRequest ??= fetchDriveUser().catch((error: unknown) => {
-      userRequest = null;
-      throw error;
-    });
-    return userRequest;
-  };
+  // The Drive context comes with the JMAP Session (#3222): no request of its own.
+  const driveUser = (): Promise<WgwDriveUserData> => fetchDriveUser();
 
   return {
-    ...shared,
+    async search(query, opts) {
+      return (await loadStars()).searchFileNodeEntries(query, opts?.limit ?? 100, opts);
+    },
+    async listStars(opts) {
+      return (await loadStars()).listStarredPaths(opts);
+    },
+    async setStar(input, opts) {
+      await (await loadStars()).setFileNodeStar(normalizePath(input.path), input.starred, opts);
+    },
     async listAllFiles(input, opts) {
       return listAllDriveFiles(input, opts);
     },
@@ -571,7 +479,10 @@ function createSignedInWgwDriveOperations(initialCwd: string): DriveAPIOperation
       await driveJmapSession();
     },
     async listEntriesByPaths(paths, opts) {
-      return listFileNodeEntriesByPaths(paths, opts);
+      const recent = (await loadStars()).recentStarredEntries(
+        paths.map((path) => normalizePath(path)),
+      );
+      return recent ?? listFileNodeEntriesByPaths(paths, opts);
     },
     async uploadFiles(input, opts) {
       const at = normalizePath(input.cwd);

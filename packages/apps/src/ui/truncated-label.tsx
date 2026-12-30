@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from "react";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/ui/tooltip";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/tooltip";
 
 export type TruncatedLabelProps = {
   className?: string;
@@ -18,18 +18,21 @@ function isTruncated(element: HTMLElement | null): boolean {
  */
 export function TruncatedLabel({ className, children, side = "right" }: TruncatedLabelProps) {
   const ref = useRef<HTMLSpanElement>(null);
-  const [open, setOpen] = useState(false);
+  // Measured when the pointer or focus arrives. The tooltip content (and with it the Radix
+  // root) only mounts while the label is cut off, so a label that fits never asks the
+  // app's shared provider to open, which would skip the delay of the next tooltip.
+  const [truncated, setTruncated] = useState(false);
+  const measure = () => setTruncated(isTruncated(ref.current));
   return (
-    // Own provider: the label also renders outside an app shell (stories, dialogs).
-    <TooltipProvider delayDuration={500}>
-      <Tooltip open={open} onOpenChange={(next) => setOpen(next && isTruncated(ref.current))}>
-        <TooltipTrigger asChild>
-          <span ref={ref} className={className}>
-            {children}
-          </span>
-        </TooltipTrigger>
-        <TooltipContent side={side}>{children}</TooltipContent>
-      </Tooltip>
-    </TooltipProvider>
+    // The app's provider serves every label (a tooltip brings one where there is none);
+    // the label keeps its own, longer delay.
+    <Tooltip delayDuration={500}>
+      <TooltipTrigger asChild onPointerEnter={measure} onFocus={measure}>
+        <span ref={ref} className={className}>
+          {children}
+        </span>
+      </TooltipTrigger>
+      {truncated ? <TooltipContent side={side}>{children}</TooltipContent> : null}
+    </Tooltip>
   );
 }

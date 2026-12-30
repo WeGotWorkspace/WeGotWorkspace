@@ -1,5 +1,5 @@
-// An external account reads every channel and message in one JMAP request (#3218), and
-// fetches the ids again in chunks when there are more than one get may carry.
+// An external account reads the first channel page and every message in one JMAP request
+// (#3218), and fetches the ids again in chunks when there are more than one get may carry.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MockJmapServer } from "@/lib/jmap-client";
 
@@ -45,7 +45,7 @@ describe("chatReadAll", () => {
     resetMeetChatJmapForTests();
   });
 
-  it("reads channels and messages in one request, the get by reference", async () => {
+  it("reads a channel page and the messages in one request, the gets by reference", async () => {
     const rows = seed(server, 3);
 
     const result = await chatReadAll<{ id: string }, Row>();
@@ -54,12 +54,17 @@ describe("chatReadAll", () => {
     expect(result.messages.map((row) => row.body).sort()).toEqual(rows.map((row) => row.body));
     expect(server.requestCount).toBe(1);
     expect(server.methodCalls.map(([name]) => name)).toEqual([
+      "ChatChannel/query",
       "ChatChannel/get",
       "ChatMessage/query",
       "ChatMessage/get",
     ]);
-    expect(server.methodCalls[2]?.[1]).toMatchObject({
-      "#ids": { resultOf: server.methodCalls[1]?.[2], path: "/ids" },
+    // Paging rule #3134: the channels come as a page, never a get-all.
+    expect(server.methodCalls[1]?.[1]).toMatchObject({
+      "#ids": { resultOf: server.methodCalls[0]?.[2], path: "/ids" },
+    });
+    expect(server.methodCalls[3]?.[1]).toMatchObject({
+      "#ids": { resultOf: server.methodCalls[2]?.[2], path: "/ids" },
     });
   });
 

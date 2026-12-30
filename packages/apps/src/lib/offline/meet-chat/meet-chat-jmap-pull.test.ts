@@ -449,4 +449,121 @@ describe("chat inbound over JMAP (#3218)", () => {
 
     expect(await bodies()).not.toContain("forged");
   });
+
+  describe("the channel list pages through ChatChannel/query (#3134)", () => {
+    function channelQueries(): Array<{ position: number; limit: number }> {
+      return server.methodCalls
+        .filter(([name]) => name === "ChatChannel/query")
+        .map(([, args]) => ({ position: args.position as number, limit: args.limit as number }));
+    }
+
+    it("a first visit reads one page per request and stores each page as it arrives", async () => {
+      seedChannels(250, 0);
+      const cachedBeforePage: number[] = [];
+      server.beforeRequest = (calls) => {
+        const query = calls.find(([name]) => name === "ChatChannel/query");
+        if (query) {
+          void listCachedChatChannels(username).then((rows) => cachedBeforePage.push(rows.length));
+        }
+      };
+
+      await syncMeetChatInbound(username);
+
+      expect(channelQueries()).toEqual([
+        { position: 0, limit: 100 },
+        { position: 100, limit: 100 },
+        { position: 200, limit: 100 },
+      ]);
+      // Never a get-all: every channel get follows a page by reference.
+      const gets = server.methodCalls.filter(([name]) => name === "ChatChannel/get");
+      expect(gets.every(([, args]) => args.ids === undefined && "#ids" in args)).toBe(true);
+      expect((await listCachedChatChannels(username)).length).toBe(250);
+      await vi.waitFor(() => expect(cachedBeforePage).toHaveLength(3));
+      expect(cachedBeforePage[1]).toBeGreaterThanOrEqual(100);
+      expect(await readMeetChatCursor(username)).toEqual({
+        ChatChannel: server.state,
+        ChatMessage: server.state,
+      });
+    });
+
+    it("the sidebar hears about each page before the next one is read", async () => {
+      seedChannels(250, 0);
+      const seen: number[] = [];
+
+      await syncMeetChatInbound(username, {
+        onChannels: async () => {
+          seen.push((await listCachedChatChannels(username)).length);
+        },
+      });
+
+      // After page 1, after page 2, then once with the whole list before any history.
+      expect(seen).toEqual([100, 200, 250]);
+    });
+
+    it("up to one page of channels costs no extra request", async () => {
+      seedChannels(100, 1);
+
+      await syncMeetChatInbound(username);
+
+      expect(channelQueries()).toEqual([{ position: 0, limit: 100 }]);
+      // The snapshot (first page + message state), then the histories (16 channels per request).
+      expect(server.requestCount).toBe(1 + Math.ceil(100 / 16));
+    });
+
+    it("lists again from the first page when the listing moves between pages", async () => {
+      seedChannels(150, 0);
+      let moved = false;
+      server.beforeRequest = (calls) => {
+        const query = calls.find(([name]) => name === "ChatChannel/query");
+        if (!moved && query && (query[1].position as number) === 100) {
+          moved = true;
+          // Sorts first: every later page would shift by one.
+          server.remoteUpsertRecord("ChatChannel", {
+            ...channel("chat-new"),
+            name: "aaa",
+          } as never);
+        }
+      };
+
+      await syncMeetChatInbound(username);
+
+      expect(channelQueries().map((page) => page.position)).toEqual([0, 100, 0, 100]);
+      expect((await listCachedChatChannels(username)).length).toBe(151);
+    });
+
+    it("a channel removed while the list is paged leaves the cache", async () => {
+      seedChannels(150, 0);
+      let moved = false;
+      server.beforeRequest = (calls) => {
+        const query = calls.find(([name]) => name === "ChatChannel/query");
+        if (!moved && query && (query[1].position as number) === 100) {
+          moved = true;
+          // Listed by the first walk's first page, gone before the second walk.
+          server.records.get("ChatChannel")!.delete("chat-0");
+        }
+      };
+
+      await syncMeetChatInbound(username);
+
+      const cached = (await listCachedChatChannels(username)).map((row) => row.id);
+      expect(cached).toHaveLength(149);
+      expect(cached).not.toContain("chat-0");
+    });
+
+    it("a snapshot drops a cached channel that no page lists", async () => {
+      seedChannels(3, 0);
+      await syncMeetChatInbound(username);
+
+      // Gone without a change-log entry: only a full listing can tell.
+      server.records.get("ChatChannel")!.delete("chat-1");
+      await writeMeetChatSyncToken(username, MEET_CHAT_JMAP_STATE_SCOPES.ChatChannel, "pruned");
+      const result = await syncMeetChatInbound(username);
+
+      expect(result.usedFullResync).toBe(true);
+      expect((await listCachedChatChannels(username)).map((row) => row.id).sort()).toEqual([
+        "chat-0",
+        "chat-2",
+      ]);
+    });
+  });
 });

@@ -17,6 +17,7 @@ const readCache = vi.fn(async () => {
 });
 let reconnect: (() => void) | undefined;
 let online = true;
+let complete = true;
 
 vi.mock("@/lib/live/use-hybrid-bootstrap", () => ({
   useHybridBootstrap: () => ({
@@ -26,6 +27,7 @@ vi.mock("@/lib/live/use-hybrid-bootstrap", () => ({
     load: vi.fn(),
     successVersion: 1,
     patchBootstrap,
+    complete,
   }),
 }));
 
@@ -76,6 +78,7 @@ describe("useTasksAPI inbound sync", () => {
     vi.useFakeTimers();
     calls.length = 0;
     online = true;
+    complete = true;
     reconnect = undefined;
     patchBootstrap.mockReset();
     flush.mockClear();
@@ -100,6 +103,18 @@ describe("useTasksAPI inbound sync", () => {
     expect(syncTasksInbound).toHaveBeenCalledWith("ada");
     expect(calls).toEqual(["pull", "read-cache"]);
     expect(patchBootstrap).toHaveBeenCalledTimes(1);
+  });
+
+  it("waits for the snapshot while the other lists still load (#3271)", async () => {
+    complete = false;
+    const { result } = renderHook(() => useTasksAPI(source));
+
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+
+    // A pull with no stored state would read a second snapshot.
+    expect(syncTasksInbound).not.toHaveBeenCalled();
+    // The refresh control spins and does not start another load.
+    expect(result.current.listRefreshing).toBe(true);
   });
 
   it("does not repaint when the poll found nothing", async () => {

@@ -15,6 +15,7 @@ import {
   setCollabRoomsPendingServerSave,
 } from "@/lib/collab/docs-collab-pending-registry";
 import { listExistingIndexedDatabaseNames } from "@/lib/collab/docs-collab-persistence";
+import { sameIdSet } from "@/lib/offline/core/use-polled-pending-ids";
 
 const POLL_INTERVAL_MS = 4000;
 
@@ -71,12 +72,6 @@ export function useNotesPendingSync(
   }, [refresh, online, refreshKey]);
 
   return pendingIds;
-}
-
-function sameIdSet(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
-  if (a.size !== b.size) return false;
-  for (const id of a) if (!b.has(id)) return false;
-  return true;
 }
 
 async function seedPendingRecord(noteIds: readonly string[]): Promise<void> {

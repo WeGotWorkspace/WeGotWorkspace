@@ -1,5 +1,4 @@
 import { withCallerSignal } from "@/lib/jmap-client/core/caller-signal";
-import { DriveTransportError, fetchDriveUser } from "@/lib/api/wgw/drive-user";
 import {
   createWgwJmapClient,
   toApiRelativePath,
@@ -31,53 +30,25 @@ import {
   rememberDriveSessionCapabilities,
   type DriveUploadCapabilities,
 } from "@/lib/api/wgw/drive-upload-capabilities";
-import type { WgwDriveDirectoryEntry } from "@/lib/api/wgw/types";
+import type { WgwDriveDirectoryEntry, WgwDriveUserData } from "@/lib/api/wgw/types";
+import { driveUserFromSession } from "@/lib/api/wgw/drive-user-context";
 import type { DriveMutationOpts, DriveUIData, DriveUploadProgress } from "@/lib/files/drive-types";
+import {
+  DriveTransportError,
+  FileNodeNotFoundError,
+  FileNodeRootUnavailableError,
+  UnsupportedDrivePathError,
+} from "@/lib/api/wgw/drive-jmap-errors";
 
 export { DRIVE_READ_BLOB_MAX_BYTES, DriveFileTooLargeToOpenError };
+export {
+  DriveTransportError,
+  FileNodeNotFoundError,
+  FileNodeRootUnavailableError,
+  UnsupportedDrivePathError,
+};
 
 export const JMAP_MAX_SIZE_UPLOAD_DEFAULT = 25_000_000;
-
-/** The path walked off the server. Status 404 so a queued mutation is not retried. */
-export class FileNodeNotFoundError extends Error {
-  readonly status = 404;
-
-  constructor(path: string) {
-    super(`FileNode not found: ${path}`);
-    this.name = "FileNodeNotFoundError";
-  }
-}
-
-/**
- * Home was absent after a successful top-level query.
- * No HTTP status: an empty index is usually a session glitch, and the outbox must keep retrying.
- * A missing group root does not reach this error; it falls through to UnsupportedDrivePathError (404).
- */
-export class FileNodeRootUnavailableError extends Error {
-  constructor(prefix: string) {
-    super(`FileNode root unavailable: ${prefix}`);
-    this.name = "FileNodeRootUnavailableError";
-  }
-}
-
-/**
- * Path is outside home, group roots, and shared roots.
- * `status = 404` is a classification choice, not a server response. Retrying an
- * unsupported path does not help, so the queued mutation stays permanent.
- * Narrow window: `loadSharedRoots` can succeed and still omit a share the server
- * temporarily left out, which would make a valid mutation permanent.
- * `fetchDriveSharedWithMe` throws on a real HTTP failure, so that window is narrow.
- */
-export class UnsupportedDrivePathError extends Error {
-  readonly status = 404;
-
-  constructor(path: string) {
-    super(`Unsupported drive path: ${path}`);
-    this.name = "UnsupportedDrivePathError";
-  }
-}
-
-export { DriveTransportError, fetchDriveUser } from "@/lib/api/wgw/drive-user";
 
 export type DriveJmapSession = {
   client: JmapClient;
@@ -100,6 +71,8 @@ export type DriveJmapSession = {
   uploadUrl: string;
   downloadUrl: string;
   sharedRootPaths: Set<string>;
+  /** The signed-in user's Drive context from the Session (#3222). */
+  driveUser: WgwDriveUserData;
   /**
    * A share-link guest's shared folder (#1715). The guest account's only
    * top-level node is that folder, so it stands in for home and shared roots.
@@ -141,17 +114,16 @@ export function resetDriveJmapSessionForTests(): void {
 export async function driveJmapSession(): Promise<DriveJmapSession> {
   const owner = wgwSessionOwner();
   if (cachedSession && cachedSessionOwner === owner) return cachedSession;
-  if (pendingSession?.owner === owner) return pendingSession.promise;
-  const entry = { owner, promise: buildDriveJmapSession(owner) };
-  pendingSession = entry;
-  const clear = () => {
-    if (pendingSession === entry) pendingSession = null;
-  };
-  entry.promise.then(clear, clear);
-  return entry.promise;
+  if (pendingSession?.owner !== owner) {
+    const promise = connectDriveJmapSession(owner).finally(() => {
+      if (pendingSession?.promise === promise) pendingSession = null;
+    });
+    pendingSession = { owner, promise };
+  }
+  return pendingSession.promise;
 }
 
-async function buildDriveJmapSession(owner: string): Promise<DriveJmapSession> {
+async function connectDriveJmapSession(owner: string): Promise<DriveJmapSession> {
   const client = createDriveJmapClient();
   const session = await client.connect();
   if (!(FILENODE_CAPABILITY in session.capabilities)) {
@@ -178,6 +150,7 @@ async function buildDriveJmapSession(owner: string): Promise<DriveJmapSession> {
     uploadUrl: session.uploadUrl,
     downloadUrl: session.downloadUrl,
     sharedRootPaths: new Set(),
+    driveUser: driveUserFromSession(client, accountId),
     ...guestRoot(),
   };
   cachedSessionOwner = owner;
@@ -428,6 +401,11 @@ export async function listFileNodeEntries(
   return opts?.includeHidden ? entries : entries.filter(isVisibleDriveEntry);
 }
 
+/** The signed-in user's Drive context, from the cached JMAP Session: no request of its own. */
+export async function fetchDriveUser(_opts?: { signal?: AbortSignal }): Promise<WgwDriveUserData> {
+  return (await driveJmapSession()).driveUser;
+}
+
 export async function fetchSignedInDriveState(
   dir: string,
   opts?: { signal?: AbortSignal },
@@ -505,16 +483,40 @@ export async function resolveDownloadableFileNode(
   path: string,
   username: string,
   signal?: AbortSignal,
+  opts?: { fresh?: boolean },
 ): Promise<JmapFileNode & { blobId: string }> {
-  const nodeId = await resolveFileNodeId(session, path, username, signal);
-  let node = session.cache.node(nodeId);
+  let nodeId = await resolveFileNodeId(session, path, username, signal);
+  // `fresh`: the in-memory cache only follows this tab's listings, so its blobId can be
+  // an old version, which the download answers with 404.
+  let node = opts?.fresh ? undefined : session.cache.node(nodeId);
   if (!node?.blobId) {
-    const got = await session.fileNodes.getFileNodes(session.accountId, [nodeId], { signal });
+    let got = await session.fileNodes.getFileNodes(session.accountId, [nodeId], { signal });
+    if (opts?.fresh && got.list.length === 0) {
+      // The cached id is gone (replaced elsewhere): look the path up again, once.
+      session.cache.forgetSubtree(path);
+      nodeId = await resolveFileNodeId(session, path, username, signal);
+      got = await session.fileNodes.getFileNodes(session.accountId, [nodeId], { signal });
+    }
     node = got.list[0];
     if (node) session.cache.remember(path, node);
   }
   if (!node?.blobId) throw new UnexpectedApiResponseError(`FileNode has no blobId: ${path}`);
   return node as JmapFileNode & { blobId: string };
+}
+
+/** The API-relative JMAP download URL of a file node's current content (RFC 8620 §6.2). */
+export function fileNodeDownloadPath(
+  session: DriveJmapSession,
+  node: JmapFileNode & { blobId: string },
+  fallbackName = "download",
+): string {
+  const url = expandJmapUrl(session.downloadUrl, {
+    accountId: session.accountId,
+    blobId: node.blobId,
+    name: node.name || fallbackName,
+    type: node.type || "application/octet-stream",
+  });
+  return toApiRelativePath(url);
 }
 
 /**
@@ -533,13 +535,7 @@ export async function downloadFileNodeBlob(
   if (typeof node.size === "number" && node.size > DRIVE_READ_BLOB_MAX_BYTES) {
     throw new DriveFileTooLargeToOpenError(name, node.size);
   }
-  const url = expandJmapUrl(session.downloadUrl, {
-    accountId: session.accountId,
-    blobId: node.blobId,
-    name,
-    type: node.type || "application/octet-stream",
-  });
-  const res = await wgwFetch(toApiRelativePath(url), { signal });
+  const res = await wgwFetch(fileNodeDownloadPath(session, node, name), { signal });
   if (!res.ok) {
     throw new DriveTransportError(`GET /jmap/download failed (${res.status})`, res.status);
   }

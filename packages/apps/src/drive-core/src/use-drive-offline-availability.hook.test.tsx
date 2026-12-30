@@ -107,4 +107,20 @@ describe("useDriveOfflineAvailability", () => {
     await waitFor(() => expect(result.current.isResolving).toBe(false));
     expect(result.current.offlineFailedIds.has("a")).toBe(false);
   });
+
+  it("keeps its value when a refresh finds the same state (#3270)", async () => {
+    mocks.stored.add("/b.md");
+    const { result } = renderHook(() => useDriveOfflineAvailability(files, true, "u"));
+    await waitFor(() => expect(result.current.offlineAvailableIds.has("b")).toBe(true));
+    const before = result.current;
+
+    await act(async () => {
+      result.current.refresh();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+
+    // Nothing below the hook re-renders: the same value, the same sets.
+    expect(result.current).toBe(before);
+    expect(result.current.isResolving).toBe(false);
+  });
 });
