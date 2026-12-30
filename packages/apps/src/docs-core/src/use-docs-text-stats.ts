@@ -1,0 +1,90 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { Editor } from "@tiptap/react";
+import { DocsTextStatsCache, type DocsTextStats } from "@/docs-core/src/docs-text-stats";
+import type { DocsOutlineItem } from "@/docs-core/src/docs-outline";
+import type { TextEditorContentFormat } from "@/text-editor-core/src/text-editor-content";
+import { serializeMarkdownPartsByBlock } from "@/text-editor-core/src/text-editor-markdown-blocks";
+import {
+  editorHasPendingTrackChanges,
+  getAcceptedTextEditorContent,
+} from "@/text-editor-core/src/text-editor-track-changes";
+
+const EMPTY: DocsTextStats = { wordCount: 0, characterCount: 0, outline: [] };
+
+/**
+ * The document's source text in parts that join to `getAcceptedTextEditorContent`:
+ * per block for Markdown without pending suggestions, else the whole text as one part.
+ */
+export function docsSourceParts(
+  editor: Editor,
+  format: TextEditorContentFormat,
+): readonly string[] {
+  if (format === "markdown" && !editorHasPendingTrackChanges(editor)) {
+    const parts = serializeMarkdownPartsByBlock(editor);
+    if (parts) return parts;
+  }
+  return [getAcceptedTextEditorContent(editor, format)];
+}
+
+function sameOutline(a: readonly DocsOutlineItem[], b: readonly DocsOutlineItem[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i].level !== b[i].level || a[i].text !== b[i].text) return false;
+  }
+  return true;
+}
+
+/**
+ * Word count, character count and outline of the editor's saved text, the same numbers as
+ * reading `getAcceptedTextEditorContent` whole. Read per top-level block with a cache, and
+ * once per burst of edits after the transaction, so a key press in a long document does
+ * not rebuild and scan the whole text (#3308 follow-up). `refresh` reads again now.
+ */
+export function useDocsTextStats(
+  editor: Editor | null,
+  format: TextEditorContentFormat,
+  withOutline: boolean,
+): { stats: DocsTextStats; refresh: () => void } {
+  const [stats, setStats] = useState<DocsTextStats>(EMPTY);
+  const cacheRef = useRef<DocsTextStatsCache | null>(null);
+
+  const read = useCallback(() => {
+    if (!editor || editor.isDestroyed) return;
+    cacheRef.current ??= new DocsTextStatsCache();
+    const next = cacheRef.current.read(docsSourceParts(editor, format), withOutline);
+    setStats((prev) => {
+      const outline = sameOutline(prev.outline, next.outline) ? prev.outline : next.outline;
+      if (
+        prev.wordCount === next.wordCount &&
+        prev.characterCount === next.characterCount &&
+        outline === prev.outline
+      ) {
+        return prev;
+      }
+      return { ...next, outline };
+    });
+  }, [editor, format, withOutline]);
+
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) {
+      setStats(EMPTY);
+      return;
+    }
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const schedule = ({ transaction }: { transaction: { docChanged: boolean } }) => {
+      if (!transaction.docChanged || timer !== null) return;
+      timer = setTimeout(() => {
+        timer = null;
+        read();
+      }, 0);
+    };
+    read();
+    editor.on("transaction", schedule);
+    return () => {
+      editor.off("transaction", schedule);
+      if (timer !== null) clearTimeout(timer);
+    };
+  }, [editor, read]);
+
+  return { stats, refresh: read };
+}

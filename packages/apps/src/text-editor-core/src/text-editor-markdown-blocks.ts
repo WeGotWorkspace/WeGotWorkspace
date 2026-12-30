@@ -296,11 +296,13 @@ function entryFor(
 }
 
 /**
- * The editor document as Markdown, one top-level block at a time with a cache: the same
- * bytes as `editor.storage.markdown.getMarkdown()`. Null when the editor has no Markdown
- * serializer.
+ * The editor document as Markdown in parts, one per top-level block, built with a cache:
+ * joined, they are the same bytes as `editor.storage.markdown.getMarkdown()`. An unchanged
+ * block gives the same string object as last time, so callers can cache per part (the Docs
+ * word count and outline do). When a block cannot be rendered on its own the whole document
+ * is one part. Null when the editor has no Markdown serializer.
  */
-export function serializeMarkdownByBlock(editor: Editor): string | null {
+export function serializeMarkdownPartsByBlock(editor: Editor): readonly string[] | null {
   const serializer = (editor.storage as MarkdownStorage).markdown?.serializer;
   if (!serializer) return null;
   const doc = editor.state.doc;
@@ -315,7 +317,7 @@ export function serializeMarkdownByBlock(editor: Editor): string | null {
       ...before,
       run: SIBLING_RUN_TYPES.has(type.name) ? run : 0,
     });
-    if (!entry.exact) return wholeDocument(serializer, doc);
+    if (!entry.exact) return [wholeDocument(serializer, doc)];
     entries.push(entry);
     before = {
       closedBefore: entry.closedAfter,
@@ -328,8 +330,17 @@ export function serializeMarkdownByBlock(editor: Editor): string | null {
   const parts: string[] = [];
   for (let i = 0; i < entries.length; i++) {
     const text = blockText(context, entries[i], trimmed[i]);
-    if (text === null) return wholeDocument(serializer, doc);
+    if (text === null) return [wholeDocument(serializer, doc)];
     parts.push(text);
   }
-  return parts.join("");
+  return parts;
+}
+
+/**
+ * The editor document as Markdown, one top-level block at a time with a cache: the same
+ * bytes as `editor.storage.markdown.getMarkdown()`. Null when the editor has no Markdown
+ * serializer.
+ */
+export function serializeMarkdownByBlock(editor: Editor): string | null {
+  return serializeMarkdownPartsByBlock(editor)?.join("") ?? null;
 }
