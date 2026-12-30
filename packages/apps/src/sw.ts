@@ -1,9 +1,16 @@
 /// <reference lib="webworker" />
 import { clientsClaim } from "workbox-core";
-import { precacheAndRoute, createHandlerBoundToURL } from "workbox-precaching";
-import { NavigationRoute, registerRoute } from "workbox-routing";
+import { PrecacheController, PrecacheRoute } from "workbox-precaching";
+import { NavigationRoute, registerRoute, Route } from "workbox-routing";
 import { PWA_NAVIGATE_FALLBACK_DENYLIST } from "./lib/offline/core/pwa-navigate-fallback-denylist";
 import { installSkipWaitingHandler } from "./lib/offline/core/sw-skip-waiting-message";
+import {
+  answerFromCacheOrNetwork,
+  fetchAndStoreEntry,
+  fillPaceOverride,
+  ShellFill,
+} from "./lib/offline/core/sw-shell-fill";
+import { parseShellFillMessage } from "./lib/offline/core/sw-shell-fill-message";
 import {
   notificationClickTarget,
   pickNotificationClient,
@@ -31,7 +38,7 @@ import {
 } from "./lib/traffic/request-governor";
 
 declare let self: ServiceWorkerGlobalScope & {
-  __WB_MANIFEST: Array<{ url: string; revision: string | null }>;
+  __WB_MANIFEST: Array<{ url: string; revision: string | null; shell?: boolean }>;
 };
 
 /** Not in the TypeScript webworker lib yet. */
@@ -41,19 +48,52 @@ type PushSubscriptionChangeEvent = ExtendableEvent & {
 };
 
 // No automatic skipWaiting in production: a new worker waits until the page asks for it
-// (the SKIP_WAITING message handled below), which main.tsx sends once per session
+// (the SKIP_WAITING message handled below), which sw-update.ts sends per update
 // (not on localhost / 127.0.0.1, where it returns early).
 // Icons and manifests carry `?v=` (cache bust); without ignoring it every app
 // switch fetched them from the host instead of the precache (shared hosting budget).
 // Shell only (#2642): this worker precaches the build and answers navigations from it. It
 // registers no runtime cache for API responses, so a shared device profile has no synced data
 // in Cache Storage either, and the policy needs no second strategy for it.
-precacheAndRoute(self.__WB_MANIFEST, {
+//
+// Shell first (#3275): install fetches only the entries the build flags `shell`
+// (see `scripts/sw-shell-entries.ts`). Every other entry is answered from the
+// network and cached on first use, and the background fill below fetches the
+// rest at a calm pace. `precache` knows the whole manifest: it maps URLs to
+// keys, serves navigations, and on activate deletes every key this version does
+// not list, as before. `shellInstall` lists only the shell and only installs;
+// a build that flags nothing (Storybook) installs everything, as before #3275.
+// Workbox injects the manifest at the one place that names it.
+const manifest = self.__WB_MANIFEST;
+const precache = new PrecacheController();
+precache.addToCacheList(manifest);
+const shellEntries = manifest.filter((entry) => entry.shell);
+const shellInstall = new PrecacheController();
+shellInstall.addToCacheList(shellEntries.length > 0 ? shellEntries : manifest);
+self.addEventListener("install", (event) => {
+  void shellInstall.install(event);
+});
+self.addEventListener("activate", (event) => {
+  void precache.activate(event);
+});
+const precacheCache = () => self.caches.open(precache.strategy.cacheName);
+const precacheMatch = new PrecacheRoute(precache, {
   ignoreURLParametersMatching: [/^utm_/, /^fbclid$/, /^v$/],
 });
+registerRoute(
+  new Route(precacheMatch.match, async ({ request, event, params }) =>
+    answerFromCacheOrNetwork(
+      request,
+      (params as { cacheKey: string }).cacheKey,
+      await precacheCache(),
+      (r) => self.fetch(r),
+      (work) => (event as ExtendableEvent | undefined)?.waitUntil(work),
+    ),
+  ),
+);
 if (import.meta.env.PROD) {
   registerRoute(
-    new NavigationRoute(createHandlerBoundToURL("index.html"), {
+    new NavigationRoute(precache.createHandlerBoundToURL("index.html"), {
       denylist: [...PWA_NAVIGATE_FALLBACK_DENYLIST],
     }),
   );
@@ -80,6 +120,38 @@ const governor = new RequestGovernor({
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   fetch: (request) => self.fetch(request),
 });
+
+// Background fill (#3275): the rest of the manifest, at the pace documented in
+// `SHELL_FILL_PACE`. Started and kept going by the page's nudges; it answers a
+// status question on a message port. The pwa e2e build shortens the pause
+// (`VITE_WGW_SW_FILL_PAUSE_MS`) so its offline check does not wait half an hour.
+const shellFill = new ShellFill({
+  entries: [...precache.getURLsToCacheKeys()].map(([url, cacheKey]) => ({
+    url,
+    cacheKey,
+    revision: cacheKey === url ? null : new URL(cacheKey).searchParams.get("__WB_REVISION__"),
+  })),
+  cachedKeys: async () =>
+    new Set((await (await precacheCache()).keys()).map((request) => request.url)),
+  fetchAndStore: async (entry) =>
+    fetchAndStoreEntry(entry, await precacheCache(), (request) => self.fetch(request)),
+  isOnline: () => self.navigator.onLine,
+  isBraked: () => governor.isBraked(),
+  now: () => Date.now(),
+  sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  pace: fillPaceOverride(import.meta.env.VITE_WGW_SW_FILL_PAUSE_MS as string | undefined),
+});
+self.addEventListener("message", (event) => {
+  const message = parseShellFillMessage(event.data);
+  if (!message) return;
+  if (message.action === "start") {
+    event.waitUntil(shellFill.start(message.loaded));
+    return;
+  }
+  const port = event.ports[0];
+  if (port) event.waitUntil(shellFill.status().then((status) => port.postMessage(status)));
+});
+
 // Meet call setup (#2419): the page tells the worker when a call joins,
 // negotiates or ends; the governor opens and closes the signaling lane.
 self.addEventListener("message", (event) => {
@@ -96,6 +168,9 @@ self.addEventListener("fetch", (event) => {
     governorApiPrefix,
     event.request.headers.get(TRAFFIC_CLASS_HEADER),
   );
+  // Background fill (#3275): anything but a poll is the app's own request, and
+  // the fill waits until those have been quiet for a while.
+  if (kind !== "background" && kind !== "priority") shellFill.noteAppRequest();
   if (!kind) return;
   if (!isGovernedClass(kind)) {
     governor.observe(kind as "foreground" | "write");

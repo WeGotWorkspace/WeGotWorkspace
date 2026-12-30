@@ -408,7 +408,7 @@ ref, and the writer then saves it as `qty1`; spec §4.2 says `C1` is not that co
 - **Share** sits in the header (icon + label, as Docs) and opens the Drive share dialog; it shows
   only to whoever may share the file. The server now counts `.ycsv`/`.csv` as collab documents
   (`CollabDocFormats`: `spreadsheet`), so a spreadsheet takes **Can comment** like a Doc.
-- **Comments on cells** reuse Docs: the threads API (`/files/threads`), push + poll, and the
+- **Comments on cells** reuse Docs: the threads client (JMAP `ThreadEntry`, #3224), push + poll, and the
   review panel (cards, replies, reactions, resolve, Open/Resolved), without suggestions.
   A comment is pinned to a cell by its ids (sheet, row, column) in a `cellComments` map in the
   collab doc, so it moves with its cell, like presence. The map is not in the `.ycsv` text (the

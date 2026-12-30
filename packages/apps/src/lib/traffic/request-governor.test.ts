@@ -59,9 +59,10 @@ describe("classifyRequest", () => {
     expect(classifyRequest("GET", url("/api/v1/jmap/session"))).toBe("coalesce");
     expect(classifyRequest("GET", url("/api/v1/rooms/abc/events"))).toBe("background");
     expect(classifyRequest("GET", url("/api/v1/jmap/events/*/state/0"))).toBe("background");
-    expect(classifyRequest("GET", url("/api/v1/files/threads/changes"))).toBe("background");
     expect(classifyRequest("GET", url("/api/v1/notifications"))).toBe("background");
     expect(classifyRequest("GET", url("/api/v1/tasks/items"))).toBe("foreground");
+    // A comment thread pull is a JMAP POST (ThreadEntry/queryChanges, #3224): never paced.
+    expect(classifyRequest("POST", url("/api/v1/jmap"))).toBe("write");
   });
 
   it("paces only the inbox, not the scheduling invitation list", () => {
@@ -405,6 +406,15 @@ describe("RequestGovernor aborts and waits", () => {
 });
 
 describe("RequestGovernor brake", () => {
+  it("reports the brake while it holds, so the worker's background fill waits too", async () => {
+    const { governor, advance } = harness({ status: 503 });
+    expect(governor.isBraked()).toBe(false);
+    await governor.handle(get("/rooms/a/events"), "background");
+    expect(governor.isBraked()).toBe(true);
+    advance(60_000);
+    expect(governor.isBraked()).toBe(false);
+  });
+
   it("brakes background requests after a 503 and lets writes and reads through", async () => {
     const { governor, now } = harness({ status: 503 });
     await governor.handle(get("/rooms/a/events"), "background");

@@ -11,13 +11,22 @@ import {
   refreshCachedContacts,
 } from "@/lib/offline/contacts/contacts-hybrid-operations";
 import { subscribeContactsCacheChanged } from "@/lib/offline/contacts/contacts-cache-changed";
-import { shareUnchanged } from "@/lib/offline/core/stable-rows";
+import { createSharedStore, useStoreSelector } from "@/lib/offline/core/shared-store";
+import {
+  EMPTY_CALENDAR_CONTACTS,
+  type CalendarContactsSnapshot,
+  type CalendarContactsStore,
+} from "@/calendar-core/src/calendar-contact-cards-context";
 import type { AddressBook, ContactCard } from "@/lib/models/contacts-types";
 
+const selectCacheComplete = (snapshot: CalendarContactsSnapshot) => snapshot.cacheComplete;
+
 export type CalendarContactInviteesState = {
-  cards: ContactCard[];
-  /** The cached address books: Birthdays names a card's book and follows the Project filter. */
-  addressBooks: AddressBook[];
+  /**
+   * The cached cards and address books. A first-download page lands here, not in the
+   * Calendar root's state, so only the invitee picker and the Birthdays overlay react.
+   */
+  store: CalendarContactsStore;
   refreshCards: () => void;
   /** The Contacts first download in this browser is finished. */
   cacheComplete: boolean;
@@ -57,10 +66,9 @@ export async function refreshCalendarContactCards(username: string): Promise<Con
 }
 
 export function useCalendarContactInvitees(username?: string): CalendarContactInviteesState {
-  const [cards, setCards] = useState<ContactCard[]>([]);
-  const [addressBooks, setAddressBooks] = useState<AddressBook[]>([]);
+  const [store] = useState(() => createSharedStore(EMPTY_CALENDAR_CONTACTS));
   // A cache exists and its first download is finished, so sync tokens are stored.
-  const [cacheComplete, setCacheComplete] = useState(false);
+  const cacheComplete = useStoreSelector(store, selectCacheComplete);
   const loadGen = useRef(0);
   const { online } = useConnectivity();
   const account = username?.trim() ?? "";
@@ -68,25 +76,22 @@ export function useCalendarContactInvitees(username?: string): CalendarContactIn
   const rereadCache = useCallback(async () => {
     if (!account) return;
     const cached = await readContactsBootstrapFromCache(account);
-    if (cached) {
-      setCards((prev) => shareUnchanged(prev, cached.data.cards));
-      setAddressBooks((prev) => shareUnchanged(prev, cached.data.addressBooks));
-    }
-  }, [account]);
+    if (cached) store.set({ ...store.get(), ...contactsOf(cached.data) });
+  }, [account, store]);
 
   const readCacheState = useCallback(
     async (gen: number) => {
       const cached = await readContactsBootstrapFromCache(account);
       const coldDownload = cached ? await readContactsColdDownload(account) : null;
       if (loadGen.current !== gen) return;
-      setCacheComplete(Boolean(cached) && !coldDownload);
-      if (cached) {
-        // Keep the cards a sync page did not change, so the overlay does not rebuild (#3270).
-        setCards((prev) => shareUnchanged(prev, cached.data.cards));
-        setAddressBooks((prev) => shareUnchanged(prev, cached.data.addressBooks));
-      }
+      // Keeps the cards a sync page did not change, and renders nothing here (#3270).
+      const prev = store.get();
+      store.set({
+        ...(cached ? contactsOf(cached.data) : prev),
+        cacheComplete: Boolean(cached) && !coldDownload,
+      });
     },
-    [account],
+    [account, store],
   );
 
   // The live adapter starts from the server's current state, not the stored
@@ -113,18 +118,11 @@ export function useCalendarContactInvitees(username?: string): CalendarContactIn
   });
 
   useEffect(() => {
-    if (!account) {
-      setCards([]);
-      setAddressBooks([]);
-      setCacheComplete(false);
-      return;
-    }
+    store.set(EMPTY_CALENDAR_CONTACTS);
+    if (!account) return;
     const gen = ++loadGen.current;
-    setCards([]);
-    setAddressBooks([]);
-    setCacheComplete(false);
     void readCacheState(gen);
-  }, [account, readCacheState]);
+  }, [account, readCacheState, store]);
 
   // A first-download page, the detail pass (birthdays) or another tab wrote the cache.
   useEffect(() => {
@@ -141,19 +139,22 @@ export function useCalendarContactInvitees(username?: string): CalendarContactIn
       if (loadGen.current !== gen) return;
       const next = await refreshCalendarContactCards(account);
       if (next == null || loadGen.current !== gen) return;
-      setCards((prev) => shareUnchanged(prev, next));
+      store.set({ ...store.get(), cards: next });
       // A first download may have just finished: start the live sync.
       await readCacheState(gen);
     });
-  }, [account, readCacheState]);
+  }, [account, readCacheState, store]);
 
   return {
-    cards,
-    addressBooks,
+    store,
     refreshCards,
     cacheComplete,
     startDownload: startSharedContactsDownload,
   };
+}
+
+function contactsOf(data: { cards: ContactCard[]; addressBooks: AddressBook[] }) {
+  return { cards: data.cards, addressBooks: data.addressBooks };
 }
 
 function startSharedContactsDownload(): void {

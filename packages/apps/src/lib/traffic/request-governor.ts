@@ -362,6 +362,11 @@ export class RequestGovernor {
     this.tokens = Math.min(this.tokens, this.options.burst);
   }
 
+  /** The shared brake holds background and bulk work now (a 429, 503 or network failure). */
+  isBraked(): boolean {
+    return this.brakeUntil > this.options.now();
+  }
+
   /**
    * A request the worker lets through untouched (a foreground read, a write).
    * It never waits and takes no token. A write drops every shared answer, so a

@@ -19,8 +19,11 @@ export type MeetInviteAccessIo = {
   hasSession: () => Promise<boolean>;
   /** ACL read: null means not a member (403/404) or the channel is unknown. */
   getChannel: (channelId: string) => Promise<MeetInviteAccessChannel | null>;
-  /** Signed-in channel list for resolving `?room=` (guest codes and chat- ids). */
-  listChannels: () => Promise<readonly MeetInviteAccessChannel[]>;
+  /**
+   * The signed-in user's channel for `?room=` (guest code, `chat-` id or public id),
+   * or null: one filtered `ChatChannel/query` page, not the whole channel list.
+   */
+  findChannelForRoom: (room: string) => Promise<MeetInviteAccessChannel | null>;
 };
 
 export function meetInviteAccessFromProbe(input: {
@@ -99,14 +102,15 @@ export async function resolveMeetInviteDestination(
     return { access: "member", channelId: null };
   }
 
-  let channels: readonly MeetInviteAccessChannel[] = [];
+  let found: MeetInviteAccessChannel | null = null;
   try {
-    channels = await io.listChannels();
+    found = await io.findChannelForRoom(room);
   } catch {
-    channels = [];
+    found = null;
   }
-  const channelId = meetInviteChannelIdForRoom(channels, room);
-  const kind = channelId ? (channels.find((row) => row.id === channelId)?.kind ?? null) : undefined;
+  // The server matched the room; the same rule here keeps a stray row out.
+  const channelId = found ? meetInviteChannelIdForRoom([found], room) : null;
+  const kind = channelId ? (found?.kind ?? null) : undefined;
   return {
     access: "member",
     channelId,

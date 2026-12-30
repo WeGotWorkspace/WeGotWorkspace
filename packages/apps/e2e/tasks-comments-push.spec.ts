@@ -1,10 +1,11 @@
-// Task comments arrive by push, with the poll as the backup (#2581).
+// Task comments arrive by push, with the poll as the backup (#2581, #3224).
 //
-// While the push stream is connected, an open task thread pulls its `/changes` on a
-// `ThreadEntry` push and does not poll. With push down, the 15 s poll takes over.
+// While the push stream is connected, an open task thread pulls its changes
+// (ThreadEntry/queryChanges) on a `ThreadEntry` push and does not poll. With push
+// down, the 15 s poll takes over. The comments come from a second user the list
+// is shared with, over JMAP.
 import { THREAD_POLL_MS } from "../src/thread-ui/src/use-thread-live";
 import { expect, test, type BrowserContext } from "./helpers/live-test";
-import { api, chatMessageId } from "./helpers/live-matrix";
 import { pushConnected } from "./helpers/mesh-spy";
 import {
   cleanUpCase,
@@ -14,12 +15,15 @@ import {
   openUser,
   OWNER,
   revealTask,
+  shareList,
   showAllTasks,
+  TEAMMATE,
 } from "./helpers/tasks-matrix";
+import { callsThreadMethod, postThreadEntry } from "./helpers/threads-jmap";
 
 test.use({ storageState: { cookies: [], origins: [] }, actionTimeout: 15_000 });
 
-test("task comments reach an open panel by push, and by the poll when push is down", async ({
+test("a second user's task comments reach an open panel by push, and by the poll when push is down", async ({
   browser,
 }) => {
   test.setTimeout(240_000);
@@ -31,15 +35,14 @@ test("task comments reach an open panel by push, and by the poll when push is do
   try {
     const listId = await createList(`L ${id}`);
     const task = await createTask(listId, title);
-    const base = `/threads/task/${encodeURIComponent(task.id)}/entries`;
-    const changesUrl = `/threads/task/${encodeURIComponent(task.id)}/changes`;
+    await shareList(listId, TEAMMATE, "write");
 
     context = await openUser(browser, OWNER);
     const connected = pushConnected(context);
     const tab = await openTasksTab(context, "A", events);
     let changesRequests = 0;
     tab.on("request", (request) => {
-      if (request.url().includes(changesUrl)) changesRequests += 1;
+      if (callsThreadMethod(request, "ThreadEntry/queryChanges", task.id)) changesRequests += 1;
     });
     await showAllTasks(tab);
     await expect.poll(() => revealTask(tab, title), { timeout: 30_000 }).toBe(true);
@@ -57,10 +60,9 @@ test("task comments reach an open panel by push, and by the poll when push is do
     await tab.waitForTimeout(THREAD_POLL_MS * 2 + 1_000);
     expect(changesRequests - before).toBeLessThanOrEqual(1);
 
-    // A comment from another session arrives well inside one poll interval: only the ring can do that.
+    // The second user's comment arrives well inside one poll interval: only the ring can do that.
     const byPush = `by push ${id}`;
-    const first = await api(OWNER, "POST", base, { id: chatMessageId(), body: byPush });
-    expect([200, 201], JSON.stringify(first.json)).toContain(first.status);
+    await postThreadEntry("task", task.id, { body: byPush }, TEAMMATE);
     await expect(panel.getByText(byPush)).toHaveCount(1, { timeout: 8_000 });
 
     // Push down: new event-stream requests fail, the hub reports disconnected, and the poll starts.
@@ -72,8 +74,7 @@ test("task comments reach an open panel by push, and by the poll when push is do
       .toBeGreaterThan(afterPush + 1);
 
     const byPoll = `by poll ${id}`;
-    const second = await api(OWNER, "POST", base, { id: chatMessageId(), body: byPoll });
-    expect([200, 201], JSON.stringify(second.json)).toContain(second.status);
+    await postThreadEntry("task", task.id, { body: byPoll }, TEAMMATE);
     await expect(panel.getByText(byPoll)).toHaveCount(1, { timeout: THREAD_POLL_MS + 5_000 });
   } finally {
     await context?.close();

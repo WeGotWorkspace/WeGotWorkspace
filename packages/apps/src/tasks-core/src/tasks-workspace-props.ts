@@ -13,6 +13,8 @@ export type TasksWorkspaceProps = {
   labels?: Partial<TasksUILabels>;
   operations?: TasksAPIOperations;
   listRefreshing?: boolean;
+  /** The first list is shown while the other lists still load; an empty view is not final. */
+  loadingRest?: boolean;
   bootstrapRevision?: number;
   onRefreshList?: () => void;
   onLogout?: () => void;

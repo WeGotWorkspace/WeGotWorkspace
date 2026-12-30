@@ -13,6 +13,7 @@ use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Tests\Feature\Projects\ProjectsWorld;
 use Tests\Support\Tasks\TasksOverJmap;
+use Tests\Support\Threads\ThreadsOverJmap;
 use Tests\Support\WgwInstallFixture;
 use Tests\Support\WgwTestDisks;
 
@@ -30,6 +31,7 @@ trait TeamRemovalWorld
         setUpProjectsWorld as private seedProjectsWorld;
     }
     use TasksOverJmap;
+    use ThreadsOverJmap;
 
     private string $installRoot = '';
 
@@ -135,8 +137,8 @@ trait TeamRemovalWorld
         ])->assertCreated();
 
         $this->dav('bob', 'PUT', '/files/groups/t1/Launch/plan.md', '# Walk plan', ['CONTENT_TYPE' => 'text/markdown'])->assertCreated();
-        $this->asUser('bob')->postJson('/api/v1/files/threads?path='.urlencode('/groups/t1/Launch/plan.md'), [
+        $this->threadsAs('bob')->createDocThread('/groups/t1/Launch/plan.md', [
             'id' => (string) Str::ulid(), 'kind' => 'comment', 'body' => 'walk comment', 'anchorText' => 'Walk',
-        ])->assertCreated();
+        ])->assertSucceeded();
     }
 }

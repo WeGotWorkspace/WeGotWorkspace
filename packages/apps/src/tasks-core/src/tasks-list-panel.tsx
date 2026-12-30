@@ -40,6 +40,8 @@ const taskRowEstimate = (task: Task) =>
 
 export type TasksListPanelProps = {
   L: TasksUILabels;
+  /** The other lists are still loading: an empty view may just not have its tasks yet. */
+  loadingRest?: boolean;
   sidebarOpen: boolean;
   onToggleSidebar: () => void;
   viewLabel: string;
@@ -202,6 +204,7 @@ export function TasksPaneHeader({
  */
 export function TasksListPanel({
   L,
+  loadingRest = false,
   sidebarOpen,
   onToggleSidebar,
   viewLabel,
@@ -307,7 +310,7 @@ export function TasksListPanel({
       />
     ),
     hasItems: count > 0,
-    emptyLabel: L.emptyList,
+    emptyLabel: loadingRest ? L.tasksLoading : L.emptyList,
     floatingActionBar: selectionBar,
   };
 }

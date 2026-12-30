@@ -10,6 +10,8 @@
 #           IMAP/SMTP integration tests need CI's Dovecot container and skip here.
 # - bundle: pnpm run build, then the bundle-size ratchet. Local builds measure route:calendar
 #           about 20 KiB higher than CI; every other key matches, so treat that one with care.
+#           Then `storybook build`, as the apps-e2e job runs it: only the merge queue builds
+#           Storybook (it also goes through vite.config.ts), so a plugin that breaks it shows here.
 #
 # Every part runs to the end, so one round names every failure. Logs: $CI_LOCAL_LOGS
 # (default: a new temporary folder). Exit code 1 when any part failed.
@@ -61,6 +63,7 @@ apps_gate() { APPS_DONE_GATE_FULL=1 pnpm run ci:quality:apps; }
 bundle() {
   local status=0
   { pnpm run build && pnpm run check:bundle-size; } || status=$?
+  (cd packages/apps && pnpm exec storybook build --output-dir storybook-static) || status=1
   composer --working-dir packages/api install --no-interaction --no-progress --quiet || status=1
   return $status
 }

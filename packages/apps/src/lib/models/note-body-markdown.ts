@@ -4,7 +4,7 @@ import { stripMarkdown } from "@/lib/models/strip-markdown";
  * Builds one markdown document for the note editor from `Note.body`.
  * Legacy rows use one string per paragraph; after saving from the editor we persist `[markdown]`.
  */
-export function noteBodyToMarkdown(body: string[]): string {
+export function noteBodyToMarkdown(body: readonly string[]): string {
   if (body.length === 0) return "";
   return body.join("\n\n");
 }

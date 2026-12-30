@@ -14,6 +14,7 @@ import type {
   TaskPatch,
 } from "@wgw/openapi-types/tasks-types";
 import type { JmapSetError } from "@/lib/jmap-client";
+import type { JmapTasksSnapshot } from "@/lib/jmap-client/tasks/JmapTasksClient";
 import {
   taskFromJmap,
   taskListCreateToJmap,
@@ -125,18 +126,34 @@ export async function pullTasksChanges(since: string): Promise<TasksChanges> {
   };
 }
 
-/** Every list and task, and the state they reflect (one request for up to 500 tasks). */
-export async function fetchTasksSnapshot(): Promise<{
-  taskLists: TaskList[];
-  tasks: Task[];
-  state: string;
-}> {
-  const snapshot = await withTasks((tasks) => tasks.snapshot());
+/** Every list and task, and the state they reflect. */
+export type TasksSnapshot = { taskLists: TaskList[]; tasks: Task[]; state: string };
+
+/** How a cold Tasks load reads the server: the list on screen first, and what has arrived so far. */
+export type TasksSnapshotOptions = {
+  /** The list on screen (#3271): read before the other lists. */
+  firstListId?: string;
+  /** What has been read so far, after each request while more is to come. */
+  onProgress?: (partial: TasksSnapshot) => void;
+};
+
+function tasksSnapshotFromJmap(snapshot: JmapTasksSnapshot): TasksSnapshot {
   return {
     taskLists: snapshot.lists.map(taskListFromJmap),
     tasks: snapshot.tasks.map(taskFromJmap),
     state: snapshot.state,
   };
+}
+
+export async function fetchTasksSnapshot(options?: TasksSnapshotOptions): Promise<TasksSnapshot> {
+  const onProgress = options?.onProgress;
+  const snapshot = await withTasks((tasks) =>
+    tasks.snapshot({
+      firstListId: options?.firstListId,
+      onProgress: onProgress && ((partial) => onProgress(tasksSnapshotFromJmap(partial))),
+    }),
+  );
+  return tasksSnapshotFromJmap(snapshot);
 }
 
 export async function getTask(taskId: string, _opts?: { signal?: AbortSignal }): Promise<Task> {
@@ -332,16 +349,25 @@ export async function fetchTasksLiveBootstrap(): Promise<TasksAppBootstrap> {
 }
 
 /** The bootstrap and the state its snapshot reflects, from the same request. */
-export async function fetchTasksLiveBootstrapWithState(): Promise<{
+export async function fetchTasksLiveBootstrapWithState(options?: {
+  firstListId?: string;
+  /** The bootstrap so far, after each snapshot request while more is to come (#3271). */
+  onProgress?: (partial: TasksAppBootstrap) => void;
+}): Promise<{
   bootstrap: TasksAppBootstrap;
   state: string;
 }> {
   const { session, groups } = await fetchTasksAccountPart();
-  const snapshot = await fetchTasksSnapshot();
-  return {
-    bootstrap: { data: { taskLists: snapshot.taskLists, tasks: snapshot.tasks, groups }, session },
-    state: snapshot.state,
-  };
+  const toBootstrap = (snapshot: TasksSnapshot): TasksAppBootstrap => ({
+    data: { taskLists: snapshot.taskLists, tasks: snapshot.tasks, groups },
+    session,
+  });
+  const onProgress = options?.onProgress;
+  const snapshot = await fetchTasksSnapshot({
+    firstListId: options?.firstListId,
+    onProgress: onProgress && ((partial) => onProgress(toBootstrap(partial))),
+  });
+  return { bootstrap: toBootstrap(snapshot), state: snapshot.state };
 }
 
 /**

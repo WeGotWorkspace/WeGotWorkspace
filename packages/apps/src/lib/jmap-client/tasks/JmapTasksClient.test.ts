@@ -199,6 +199,120 @@ describe("JmapTasksClient.snapshot", () => {
   });
 });
 
+describe("JmapTasksClient.snapshot with the list on screen first (#3271)", () => {
+  function threeLists() {
+    const server = new FakeTasksJmap();
+    server.lists = [
+      { id: "inbox", name: "Inbox" },
+      { id: "work", name: "Work" },
+      { id: "home", name: "Home" },
+    ];
+    server.add(300, "inbox");
+    server.add(1200, "work");
+    server.add(40, "home");
+    return server;
+  }
+
+  const queries = (request: JmapInvocation[]) =>
+    request
+      .filter(([name]) => name === "Task/query")
+      .map(([, args]) => (args.filter as { inTaskList?: string } | undefined)?.inTaskList ?? "*");
+
+  it("reads the opened list first, in requests of its own, then the others one query each", async () => {
+    const server = threeLists();
+    const snapshot = await (await connect(server)).snapshot({ firstListId: "work" });
+    expect(server.requests[0]!.map(([name]) => name)).toEqual([
+      "TaskList/get",
+      "Task/query",
+      "Task/get",
+    ]);
+    expect(server.requests.map(queries)).toEqual([["work"], ["work", "work"], ["inbox", "home"]]);
+    expect(snapshot.tasks).toHaveLength(1540);
+    expect(new Set(snapshot.tasks.map((t) => t.id)).size).toBe(1540);
+    expect(snapshot.state).toBe("s1");
+  });
+
+  it("reports what it has after each request while more is to come", async () => {
+    const server = threeLists();
+    const reports: { tasks: number; lists: number }[] = [];
+    await (
+      await connect(server)
+    ).snapshot({
+      firstListId: "work",
+      onProgress: (partial) =>
+        reports.push({ tasks: partial.tasks.length, lists: partial.lists.length }),
+    });
+    // A short first page of Work, then all of Work; the last request's result is the snapshot itself.
+    expect(reports).toEqual([
+      { tasks: 200, lists: 3 },
+      { tasks: 1200, lists: 3 },
+    ]);
+  });
+
+  it("reports nothing for an account that fits in one request", async () => {
+    const server = new FakeTasksJmap();
+    server.add(30);
+    let reports = 0;
+    await (await connect(server)).snapshot({ onProgress: () => reports++ });
+    expect(reports).toBe(0);
+    expect(server.requests).toHaveLength(1);
+  });
+
+  it("keeps full pages when nothing is painted", async () => {
+    const server = threeLists();
+    await (await connect(server)).snapshot({ firstListId: "work" });
+    const firstQuery = server.requests[0]!.find(([name]) => name === "Task/query")!;
+    expect(firstQuery[1].limit).toBe(500);
+  });
+
+  it("asks for a short first page when it paints progress", async () => {
+    const server = threeLists();
+    await (await connect(server)).snapshot({ firstListId: "work", onProgress: () => undefined });
+    const firstQuery = server.requests[0]!.find(([name]) => name === "Task/query")!;
+    expect(firstQuery[1].limit).toBe(200);
+    expect(server.requests.map(queries)).toEqual([["work"], ["work", "work"], ["inbox", "home"]]);
+  });
+
+  it("reads every list when the opened one is gone", async () => {
+    const server = threeLists();
+    const snapshot = await (await connect(server)).snapshot({ firstListId: "deleted" });
+    expect(snapshot.tasks).toHaveLength(1540);
+    expect(server.requests.map(queries)).toEqual([
+      ["deleted"],
+      ["inbox", "work", "home"],
+      ["work", "work"],
+    ]);
+  });
+
+  it("starts again when the result set changed while the other lists were read", async () => {
+    const server = threeLists();
+    const original = server.fetch;
+    let posts = 0;
+    server.fetch = async (input, init) => {
+      if (input === API_URL && ++posts === 3) server.queryState = "q2";
+      return original(input, init);
+    };
+    const snapshot = await (await connect(server)).snapshot({ firstListId: "work" });
+    expect(snapshot.tasks).toHaveLength(1540);
+    expect(posts).toBe(6);
+  });
+
+  it("keeps reading when the result set changes after the list is painted", async () => {
+    const server = threeLists();
+    const original = server.fetch;
+    let posts = 0;
+    server.fetch = async (input, init) => {
+      if (input === API_URL && ++posts >= 2 && posts <= 4) server.queryState = `q${posts}`;
+      return original(input, init);
+    };
+    const snapshot = await (
+      await connect(server)
+    ).snapshot({ firstListId: "work", onProgress: () => undefined });
+    expect(new Set(snapshot.tasks.map((t) => t.id)).size).toBe(1540);
+    expect(snapshot.state).toBe("s1");
+  });
+});
+
 describe("JmapTasksClient.changes", () => {
   it("pulls list and task changes with the changed records in one request", async () => {
     const server = new FakeTasksJmap();

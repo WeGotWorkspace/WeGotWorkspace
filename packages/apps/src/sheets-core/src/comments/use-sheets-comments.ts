@@ -30,8 +30,8 @@ export type SheetsComments = {
 };
 
 /**
- * Comments on cells, on the Docs threads API (`/files/threads?path=`): the same journals,
- * push and poll as a Doc's comments. A new comment is a draft card first; its first message
+ * Comments on cells, on the Docs threads client (JMAP `ThreadEntry`, subject `file`): the
+ * same journals, push and poll as a Doc's comments. A new comment is a draft card first; its first message
  * creates the thread and pins it to the cell in the collab doc.
  */
 export function useSheetsComments({
