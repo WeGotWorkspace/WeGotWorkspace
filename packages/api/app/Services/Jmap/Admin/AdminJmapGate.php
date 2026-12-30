@@ -26,18 +26,23 @@ final class AdminJmapGate
 
     public function allows(string $username): bool
     {
-        return $this->tokenMayAdminister() && $this->admins->isAdmin($username) && ! $this->external->isExternal($username);
+        return $this->tokenMayAdminister($username) && $this->admins->isAdmin($username) && ! $this->external->isExternal($username);
     }
 
     /**
-     * The role on the request's token. Outside an HTTP request (no principal) there is no token
-     * to narrow the check.
+     * The role on the request's token, when that token is `$username`'s own. Outside an HTTP
+     * request (no principal) there is no token to narrow the check, and neither is there when
+     * the request is someone else's: a write by one user resolves the push states of others,
+     * and the writer's token says nothing about theirs.
      */
-    private function tokenMayAdminister(): bool
+    private function tokenMayAdminister(string $username): bool
     {
         $principal = request()->attributes->get(AuthenticateWgwApi::PRINCIPAL_ATTRIBUTE);
+        if (! is_array($principal) || strtolower((string) ($principal['username'] ?? '')) !== strtolower($username)) {
+            return true;
+        }
 
-        return ! is_array($principal) || ($principal['role'] ?? null) === 'admin';
+        return ($principal['role'] ?? null) === 'admin';
     }
 
     /**

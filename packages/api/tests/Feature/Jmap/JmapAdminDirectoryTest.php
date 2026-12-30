@@ -104,6 +104,18 @@ final class JmapAdminDirectoryTest extends WgwDatabaseTestCase
             ->assertJsonPath('type', 'urn:ietf:params:jmap:error:unknownCapability');
     }
 
+    public function test_another_users_request_does_not_narrow_an_admins_push_types(): void
+    {
+        // bob's write resolves alice's push states inside bob's request; bob's `user` token
+        // says nothing about alice's, so she keeps her admin types.
+        request()->attributes->set(AuthenticateWgwApi::PRINCIPAL_ATTRIBUTE, ['username' => 'bob', 'role' => 'user']);
+        $this->assertSame(['AdminUser', 'AdminTeam'], app(JmapPushStateResolver::class)->enabledTypes(['AdminUser', 'AdminTeam'], 'alice'));
+
+        // Her own `user` (device) token still narrows it.
+        request()->attributes->set(AuthenticateWgwApi::PRINCIPAL_ATTRIBUTE, ['username' => 'alice', 'role' => 'user']);
+        $this->assertSame([], app(JmapPushStateResolver::class)->enabledTypes(['AdminUser', 'AdminTeam'], 'alice'));
+    }
+
     public function test_a_removed_admin_loses_the_capability_at_once(): void
     {
         $this->grantAdminRole('bob');
