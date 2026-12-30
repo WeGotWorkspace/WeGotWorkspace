@@ -6,7 +6,7 @@ import type { Transaction } from "@tiptap/pm/state";
 import type { Awareness } from "y-protocols/awareness";
 import type * as Y from "yjs";
 import { type TextEditorContentFormat } from "@/text-editor-core/src/text-editor-content";
-import { getAcceptedTextEditorContent } from "@/text-editor-core/src/text-editor-track-changes";
+import { collabEditorContentGetter } from "./docs-collab-editor-getter";
 import {
   TextEditorFormatBar,
   type TextEditorFormatBarConfig,
@@ -191,7 +191,7 @@ export function DocsCollabEditor({
       onUpdate: ({ transaction, editor: ed }) => {
         // A peer's change is theirs to save; my own undo/redo also arrives via Yjs, and saves.
         if (isChangeOrigin(transaction) && !isUndoRedoStep(transaction)) return;
-        onContentChangeRef.current?.(() => getAcceptedTextEditorContent(ed, format));
+        onContentChangeRef.current?.(collabEditorContentGetter(ed, format));
       },
       onSelectionUpdate: ({ editor: ed }) => {
         ed.commands.updateUser(user);
