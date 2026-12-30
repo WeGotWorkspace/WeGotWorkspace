@@ -56,6 +56,8 @@ export type OrphanSaveWatch = {
   ) => boolean;
   /** Whether the browser is online. */
   online: () => boolean;
+  /** Calls back on each connectivity change. Returns the stop. */
+  subscribeOnline: (onChange: () => void) => () => void;
 };
 
 /** Watches one joined session for typing its author left unsaved. Returns the stop. */
@@ -67,6 +69,7 @@ export function watchOrphanSaves({
   store,
   isRemoteUpdate,
   online,
+  subscribeOnline,
 }: OrphanSaveWatch): () => void {
   const { ydoc, awareness } = session;
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -84,11 +87,17 @@ export function watchOrphanSaves({
   noteTags([...awareness.getStates().keys()]);
 
   let stopped = false;
+  // A check that found the tab offline runs again once it is back online.
+  let waitingForOnline = false;
+  const offlineAtCheck = () => {
+    waitingForOnline = !online();
+    return waitingForOnline;
+  };
   // Whether this tab may take over a save now: false when its own save path has the document.
   const mayTakeOver = () =>
     !stopped &&
     refs.ydocRef.current === ydoc &&
-    online() &&
+    !offlineAtCheck() &&
     !refs.externalWriteHoldRef.current &&
     refs.nextSaveAttemptAtRef.current !== Number.POSITIVE_INFINITY &&
     // This tab's own save carries the whole document.
@@ -154,8 +163,15 @@ export function watchOrphanSaves({
   const landed = facts && heldBySave(facts);
   if (landed) publishTag(landed);
   if (hasServerBase(store, ydoc)) arm();
+  const offOnline = subscribeOnline(() => {
+    if (waitingForOnline && online()) {
+      waitingForOnline = false;
+      arm();
+    }
+  });
   return () => {
     stopped = true;
+    offOnline();
     if (timer !== null) clearTimeout(timer);
     ydoc.off("update", onUpdate);
     awareness.off("change", onAwarenessChange);

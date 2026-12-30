@@ -16,9 +16,13 @@ import {
 import { DEFAULT_DOCS_COLLAB_WIRE } from "./docs-collab-wire";
 import { useDocsCollabSessionRefs } from "./use-docs-collab-session-refs";
 
-const online = vi.hoisted(() => ({ value: true }));
+const online = vi.hoisted(() => ({ value: true, listeners: new Set<() => void>() }));
 vi.mock("@/lib/offline/core/browser-online", () => ({
   getConnectivitySnapshot: () => online.value,
+  subscribeBrowserOnline: (listener: () => void) => {
+    online.listeners.add(listener);
+    return () => online.listeners.delete(listener);
+  },
 }));
 
 /** Another tab's typing, as it arrives over the mesh. */
@@ -85,6 +89,7 @@ async function advance(ms: number): Promise<void> {
 beforeEach(() => {
   vi.useFakeTimers();
   online.value = true;
+  online.listeners.clear();
 });
 
 afterEach(() => {
@@ -205,6 +210,20 @@ describe("useDocsCollabOrphanSave", () => {
     receiveFromPeer(second.ydoc, " offline");
     await advance(ORPHAN_SAVE_QUIET_MS * 2);
     expect(second.persistToServer).not.toHaveBeenCalled();
+  });
+
+  it("saves once back online when the quiet spell ended offline", async () => {
+    const { ydoc, server, persistToServer } = await setup();
+    noteServerBase(ydoc, { read: Y.encodeStateAsUpdate(server) });
+    receiveFromPeer(ydoc, " typed, then the typist left");
+    online.value = false;
+    await advance(ORPHAN_SAVE_QUIET_MS * 2);
+    expect(persistToServer).not.toHaveBeenCalled();
+
+    online.value = true;
+    for (const listener of online.listeners) listener();
+    await advance(ORPHAN_SAVE_QUIET_MS);
+    expect(persistToServer).toHaveBeenCalledTimes(1);
   });
 
   it("waits one stagger per lower client id, so the first tab's save can land", async () => {

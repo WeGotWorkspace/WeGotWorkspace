@@ -4,7 +4,7 @@ import type * as awarenessProtocol from "y-protocols/awareness";
 import { noteServerBase, serverBaseStore } from "@/lib/collab/collab-server-base";
 import { rememberSidecarEtag } from "@/lib/collab/docs-collab-etag";
 import { isRemoteUpdateOrigin } from "@/lib/collab/docs-collab-utils";
-import { getConnectivitySnapshot } from "@/lib/offline/core/browser-online";
+import { getConnectivitySnapshot, subscribeBrowserOnline } from "@/lib/offline/core/browser-online";
 import type { DocsCollabSessionRefs } from "./docs-collab-types";
 
 /**
@@ -48,7 +48,16 @@ type OrphanSaveOptions = {
   scheduleSave: () => void;
 };
 
-/** Starts the orphan-save watch for a joined, editable session (#3215). */
+/** The longest wait between two tries to load the watch. */
+const WATCH_RETRY_MAX_MS = 60_000;
+
+/**
+ * Starts the orphan-save watch for a joined, editable session (#3215). The watch is a lazy
+ * chunk; when it does not load (offline, or a deploy removed the old file), the facts it
+ * needs stay recorded and the load is tried again with backoff, on reconnect and on the next
+ * peer update. Until it loads the tab just does not take over a peer's unsaved typing; its
+ * own saves are not touched.
+ */
 export function useDocsCollabOrphanSave({
   refs,
   session,
@@ -58,25 +67,48 @@ export function useDocsCollabOrphanSave({
   useEffect(() => {
     if (!session) return undefined;
     let stop: (() => void) | null = null;
-    let cancelled = false;
-    void import("./docs-collab-orphan-save-watch").then(
-      ({ watchOrphanSaves }) => {
-        if (cancelled) return;
-        stop = watchOrphanSaves({
-          refs,
-          session,
-          persistToServer,
-          scheduleSave,
-          store: serverBaseStore,
-          isRemoteUpdate: isRemoteUpdateOrigin,
-          online: getConnectivitySnapshot,
-        });
-      },
-      // A chunk that fails to load (offline after a deploy) leaves the normal save path as is.
-      () => undefined,
-    );
+    let live = true;
+    let loading = false;
+    let failures = 0;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const load = () => {
+      if (!live || stop || loading) return;
+      loading = true;
+      clearTimeout(retry);
+      import("./docs-collab-orphan-save-watch").then(
+        ({ watchOrphanSaves }) => {
+          loading = false;
+          if (!live) return;
+          stop = watchOrphanSaves({
+            refs,
+            session,
+            persistToServer,
+            scheduleSave,
+            store: serverBaseStore,
+            isRemoteUpdate: isRemoteUpdateOrigin,
+            online: getConnectivitySnapshot,
+            subscribeOnline: subscribeBrowserOnline,
+          });
+        },
+        () => {
+          loading = false;
+          retry = setTimeout(load, Math.min(WATCH_RETRY_MAX_MS, 2_000 * 2 ** failures++));
+        },
+      );
+    };
+    // A failed load is tried again at once on reconnect or on a peer's update.
+    const retryNow = () => failures > 0 && getConnectivitySnapshot() && load();
+    const onUpdate = (_update: Uint8Array, origin: unknown) => {
+      if (isRemoteUpdateOrigin(origin, refs.persistenceRef.current)) retryNow();
+    };
+    load();
+    const offOnline = subscribeBrowserOnline(retryNow);
+    session.ydoc.on("update", onUpdate);
     return () => {
-      cancelled = true;
+      live = false;
+      clearTimeout(retry);
+      offOnline();
+      session.ydoc.off("update", onUpdate);
       stop?.();
     };
   }, [persistToServer, refs, scheduleSave, session]);

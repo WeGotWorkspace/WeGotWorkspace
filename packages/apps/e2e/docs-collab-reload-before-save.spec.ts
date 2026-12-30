@@ -148,6 +148,128 @@ test("a peer in another browser: the typing tab closes right after typing", asyn
   await peer.context.close();
 });
 
+/**
+ * A typist types a line and closes; its save never reaches the server. `preparePeer` runs on the remaining peer
+ * before it opens the document (to delay or break its lazy orphan-save chunk), and `afterClose`
+ * once the typist is gone. Returns what is needed to wait for the line on the server.
+ */
+async function orphanLineFromClosedTypist(
+  browser: Browser,
+  label: string,
+  preparePeer: (peer: Client) => Promise<void>,
+  afterClose: (peer: Client) => Promise<void> = async () => undefined,
+): Promise<{ peer: Client; apiPath: string; token: string; errors: string[] }> {
+  const { apiPath, stamp } = await freshDoc(label);
+  const typist = await openClient(browser);
+  const peer = await openClient(browser);
+  const errors: string[] = [];
+  peer.page.on("pageerror", (error) => errors.push(error.message));
+  await preparePeer(peer);
+  // The typist's save never reaches the server, however slow the page is to open.
+  await typist.page.route("**/files/collaboration**", (route) =>
+    route.request().method() === "PUT" ? route.abort("internetdisconnected") : route.fallback(),
+  );
+  await openDoc(typist.page, apiPath);
+  await openDoc(peer.page, apiPath);
+  const token = `${label.toUpperCase()}-${stamp}`;
+  await typeLineAtEnd(typist.page, token);
+  await expectEditorContains(peer.page, token);
+  await typist.context.close();
+  await afterClose(peer);
+  return { peer, apiPath, token, errors };
+}
+
+const WATCH_CHUNK = "**/*docs-collab-orphan-save-watch*";
+
+test("lazy watch: a peer whose orphan-save code loads late still saves the line", async ({
+  browser,
+}) => {
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  let held = 0;
+  const { peer, apiPath, token } = await orphanLineFromClosedTypist(
+    browser,
+    "late",
+    async ({ page }) => {
+      await page.route(WATCH_CHUNK, async (route) => {
+        held += 1;
+        await released;
+        await route.continue();
+      });
+    },
+  );
+  // Everything above happened before the peer's watch existed.
+  expect(held).toBeGreaterThan(0);
+  release();
+  await expectSavedWithoutTyping(peer.page, apiPath, token);
+  await peer.context.close();
+});
+
+test("lazy watch: offline when the quiet spell ends, the line is saved once back online", async ({
+  browser,
+}) => {
+  const { peer, apiPath, token } = await orphanLineFromClosedTypist(
+    browser,
+    "offline",
+    async () => undefined,
+    async ({ context }) => context.setOffline(true),
+  );
+  // Past the quiet spell and its stagger while offline: nothing can be sent.
+  await peer.page.waitForTimeout(15_000);
+  expect(peer.puts).toHaveLength(0);
+  await peer.context.setOffline(false);
+  await expectSavedWithoutTyping(peer.page, apiPath, token);
+  await peer.context.close();
+});
+
+test("lazy watch: the chunk request fails once, the retry loads it and saves the line", async ({
+  browser,
+}) => {
+  let requests = 0;
+  const { peer, apiPath, token, errors } = await orphanLineFromClosedTypist(
+    browser,
+    "chunk-fail",
+    async ({ page }) => {
+      await page.route(WATCH_CHUNK, async (route) => {
+        requests += 1;
+        if (requests === 1) await route.abort("internetdisconnected");
+        else await route.continue();
+      });
+    },
+  );
+  await expectSavedWithoutTyping(peer.page, apiPath, token);
+  expect(requests).toBeGreaterThan(1);
+  expect(errors).toEqual([]);
+  await peer.context.close();
+});
+
+test("lazy watch: the chunk is gone after a deploy; nothing is lost and a reload saves", async ({
+  browser,
+}) => {
+  const { peer, apiPath, token, errors } = await orphanLineFromClosedTypist(
+    browser,
+    "chunk-gone",
+    async ({ page }) => {
+      await page.route(WATCH_CHUNK, (route) => route.fulfill({ status: 404, body: "" }));
+    },
+  );
+  // While the old file is missing this tab cannot take over, but it keeps the line and shows
+  // no error: no save goes out and the editor still holds it.
+  await peer.page.waitForTimeout(15_000);
+  expect(peer.puts).toHaveLength(0);
+  expect(errors).toEqual([]);
+  await expectEditorContains(peer.page, token);
+  // The new service worker reloads an idle tab after a deploy; the reloaded tab loads the
+  // new chunk and saves the line from its local copy.
+  await peer.page.unroute(WATCH_CHUNK);
+  await peer.page.reload();
+  await expect(peer.page.locator('.ProseMirror[contenteditable="true"]')).toBeVisible({
+    timeout: 30_000,
+  });
+  await expectSavedWithoutTyping(peer.page, apiPath, token);
+  await peer.context.close();
+});
+
 test("a viewer never saves the line an editor left unsaved", async ({ browser }) => {
   const stamp = Date.now();
   const apiPath = `/users/admin/reload-before-save-viewer-${stamp}.md`;
