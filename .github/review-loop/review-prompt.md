@@ -117,14 +117,16 @@ not take your bar from them.
 
 ## Steps
 
-1. Read the context section at the end: linked issue(s), the fast test result,
-   earlier loop reviews and the loop's notes on this PR, and the standards
-   from `main`.
+1. Read the context section at the end: linked issue(s), earlier
+   loop reviews and the loop's notes on this PR, and the standards from
+   `main`.
 2. Read the change and its commits with the two git commands given in the
    context. Read surrounding code as needed.
-3. A test or type failure caused by the change is blocking: quote it. A
-   failure that is clearly the environment (network, registry, runner) is not
-   the author's to fix: say so in the body and judge the code on its own.
+3. Do not run the whole typecheck or Vitest unit suite: it runs next to your
+   review, and the loop adds a failure to the review itself. An earlier
+   review may carry such a failure ("Fast JS suite") with a log excerpt.
+   Check that the change since then addresses it. The loop enforces the
+   suite's result, not you: do not repeat a failure as an item of your own.
 4. Answer with JSON matching the schema you were given:
    - `verdict`: `request_changes` if and only if a blocking item remains,
      otherwise `approve`.
