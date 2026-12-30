@@ -1,15 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
+import { noteServerBase, serverBaseInputs } from "./collab-server-base";
 import {
   noteServerHolds,
-  noteServerSaveLanded,
-  noteServerSeedOnly,
-  noteServerStateRead,
-  onServerSaveLanded,
-  onServerStateRead,
-  serverBaseOf,
-} from "./collab-server-base";
-import { snapshotCovers, snapshotTag } from "./collab-server-base-math";
+  serverBaseOf as serverBaseOfStore,
+  snapshotCovers,
+  snapshotTag,
+} from "./collab-server-base-math";
+
+const serverBaseOf = (doc: Y.Doc) => serverBaseOfStore(serverBaseInputs, doc);
 
 function docWith(text: string, clientID: number): Y.Doc {
   const doc = new Y.Doc();
@@ -87,47 +86,46 @@ describe("snapshotTag", () => {
 
 describe("server base", () => {
   it("is unknown until a read or a save", async () => {
-    expect(await serverBaseOf(new Y.Doc())).toBeNull();
+    expect(serverBaseOf(new Y.Doc())).toBeNull();
   });
 
   it("takes a read snapshot, and a landed save raises it", async () => {
     const server = docWith("stored", 1);
     const local = copyOf(server, 2);
-    const read = vi.fn();
-    onServerStateRead(local, read);
-    noteServerStateRead(local, Y.encodeStateAsUpdate(server));
-    expect(read).toHaveBeenCalledTimes(1);
-    expect(snapshotCovers((await serverBaseOf(local))!, Y.snapshot(local))).toBe(true);
+    const watcher = vi.fn();
+    serverBaseInputs.watch(local, watcher);
+    const read = Y.encodeStateAsUpdate(server);
+    noteServerBase(local, { read });
+    expect(watcher).toHaveBeenCalledWith({ read });
+    expect(snapshotCovers(serverBaseOf(local)!, Y.snapshot(local))).toBe(true);
 
     local.getText("t").insert(0, "new ");
-    expect(snapshotCovers((await serverBaseOf(local))!, Y.snapshot(local))).toBe(false);
-    const saved = vi.fn();
-    onServerSaveLanded(local, saved);
+    expect(snapshotCovers(serverBaseOf(local)!, Y.snapshot(local))).toBe(false);
     const sent = Y.snapshot(local);
-    noteServerSaveLanded(local, sent);
-    expect(saved).toHaveBeenCalledWith(sent);
-    expect(snapshotCovers((await serverBaseOf(local))!, Y.snapshot(local))).toBe(true);
+    noteServerBase(local, { snapshot: sent });
+    expect(watcher).toHaveBeenLastCalledWith({ snapshot: sent });
+    expect(snapshotCovers(serverBaseOf(local)!, Y.snapshot(local))).toBe(true);
   });
 
   it("keeps what it knew when a later read is older than a save", async () => {
     const server = docWith("v1", 1);
     const local = copyOf(server, 2);
     local.getText("t").insert(0, "v2 ");
-    noteServerSaveLanded(local, Y.snapshot(local));
-    noteServerStateRead(local, Y.encodeStateAsUpdate(server));
-    expect(snapshotCovers((await serverBaseOf(local))!, Y.snapshot(local))).toBe(true);
+    noteServerBase(local, { snapshot: Y.snapshot(local) });
+    noteServerBase(local, { read: Y.encodeStateAsUpdate(server) });
+    expect(snapshotCovers(serverBaseOf(local)!, Y.snapshot(local))).toBe(true);
   });
 
   it("ignores a read it cannot decode", async () => {
     const doc = docWith("x", 1);
-    noteServerStateRead(doc, new Uint8Array([255, 255, 255]));
-    expect(await serverBaseOf(doc)).toBeNull();
+    noteServerBase(doc, { read: new Uint8Array([255, 255, 255]) });
+    expect(serverBaseOf(doc)).toBeNull();
   });
 
   it("learns a peer-saved state without a read", async () => {
     const doc = docWith("peer typed", 1);
     noteServerHolds(doc, Y.snapshot(doc));
-    expect(snapshotCovers((await serverBaseOf(doc))!, Y.snapshot(doc))).toBe(true);
+    expect(snapshotCovers(serverBaseOf(doc)!, Y.snapshot(doc))).toBe(true);
   });
 
   it("works out a seed-only base when first asked, once", async () => {
@@ -138,14 +136,11 @@ describe("server base", () => {
     const doc = new Y.Doc();
     seed(doc);
     seed.mockClear();
-    const read = vi.fn();
-    onServerStateRead(doc, read);
-    noteServerSeedOnly(doc, seed);
-    expect(read).toHaveBeenCalledTimes(1);
+    noteServerBase(doc, { seed });
     expect(seed).not.toHaveBeenCalled();
-    expect(snapshotCovers((await serverBaseOf(doc))!, Y.snapshot(doc))).toBe(true);
+    expect(snapshotCovers(serverBaseOf(doc)!, Y.snapshot(doc))).toBe(true);
     doc.getText("t").insert(0, "typed ");
-    expect(snapshotCovers((await serverBaseOf(doc))!, Y.snapshot(doc))).toBe(false);
+    expect(snapshotCovers(serverBaseOf(doc)!, Y.snapshot(doc))).toBe(false);
     expect(seed).toHaveBeenCalledTimes(1);
   });
 });

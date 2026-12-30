@@ -1,8 +1,10 @@
 import { useEffect } from "react";
 import type * as Y from "yjs";
 import type * as awarenessProtocol from "y-protocols/awareness";
-import { noteServerSeedOnly, noteServerStateRead } from "@/lib/collab/collab-server-base";
+import { noteServerBase, serverBaseInputs } from "@/lib/collab/collab-server-base";
 import { rememberSidecarEtag } from "@/lib/collab/docs-collab-etag";
+import { isRemoteUpdateOrigin } from "@/lib/collab/docs-collab-utils";
+import { getConnectivitySnapshot } from "@/lib/offline/core/browser-online";
 import type { DocsCollabSessionRefs } from "./docs-collab-types";
 
 /**
@@ -18,7 +20,7 @@ export function rememberServerSnapshot(
   snapshot: { etag: string | null; update?: Uint8Array | null },
 ): void {
   rememberSidecarEtag(room, snapshot.etag);
-  if (snapshot.update) noteServerStateRead(ydoc, snapshot.update);
+  if (snapshot.update) noteServerBase(ydoc, { read: snapshot.update });
 }
 
 /**
@@ -32,7 +34,9 @@ export function rememberAbsentSnapshot(
   seed: (target: Y.Doc, markdown: string) => void,
 ): void {
   rememberSidecarEtag(room, null);
-  if (!load.markdownError) noteServerSeedOnly(ydoc, (target) => seed(target, load.markdown));
+  if (!load.markdownError) {
+    noteServerBase(ydoc, { seed: (target) => seed(target, load.markdown) });
+  }
 }
 
 type OrphanSaveSession = { ydoc: Y.Doc; awareness: awarenessProtocol.Awareness } | null;
@@ -57,7 +61,16 @@ export function useDocsCollabOrphanSave({
     let cancelled = false;
     void import("./docs-collab-orphan-save-watch").then(
       ({ watchOrphanSaves }) => {
-        if (!cancelled) stop = watchOrphanSaves({ refs, session, persistToServer, scheduleSave });
+        if (cancelled) return;
+        stop = watchOrphanSaves({
+          refs,
+          session,
+          persistToServer,
+          scheduleSave,
+          store: serverBaseInputs,
+          isRemoteUpdate: (origin) => isRemoteUpdateOrigin(origin, refs.persistenceRef.current),
+          online: getConnectivitySnapshot,
+        });
       },
       // A chunk that fails to load (offline after a deploy) leaves the normal save path as is.
       () => undefined,

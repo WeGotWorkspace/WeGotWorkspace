@@ -1,6 +1,6 @@
 import * as Y from "yjs";
 import { collabShapeOf, shapeHolding } from "@/lib/collab/collab-document-shape";
-import { noteServerSaveLanded } from "@/lib/collab/collab-server-base";
+import { noteServerBase } from "@/lib/collab/collab-server-base";
 import { readContentFromYDoc } from "./docs-collab-editor-surface";
 import {
   isTextFieldsDoc,
@@ -82,7 +82,7 @@ export function collabSaveBody(
           // The `base` write is part of what this save recorded: when nothing else
           // changed since the send, peers then match the tag of the state after it.
           const held = write && Y.equalSnapshots(write.before, sent) ? write.after : sent;
-          noteServerSaveLanded(ydoc, held);
+          noteServerBase(ydoc, { snapshot: held });
         },
       };
     },

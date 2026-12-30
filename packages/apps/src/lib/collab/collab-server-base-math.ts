@@ -1,18 +1,35 @@
 import * as Y from "yjs";
+import type { ServerBaseInputStore, ServerBaseInputs } from "./collab-server-base";
 
 /**
- * The snapshot math behind `collab-server-base` (#3215), loaded only when a check runs or a
- * save tag is published, so the routes that open a collab document do not carry it up front.
+ * The snapshot math behind `collab-server-base` (#3215), loaded with the orphan-save watch
+ * after the join, so the routes that open a collab document do not carry it up front.
  */
 
-type DeleteRange = { clock: number; len: number };
+/** What the server holds per document, with the facts taken so far folded in. */
+const resolved = new WeakMap<Y.Doc, Y.Snapshot>();
 
-/** The raw facts about one document's server state, newest of each kind. */
-export type ServerBaseInputs = {
-  read?: Uint8Array;
-  snapshot?: Y.Snapshot;
-  seed?: (target: Y.Doc) => void;
-};
+/** True once anything is known about what the server holds for `ydoc`. */
+export function hasServerBase(store: ServerBaseInputStore, ydoc: Y.Doc): boolean {
+  return store.peek(ydoc) !== undefined || resolved.has(ydoc);
+}
+
+/** The base of `ydoc`, or null while no snapshot was read and no save landed. */
+export function serverBaseOf(store: ServerBaseInputStore, ydoc: Y.Doc): Y.Snapshot | null {
+  const current = resolved.get(ydoc) ?? null;
+  const inputs = store.take(ydoc);
+  if (!inputs) return current;
+  const base = foldServerBase(current, inputs);
+  if (base) resolved.set(ydoc, base);
+  return base;
+}
+
+/** The server holds `known`, learned without a read (a peer's save carried this state). */
+export function noteServerHolds(ydoc: Y.Doc, known: Y.Snapshot): void {
+  resolved.set(ydoc, foldServerBase(resolved.get(ydoc) ?? null, { snapshot: known }) ?? known);
+}
+
+type DeleteRange = { clock: number; len: number };
 
 /** `current` raised by `inputs`; null while nothing is known. */
 export function foldServerBase(

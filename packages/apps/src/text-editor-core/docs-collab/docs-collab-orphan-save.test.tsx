@@ -3,13 +3,8 @@ import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as awarenessProtocol from "y-protocols/awareness";
 import * as Y from "yjs";
-import {
-  noteServerSaveLanded,
-  noteServerSeedOnly,
-  noteServerStateRead,
-  serverBaseOf,
-} from "@/lib/collab/collab-server-base";
-import { orphanSaveVerdict, snapshotTag } from "@/lib/collab/collab-server-base-math";
+import { noteServerBase, serverBaseInputs } from "@/lib/collab/collab-server-base";
+import { orphanSaveVerdict, serverBaseOf, snapshotTag } from "@/lib/collab/collab-server-base-math";
 import { MESH_ORIGIN } from "@/lib/collab/docs-collab-utils";
 import { rememberAbsentSnapshot, useDocsCollabOrphanSave } from "./docs-collab-orphan-save";
 import {
@@ -125,18 +120,20 @@ describe("rememberAbsentSnapshot", () => {
     const doc = new Y.Doc();
     seed(doc, "from the file");
     rememberAbsentSnapshot("room-a", doc, { markdown: "from the file" }, seed);
-    expect(orphanSaveVerdict((await serverBaseOf(doc))!, Y.snapshot(doc), [])).toBe("covered");
+    expect(orphanSaveVerdict(serverBaseOf(serverBaseInputs, doc)!, Y.snapshot(doc), [])).toBe(
+      "covered",
+    );
 
     const failed = new Y.Doc();
     rememberAbsentSnapshot("room-b", failed, { markdown: "", markdownError: new Error("x") }, seed);
-    expect(await serverBaseOf(failed)).toBeNull();
+    expect(serverBaseOf(serverBaseInputs, failed)).toBeNull();
   });
 });
 
 describe("useDocsCollabOrphanSave", () => {
   it("saves a peer's line once the peer left and the quiet spell ends", async () => {
     const { server, ydoc, persistToServer, refs } = await setup();
-    noteServerStateRead(ydoc, Y.encodeStateAsUpdate(server));
+    noteServerBase(ydoc, { read: Y.encodeStateAsUpdate(server) });
     receiveFromPeer(ydoc, " typed then reloaded");
     await advance(ORPHAN_SAVE_QUIET_MS - 1);
     expect(persistToServer).not.toHaveBeenCalled();
@@ -150,25 +147,27 @@ describe("useDocsCollabOrphanSave", () => {
     receiveFromPeer(ydoc, " from the local copy", 901);
     persistToServer.mockClear();
     // The bootstrap reads the server after the local copy loaded.
-    noteServerStateRead(ydoc, Y.encodeStateAsUpdate(server));
+    noteServerBase(ydoc, { read: Y.encodeStateAsUpdate(server) });
     await advance(ORPHAN_SAVE_QUIET_MS);
     expect(persistToServer).toHaveBeenCalledTimes(1);
   });
 
   it("sends nothing when a live peer's last save carried this very state", async () => {
     const { server, ydoc, awareness, persistToServer } = await setup();
-    noteServerStateRead(ydoc, Y.encodeStateAsUpdate(server));
+    noteServerBase(ydoc, { read: Y.encodeStateAsUpdate(server) });
     receiveFromPeer(ydoc, " saved by its author");
     addPeerState(awareness, 900, { [SAVED_TAG_FIELD]: snapshotTag(Y.snapshot(ydoc)) });
     await advance(ORPHAN_SAVE_QUIET_MS * 2);
     expect(persistToServer).not.toHaveBeenCalled();
     // Learned without a request: a later check finds the document covered.
-    expect(orphanSaveVerdict((await serverBaseOf(ydoc))!, Y.snapshot(ydoc), [])).toBe("covered");
+    expect(orphanSaveVerdict(serverBaseOf(serverBaseInputs, ydoc)!, Y.snapshot(ydoc), [])).toBe(
+      "covered",
+    );
   });
 
   it("sends nothing when the peer that saved this state has already left", async () => {
     const { server, ydoc, awareness, persistToServer } = await setup();
-    noteServerStateRead(ydoc, Y.encodeStateAsUpdate(server));
+    noteServerBase(ydoc, { read: Y.encodeStateAsUpdate(server) });
     receiveFromPeer(ydoc, " saved, then closed");
     addPeerState(awareness, 900, { [SAVED_TAG_FIELD]: snapshotTag(Y.snapshot(ydoc)) });
     awarenessProtocol.removeAwarenessStates(awareness, [900], MESH_ORIGIN);
@@ -179,7 +178,7 @@ describe("useDocsCollabOrphanSave", () => {
   it("sends nothing for content the server already holds", async () => {
     const { server, ydoc, persistToServer } = await setup();
     receiveFromPeer(server, " on the server", 902);
-    noteServerStateRead(ydoc, Y.encodeStateAsUpdate(server));
+    noteServerBase(ydoc, { read: Y.encodeStateAsUpdate(server) });
     Y.applyUpdate(ydoc, Y.encodeStateAsUpdate(server), MESH_ORIGIN);
     await advance(ORPHAN_SAVE_QUIET_MS * 2);
     expect(persistToServer).not.toHaveBeenCalled();
@@ -187,7 +186,7 @@ describe("useDocsCollabOrphanSave", () => {
 
   it("leaves the document to this tab's own save while it holds a local edit", async () => {
     const { server, ydoc, persistToServer, refs } = await setup();
-    noteServerStateRead(ydoc, Y.encodeStateAsUpdate(server));
+    noteServerBase(ydoc, { read: Y.encodeStateAsUpdate(server) });
     refs.localDirtySinceLastSaveRef.current = true;
     receiveFromPeer(ydoc, " remote");
     await advance(ORPHAN_SAVE_QUIET_MS * 2);
@@ -201,7 +200,7 @@ describe("useDocsCollabOrphanSave", () => {
     expect(first.persistToServer).not.toHaveBeenCalled();
 
     const second = await setup();
-    noteServerStateRead(second.ydoc, Y.encodeStateAsUpdate(second.server));
+    noteServerBase(second.ydoc, { read: Y.encodeStateAsUpdate(second.server) });
     online.value = false;
     receiveFromPeer(second.ydoc, " offline");
     await advance(ORPHAN_SAVE_QUIET_MS * 2);
@@ -210,7 +209,7 @@ describe("useDocsCollabOrphanSave", () => {
 
   it("waits one stagger per lower client id, so the first tab's save can land", async () => {
     const { server, ydoc, awareness, persistToServer } = await setup({ clientID: 500 });
-    noteServerStateRead(ydoc, Y.encodeStateAsUpdate(server));
+    noteServerBase(ydoc, { read: Y.encodeStateAsUpdate(server) });
     addPeerState(awareness, 100, { user: { name: "other tab" } });
     receiveFromPeer(ydoc, " orphaned");
     await advance(ORPHAN_SAVE_QUIET_MS);
@@ -221,7 +220,7 @@ describe("useDocsCollabOrphanSave", () => {
 
   it("checks again when a peer leaves", async () => {
     const { server, ydoc, awareness, persistToServer } = await setup();
-    noteServerStateRead(ydoc, Y.encodeStateAsUpdate(server));
+    noteServerBase(ydoc, { read: Y.encodeStateAsUpdate(server) });
     receiveFromPeer(ydoc, " typed by the leaver");
     const tag = snapshotTag(Y.snapshot(ydoc));
     addPeerState(awareness, 900, { [SAVED_TAG_FIELD]: `${tag}-older` });
@@ -238,16 +237,16 @@ describe("useDocsCollabOrphanSave", () => {
     const { ydoc, awareness } = await setup();
     ydoc.getText("t").insert(0, "mine ");
     const sent = Y.snapshot(ydoc);
-    noteServerSaveLanded(ydoc, sent);
+    noteServerBase(ydoc, { snapshot: sent });
     expect(awareness.getLocalState()?.[SAVED_TAG_FIELD]).toBe(snapshotTag(sent));
   });
 
   it("catches up on what happened before the watch loaded", async () => {
     const { awareness, persistToServer } = await setup({
       beforeWatch: (ydoc) => {
-        noteServerStateRead(ydoc, Y.encodeStateAsUpdate(ydoc));
+        noteServerBase(ydoc, { read: Y.encodeStateAsUpdate(ydoc) });
         ydoc.getText("t").insert(0, "mine ");
-        noteServerSaveLanded(ydoc, Y.snapshot(ydoc));
+        noteServerBase(ydoc, { snapshot: Y.snapshot(ydoc) });
         receiveFromPeer(ydoc, " a peer's unsaved line");
       },
     });
@@ -260,7 +259,7 @@ describe("useDocsCollabOrphanSave", () => {
   it("checks a seed-only document after it loads", async () => {
     const { ydoc, persistToServer } = await setup({ stored: "" });
     ydoc.getText("t").insert(0, "typed before a reload");
-    noteServerSeedOnly(ydoc, () => undefined);
+    noteServerBase(ydoc, { seed: () => undefined });
     await advance(ORPHAN_SAVE_QUIET_MS);
     expect(persistToServer).toHaveBeenCalledTimes(1);
   });

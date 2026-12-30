@@ -1,16 +1,13 @@
 import * as Y from "yjs";
 import type * as awarenessProtocol from "y-protocols/awareness";
+import type { ServerBaseInputStore } from "@/lib/collab/collab-server-base";
 import {
   hasServerBase,
-  lastServerSaveLanded,
   noteServerHolds,
-  onServerSaveLanded,
-  onServerStateRead,
+  orphanSaveVerdict,
   serverBaseOf,
-} from "@/lib/collab/collab-server-base";
-import { orphanSaveVerdict, snapshotTag } from "@/lib/collab/collab-server-base-math";
-import { isRemoteUpdateOrigin } from "@/lib/collab/docs-collab-utils";
-import { getConnectivitySnapshot } from "@/lib/offline/core/browser-online";
+  snapshotTag,
+} from "@/lib/collab/collab-server-base-math";
 import type { DocsCollabSessionRefs } from "./docs-collab-types";
 
 /**
@@ -28,7 +25,8 @@ import type { DocsCollabSessionRefs } from "./docs-collab-types";
  * late one through the usual 412 merge.
  *
  * Loaded by `useDocsCollabOrphanSave` once a session has joined, so the initial route chunks
- * do not carry it: nothing here acts before a quiet spell of several seconds.
+ * do not carry it: nothing here acts before a quiet spell of several seconds. What it needs
+ * from the eager code comes in as arguments, so this chunk imports nothing already loaded.
  */
 
 /** Longer than a save's own delay and round trip, so a live author has saved and said so. */
@@ -48,6 +46,12 @@ export type OrphanSaveWatch = {
   session: { ydoc: Y.Doc; awareness: awarenessProtocol.Awareness };
   persistToServer: () => Promise<boolean>;
   scheduleSave: () => void;
+  /** The facts `collab-server-base` recorded about what the server holds. */
+  store: ServerBaseInputStore;
+  /** Whether a doc update came from a peer or storage rather than this tab's typing. */
+  isRemoteUpdate: (origin: unknown) => boolean;
+  /** Whether the browser is online. */
+  online: () => boolean;
 };
 
 /** Watches one joined session for typing its author left unsaved. Returns the stop. */
@@ -56,6 +60,9 @@ export function watchOrphanSaves({
   session,
   persistToServer,
   scheduleSave,
+  store,
+  isRemoteUpdate,
+  online,
 }: OrphanSaveWatch): () => void {
   const { ydoc, awareness } = session;
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -77,21 +84,21 @@ export function watchOrphanSaves({
   const mayTakeOver = () =>
     !stopped &&
     refs.ydocRef.current === ydoc &&
-    getConnectivitySnapshot() &&
+    online() &&
     !refs.externalWriteHoldRef.current &&
     refs.nextSaveAttemptAtRef.current !== Number.POSITIVE_INFINITY &&
     // This tab's own save carries the whole document.
     !refs.localDirtySinceLastSaveRef.current &&
     !refs.pendingServerSaveRef.current;
 
-  const check = async () => {
+  const check = () => {
     timer = null;
     if (!mayTakeOver()) return;
     if (refs.saveInFlightRef.current) {
       arm();
       return;
     }
-    const base = await serverBaseOf(ydoc);
+    const base = serverBaseOf(store, ydoc);
     if (!base || !mayTakeOver() || refs.saveInFlightRef.current) return;
     const local = Y.snapshot(ydoc);
     const verdict = orphanSaveVerdict(base, local, [...peerTags.values()]);
@@ -104,11 +111,11 @@ export function watchOrphanSaves({
   function arm() {
     if (timer !== null) clearTimeout(timer);
     const rank = orphanSaveRank(awareness.clientID, awareness.getStates().keys());
-    timer = setTimeout(() => void check(), ORPHAN_SAVE_QUIET_MS + rank * ORPHAN_SAVE_STAGGER_MS);
+    timer = setTimeout(check, ORPHAN_SAVE_QUIET_MS + rank * ORPHAN_SAVE_STAGGER_MS);
   }
 
   const onUpdate = (_update: Uint8Array, origin: unknown) => {
-    if (isRemoteUpdateOrigin(origin, refs.persistenceRef.current)) arm();
+    if (isRemoteUpdate(origin)) arm();
   };
   // A peer that left can no longer save what it typed.
   const onAwarenessChange = ({
@@ -130,19 +137,20 @@ export function watchOrphanSaves({
       awareness.setLocalStateField(SAVED_TAG_FIELD, snapshotTag(sent));
     }
   };
-  const offSaved = onServerSaveLanded(ydoc, publishTag);
+  // A landed save: publish what it carried. A (re)load: the local copy may hold typing a
+  // reload cut off before its save.
+  const offStore = store.watch(ydoc, (input) =>
+    input.snapshot ? publishTag(input.snapshot) : arm(),
+  );
   // A save that landed before this module loaded still says what the server holds.
-  const landed = lastServerSaveLanded(ydoc);
+  const landed = store.peek(ydoc)?.snapshot;
   if (landed) publishTag(landed);
-  // A (re)load: the local copy may hold typing a reload cut off before its save.
-  const offRead = onServerStateRead(ydoc, arm);
-  if (hasServerBase(ydoc)) arm();
+  if (hasServerBase(store, ydoc)) arm();
   return () => {
     stopped = true;
     if (timer !== null) clearTimeout(timer);
     ydoc.off("update", onUpdate);
     awareness.off("change", onAwarenessChange);
-    offSaved();
-    offRead();
+    offStore();
   };
 }
