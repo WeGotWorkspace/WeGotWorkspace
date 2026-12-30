@@ -194,6 +194,11 @@ const ALLOWED = {
   ],
   "text-editor-core/docs-collab/docs-collab-http-wire.ts::YJS_HTTP_IDLE_POLL_MS":
     ["always", "Yjs HTTP fallback poll in idle mode"],
+  "text-editor-core/docs-collab/docs-collab-http-poll-cadence.ts::YJS_HTTP_SLOW_POLL_MS":
+    [
+      "mailbox",
+      "mailbox: no timer of its own, the slower delay the Yjs HTTP fallback asks of the room poll for a pair that stays unlinked and quiet; it replaces the idle delay (#3259)",
+    ],
   "text-editor-core/docs-collab/docs-collab-http-sync.ts::setInterval": [
     "always",
     "Yjs HTTP resync of due documents",
@@ -229,6 +234,10 @@ const ALLOWED = {
   "lib/cross-tab/cross-tab-lock.ts::setInterval": [
     "no-network",
     "no network: lock fallback timer",
+  ],
+  "lib/offline/core/sw-shell-fill-message.ts::setInterval": [
+    "no-network",
+    "no network: a message to the service worker once a minute that keeps the one-time background fill of app code going (#3275); the fill paces itself (SHELL_FILL_PACE, at most 12 a minute) and the timer stops once the worker reports done",
   ],
   "lib/rtc/session/push-heartbeat-peers.ts::setInterval": [
     "no-network",

@@ -1,44 +1,32 @@
 import { useMemo, useState } from "react";
-import { Star } from "lucide-react";
+import { useStableHandler } from "@/lib/use-stable-items";
 import type { DriveFile } from "@/lib/files/drive-models";
-import { cn } from "@/lib/utils";
 import {
   type FolderDropZoneProps,
   type ItemDragHandlers,
 } from "@/drive-core/src/drive-browser-item-parts";
-import { DriveFileItemActions } from "@/drive-core/src/drive-file-actions";
-import {
-  DriveOfflineBadge,
-  type DriveOfflineBadgeLabels,
-} from "@/drive-core/src/drive-offline-pin-button";
-import { DriveUploadStatus } from "@/drive-core/src/drive-upload-status";
-import {
-  DriveLocationLabel,
-  DriveShareIndicators,
-} from "@/drive-core/src/drive-browser-indicators";
-import { DriveRowTags, type RowTagEditor } from "@/drive-core/src/drive-row-tags";
+import { type DriveOfflineBadgeLabels } from "@/drive-core/src/drive-offline-pin-button";
+import { type RowTagEditor } from "@/drive-core/src/drive-row-tags";
 import { driveRowTagsLabelsFrom } from "@/drive-core/src/drive-tag-labels";
-import { DriveFileAvatar } from "@/drive-core/src/drive-file-avatar";
 import type { ActionBarAction } from "@/action-bar/src/action-bar";
 import type { DriveUILabels } from "@/drive-core/src/drive-labels";
 import { driveFolderUiPath } from "@/drive-core/src/drive-item-path";
 import {
-  DRIVE_KIND_LABEL,
   DRIVE_LIST_SORT_COLUMNS,
-  formatDriveModified,
   type DriveListSort,
   type DriveListSortKey,
 } from "@/drive-core/src/drive-list-sort";
 import { listSortAria } from "@/lib/list-sort";
+import { cn } from "@/lib/utils";
 import { SortableColumnHeader } from "@/ui/sortable-column-header";
 import { useWorkspaceListRows } from "@/workspace-list/src/use-workspace-list-rows";
 import { DriveListSpacer } from "@/drive-core/src/drive-list-spacer";
 import { driveFileKey, driveListRowEstimate } from "@/drive-core/src/drive-list-rows";
+import { DriveListRow, type DriveListRowShared } from "@/drive-core/src/drive-list-row";
 
 import "@/ui/list-table.css";
 import "@/drive-core/src/drive-browser.css";
 import "@/file-preview/src/file-preview.css";
-import { DriveFileOfflinePinCell } from "@/drive-core/src/drive-offline-pin-cell";
 import { listFocusId, multiSelectAttr } from "@/drive-core/src/drive-browser-focus";
 
 export function DriveListView({
@@ -170,182 +158,102 @@ export function DriveListView({
   const rowTagsLabels = useMemo(() => driveRowTagsLabelsFrom(labels), [labels]);
   // One row's tag editor at a time: opening another closes the first.
   const [tagEditorId, setTagEditorId] = useState<string | null>(null);
+  // The page builds these anew each render: one identity here keeps a badge change to one row.
+  const openStable = useStableHandler(onOpen);
+  const starStable = useStableHandler(onStar);
+  const renameStable = useStableHandler(onRename);
+  const moveStable = useStableHandler(onMove);
+  const trashStable = useStableHandler(onTrash);
+  // One object for every row: memoised rows re-render only when it or their own state changes.
+  const shared = useMemo<DriveListRowShared>(
+    () => ({
+      labels,
+      rowTagsLabels,
+      offlineBadgeLabels,
+      pickerChrome,
+      selectionMode,
+      isTouch,
+      inTrash,
+      slotColumn,
+      showTagsColumn,
+      showLocationColumn,
+      showKindColumn,
+      showSizeColumn,
+      endColumn,
+      offlineEnabled,
+      canPinOffline,
+      rowTagEditor,
+      setTagEditorId,
+      itemDragHandlers,
+      folderDropZoneProps,
+      onSelect,
+      onOpen: openStable,
+      onStar: starStable,
+      onDownload,
+      onRename: renameStable,
+      onMove: moveStable,
+      onTrash: trashStable,
+      onShare,
+      onLongPress,
+      onMakeOfflineAvailable,
+      extraFileActions,
+    }),
+    [
+      labels,
+      rowTagsLabels,
+      offlineBadgeLabels,
+      pickerChrome,
+      selectionMode,
+      isTouch,
+      inTrash,
+      slotColumn,
+      showTagsColumn,
+      showLocationColumn,
+      showKindColumn,
+      showSizeColumn,
+      endColumn,
+      offlineEnabled,
+      canPinOffline,
+      rowTagEditor,
+      itemDragHandlers,
+      folderDropZoneProps,
+      onSelect,
+      openStable,
+      starStable,
+      onDownload,
+      renameStable,
+      moveStable,
+      trashStable,
+      onShare,
+      onLongPress,
+      onMakeOfflineAvailable,
+      extraFileActions,
+    ],
+  );
   const renderRow = (f: DriveFile) => {
-    const isFolder = f.kind === "folder";
-    const folderPath = isFolder ? driveFolderUiPath(f) : "";
-    const isSelected = selectedIds.includes(f.id);
-    const isActive = f.id === activeId;
-    const isDisabled = isItemDisabled?.(f) ?? false;
-    const isOfflineAvailable = offlineAvailableIds?.has(f.id) ?? false;
-    const isOfflinePendingSync = offlinePendingSyncIds?.has(f.id) ?? false;
-    const isOfflineFailed = offlineFailedIds?.has(f.id) ?? false;
-    const isPinning = pinLoadingId === f.apiPath;
-    const dropZone = isFolder ? folderDropZoneProps(folderPath) : ({} as FolderDropZoneProps);
-    const dragHandlers = itemDragHandlers(f.id);
-    const lp = {
-      start: undefined as undefined | (() => void),
-      cancel: undefined as undefined | (() => void),
-    };
-    let pressTimer: ReturnType<typeof setTimeout> | null = null;
-    const longPressStart = () => {
-      pressTimer = setTimeout(() => onLongPress(f.id), 450);
-    };
-    const longPressCancel = () => {
-      if (pressTimer) clearTimeout(pressTimer);
-      pressTimer = null;
-    };
-    lp.start = longPressStart;
-    lp.cancel = longPressCancel;
-
+    const folderPath = f.kind === "folder" ? driveFolderUiPath(f) : "";
     return (
-      <tr
+      <DriveListRow
         key={f.id}
-        data-list-item-id={f.id}
-        data-list-item-focus=""
-        tabIndex={f.id === focusId ? 0 : -1}
-        aria-selected={isSelected}
-        data-selection-mode={selectionMode ? "true" : "false"}
-        aria-disabled={isDisabled || undefined}
-        onClick={isDisabled ? undefined : (e) => onSelect(f.id, e)}
-        onDoubleClick={selectionMode ? undefined : () => onOpen(f)}
-        onTouchStart={pickerChrome ? undefined : lp.start}
-        onTouchEnd={pickerChrome ? undefined : lp.cancel}
-        onTouchMove={pickerChrome ? undefined : lp.cancel}
-        onContextMenu={
-          pickerChrome
-            ? undefined
-            : (e) => {
-                if (!isTouch) {
-                  e.preventDefault();
-                  onLongPress(f.id);
-                }
-              }
-        }
-        draggable={!pickerChrome && !isTouch}
-        onDragStart={pickerChrome ? undefined : dragHandlers.onDragStart}
-        onDragEnd={pickerChrome ? undefined : dragHandlers.onDragEnd}
-        className={cn(
-          "drive-list-row list-table__row group",
-          isItemDragging(f.id) && "drive-list-row--dragging",
-          isFolder && dropZone.isDropTarget && "drive-list-row--drop-target",
-          isSelected && "drive-list-row--selected",
-          isActive && !isSelected && "drive-list-row--active",
-          isDisabled && "drive-list-row--disabled",
-        )}
-      >
-        <td
-          className="drive-list-col-name py-2 min-w-0"
-          {...(isFolder && !pickerChrome ? dropZone : {})}
-        >
-          <div className="drive-list-row__name flex items-center gap-2.5 min-w-0">
-            <DriveFileAvatar file={f} size="sm" />
-            <div className="flex min-w-0 flex-1 items-center gap-1.5">
-              <span className="min-w-0 truncate font-medium">{f.title}</span>
-              <DriveShareIndicators file={f} labels={labels} />
-              <DriveUploadStatus file={f} />
-              {starred[f.id] ? (
-                <Star className="size-3 shrink-0 drive-list-folder-icon" fill="currentColor" />
-              ) : null}
-              {!offlineEnabled ? (
-                <DriveOfflineBadge
-                  pinned={offlinePinnedIds?.has(f.id) ?? false}
-                  pending={isOfflinePendingSync}
-                  labels={offlineBadgeLabels}
-                />
-              ) : null}
-            </div>
-          </div>
-        </td>
-        {showTagsColumn ? (
-          <td className="drive-list-col-tags py-2 min-w-0">
-            <DriveRowTags
-              tags={f.tags}
-              labels={rowTagsLabels}
-              editor={
-                rowTagEditor && !f.upload && rowTagEditor.canEdit(f)
-                  ? {
-                      onAdd: (tag) => rowTagEditor.onAdd(f, tag),
-                      onRemove: (tag) => rowTagEditor.onRemove(f, tag),
-                      suggestions: rowTagEditor.suggestions,
-                      open: tagEditorId === f.id,
-                      onOpenChange: (open) =>
-                        setTagEditorId((current) =>
-                          open ? f.id : current === f.id ? null : current,
-                        ),
-                    }
-                  : undefined
-              }
-            />
-          </td>
-        ) : null}
-        {slotColumn ? (
-          <td className="drive-list-col-offline py-2" onClick={(event) => event.stopPropagation()}>
-            <DriveFileOfflinePinCell
-              file={f}
-              labels={labels}
-              offlineEnabled={offlineEnabled}
-              isOfflineAvailable={isOfflineAvailable}
-              isOfflinePendingSync={isOfflinePendingSync}
-              isOfflineFailed={isOfflineFailed}
-              isPinning={isPinning}
-              canPinOffline={canPinOffline}
-              onMakeOfflineAvailable={onMakeOfflineAvailable}
-            />
-          </td>
-        ) : null}
-        {showLocationColumn ? (
-          <td className="drive-list-col-location py-2 list-table__muted min-w-0">
-            <DriveLocationLabel file={f} />
-          </td>
-        ) : null}
-        <td
-          className={cn(
-            "drive-list-col-modified py-2 tabular-nums list-table__muted whitespace-nowrap",
-            endColumn === "modified" && "text-right",
-          )}
-        >
-          {formatDriveModified(f)}
-        </td>
-        {showKindColumn ? (
-          <td
-            className={cn(
-              "drive-list-col-kind py-2 list-table__muted",
-              endColumn === "kind" && "text-right",
-            )}
-          >
-            {DRIVE_KIND_LABEL[f.kind]}
-          </td>
-        ) : null}
-        {showSizeColumn ? (
-          <td className="drive-list-col-size py-2 text-right tabular-nums list-table__muted">
-            {f.size}
-          </td>
-        ) : null}
-        {pickerChrome ? null : (
-          <td className="drive-list-col-actions py-2" onClick={(event) => event.stopPropagation()}>
-            <div className="flex justify-end">
-              <DriveFileItemActions
-                labels={labels}
-                file={f}
-                isStarred={!!starred[f.id]}
-                inTrash={inTrash}
-                canOpen={!selectionMode}
-                onOpen={() => onOpen(f)}
-                onDownload={onDownload}
-                onStar={() => onStar(f.id)}
-                onRename={() => onRename(f)}
-                onMove={() => onMove(f)}
-                onDelete={() => onTrash(f)}
-                canShare={fileCanShare?.(f)}
-                canManageStructure={fileCanManageStructure?.(f)}
-                onShare={onShare ? () => onShare(f) : undefined}
-                extraActions={extraFileActions?.(f)}
-                disabled={isPinning}
-              />
-            </div>
-          </td>
-        )}
-      </tr>
+        file={f}
+        shared={shared}
+        folderPath={folderPath}
+        isSelected={selectedIds.includes(f.id)}
+        isActive={f.id === activeId}
+        tabbable={f.id === focusId}
+        isDisabled={isItemDisabled?.(f) ?? false}
+        isDragging={isItemDragging(f.id)}
+        isDropTarget={f.kind === "folder" && folderDropZoneProps(folderPath).isDropTarget === true}
+        isStarred={!!starred[f.id]}
+        isOfflineAvailable={offlineAvailableIds?.has(f.id) ?? false}
+        isOfflinePinned={offlinePinnedIds?.has(f.id) ?? false}
+        isOfflinePendingSync={offlinePendingSyncIds?.has(f.id) ?? false}
+        isOfflineFailed={offlineFailedIds?.has(f.id) ?? false}
+        isPinning={pinLoadingId === f.apiPath}
+        canShare={fileCanShare?.(f)}
+        canManageStructure={fileCanManageStructure?.(f)}
+        tagEditorOpen={tagEditorId === f.id}
+      />
     );
   };
   // Name and Last modified, then the optional columns.

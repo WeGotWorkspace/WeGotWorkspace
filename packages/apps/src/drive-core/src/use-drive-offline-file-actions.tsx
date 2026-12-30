@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useAppToast } from "@/hooks/use-app-toast";
 import { useConnectivity } from "@/hooks/use-connectivity";
 import type { ActionBarAction } from "@/action-bar/src/action-bar";
@@ -68,12 +68,17 @@ export function useDriveOfflineFileActions({
     [onChanged, show, showError, username],
   );
 
+  // Read while a row renders, which follows this render: a copy landing changes the row's own
+  // availability flag, not this function, so the other memoised rows keep still (#3270).
+  const availableIds = useRef(offlineAvailableIds);
+  availableIds.current = offlineAvailableIds;
+
   const extraFileActions = useCallback(
     (file: DriveFile): ActionBarAction[] => {
       if (!username || file.kind === "folder" || !file.apiPath) return [];
 
       const actions: ActionBarAction[] = [];
-      const hasLocalCopy = offlineAvailableIds?.has(file.id) ?? false;
+      const hasLocalCopy = availableIds.current?.has(file.id) ?? false;
 
       if (online && !hasLocalCopy) {
         actions.push({
@@ -97,7 +102,7 @@ export function useDriveOfflineFileActions({
 
       return actions;
     },
-    [offlineAvailableIds, online, pinOfflineFile, removeOfflineFile, username],
+    [online, pinOfflineFile, removeOfflineFile, username],
   );
 
   return { extraFileActions, pinOfflineFile, removeOfflineFile, pinLoadingId };

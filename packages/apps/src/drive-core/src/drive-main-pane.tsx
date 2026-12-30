@@ -1,5 +1,6 @@
 import type { RowTagEditor } from "@/drive-core/src/drive-row-tags";
-import { useMemo, useRef, type ReactNode } from "react";
+import { useCallback, useMemo, useRef, type ReactNode } from "react";
+import { useStableHandler } from "@/lib/use-stable-items";
 import { Cloud, CloudAlert, CloudOff, Download, FolderX } from "lucide-react";
 import { Button } from "@/button/src/button";
 import { useConnectivity } from "@/hooks/use-connectivity";
@@ -123,45 +124,57 @@ export function DriveMainPane({
   const uploadQueue = useDriveUploadQueueContext();
   const dismissUploadNotices = operations?.dismissUploadNotices;
 
-  const handleDownload = (file: DriveFile) => {
-    // Still uploading: this device's copy, without waiting for the server.
-    if (file.upload && operations?.downloadQueuedUpload) {
-      void operations
-        .downloadQueuedUpload(file.upload.id)
-        .then((saved) => {
-          if (saved) show("Download started", { icon: <Download className="size-4" /> });
-          else showError(`"${file.title}" just finished uploading. Download it again.`);
-        })
-        .catch((error: unknown) => {
-          showError(error instanceof Error ? error.message : String(error));
-        });
-      return;
-    }
-    startDriveItemDownload(operations, file, showError, () =>
-      show("Download started", { icon: <Download className="size-4" /> }),
-    );
-  };
+  // The list's handlers stay the same between renders, so its memoised rows skip a sync tick.
+  const downloadQueuedUpload = operations?.downloadQueuedUpload;
+  const handleDownload = useCallback(
+    (file: DriveFile) => {
+      // Still uploading: this device's copy, without waiting for the server.
+      if (file.upload && downloadQueuedUpload) {
+        void downloadQueuedUpload(file.upload.id)
+          .then((saved) => {
+            if (saved) show("Download started", { icon: <Download className="size-4" /> });
+            else showError(`"${file.title}" just finished uploading. Download it again.`);
+          })
+          .catch((error: unknown) => {
+            showError(error instanceof Error ? error.message : String(error));
+          });
+        return;
+      }
+      startDriveItemDownload(operations, file, showError, () =>
+        show("Download started", { icon: <Download className="size-4" /> }),
+      );
+    },
+    [downloadQueuedUpload, operations, show, showError],
+  );
 
   const searchActive = Boolean(searchQuery.trim());
 
   // Upload placeholders are not on the server yet: no selection, batch actions, or drag.
+  // Keyed by the ids, not the list: a refreshed list keeps the set, and so `itemDragHandlers`.
+  const placeholderKey = visibleItems
+    .filter((file) => file.upload)
+    .map((file) => file.id)
+    .join("\n");
   const placeholderIds = useMemo(
-    () => new Set(visibleItems.filter((file) => file.upload).map((file) => file.id)),
-    [visibleItems],
+    () => new Set(placeholderKey ? placeholderKey.split("\n") : []),
+    [placeholderKey],
   );
-  const selectUnlessPlaceholder = (id: string, event: React.MouseEvent) => {
+  // Click and long-press handlers: one identity, so the memoised list rows skip a render.
+  const selectUnlessPlaceholder = useStableHandler((id: string, event: React.MouseEvent) => {
     if (!placeholderIds.has(id)) handleSelect(id, event);
-  };
-  const longPressUnlessPlaceholder = (id: string) => {
+  });
+  const longPressUnlessPlaceholder = useStableHandler((id: string) => {
     if (!placeholderIds.has(id)) enterSelectionFor(id);
-  };
-  const dragUnlessPlaceholder = (id: string) =>
-    placeholderIds.has(id) ? NO_PLACEHOLDER_DRAG : itemDragHandlers(id);
+  });
+  const dragUnlessPlaceholder = useCallback(
+    (id: string) => (placeholderIds.has(id) ? NO_PLACEHOLDER_DRAG : itemDragHandlers(id)),
+    [itemDragHandlers, placeholderIds],
+  );
 
-  const handleShare = (file: DriveFile) => {
+  const handleShare = useStableHandler((file: DriveFile) => {
     if (!file.apiPath || !onOpenShare) return;
     onOpenShare(file.apiPath, file.title);
-  };
+  });
 
   const projectFolders = useProjectFolders();
 
@@ -180,6 +193,14 @@ export function DriveMainPane({
       isActive: file.id === active?.id,
       activeMayManageStructure,
     });
+
+  const offlineBadgeLabels = useMemo(
+    () => ({
+      offlineAvailable: labels.offlineAvailable,
+      offlinePendingSync: labels.offlinePendingSync,
+    }),
+    [labels.offlineAvailable, labels.offlinePendingSync],
+  );
 
   const sharedBrowserProps = {
     items: visibleItems,
@@ -216,10 +237,7 @@ export function DriveMainPane({
     canPinOffline: online,
     pinLoadingId,
     extraFileActions,
-    offlineBadgeLabels: {
-      offlineAvailable: labels.offlineAvailable,
-      offlinePendingSync: labels.offlinePendingSync,
-    },
+    offlineBadgeLabels,
   };
 
   const gridFilePreviews = useMemo(() => {
