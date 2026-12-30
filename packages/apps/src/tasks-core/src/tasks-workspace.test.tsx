@@ -92,13 +92,18 @@ describe("TasksWorkspace", () => {
     ).toBeNull();
   });
 
-  it("opens a task in the detail pane when its row is clicked", () => {
+  it("opens a task in the detail pane when its row is clicked", async () => {
     renderWorkspace();
     expect(screen.getByText(defaultTasksLabels.selectTask)).toBeTruthy();
 
     fireEvent.click(screen.getByText("Buy milk"));
 
-    const title = screen.getByLabelText(defaultTasksLabels.addTaskName) as HTMLTextAreaElement;
+    // The pane is its own chunk (#3274): the first open waits for it.
+    const title = (await screen.findByLabelText(
+      defaultTasksLabels.addTaskName,
+      {},
+      { timeout: 10_000 },
+    )) as HTMLTextAreaElement;
     expect(title.value).toBe("Buy milk");
     expect(screen.queryByText(defaultTasksLabels.selectTask)).toBeNull();
   });

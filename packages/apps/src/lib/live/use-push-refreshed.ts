@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useIntervalPollTarget, usePushBackupPoll } from "@/lib/live/use-push-backup-poll";
 import { useJmapStateChange } from "@/lib/api/wgw/use-jmap-state-change";
+import { shareUnchanged } from "@/lib/offline/core/stable-rows";
 
 /** The backup poll interval while push is down: the same pace the apps' own syncs use. */
 export const PUSH_REFRESHED_BACKUP_MS = 60_000;
@@ -58,7 +59,8 @@ export function usePushRefreshed<T>(
           const backup = backupTick.current;
           backupTick.current = false;
           const next = await loadRef.current({ backup });
-          if (alive.current) setData(next);
+          // An answer equal to the last one keeps its identity: no render (#3270).
+          if (alive.current) setData((prev) => shareUnchanged(prev, next));
         } catch {
           // Keep the last answer; the server sends the type again.
           ok = false;

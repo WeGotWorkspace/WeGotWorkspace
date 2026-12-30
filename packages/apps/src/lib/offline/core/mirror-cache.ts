@@ -1,5 +1,6 @@
 import type { Table } from "dexie";
 import type { WgwOfflineDatabase } from "@/lib/offline/core/offline-db";
+import type { MirrorRowParser } from "@/lib/offline/core/stable-rows";
 
 /**
  * The pieces every domain's bootstrap mirror shares (#1565): a session row in
@@ -36,8 +37,16 @@ export async function writeMirrorSession(
   await db.meta.put({ key, value: JSON.stringify(session) });
 }
 
-/** The entities in `rows`, in row order. */
-export function parseMirrorRows<TEntity>(rows: readonly MirrorDataRow[]): TEntity[] {
+/**
+ * The entities in `rows`, in row order. With a table's `parser`
+ * (`createMirrorRowParser`), an unchanged row comes back as the same object as on
+ * the last read, so a re-read after a sync page does not re-render it (#3270).
+ */
+export function parseMirrorRows<TEntity>(
+  rows: readonly MirrorDataRow[],
+  parser?: MirrorRowParser,
+): TEntity[] {
+  if (parser) return parser<TEntity>(rows);
   return rows.map((row) => JSON.parse(row.data) as TEntity);
 }
 

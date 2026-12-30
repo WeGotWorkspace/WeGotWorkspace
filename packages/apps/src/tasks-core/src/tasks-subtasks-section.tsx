@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState, type KeyboardEvent } from "react";
 import { ArrowUpRight, CircleDashed, Trash2, X } from "lucide-react";
 import { IconButton } from "@/button/src/button";
 import { Badge } from "@/ui/badge";
@@ -177,11 +177,53 @@ export function TasksParentSelect({
   onChange: (parentUid: string | null) => void;
   onOpenParent?: () => void;
 }) {
+  const [open, setOpen] = useState(false);
+  const typed = useRef({ text: "", at: 0 });
   const current = parentUid ? options.find((task) => task.uid === parentUid) : undefined;
   const value = current?.uid ?? NO_PARENT;
+  // Radix renders every item even while the menu is closed (#3267). The whole list mounts
+  // only while the menu is open; otherwise just "None" and the current parent. Typeahead
+  // on the closed trigger matches against `options` itself, without mounting items.
+  const listed = open ? options : current ? [current] : [];
+  const typeahead = (event: KeyboardEvent<HTMLButtonElement>) => {
+    if (open || event.ctrlKey || event.metaKey || event.altKey || event.key.length !== 1) return;
+    const buffer = typed.current;
+    const now = Date.now();
+    // Radix clears its search buffer 1000 ms after the last key.
+    if (now - buffer.at > 1000) buffer.text = "";
+    if (event.key === " " && buffer.text === "") return;
+    event.preventDefault();
+    buffer.text += event.key;
+    buffer.at = now;
+    // Same rules as Radix's findNextItem, over the menu order without mounting items.
+    const items = [
+      { value: NO_PARENT, text: L.noParentTask },
+      ...options.flatMap((task) =>
+        task.uid ? [{ value: task.uid, text: taskListTitle(task, L.untitledTask) }] : [],
+      ),
+    ];
+    const isRepeated =
+      buffer.text.length > 1 && [...buffer.text].every((c) => c === buffer.text[0]);
+    const search = isRepeated ? buffer.text[0]! : buffer.text;
+    const start = Math.max(
+      items.findIndex((item) => item.value === value),
+      0,
+    );
+    let wrapped = items.map((_, i) => items[(start + i) % items.length]!);
+    if (search.length === 1) wrapped = wrapped.filter((item) => item.value !== value);
+    const hit = wrapped.find((item) => item.text.toLowerCase().startsWith(search.toLowerCase()));
+    if (!hit || hit.value === value) return;
+    onChange(hit.value === NO_PARENT ? null : hit.value);
+  };
   const select = (
     <Select
       value={value}
+      open={open}
+      onOpenChange={(next) => {
+        // Radix resets its typeahead buffer when the menu opens.
+        if (next) typed.current.text = "";
+        setOpen(next);
+      }}
       onValueChange={(next) => {
         if (next === value) return;
         onChange(next === NO_PARENT ? null : next);
@@ -193,12 +235,13 @@ export function TasksParentSelect({
         aria-label={L.subtaskOf}
         disabled={disabled}
         label={current ? taskListTitle(current, L.untitledTask) : L.noParentTask}
+        onKeyDown={typeahead}
       />
       <SelectContent className={TASK_FIELD_SELECT_CONTENT_CLASS}>
         <SelectItem value={NO_PARENT} className={TASK_FIELD_SELECT_ITEM_CLASS}>
           {L.noParentTask}
         </SelectItem>
-        {options.map((task) => (
+        {listed.map((task) => (
           <SelectItem key={task.id} value={task.uid!} className={TASK_FIELD_SELECT_ITEM_CLASS}>
             {taskListTitle(task, L.untitledTask)}
           </SelectItem>
