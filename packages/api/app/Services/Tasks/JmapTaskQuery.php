@@ -64,6 +64,15 @@ final class JmapTaskQuery
     }
 
     /**
+     * Whether a filter reads the task's text (`title`, `text`), which the
+     * stored query index ({@see TaskQueryIndex}) does not hold.
+     */
+    public function readsText(): bool
+    {
+        return isset($this->filter['title']) || isset($this->filter['text']);
+    }
+
+    /**
      * @param  list<array<string, mixed>>  $tasks
      * @return list<string> the matching ids, in sort order
      */

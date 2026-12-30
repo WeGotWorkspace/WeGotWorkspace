@@ -15,7 +15,8 @@ use App\Services\Tasks\TaskListRepository;
  * ({@see JmapTaskMapper}) with a read-only `wgw:etag` each.
  * `ids: null` reads every task in every list the caller can see, bounded by
  * maxObjectsInGet. The state is the account state TaskList/get and the push
- * source report.
+ * source report. Ids are resolved in one batch (#3304): list access is
+ * computed once per request, not once per id.
  */
 final class TaskGetMethod implements JmapMethodInterface
 {
@@ -58,8 +59,9 @@ final class TaskGetMethod implements JmapMethodInterface
                 $this->guardGetAllBound($list);
             }
         } else {
+            $tasks = $this->reader->tasksByIds($username, $ids);
             foreach ($ids as $id) {
-                $task = $this->reader->task($username, $id);
+                $task = $tasks[$id] ?? null;
                 if ($task === null) {
                     $notFound[] = $id;
                 } else {

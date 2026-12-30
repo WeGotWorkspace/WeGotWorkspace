@@ -20,6 +20,10 @@ word on whether a fix is good enough: the reviewer does.
   failure is clearly the environment or unrelated to the change (a registry
   outage, a flaky test the change does not touch), change nothing and say
   why in `summary`.
+- A "Fast JS suite" section in a review is the same kind of failure, found by
+  the loop itself: a blocking item next to those of the reviewers, also when
+  they approved. Run the suite to see it in full. If it is not the change's,
+  leave it, still fix the other items, and say why in `summary`.
 - Do not change `.github/`, `.agents/`, `.claude/`, `AGENTS.md`, or
   `CLAUDE.md`. The workflow refuses to commit them.
 - Items under "For a human", and comments marked **For a human:**, are not
