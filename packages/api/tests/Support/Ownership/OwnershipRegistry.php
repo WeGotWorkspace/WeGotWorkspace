@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Support\Ownership;
 
+use App\Services\Jmap\JmapCapabilities;
 use App\Services\Jmap\JmapMethodDispatcher;
 use App\Services\Jmap\Methods\JmapMethodInterface;
 use Tests\Support\OpenApiContract;
@@ -299,12 +300,19 @@ final class OwnershipRegistry
     private static function adminTargetOperations(): array
     {
         // REST routes under /admin/, and JMAP methods of the admin-only types on
-        // urn:wgw:jmap:admin (AdminUser, AdminTeam, ...).
-        return array_values(array_filter(
+        // urn:wgw:jmap:admin (AdminUser, AdminTeam, Federation*, ...).
+        $operations = array_values(array_filter(
             self::allOperations(),
             static fn (string $operation): bool => str_contains($operation, ' /admin/')
                 || str_starts_with($operation, self::jmapKey('Admin')),
         ));
+        foreach (JmapMethodDispatcher::METHODS as $class) {
+            if ($class::capability() === JmapCapabilities::ADMIN) {
+                $operations[] = self::jmapKey($class::name());
+            }
+        }
+
+        return array_values(array_unique($operations));
     }
 
     /**

@@ -88,6 +88,16 @@ const SERVER_ONLY_TYPES = {
     "no web screen lists devices yet (#3229); add a LIVE_SOURCES entry with the first one",
   CalendarSubscription:
     "for other JMAP clients (#3228): the web app reads subscriptions with the calendar bootstrap, and a subscribed calendar rings Calendar",
+  FederationProvider:
+    "no web client yet: the admin federation types (#3232) are read by the wegot CLI; an admin screen declares it",
+  FederationPartner:
+    "no web client yet: the admin federation types (#3232) are read by the wegot CLI; an admin screen declares it",
+  FederationIdentity:
+    "no web client yet: the admin federation types (#3232) are read by the wegot CLI; an admin screen declares it",
+  FederationInvitation:
+    "no web client yet: the admin federation types (#3232) are read by the wegot CLI; an admin screen declares it",
+  FederationClient:
+    "no web client yet: the admin federation types (#3232) are read by the wegot CLI; an admin screen declares it",
 };
 
 function serverTypes() {

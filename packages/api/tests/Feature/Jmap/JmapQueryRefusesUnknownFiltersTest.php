@@ -53,11 +53,13 @@ final class JmapQueryRefusesUnknownFiltersTest extends WgwDatabaseTestCase
             $this->grantAdminRole('bob');
         }
 
-        $response = $this->withBearer($this->userBearerToken())->postJson('/api/v1/jmap', [
+        // The admin types are in an org admin's Session only (#3232).
+        $admin = $class::capability() === JmapCapabilities::ADMIN;
+        $response = $this->withBearer($admin ? $this->adminBearerToken() : $this->userBearerToken())->postJson('/api/v1/jmap', [
             'using' => $using,
             'methodCalls' => [[
                 $class::name(),
-                ['accountId' => 'bob', 'filter' => ['noSuchCondition' => 'x']],
+                ['accountId' => $admin ? 'alice' : 'bob', 'filter' => ['noSuchCondition' => 'x']],
                 'q',
             ]],
         ])->assertOk();
