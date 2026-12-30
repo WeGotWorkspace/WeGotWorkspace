@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createMediaBinding } from "@/lib/rtc/session/bindings";
-import { addRelaySlot, relaySlotOf } from "@/lib/rtc/session/media-send-slots";
+import { createMediaBinding, linkSendTracks } from "@/lib/rtc/session/media-binding";
+import {
+  addRelaySlot,
+  relaySlotOf,
+  reserveMediaSendSlots,
+} from "@/lib/rtc/session/media-send-slots";
 
 describe("createMediaBinding", () => {
   beforeEach(() => {
@@ -42,6 +46,25 @@ describe("createMediaBinding", () => {
 
     expect(remoteStream.getTracks()).toContain(track);
     expect(onRemoteStream).toHaveBeenCalledWith("REMOTE1", remoteStream);
+  });
+
+  it("adds the track the other links send in place of the stream's own (#3210)", () => {
+    const mic = { kind: "audio", readyState: "live" } as MediaStreamTrack;
+    const camera = { kind: "video", readyState: "live" } as MediaStreamTrack;
+    const screen = { kind: "video", readyState: "live" } as MediaStreamTrack;
+    const local = new MediaStream();
+    local.addTrack(mic);
+    local.addTrack(camera);
+    const binding = createMediaBinding({ getLocalStream: () => local });
+    const addTrack = vi.fn();
+    const addTransceiver = vi.fn();
+    const pc = { addTrack, addTransceiver, ontrack: null } as unknown as RTCPeerConnection;
+    binding.attach(pc, "REMOTE1", true, new Map([["video", screen]]));
+    expect(addTrack.mock.calls).toEqual([
+      [mic, local],
+      [screen, local],
+    ]);
+    expect(addTransceiver).not.toHaveBeenCalled();
   });
 
   it("keeps a relay slot track out of the remote stream on the offering side", () => {
@@ -124,5 +147,47 @@ describe("createMediaBinding", () => {
     });
     // The answerer only opens the slots its offer brings, in `prepareAnswer`.
     expect(answererPc.addTransceiver).not.toHaveBeenCalled();
+  });
+});
+
+function track(
+  kind: "audio" | "video",
+  readyState: MediaStreamTrackState = "live",
+): MediaStreamTrack {
+  return { kind, readyState } as MediaStreamTrack;
+}
+
+function stream(...tracks: MediaStreamTrack[]): MediaStream {
+  return { getTracks: () => tracks } as unknown as MediaStream;
+}
+
+describe("linkSendTracks", () => {
+  it("starts a new link from the screen share the other links send, not the camera (#3210)", () => {
+    const mic = track("audio");
+    const camera = track("video");
+    const screen = track("video");
+    expect(linkSendTracks(stream(mic, camera), new Map([["video", screen]]))).toEqual([
+      mic,
+      screen,
+    ]);
+  });
+
+  it("falls back to the stream's own track once the replaced one ended", () => {
+    const mic = track("audio");
+    const camera = track("video");
+    const ended = track("video", "ended");
+    expect(linkSendTracks(stream(mic, camera), new Map([["video", ended]]))).toEqual([mic, camera]);
+    expect(linkSendTracks(stream(mic, camera))).toEqual([mic, camera]);
+  });
+
+  it("sends a share without a camera, and reserves no extra video slot for it", () => {
+    const mic = track("audio");
+    const screen = track("video");
+    const local = stream(mic);
+    const tracks = linkSendTracks(local, new Map([["video", screen]]));
+    expect(tracks).toEqual([mic, screen]);
+    const addTransceiver = vi.fn();
+    reserveMediaSendSlots({ addTransceiver } as unknown as RTCPeerConnection, local, tracks);
+    expect(addTransceiver).not.toHaveBeenCalled();
   });
 });

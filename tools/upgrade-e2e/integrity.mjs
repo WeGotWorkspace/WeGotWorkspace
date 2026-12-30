@@ -216,22 +216,43 @@ async function seed() {
   ]]);
   const noteId = createdId(note, "n1");
 
-  // Seeding runs on the old release, which has no Task/* JMAP methods, so the
-  // task goes in over the Tasks REST create it still has. The new release
-  // reads it back over JMAP (#3170 removed the REST routes).
-  const task = await request("/api/v1/tasks/items", {
-    method: "POST",
-    token,
-    body: {
-      taskListIds: { [TASK_INBOX]: true },
-      title: taskTitle,
-    },
-    ok: (status) => status === 201,
-  });
-  if (typeof task?.id !== "string" || task.id === "" || task.title !== taskTitle) {
-    fail("task create did not return the seeded task", task);
+  // Seeding runs on the old release. Releases since 0.1.139 have no Tasks REST
+  // routes (#3170), so the task goes in over JMAP Task/set when the session
+  // offers the Tasks capability, and over the old REST create only when it
+  // does not (releases before Task/* existed).
+  const session = await request("/api/v1/jmap/session", { token });
+  let taskId;
+  if (session?.capabilities?.[TASKS]) {
+    const created = await jmap(token, [CORE, TASKS], [[
+      "Task/set",
+      {
+        accountId: account,
+        create: {
+          t1: {
+            "@type": "Task",
+            taskListIds: { [TASK_INBOX]: true },
+            title: taskTitle,
+          },
+        },
+      },
+      "c0",
+    ]]);
+    taskId = createdId(created, "t1");
+  } else {
+    const task = await request("/api/v1/tasks/items", {
+      method: "POST",
+      token,
+      body: {
+        taskListIds: { [TASK_INBOX]: true },
+        title: taskTitle,
+      },
+      ok: (status) => status === 201,
+    });
+    if (typeof task?.id !== "string" || task.id === "" || task.title !== taskTitle) {
+      fail("task create did not return the seeded task", task);
+    }
+    taskId = task.id;
   }
-  const taskId = task.id;
 
   const nodes = await jmap(token, [CORE, FILENODE], [[
     "FileNode/get",

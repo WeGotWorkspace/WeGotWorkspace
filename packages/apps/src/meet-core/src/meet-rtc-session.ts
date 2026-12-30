@@ -4,7 +4,7 @@ import { isRtcDebugEnabled } from "@/lib/rtc/debug";
 import { startMeetViewHeartbeat } from "@/meet-core/src/meet-view-heartbeat";
 import { meetStatsBeaconTarget } from "@/meet-core/src/meet-stats-link";
 import { signalLane } from "@/lib/traffic/signaling-lane-client";
-import { createMediaBinding } from "@/lib/rtc/session/bindings";
+import { createMediaBinding } from "@/lib/rtc/session/media-binding";
 import { createRtcSession } from "@/lib/rtc/session/create-rtc-session";
 import {
   meetDcPokeFrame,
