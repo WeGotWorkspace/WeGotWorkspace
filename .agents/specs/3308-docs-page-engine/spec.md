@@ -1,0 +1,153 @@
+Source: #3308 (body-hash: e9cc82ce)
+Goal: Epic #2780 (Performance budget for the web apps)
+
+# Docs page engine: page breaks as data, measured incrementally
+
+Technical translation of #3308. Replaces `tiptap-pagination-plus` and the helper plugins around it with our own page engine. Built on the design spike on branch `spike/docs-pagination-rebuild` (`spike/docs-pagination-rebuild/REPORT.md`, head `6ac7e49a2`).
+
+## Goal
+
+Docs shows a document on separate pages (paper A4, A3, A5, Letter or Legal, portrait or landscape). Today the browser makes the page breaks: the library puts one full-width float per page end at the top of the document, and every line or box that would overlap a page end is pushed below it. That needs a whole-document layout on every change. On the 1,000-page A4 book at 4x CPU it costs about 215 ms per key (about 75 ms of pagination JS plus about 140 ms of browser work for the floats), and an open at 1x takes 13–15 s, with 246 forced layouts.
+
+The new engine works out the page breaks in JS, from one measurement of the document laid out **without pages**:
+
+- each top-level block is measured once into **atoms**: its line boxes, or one whole box when the block keeps its own layout (table row, image, rule, code block line);
+- a pure placement step walks the atoms and pushes any atom that overlaps a page-end band to the top of the next page's content. This is exactly what the floats do;
+- the result is a list "atom k of block X starts page N". The screen, print and the page count all come from that one list;
+- after an edit only the changed blocks are measured again, and placement restarts at the first changed block and stops as soon as a later block starts where it did before.
+
+The spike showed that this list matches today's breaks block for block (0 differing blocks at 144, 720 and 1,440 A4 pages, and on a document with lists, quotes, code, empty paragraphs, a 70-row table, a row taller than a page and forced breaks), at about 2 ms per key at 4x CPU on 1,000 pages.
+
+## Non-goals
+
+- Changing how pages look. Page size, margins, gap, shadow and the page-break line stay as they are. A visible change (for example page count no longer depending on window width) is an open question for Wouter, not part of this work.
+- Headers, footers and page numbers. They do not exist today (`headerLeft: ""` and the rest, `text-editor-pagination.ts:50`), and the engine does not add them. It leaves room for them: a page-end band is one place to draw them later.
+- Print layout options (paper choice in the print dialog, scaling).
+- The per-key cost outside pagination (Yjs, y-prosemirror, ProseMirror, React, Docs plugins). See Acceptance: the typing target depends on it.
+- Notes and Mail, which have no pages.
+- The save path (`use-docs-collab-save.ts`, `docs-collab-save-body.ts`, the save queue). It belongs to another track and the engine never touches it: page breaks are decorations, never document content.
+
+## Affected packages
+
+- `packages/apps` (`src/text-editor-core/src`, `src/docs-core/src`, `text-editor.css`, e2e, stories)
+- root `package.json` and `patches/` (removing the library and its patch in the last step)
+- `tools/perf` (the bench harness, moved from the spike)
+
+## What a page break is
+
+Geometry, in layout px (CSS px at 96 dpi, before any screen scale):
+
+- **Page box**: from `textEditorPageBox` (`lib/page-format.ts`): paper width and height by format and orientation, a fixed 96 px margin on every side. No header or footer, so the content area of a page is `height - 2 × margin`.
+- **Page period**: page height plus the 24 px gap plus its two 1 px borders. The band between two pages' content areas is bottom margin + gap + top margin.
+- **Paper None** (layout `continuous`): no pages. The engine is not loaded at all, so it costs nothing (this answers the open question in the #3308 comment of 2026-12-29 for the new engine).
+
+Placement rules (the spike's `page-flow.ts`, all reproduced by the float layout today):
+
+| Content | Atom | Rule |
+|---|---|---|
+| Paragraph, heading, list item, quote, task item | each line box | a line that overlaps a page-end band moves to the top of the next page; the rest of the block moves with it |
+| Code block | each line (with `white-space: pre-wrap`, as today) | as a paragraph line |
+| Empty paragraph | one box (its line) | as a line |
+| Image, horizontal rule | one whole box | moves whole; an image is capped at one page of content by `max-height` as today, so it always fits |
+| Table row | one whole box per row | a row moves to the next page whole; rows are boxes of their own in page view, as today |
+| Table row taller than a page | the row is **stacked** (cells as blocks, `text-editor-row--stacked`) | its cells' lines become line atoms and flow across pages. Decided from data: an atom taller than the content area. A stacked row stays stacked until its stacked height fits, as today (no flip-flop) |
+| Any atom taller than one page's content area | | stays where it is (the float layout cannot place it either) |
+| Page break node (`<!-- pagebreak -->`) | forced break | what follows starts on the next page. Two breaks in a row leave an empty page. A break at the very end adds no page. The rules of `pageEndForBreak` / `breakFillEnd` (`text-editor-page-break-fill.ts:41`, `:63`) are ported as they are |
+
+**Table columns.** In page view each row is its own `display: table` box, so the columns would size per row. Today `page-columns` lays out a hidden copy of each table as a real table at its width, reads the column widths and hands them to every cell through `--text-editor-cell-width`. The engine keeps that result and its CSS, but measures all changed tables in **one write pass and one read pass** (all copies appended, one layout, all reads, all removed), at the table's width in layout px, and only for tables whose node or width changed. Column widths are measured before line atoms, because they change row heights.
+
+## Measuring
+
+- **Unpaginated measure.** The document is laid out once without page bands. Each top-level block's atoms are read from its DOM: `Range.getClientRects()` on text for line boxes (line boundary at the midpoint between two lines, as in the spike), `getBoundingClientRect()` for whole boxes. All values are divided by the page column's scale (`--text-editor-fit-scale`, `textEditorScreenScale`), never by `offsetWidth`, which is rounded and drifted the spike by one page near page 890.
+- **Cache.** Atoms are cached per block **node identity** (ProseMirror nodes are immutable, so an unchanged node keeps its entry) plus the text width and a layout generation. The generation goes up when a late image or a web font loads, when the paper or orientation changes, or when the text width changes.
+- **One read pass, one write pass per change.** In the view's `update`: collect the changed top-level blocks from the transaction's step map, read their atoms in one batch, run placement (arithmetic only), then write only the decorations of the pages whose breaks changed. No layout read after a write in the same pass.
+- **Before measuring, spacers are neutral.** Atoms are measured relative to their own block's top, with any spacer inside the block taken out of the result (a spacer's height is known, so it is subtracted, not removed from the DOM). Forced breaks are measured with fill and pull at 0, as the spike found.
+
+## Incremental: only changed and visible pages
+
+- **Changed.** An edit re-measures only the top-level blocks the transaction touched. Placement restarts at the first of them and stops as soon as the cursor (bottom of the previous block) before a later block equals its old value: everything after it is then unchanged. When a key adds or removes a line, the shift runs on until a slack point absorbs it (a box pushed to a page top, a forced break). That is still arithmetic: all 1,440 pages from scratch take 7.5 ms at 1x and 66 ms at 4x in the spike.
+- **Visible.** Writes follow the visible pages first. Spacers for pages within the viewport plus a margin (one screen above and below) are written in the same frame. Spacers further away are written in idle time (`requestIdleCallback`, falling back to a timeout), in document order outward from the viewport, and are dropped if a newer placement supersedes them. Until written, an off-screen page keeps its old spacers; nothing between the viewport and those pages moves, because a spacer is the only thing that changes height and all spacers above the viewport are written first (see Scroll and caret).
+- **Open.** One measuring pass of the whole document, one placement, one write of all spacers in viewport-first order. The spike measured 1x: 10 / 49 / 102 ms of measuring and 8 / 50 / 111 ms of writing at 100 / 500 / 1,000 pages.
+- **Later step, not in this work:** cached block geometry kept between opens, which would allow `content-visibility: auto` on off-screen blocks. The spike measured that `content-visibility` without such a cache makes the measuring pass 30× to 240× slower and gets the page count wrong, so it is out of scope until the cache exists.
+
+## Rendering: decorations
+
+Breaks are drawn with ProseMirror decorations. The document, Markdown, Yjs and undo never see them.
+
+| Break | Decoration |
+|---|---|
+| Line inside a block pushed to the next page | an **inline widget** at the first position of the pushed line: a `display: block` span of the push height, `contenteditable=false`, `side: -1`, `marks: []`, `ignoreSelection: true`, and a stable `key` (`page-<n>`), so ProseMirror reuses its DOM when only its height changes. Its height is a CSS variable set on the element, not a new widget |
+| Line in a code block | the widget goes **after** the newline that ends the previous line, not before it (spike gap 2: before it, `pre-wrap` renders an extra empty line) |
+| Whole box pushed (image, rule, table row, empty paragraph, a block whose first line is pushed) | a **node decoration** with `--page-push: <px>` used as `margin-top` on the box itself, never a sibling element (spike gap 3: a sibling between rows breaks `tr + tr { margin-top: -1px }` and adds 1 px per row) |
+| Forced page break | the existing `--page-break-fill` / `--page-break-pull` variables, now set as a node decoration from the list with the exact `page-break-fill` arithmetic (spike gap 1) |
+| Page chrome (page edges, shadow, gap in the desk colour) | drawn by the spacer itself: the band inside a spacer is the bottom margin, the gap and the next top margin. The page column's background and edges come from one repeating background on the editor root (`background-size: 100% <period>`), so off-screen pages need no element of their own |
+
+Stacked rows keep their node decoration and class from `page-rows`, now decided from the placement data instead of a separate `getBoundingClientRect` pass.
+
+The **page count** is `pageCount` from the engine. `use-docs-page-count.ts` reads it from plugin state (today it counts `.rm-page-footer` elements, `use-docs-page-count.ts:20`).
+
+## Print and PDF parity
+
+There is no PDF export in the app: PDF is the browser's print to PDF. Today print hides the library's page elements and lets the browser's print engine break the pages from `@page` (`text-editor.css:1360`), so screen and print come from two engines and can differ.
+
+With breaks as data, print uses the same list: the print copy (`text-editor-print.ts`) turns every screen push into `break-before: page` at the same atom (a block-level, zero-height marker for a line break, `break-before` on a pushed box or row) and drops the screen spacers. Print then breaks where the screen does. This is the last step before the switch and needs its own comparison with today's print output (the print e2e, `e2e/docs-print.spec.ts`, plus a page-by-page comparison of printed PDFs of the shapes document), because the print engine adds its own breaks only when content does not fit, and `break-inside: avoid` on rows, headings and images (`text-editor.css:1389`) stays as a safety net.
+
+Whether a heading should stay with the line after it on screen too (print has `break-after: avoid` on headings, the screen does not) is a visible change, so it is an open question, not part of parity.
+
+## Narrow windows and phones (shrunk scale)
+
+Fit to width scales the page column with a CSS transform (`use-text-editor-fit-scale.ts`), so the layout stays at paper width and every break should be where it is at full size. The engine works in layout px only: every read is divided by `textEditorScreenScale`. A scale change alone is not a geometry change and does not re-measure.
+
+Known today (#3308 comment of 2026-12-30): the 100-page book has 144 pages at a 1,280 px window and 128 at 600 px, on `main` and with the scale fix. The engine reproduces whatever the library does at the same width, so parity is checked at both widths. Making the count independent of window width is a visible change: **open question Q1**.
+
+## Collab: remote edits without a cursor jump
+
+- A remote change arrives as a normal transaction (y-prosemirror). The engine treats it like a local edit: re-measure the changed blocks, reflow from the first one, update decorations. The local selection is untouched because the document does not change for pagination and widgets carry `ignoreSelection`.
+- **Scroll.** A remote edit above the viewport can add or remove a page above the reader. The engine keeps the reader's content still: before writing, it records the top of the first block in the viewport (layout px) and, after writing, corrects `scrollTop` by its shift. This replaces relying on browser scroll anchoring, which ignores changes inside `contenteditable` in some browsers and is not on in Safari. A local edit at the caret does not trigger the correction (the caret's block is the anchor and it does not move).
+- **Caret and selection around spacers.** An inline widget is never selectable and never holds the caret: arrow keys, Home/End, shift-select and drag-select across a page break must behave as in one paragraph. IME composition inside the pushed line must not be broken by a widget update: during composition (`view.composing`) the engine defers writes for the block being composed until `compositionend`.
+
+## Read-only and viewer
+
+The engine runs the same way in read-only editors: the Docs viewer, version history (`version-markdown-body.tsx`, `editable: false`) and a shared read-only link. Without editing only open, resize, late loads and remote edits trigger it. Remote carets and selections of others are decorations from another plugin and keep working.
+
+## Migration path
+
+- A flag picks the engine: `library` (default) or `engine`. Read once when an editor is created: a build-time default plus a per-browser override for testing (`localStorage` key `wgw.docs.pageEngine`, values `library` / `engine`), and a Storybook toolbar switch. No server setting.
+- With `engine`, `createTextEditorPagination` returns the new extension instead of `PaginationPlus`. Both expose the same small API to the rest of the app: `applyTextEditorPageSetup`, the page count, the `rm-with-pagination` root class (renamed only in the removal step).
+- The library, `page-break-fill`, `page-rows` and `page-columns` stay unchanged while the flag defaults to `library`.
+- A comparison check runs both on the seed books: the spike's block-on-page diff (for each top-level block, the page of its top and of its bottom) between the library and the engine, at 1,280 px and 600 px, A4 and Letter. It runs in the bench harness, not in every CI run, because it needs the seeded API.
+- The default switches only when the diff is 0 on all seed books and the shapes document, and Wouter has reviewed it (visible UI). The same PR or the next removes `tiptap-pagination-plus`, `patches/tiptap-pagination-plus@3.1.0.patch`, the `.rm-*` CSS and the old plugins.
+
+## Acceptance numbers
+
+Measured with the spike harness moved to `tools/perf/page-engine/` (production build, own local stack, seeded books, never a live host). Every implementation PR carries a table of before/after: open (editable and pages done) and typing p50/p95 at 1x/4x/6x CPU, at 100/500/1,000 pages, paper A4 and None, plus the block-on-page diff.
+
+| Measure | Target |
+|---|---|
+| Block-on-page diff against the library, 100/500/1,000-page seed books (A4, 1,280 px and 600 px) and the shapes document | **0** differing blocks |
+| Pages done after a cold open, 4x CPU | 100 pages **≤ 2 s**; 500 pages **≤ 15 s** |
+| Typing, 1,000 pages A4, 4x CPU, key to screen | p95 **≤ 100 ms** |
+| Pagination script per key, 1,000 pages A4, 4x CPU | p95 ≤ 5 ms (spike: 2.8 ms) |
+| Layout reads per key | one batched read pass; no read after a write in the same pass |
+
+**Typing target and what it depends on.** The spike measured typing on the 1,000-page book at 4x CPU with **no pagination at all** (paper None) at p50 293 ms and p95 1,123 ms. So the engine alone cannot reach p95 ≤ 100 ms: it removes the ~215 ms/key that pagination adds, and the rest is the per-key cost of Yjs, ProseMirror, React and Docs plugins. The 100 ms target needs that separate work as well (**open question Q2**). The engine's own share is held to the 5 ms line above, so the engine is never the reason the target is missed.
+
+## Technical constraints
+
+- Chromium, Safari and Firefox. The spike measured Chromium only; line-box measuring and caret behaviour around inline widgets must be checked in Safari and Firefox (Playwright WebKit and Firefox in the e2e) before the switch.
+- No new dependency.
+- Counted source files at or under 800 lines (`.agents/POLICY.md`).
+- Decorations only: never a document change, never `addToHistory`, never a Yjs write.
+
+## Edge cases
+
+- Images and web fonts that load late: re-measure the affected blocks (the `load` event in capture phase and `document.fonts.ready`, as today).
+- Paper, orientation or pages on/off changed live: full re-measure (new generation), no editor rebuild.
+- Justified text: the line before an inline spacer stops justifying. A visible difference inside a split paragraph; break positions are unaffected. Fix with `text-align-last: justify` on the line before the spacer if Wouter wants it (open question Q3).
+- Mixed fonts, inline images, superscripts on one line: line boundaries at the midpoint between line rects. The comparison check catches a mismatch.
+- Right-to-left text: line rects are still top-to-bottom; covered by a unit test on atoms, not by the seed books.
+- Table inside a list or quote: rows are boxes of their own there too and get column widths. A table inside a table cell gets none, as today.
+- A row taller than a page in a nested table: stays a table row, as today.
+- Selection or caret inside a pushed line while the push changes: the selection is untouched (decorations only).
+- Hidden pane (zero width): keep the last placement, do not measure.
+- Editor unmounted while an idle write is pending: the write is cancelled.
