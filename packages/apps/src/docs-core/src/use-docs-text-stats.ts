@@ -39,8 +39,9 @@ function sameOutline(a: readonly DocsOutlineItem[], b: readonly DocsOutlineItem[
  * reading `getAcceptedTextEditorContent` whole. Read per top-level block with a cache, and
  * once per burst of edits after the transaction, so a key press in a long document does
  * not rebuild and scan the whole text (#3308 follow-up). `refresh` reads again now.
- * While `viewSource` is open the editor is not read: the source text is what is saved, so
- * the caller counts it with `countSource`, and the editor is read again when it closes.
+ * While `viewSource` is open the editor is not read on its own: the source text is what is
+ * saved, so the caller counts it with `countSource`, and the editor is read again when it
+ * closes. `refresh` always reads the editor, for a document replaced from outside.
  */
 export function useDocsTextStats(
   editor: Editor | null,
@@ -70,10 +71,15 @@ export function useDocsTextStats(
     [withOutline],
   );
 
-  const read = useCallback(() => {
-    if (!editor || editor.isDestroyed || viewSource) return;
+  const refresh = useCallback(() => {
+    if (!editor || editor.isDestroyed) return;
     apply(docsSourceParts(editor, format));
-  }, [apply, editor, format, viewSource]);
+  }, [apply, editor, format]);
+
+  const read = useCallback(() => {
+    if (viewSource) return;
+    refresh();
+  }, [refresh, viewSource]);
 
   const countSource = useCallback((text: string) => apply([text]), [apply]);
 
@@ -98,5 +104,5 @@ export function useDocsTextStats(
     };
   }, [editor, read]);
 
-  return { stats, refresh: read, countSource };
+  return { stats, refresh, countSource };
 }
