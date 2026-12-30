@@ -1064,7 +1064,7 @@ describe("DocsRtcSession HTTP fallback poll cap (#3259)", () => {
     });
     const onPollData = captured.meshOptions?.onPollData as unknown as (data: unknown) => void;
     const peers = [
-      { id: "peer-b", name: "Bea", user: "member", access: "write", caps: ["yjs-http"] },
+      { id: "peer-b", name: "Bea", user: "member", access: "write", caps: ["yjs_http"] },
     ];
     onPollData({ peers, messages: [] });
     const intervals = () => captured.meshOptions?.pollIntervals;

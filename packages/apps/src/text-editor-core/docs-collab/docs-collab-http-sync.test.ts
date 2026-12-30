@@ -317,7 +317,7 @@ function neverLinkingPair(delayFor: (mode: Exclude<YjsHttpPollMode, "off">) => n
   };
   const sync = new DocsCollabHttpSync({
     now: () => Date.now(),
-    peers: () => [{ id: "peer-b", name: "Bea", caps: ["yjs-http"], connected: false }],
+    peers: () => [{ id: "peer-b", name: "Bea", caps: ["yjs_http"], connected: false }],
     webrtcUnavailable: () => false,
     send: (_to, type) => {
       sent.push({ at: Date.now(), type });
