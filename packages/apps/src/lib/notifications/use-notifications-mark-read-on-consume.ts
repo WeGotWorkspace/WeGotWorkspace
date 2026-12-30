@@ -22,7 +22,7 @@ export type UseNotificationsMarkReadOnConsumeArgs = {
   caughtUp?: boolean;
   /**
    * Carries matched rows with the surface's own request instead of
-   * `POST /notifications/ack` (#2986): Meet passes its read-marker post.
+   * `Notification/set` (#2986): Meet passes its read-marker post.
    */
   carry?: NotificationCarrier;
 };

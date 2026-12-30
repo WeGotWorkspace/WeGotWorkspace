@@ -26,6 +26,11 @@ export type MeetCallSnapshot = {
   videoOn: boolean;
   screenOn: boolean;
   /**
+   * Our screen share is paused: this page is in the background on a device
+   * whose capture stops there (#2938). Peers hear it with the media state.
+   */
+  screenPaused: boolean;
+  /**
    * Our camera stopped mid-call and opening it again gave up (#2959). The
    * camera is released and peers see it as off; the user restarts it.
    */
@@ -81,6 +86,7 @@ function createInitialSnapshot(): MeetCallSnapshot {
     micOn: true,
     videoOn: true,
     screenOn: false,
+    screenPaused: false,
     cameraStopped: false,
     startedAt: null,
     participants: [],
@@ -138,6 +144,7 @@ export class MeetCallStore {
 
   readonly screenOnRef: Ref<boolean> = { current: false };
 
+  readonly screenPausedRef: Ref<boolean> = { current: false };
   readonly cameraStoppedRef: Ref<boolean> = { current: false };
 
   readonly remoteCallActiveRef: Ref<boolean> = { current: false };
@@ -280,6 +287,10 @@ export class MeetCallStore {
     this.set("screenOn", value, this.screenOnRef);
   };
 
+  setScreenPaused = (value: Updater<boolean>): void => {
+    this.set("screenPaused", value, this.screenPausedRef);
+  };
+
   setCameraStopped = (value: Updater<boolean>): void => {
     this.set("cameraStopped", value, this.cameraStoppedRef);
   };
@@ -368,6 +379,7 @@ export class MeetCallStore {
 
   resetIdleMediaDefaults = (): void => {
     this.setScreenOn(false);
+    this.setScreenPaused(false);
     this.setCameraStopped(false);
     this.setMicOn(true);
     this.setVideoOn(true);

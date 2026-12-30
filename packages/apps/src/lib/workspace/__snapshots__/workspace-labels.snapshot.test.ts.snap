@@ -176,6 +176,7 @@ exports[`workspace label snapshot > resolved labels match the snapshot: calendar
   "eventMeetChannelsEmpty": "No channels yet",
   "eventMeetChannelsError": "Could not load channels. Try again",
   "eventMeetChannelsLoading": "Loading channels…",
+  "eventMeetChannelsMore": "More channels",
   "eventMeetDeadLink": "This meeting is not active. Ask the host for a fresh invite link.",
   "eventMeetEmailGuestsNoAccessHint": "Email guests will receive a calendar invite but cannot join this Meet. The channel is members-only.",
   "eventMeetJoin": "Join",
@@ -2009,6 +2010,7 @@ exports[`workspace label snapshot > resolved labels match the snapshot: mail 1`]
   ],
   "attachmentsMore": "More for all attachments",
   "bcc": "Bcc",
+  "bodyNeedsConnection": "Only the start of this message is on this device. The rest loads when you're back online.",
   "cc": "Cc",
   "compose": "New email",
   "composeAddRecipient": "Add recipient",
@@ -2230,7 +2232,8 @@ exports[`workspace label snapshot > resolved labels match the snapshot: mail 1`]
   "quoteSubject": "Subject",
   "quoteTo": "To",
   "refreshList": "Check for new mail",
-  "remoteImagesBlocked": "Images from the web are hidden to protect your privacy.",
+  "remoteImagesBlocked": "Images are hidden",
+  "remoteImagesOptions": "More ways to load images",
   "reply": "Reply",
   "replyAll": "Reply all",
   "saveAllToDrive": "Save all to Drive",
@@ -2817,6 +2820,16 @@ exports[`workspace label snapshot > resolved labels match the snapshot: meet 1`]
   "shareLinkHint": "Anyone with this link can join the room.",
   "shareLinkPlaceholder": "Start a meeting to generate a share link",
   "shareLinkWaiting": "Share link will appear here.",
+  "sharePausedForSharer": "Screen sharing paused while you're in another app",
+  "sharePausedForViewers": [
+    "Screen sharing paused. 0 switched to another app.",
+    "Screen sharing paused. 1 switched to another app.",
+    "Screen sharing paused. 2 switched to another app.",
+    "Screen sharing paused. Alpha switched to another app.",
+    "Screen sharing paused. Alpha switched to another app.",
+    "Screen sharing paused. Alpha switched to another app.",
+    "Screen sharing paused. Alpha switched to another app.",
+  ],
   "shareScreen": "Share screen",
   "shareScreenFailed": "Could not share your screen.",
   "shareScreenUnsupported": "Screen sharing isn't available in this browser.",
@@ -2955,6 +2968,12 @@ exports[`workspace label snapshot > resolved labels match the snapshot: meet 1`]
   "youLabel": "You",
   "youWereLetIn": "You were let in.",
   "yourNameLabel": "Your name",
+}
+`;
+
+exports[`workspace label snapshot > resolved labels match the snapshot: meetSharePause 1`] = `
+{
+  "why": "Phones, iPhone in particular, stop or slow down screen sharing in the background. It continues when you come back to the call.",
 }
 `;
 

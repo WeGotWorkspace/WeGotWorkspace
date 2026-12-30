@@ -18,7 +18,6 @@ Artifact-oriented routes for `/api/v1`. **Contract source:** `packages/api/opena
 | Meetings | `/meetings/rooms` | Room lifecycle; `roomId` is opaque (e.g. `daily-room`). |
 | Room session | `/rooms/{roomId}/*` | Signaling + RTC config. File collab uses `roomId = f_{base64url(path)}`. |
 | Search | `/search/results` | Unified search; download via `/search/results/{resultId}/content`. |
-| Workspace | `/workspace/state` | Shell bootstrap (replaces `/home/state`). |
 | Admin jobs | `/admin/update-jobs`, `/admin/search/jobs` | Async admin operations. |
 
 ## Room IDs

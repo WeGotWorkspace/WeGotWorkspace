@@ -40,15 +40,16 @@ trait HandlesQueryArguments
      * claiming another sort would silently lie.
      *
      * @param  array<string, mixed>  $args
+     * @param  string  $order  the fixed order, named in the refusal
      */
-    private function rejectQuerySort(array $args): void
+    private function rejectQuerySort(array $args, string $order = 'id'): void
     {
         $sort = $args['sort'] ?? [];
         if (! is_array($sort) || ! array_is_list($sort)) {
             throw new JmapMethodException('invalidArguments', 'sort must be null or an array of comparators.');
         }
         if ($sort !== []) {
-            throw new JmapMethodException('unsupportedSort', 'Sorting is not supported; results are ordered by id.');
+            throw new JmapMethodException('unsupportedSort', 'Sorting is not supported; results are ordered by '.$order.'.');
         }
     }
 
@@ -58,9 +59,11 @@ trait HandlesQueryArguments
      */
     private function queryWindowArguments(array $args): array
     {
+        // RFC 8620 §5.5: a negative position counts from the end of the results
+        // (queryResponse resolves it), so a client reads the newest window first.
         $position = $args['position'] ?? 0;
-        if (! is_int($position) || $position < 0) {
-            throw new JmapMethodException('invalidArguments', 'position must be a non-negative integer.');
+        if (! is_int($position)) {
+            throw new JmapMethodException('invalidArguments', 'position must be an integer.');
         }
         $limit = $args['limit'] ?? null;
         if ($limit !== null && (! is_int($limit) || $limit < 1)) {
@@ -76,6 +79,9 @@ trait HandlesQueryArguments
      */
     private function queryResponse(string $username, string $queryState, array $ids, int $position, ?int $limit): array
     {
+        if ($position < 0) {
+            $position = max(0, count($ids) + $position);
+        }
         $response = [
             'accountId' => $username,
             'queryState' => $queryState,

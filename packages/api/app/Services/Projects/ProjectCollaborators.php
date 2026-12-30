@@ -64,6 +64,46 @@ final class ProjectCollaborators
     }
 
     /**
+     * Every collaborator of every Project of the viewer's Teams (`ProjectCollaborator/get`, #3226):
+     * the same rows {@see list()} gives per Project, the address only where the viewer is a team admin.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function listAll(string $viewer): array
+    {
+        $teamSlugs = $this->colleagues->teamSlugsOf($viewer);
+        if ($teamSlugs === []) {
+            return [];
+        }
+        $rows = ProjectCollaborator::query()
+            ->join('projects', 'projects.id', '=', 'project_collaborators.project_id')
+            ->whereIn('projects.group_slug', $teamSlugs)
+            ->orderBy('project_collaborators.project_id')
+            ->orderBy('project_collaborators.added_at')
+            ->orderBy('project_collaborators.id')
+            ->get(['project_collaborators.*', 'projects.group_slug']);
+        $admin = array_flip($this->roles->teamAdminSlugsOf($viewer));
+        $out = [];
+        foreach ($rows->groupBy(static fn (ProjectCollaborator $row): string => (string) $row->getAttribute('group_slug')) as $slug => $group) {
+            array_push($out, ...$this->present(array_values($group->all()), isset($admin[(string) $slug])));
+        }
+
+        return $out;
+    }
+
+    /** Removes the collaborator with this `ProjectCollaborator` id (`c{row id}`), with {@see remove()}'s checks. */
+    public function removeById(string $viewer, string $id): void
+    {
+        $row = preg_match('/^'.ProjectJmapState::COLLABORATOR_PREFIX.'([0-9]{1,18})$/', $id, $match) === 1
+            ? ProjectCollaborator::query()->find((int) $match[1])
+            : null;
+        if ($row === null) {
+            throw new ApiHttpException(404, 'Collaborator not found.', 'not_found');
+        }
+        $this->remove($viewer, (string) $row->project_id, (string) $row->username);
+    }
+
+    /**
      * Add by `email` (finds or creates the guest and mails a sign-in link) or by `username` (an
      * existing guest or federated user).
      *
@@ -299,6 +339,8 @@ final class ProjectCollaborators
             $guest = $guests->get($username);
 
             return [
+                'id' => ProjectJmapState::COLLABORATOR_PREFIX.$row->id,
+                'projectId' => (string) $row->project_id,
                 'username' => $username,
                 'displayName' => is_string($name) && $name !== '' ? $name : $username,
                 'origin' => (string) ($origins[$username] ?? User::ORIGIN_GUEST),

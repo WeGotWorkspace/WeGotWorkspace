@@ -116,7 +116,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Current authenticated principal */
+        /**
+         * Current authenticated principal
+         * @deprecated
+         * @description Deprecated for clients that keep the profile in sync: read the JMAP `UserSettings` object instead (urn:wgw:jmap:settings, #3221), which also carries `origin`, `projectCollaborator` and `mfa`, and is woken by the push type `UserSettings`. Kept as the one-request sign-in check for install and upgrade tooling and scripts.
+         */
         get: operations["getMe"];
         put?: never;
         post?: never;
@@ -161,40 +165,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/settings/state": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** User settings aggregate state */
-        get: operations["getSettingsState"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/settings/profile": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Update profile details for current user */
-        put: operations["updateSettingsProfile"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/notes/items": {
         parameters: {
             query?: never;
@@ -202,12 +172,17 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List notes */
+        /**
+         * List notes
+         * @deprecated
+         * @description The web app syncs Notes over JMAP (Note/set, Notebook/set, Note/changes). Kept only until the load test moves to JMAP; do not build on it.
+         */
         get: operations["listNotesItems"];
         put?: never;
         /**
          * Create a note
-         * @description Send `uid` (a UUID the client picked) to make the create idempotent; a `uid` that is not a UUID is ignored. If that note already exists in a notebook the caller can write, it is returned with 200 instead of a second note. A UID held by any other note is a 409. Without `uid` the server mints one.
+         * @deprecated
+         * @description Deprecated: The web app syncs Notes over JMAP (Note/set, Notebook/set, Note/changes). Kept only until the load test moves to JMAP; do not build on it. Send `uid` (a UUID the client picked) to make the create idempotent; a `uid` that is not a UUID is ignored. If that note already exists in a notebook the caller can write, it is returned with 200 instead of a second note. A UID held by any other note is a 409. Without `uid` the server mints one.
          */
         post: operations["createNotesItem"];
         delete?: never;
@@ -223,10 +198,18 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List notebooks */
+        /**
+         * List notebooks
+         * @deprecated
+         * @description The web app syncs Notes over JMAP (Note/set, Notebook/set, Note/changes). Kept only until the load test moves to JMAP; do not build on it.
+         */
         get: operations["listNotesNotebooks"];
         put?: never;
-        /** Create a notebook */
+        /**
+         * Create a notebook
+         * @deprecated
+         * @description The web app syncs Notes over JMAP (Note/set, Notebook/set, Note/changes). Kept only until the load test moves to JMAP; do not build on it.
+         */
         post: operations["createNotesNotebook"];
         delete?: never;
         options?: never;
@@ -800,23 +783,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/workspace/state": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Workspace bootstrap */
-        get: operations["getWorkspaceState"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/contacts/cards/import": {
         parameters: {
             query?: never;
@@ -1047,7 +1013,7 @@ export interface paths {
         };
         /**
          * JMAP Session resource
-         * @description RFC 8620 §2 Session resource for the JMAP envelope (calendars, contacts, filenode, and the vendor `urn:wgw:jmap:notes` / `urn:wgw:jmap:chat` envelopes). One account per authenticated principal (accountId = username); all URLs absolute; session-level domain capabilities are empty objects (draft-ietf-jmap-calendars-27 §1.5.1, RFC 9610 §1.3) with per-account objects in accountCapabilities; feature-gated-off domains are absent. A guest (share-link session) gets the Session of its guest upload account instead (#1715): one account `guest-{32 hex}` rooted at the shared folder, only the core, filenode, blob-assembly, and filenode-version-check capabilities plus the methods capability (guest methods only), apiUrl /jmap/guest and uploadUrl /jmap/guest/upload/{accountId} (the download and event source templates are not served for guests). A guest whose link does not allow uploads (view, a file link, revoked, expired) gets 403 {code: "guest_upload_forbidden"}.
+         * @description RFC 8620 §2 Session resource for the JMAP envelope (calendars, contacts, filenode, and the vendor `urn:wgw:jmap:notes` / `urn:wgw:jmap:chat` / `urn:wgw:jmap:projects` envelopes). One account per authenticated principal (accountId = username); all URLs absolute; session-level domain capabilities are empty objects (draft-ietf-jmap-calendars-27 §1.5.1, RFC 9610 §1.3) with per-account objects in accountCapabilities; feature-gated-off domains are absent. A guest (share-link session) gets the Session of its guest upload account instead (#1715): one account `guest-{32 hex}` rooted at the shared folder, only the core, filenode, blob-assembly, and filenode-version-check capabilities plus the methods capability (guest methods only), apiUrl /jmap/guest and uploadUrl /jmap/guest/upload/{accountId} (the download and event source templates are not served for guests). A guest whose link does not allow uploads (view, a file link, revoked, expired) gets 403 {code: "guest_upload_forbidden"}.
          */
         get: operations["getJmapSession"];
         put?: never;
@@ -1107,7 +1073,7 @@ export interface paths {
         };
         /**
          * JMAP event source (short-burst push)
-         * @description RFC 8620 §7.3 event source, short-burst only (#1660). The response always ends at once: when a state differs from `Last-Event-ID` it holds one `state` event (a StateChange with only the differing types), its `id` and `retry`; otherwise only `retry: <WGW_JMAP_PUSH_RETRY_MS>` (default 3000). The `id` is `v1;Type=<128-bit hex hash>;…`, one independent hash per type, so a client can rebuild it from the per-type hashes it confirmed. A missing, unknown or malformed `Last-Event-ID` sends every requested type. States are the ones `Foo/get` returns (`Task` and `TaskList` use the REST task list state; `Notification` is the per-principal inbox marker; `DocThread` composes the Docs thread pools behind the user's Drive roots, a share root covering only the threads under it, and the client then calls `files/threads/changes`; `ThreadEntry` hashes the newest change and entry count of every thread scope the user can read (a task list for task comments), and an open thread then pulls its changes; `RtcRoom` hashes the roster, without `seen_at`, and the newest message to the user's peers of every signaling room where the user has a live peer, and the rooms then poll their own route once; `MeetCall` hashes the set of the user's channel and DM rooms that have a joinable peer, and Meet chat then asks room-status). For `FileNode` the value is the global sequence `FileNode/changes` expects, sent only when the hash over the user's Drive root markers changed. Types of a disabled app are left out. Own rate limit: about 60 requests a minute per user and `X-WGW-Browser-Id`, with a ceiling of about 300 a minute per account; this route does not spend the shared API budget.
+         * @description RFC 8620 §7.3 event source, short-burst only (#1660). The response always ends at once: when a state differs from `Last-Event-ID` it holds one `state` event (a StateChange with only the differing types), its `id` and `retry`; otherwise only `retry: <WGW_JMAP_PUSH_RETRY_MS>` (default 3000). The `id` is `v1;Type=<128-bit hex hash>;…`, one independent hash per type, so a client can rebuild it from the per-type hashes it confirmed. A missing, unknown or malformed `Last-Event-ID` sends every requested type. States are the ones `Foo/get` returns (`Task` and `TaskList` use the REST task list state; `Notification` is the per-principal inbox marker; `DocThread` composes the Docs thread pools behind the user's Drive roots, a share root covering only the threads under it, and an open Doc then calls `ThreadEntry/queryChanges`; `ThreadEntry` is the state `ThreadEntry/get` returns, the newest change per task list, Docs pool and Docs share root the user can read, and an open thread then calls `ThreadEntry/queryChanges`; `RtcRoom` hashes the roster, without `seen_at`, and the newest message to the user's peers of every signaling room where the user has a live peer, and the rooms then poll their own route once; `MeetCall` hashes the set of the user's channel and DM rooms that have a joinable peer, and Meet chat then asks room-status). For `FileNode` the value is the global sequence `FileNode/changes` expects, sent only when the hash over the user's Drive root markers changed. Types of a disabled app are left out. Own rate limit: about 60 requests a minute per user and `X-WGW-Browser-Id`, with a ceiling of about 300 a minute per account; this route does not spend the shared API budget.
          */
         get: operations["getJmapEventSource"];
         put?: never;
@@ -1377,7 +1343,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Notebook collection changes */
+        /**
+         * Notebook collection changes
+         * @deprecated
+         * @description The web app syncs Notes over JMAP (Note/set, Notebook/set, Note/changes). Kept only until the load test moves to JMAP; do not build on it.
+         */
         get: operations["listNotesNotebooksChanges"];
         put?: never;
         post?: never;
@@ -1394,15 +1364,27 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Fetch a notebook */
+        /**
+         * Fetch a notebook
+         * @deprecated
+         * @description The web app syncs Notes over JMAP (Note/set, Notebook/set, Note/changes). Kept only until the load test moves to JMAP; do not build on it.
+         */
         get: operations["getNotesNotebook"];
         put?: never;
         post?: never;
-        /** Delete a notebook */
+        /**
+         * Delete a notebook
+         * @deprecated
+         * @description The web app syncs Notes over JMAP (Note/set, Notebook/set, Note/changes). Kept only until the load test moves to JMAP; do not build on it.
+         */
         delete: operations["deleteNotesNotebook"];
         options?: never;
         head?: never;
-        /** Update a notebook */
+        /**
+         * Update a notebook
+         * @deprecated
+         * @description The web app syncs Notes over JMAP (Note/set, Notebook/set, Note/changes). Kept only until the load test moves to JMAP; do not build on it.
+         */
         patch: operations["updateNotesNotebook"];
         trace?: never;
     };
@@ -1413,7 +1395,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Note item changes */
+        /**
+         * Note item changes
+         * @deprecated
+         * @description The web app syncs Notes over JMAP (Note/set, Notebook/set, Note/changes). Kept only until the load test moves to JMAP; do not build on it.
+         */
         get: operations["listNotesItemsChanges"];
         put?: never;
         post?: never;
@@ -1438,11 +1424,19 @@ export interface paths {
          */
         put: operations["replaceNotesItem"];
         post?: never;
-        /** Delete a note */
+        /**
+         * Delete a note
+         * @deprecated
+         * @description The web app syncs Notes over JMAP (Note/set, Notebook/set, Note/changes). Kept only until the load test moves to JMAP; do not build on it.
+         */
         delete: operations["deleteNotesItem"];
         options?: never;
         head?: never;
-        /** Patch a note (If-Match required) */
+        /**
+         * Patch a note (If-Match required)
+         * @deprecated
+         * @description The web app syncs Notes over JMAP (Note/set, Notebook/set, Note/changes). Kept only until the load test moves to JMAP; do not build on it.
+         */
         patch: operations["updateNotesItem"];
         trace?: never;
     };
@@ -1455,9 +1449,17 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Star a note for the current user */
+        /**
+         * Star a note for the current user
+         * @deprecated
+         * @description The web app syncs Notes over JMAP (Note/set, Notebook/set, Note/changes). Kept only until the load test moves to JMAP; do not build on it.
+         */
         post: operations["createNotesItemStar"];
-        /** Unstar a note */
+        /**
+         * Unstar a note
+         * @deprecated
+         * @description The web app syncs Notes over JMAP (Note/set, Notebook/set, Note/changes). Kept only until the load test moves to JMAP; do not build on it.
+         */
         delete: operations["deleteNotesItemStar"];
         options?: never;
         head?: never;
@@ -1471,7 +1473,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Chat channel collection changes */
+        /**
+         * Chat channel collection changes
+         * @deprecated
+         * @description Deprecated (2026-12-28): the app reads chat over JMAP; use ChatChannel/changes. Answers carry `Deprecation` and a `successor-version` link.
+         */
         get: operations["listChatChannelsChanges"];
         put?: never;
         post?: never;
@@ -1488,10 +1494,18 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List chat channels */
+        /**
+         * List chat channels
+         * @deprecated
+         * @description Deprecated (2026-12-28): the app reads chat over JMAP; page the channels with ChatChannel/query. Answers carry `Deprecation` and a `successor-version` link.
+         */
         get: operations["listChatChannels"];
         put?: never;
-        /** Create a chat channel */
+        /**
+         * Create a chat channel
+         * @deprecated
+         * @description Deprecated (2026-12-28): the app writes chat over JMAP; use ChatChannel/set create. Answers carry `Deprecation` and a `successor-version` link.
+         */
         post: operations["createChatChannel"];
         delete?: never;
         options?: never;
@@ -1506,15 +1520,27 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Fetch a chat channel */
+        /**
+         * Fetch a chat channel
+         * @deprecated
+         * @description Deprecated (2026-12-28): the app reads chat over JMAP; use ChatChannel/get. Answers carry `Deprecation` and a `successor-version` link.
+         */
         get: operations["getChatChannel"];
         put?: never;
         post?: never;
-        /** Delete a chat channel */
+        /**
+         * Delete a chat channel
+         * @deprecated
+         * @description Deprecated (2026-12-28): the app writes chat over JMAP; use ChatChannel/set destroy. Answers carry `Deprecation` and a `successor-version` link.
+         */
         delete: operations["deleteChatChannel"];
         options?: never;
         head?: never;
-        /** Update a chat channel */
+        /**
+         * Update a chat channel
+         * @deprecated
+         * @description Deprecated (2026-12-28): the app writes chat over JMAP; use ChatChannel/set update. Answers carry `Deprecation` and a `successor-version` link.
+         */
         patch: operations["updateChatChannel"];
         trace?: never;
     };
@@ -1525,10 +1551,18 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List channel messages (cursor paging) */
+        /**
+         * List channel messages (cursor paging)
+         * @deprecated
+         * @description Deprecated (2026-12-28): the app reads chat over JMAP; use ChatMessage/query (filter inChannel; a negative position reads the newest window) with ChatMessage/get. Answers carry `Deprecation` and a `successor-version` link.
+         */
         get: operations["listChatChannelMessages"];
         put?: never;
-        /** Send a message */
+        /**
+         * Send a message
+         * @deprecated
+         * @description Deprecated (2026-12-28): the app writes chat over JMAP; use ChatMessage/set create. Answers carry `Deprecation` and a `successor-version` link.
+         */
         post: operations["createChatChannelMessage"];
         delete?: never;
         options?: never;
@@ -1544,7 +1578,11 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Set the caller's read marker */
+        /**
+         * Set the caller's read marker
+         * @deprecated
+         * @description Deprecated (2026-12-28): the app writes chat over JMAP; use ChatChannel/set update `readMarker`. Answers carry `Deprecation` and a `successor-version` link.
+         */
         put: operations["updateChatChannelReadMarker"];
         post?: never;
         delete?: never;
@@ -1560,7 +1598,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Message changes for one channel */
+        /**
+         * Message changes for one channel
+         * @deprecated
+         * @description Deprecated (2026-12-28): the app reads chat over JMAP; use ChatMessage/changes (one state for every channel). Answers carry `Deprecation` and a `successor-version` link.
+         */
         get: operations["listChatMessagesChanges"];
         put?: never;
         post?: never;
@@ -1580,11 +1622,19 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Delete a message (author only, tombstone) */
+        /**
+         * Delete a message (author only, tombstone)
+         * @deprecated
+         * @description Deprecated (2026-12-28): the app writes chat over JMAP; use ChatMessage/set destroy. Answers carry `Deprecation` and a `successor-version` link.
+         */
         delete: operations["deleteChatMessage"];
         options?: never;
         head?: never;
-        /** Edit a message body (author only) */
+        /**
+         * Edit a message body (author only)
+         * @deprecated
+         * @description Deprecated (2026-12-28): the app writes chat over JMAP; use ChatMessage/set update `body`. Answers carry `Deprecation` and a `successor-version` link.
+         */
         patch: operations["updateChatMessage"];
         trace?: never;
     };
@@ -1597,7 +1647,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Toggle a reaction for the caller */
+        /**
+         * Toggle a reaction for the caller
+         * @deprecated
+         * @description Deprecated (2026-12-28): the app writes chat over JMAP; use ChatMessage/set update `toggleReaction`. Answers carry `Deprecation` and a `successor-version` link.
+         */
         post: operations["createChatMessageReaction"];
         delete?: never;
         options?: never;
@@ -1616,7 +1670,10 @@ export interface paths {
         put?: never;
         /**
          * Open (find-or-create) a direct message channel
+         * @deprecated
          * @description Idempotent: the DM collection uri is a deterministic, order-independent hash of both usernames, so either side opening the DM returns the same channel. A user who shares no Team with the caller is refused exactly like an unknown user (400 invalidProperties), admins included. The exception is a Project collaborator from outside (#2841): they may open a DM with a member of a Team that owns one of their Projects, and a member with such a collaborator. Any other invited guest gets 403.
+         *
+         *     Deprecated (2026-12-28): the app writes chat over JMAP; use ChatChannel/set create with kind dm. Answers carry `Deprecation` and a `successor-version` link.
          */
         post: operations["openChatDm"];
         delete?: never;
@@ -1659,95 +1716,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/files/threads/changes": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Docs thread changes for a file path */
-        get: operations["listFilesThreadsChanges"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/files/threads": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Docs comment and suggestion threads */
-        get: operations["listFilesThreads"];
-        put?: never;
-        /**
-         * Create a Docs comment or suggestion thread
-         * @description Idempotent: a create with an id that already exists on this document returns that thread. A document has one suggestion thread per changeId, so a create for a changeId that already has one returns the existing thread, with its own id, even when the request carries another id (for example after the document moved).
-         */
-        post: operations["createFilesThread"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/files/threads/{threadId}/replies": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Reply to a Docs thread */
-        post: operations["createFilesThreadReply"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/files/threads/{threadId}/reactions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Toggle a reaction on a Docs thread root */
-        post: operations["createFilesThreadReaction"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/files/threads/{threadId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /** Resolve or archive a Docs thread */
-        patch: operations["updateFilesThread"];
-        trace?: never;
-    };
     "/notifications": {
         parameters: {
             query?: never;
@@ -1755,7 +1723,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List inbox notifications */
+        /**
+         * List inbox notifications
+         * @deprecated
+         * @description Deprecated: the web app reads and changes the inbox over JMAP (urn:wgw:jmap:notifications). Use Notification/query + Notification/get on POST /jmap. Kept for older clients and outside probes; responses carry a Deprecation header (RFC 9745).
+         */
         get: operations["listNotifications"];
         put?: never;
         post?: never;
@@ -1920,7 +1892,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Ack local delivery for many rows at once: a visible window or a Meet call showed them (skip VAPID push). Ids that are not the caller's rows are ignored. */
+        /**
+         * Ack local delivery for many rows at once: a visible window or a Meet call showed them (skip VAPID push). Ids that are not the caller's rows are ignored.
+         * @deprecated
+         * @description Deprecated: the web app reads and changes the inbox over JMAP (urn:wgw:jmap:notifications). Use Notification/localAck on POST /jmap. Kept for older clients and outside probes; responses carry a Deprecation header (RFC 9745).
+         */
         post: operations["ackNotificationsLocally"];
         delete?: never;
         options?: never;
@@ -2149,7 +2125,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Mark many notifications read at once (and ack their local delivery). One request whatever the number of rows. Ids that are not the caller's rows are ignored. */
+        /**
+         * Mark many notifications read at once (and ack their local delivery). One request whatever the number of rows. Ids that are not the caller's rows are ignored.
+         * @deprecated
+         * @description Deprecated: the web app reads and changes the inbox over JMAP (urn:wgw:jmap:notifications). Use Notification/set (update readAt) on POST /jmap. Kept for older clients and outside probes; responses carry a Deprecation header (RFC 9745).
+         */
         post: operations["ackNotifications"];
         delete?: never;
         options?: never;
@@ -2218,94 +2198,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/threads/{subjectType}/{subjectId}/entries": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List a thread's entries
-         * @description Entries under the subject's current key, in arrival order (created_at, uid). 404 when the caller cannot see the subject.
-         */
-        get: operations["listThreadEntries"];
-        put?: never;
-        /**
-         * Post a comment or reply
-         * @description Resolved in order: the caller's own id under the current key replays (200); under an earlier key is 409 already_stored; 403 without canPost; 409 subject_moved for a stale scopeId; then 201. Also 409 thread_full past 5 000 entries, 422 for a parentId that is not a root comment here.
-         */
-        post: operations["createThreadEntry"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/threads/{subjectType}/{subjectId}/entries/{entryId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /**
-         * Delete your own comment
-         * @description Leaves a tombstone; replies stay. Author only, needs canPost, 409 for activity entries. Idempotent.
-         */
-        delete: operations["deleteThreadEntry"];
-        options?: never;
-        head?: never;
-        /**
-         * Edit your own comment
-         * @description Author only (403), comments and replies only (409 for activity and deleted entries), needs canPost.
-         */
-        patch: operations["updateThreadEntry"];
-        trace?: never;
-    };
-    "/threads/{subjectType}/{subjectId}/entries/{entryId}/reactions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Toggle a reaction
-         * @description Adds or removes the caller's emoji. Needs canPost; 409 on activity entries.
-         */
-        post: operations["createThreadEntryReaction"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/threads/{subjectType}/{subjectId}/changes": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Thread changes since a state
-         * @description Entry ids changed under the subject's current key since `since`.
-         */
-        get: operations["listThreadChanges"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/settings/app-passwords": {
         parameters: {
             query?: never;
@@ -2356,30 +2248,6 @@ export interface paths {
         post?: never;
         /** Revoke one app password of the caller */
         delete: operations["deleteSettingsAppPassword"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/projects": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List the Projects of the caller's Teams
-         * @description Per Team, the default Project first, then by name. Archived Projects only with `archived=1`. Reading repairs a live Project whose calendar, task list, notebook, channel or Drive folder is gone. Every Project, the default one included, has its own folder directly under the Team Drive root.
-         */
-        get: operations["listProjects"];
-        put?: never;
-        /**
-         * Create a Project
-         * @description Creates the Project with a new calendar, task list, notebook and channel owned by the Team, in one transaction. A slug clash in the Team gets a `-2`, `-3` suffix. 404 when the caller is not a member of the Team; 403 `team_admin_only` for a member who is not a team admin.
-         */
-        post: operations["createProject"];
-        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2657,7 +2525,10 @@ export interface paths {
         put?: never;
         /**
          * Store an uploaded image for a message in this channel
+         * @deprecated
          * @description Copies the caller's own uploaded blob (POST /jmap/upload/{accountId}) into the channel's hidden attachment folder. The bytes must sniff as PNG, JPEG, GIF or WebP; SVG is refused. Requires write access to the channel; a channel the caller cannot see is 404. Attach the returned nodeId with POST /chat/channels/{channelId}/messages.
+         *
+         *     Deprecated (2026-12-28): the app writes chat over JMAP; use a JMAP blob upload and `attachments: [{blobId}]` on ChatMessage/set create. Answers carry `Deprecation` and a `successor-version` link.
          */
         post: operations["createChatChannelImage"];
         delete?: never;
@@ -3171,138 +3042,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/projects/{projectId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get a Project
-         * @description 404 for a Project of a Team the caller is not a member of, the same as for an unknown id.
-         */
-        get: operations["getProject"];
-        put?: never;
-        post?: never;
-        /**
-         * Purge an archived Project
-         * @description Team admins of the Project's Team. Deletes the four collections, moves the Project folder to the caller's Drive trash and deletes the Project; its slug is free again. Only an archived Project: 409 `not_archived` for a live one, 409 `default_project` for the default Project. 403 for a member who is not a team admin; 404 for a caller outside the Team, an organization admin included. A purge that stopped half-way completes on retry.
-         */
-        delete: operations["deleteProject"];
-        options?: never;
-        head?: never;
-        /**
-         * Rename or recolor a Project
-         * @description Writes the name and color through to the Project's collections. 403 `team_admin_only` for a member who is not a team admin; 409 `archived` for an archived Project.
-         */
-        patch: operations["updateProject"];
-        trace?: never;
-    };
-    "/projects/{projectId}/archive": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Archive a Project
-         * @description The four collections disappear for everyone, sharees included, and the Project folder moves to a server-owned tree with its node ids. The slug stays reserved. Archiving an archived Project changes nothing. 409 `default_project` for the default Project; 403 `team_admin_only` for a member who is not a team admin.
-         */
-        post: operations["archiveProject"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/projects/{projectId}/unarchive": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Unarchive a Project
-         * @description The collections come back with the same ids, and the folder moves back with the same node ids and grants (a suffix when its name was taken meanwhile). 409 `default_project` for the default Project; 403 `team_admin_only` for a member who is not a team admin.
-         */
-        post: operations["unarchiveProject"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/projects/{projectId}/people": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List the people inside a Project
-         * @description Who pickers inside the Project's items offer (#2841): the members of the Project's Team plus the Project's collaborators from outside. The same list for a member and for a collaborator. `origin` is `guest` or `federated` for people from outside. A guest has no calendar address, so `email` is null for them. 404 when the caller is neither a member of the Team nor a collaborator of the Project.
-         */
-        get: operations["listProjectPeople"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/projects/{projectId}/collaborators": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List the Project's collaborators from outside
-         * @description People from outside the organization (invited guests and federated users) who work on this Project only (#2841). Any member of the Project's Team may list them. 404 when the caller is not a member of the Team, an organization admin included.
-         */
-        get: operations["listProjectCollaborators"];
-        put?: never;
-        /**
-         * Add a collaborator from outside
-         * @description A team admin of the Project's Team adds one outsider to this Project (#2841). Send `email` to invite a guest: the guest identity is found or created (#2840) and, when this instance can send mail, a sign-in link is mailed after the response (`invitationMailed`); the link is never returned. Or send `username` of an existing guest (`gst-`) or federated user (`fed-`). 409 `local_user` when the person has an account in this organization (add them to the Team instead), `already_member` for a member of the Team, `already_collaborator`, `blocked`, `archived`, or `default_project` (the default Project is the whole Team and takes no collaborators). 403 `team_admin_only` for a member who is not a team admin; 404 outside the Team or for an unknown username. 429 `throttled` after 30 invitation mails by one team admin in an hour.
-         */
-        post: operations["addProjectCollaborator"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/projects/{projectId}/collaborators/{username}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /**
-         * Remove a collaborator from outside
-         * @description A team admin of the Project's Team removes the outsider's grant (#2841). Live surfaces drop the person's peers at once or at their next round. 404 for someone who is no collaborator of this Project, or outside the Team; 403 `team_admin_only` for a member who is not a team admin.
-         */
-        delete: operations["removeProjectCollaborator"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/admin/groups/{groupSlug}": {
         parameters: {
             query?: never;
@@ -3754,7 +3493,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Mark a notification as read */
+        /**
+         * Mark a notification as read
+         * @deprecated
+         * @description Deprecated: the web app reads and changes the inbox over JMAP (urn:wgw:jmap:notifications). Use Notification/set (update readAt) on POST /jmap. Kept for older clients and outside probes; responses carry a Deprecation header (RFC 9745).
+         */
         post: operations["ackNotification"];
         delete?: never;
         options?: never;
@@ -3771,7 +3514,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Ack local delivery: a visible window or a Meet call showed the row (skip VAPID push) */
+        /**
+         * Ack local delivery: a visible window or a Meet call showed the row (skip VAPID push)
+         * @deprecated
+         * @description Deprecated: the web app reads and changes the inbox over JMAP (urn:wgw:jmap:notifications). Use Notification/localAck on POST /jmap. Kept for older clients and outside probes; responses carry a Deprecation header (RFC 9745).
+         */
         post: operations["ackNotificationLocally"];
         delete?: never;
         options?: never;
@@ -4742,17 +4489,8 @@ export interface components {
             isTeamAdmin: boolean;
         };
         SettingsUserGroupList: components["schemas"]["SettingsUserGroup"][];
-        SettingsStateResponse: {
-            user: components["schemas"]["SettingsUserProfile"];
-            groups: components["schemas"]["SettingsUserGroupList"];
-            /** @description Whether the caller is an organization admin. Admin is a role per user, not membership of a Team. */
-            isAdmin: boolean;
-            logoutUrl: string;
-            /** @description Whether AI assistants (MCP) is enabled for this instance. Readable by any signed-in user so Settings can hide the pane without calling Admin APIs. */
-            mcpEnabled: boolean;
-            mfa: components["schemas"]["MfaStatus"];
-        };
         /**
+         * @description The update of `singleton` in `UserSettings/set` (urn:wgw:jmap:settings, #3221). Every property is optional; another property is refused with the SetError `invalidProperties`. `password` and `currentPassword` are write-only. A new email or password needs `currentPassword`: a wrong one is the SetError `forbidden` with `code: current_password_invalid`, and past the sign-in rate limit the SetError is `rateLimit` with `retryAfter` in seconds. A new password signs out every session. Invited guests get `forbidden`.
          * @example {
          *       "displayName": "Alice Example",
          *       "email": "alice@example.test"
@@ -7561,7 +7299,7 @@ export interface components {
         };
         /** @description JMAP Session resource (RFC 8620 §2). One account per authenticated principal; accountId is the raw username. All URLs are absolute. */
         JmapSession: {
-            /** @description Session-level capabilities. `urn:ietf:params:jmap:core` carries the limits object; `urn:ietf:params:jmap:calendars` (draft-ietf-jmap-calendars-27 §1.5.1), `urn:ietf:params:jmap:contacts` (RFC 9610 §1.3), and `urn:ietf:params:jmap:filenode` (draft-ietf-jmap-filenode-14 §2.1) are empty objects — their capability objects live per account in accountCapabilities. The vendor envelopes `urn:wgw:jmap:notes` (Notes over CalDAV VJOURNAL) and `urn:wgw:jmap:chat` (Meet chat channels/messages over CalDAV VJOURNAL; ChatChannel get+changes and ChatMessage get+changes+query, mutations stay on REST /chat/*) follow the same shape. The vendor capability `urn:wgw:jmap:availability` (Team availability: TeamMember/get and TeamMember/getAvailability, schemas CalendarAvailabilityTeamMember* and CalendarAvailabilityGet*) is an empty object here; its account object is CalendarAvailabilityAccountCapability. It is advertised while calendars are enabled. The vendor capability `urn:wgw:jmap:mail` (Mailbox/get over the IMAP mailbox connected in Settings, schema MailMailbox; RFC 8621 Mailbox objects, read-only, no Email yet) is an empty object here; its account object is MailAccountCapability. It follows the calendars gate, and each Mailbox/get logs in once and counts with saving and testing the mailbox (serverUnavailable with retryAfter when spent; serverFail with the IMAP code when the mailbox cannot be opened). `urn:ietf:params:jmap:quota` (RFC 9425) is an empty object here and in accountCapabilities; Quota/get|changes|query|queryChanges return one `octets` Drive quota per writable root (personal drive and each writable group drive), ids `dq-{rootNodeId}`, `hardLimit = used + free disk space`, and no Drive quota when free space is unknown or `urn:ietf:params:jmap:filenode` is not in `using`. `urn:ietf:params:jmap:blob` (RFC 9404) is an empty object here; its account object has maxSizeBlobSet, maxDataSources (within the step budget, raised to the RFC floor of 64), and empty supportedTypeNames / supportedDigestAlgorithms (Blob/upload, Blob/get with id and size only). The WGW extensions `https://wegotworkspace.org/jmap/blob-assembly` (BlobAssembly/set|append|finish|get; account object maxSizeAssembly, stepBudgetBytes, assemblyTtlSeconds), `https://wegotworkspace.org/jmap/filenode-version-check` (the FileNode/set update property expectedBlobId, the FileNode/set argument destroyExpectedBlobIds { nodeId: blobId } for ids in destroy, SetError versionMismatch, FileNode property contentHashPending), `https://wegotworkspace.org/jmap/filenode-client-modified` (`modified` on a FileNode/set create or update becomes the file's modification time; more than a day ahead becomes the server's time; the updated entry returns the stored value), and `https://wegotworkspace.org/jmap/filenode-share-flags` (FileNode/get property shareFlags { hasShares, hasPublicShare, hasTeamShare } with the caller's own shares; members only) are empty objects here; see packages/api/docs/files/jmap-blob-assembly.md. The WGW extension `https://wegotworkspace.org/jmap/filenode-tree` (#2063) is an empty object here and in accountCapabilities: with it in `using`, FileNode/query takes the top-level arguments `idAfter` (ascending node id keyset over the unfiltered visible tree; no filter, sort only `id`, no position) and `asOfState` (only nodes created at or before that state's sequence), and FileNode/get returns `path`, the node's virtual path; see packages/api/docs/files/jmap-filenode-design.md. The capability `https://wegotworkspace.org/jmap/native-client` holds contractVersion, oldestContractVersion and minimumClientVersion, the same values as GET /native/discovery. The capability `https://wegotworkspace.org/jmap/methods` (#3088) holds `methods`, every method this session can call mapped to the capability URN it needs in `using`, and `cli`, naming hints per data type for the CLI (`name`, `columns`, `hidden`), the JMAP counterpart of `x-wgw-cli`. It also appears on a share-link guest session, listing only the guest methods, and `using` accepts it. Feature-gated-off domains are absent. */
+            /** @description Session-level capabilities. `urn:ietf:params:jmap:core` carries the limits object; `urn:ietf:params:jmap:calendars` (draft-ietf-jmap-calendars-27 §1.5.1), `urn:ietf:params:jmap:contacts` (RFC 9610 §1.3), and `urn:ietf:params:jmap:filenode` (draft-ietf-jmap-filenode-14 §2.1) are empty objects — their capability objects live per account in accountCapabilities. The vendor envelopes `urn:wgw:jmap:notes` (Notes over CalDAV VJOURNAL) and `urn:wgw:jmap:chat` (Meet chat channels/messages over CalDAV VJOURNAL; ChatChannel get+changes+set and ChatMessage get+changes+query+set; the REST /chat writes are deprecated) follow the same shape. The vendor capability `urn:wgw:jmap:availability` (Team availability: TeamMember/get and TeamMember/getAvailability, schemas CalendarAvailabilityTeamMember* and CalendarAvailabilityGet*) is an empty object here; its account object is CalendarAvailabilityAccountCapability. It is advertised while calendars are enabled. The vendor capability `urn:wgw:jmap:mail` (Mailbox/get over the IMAP mailbox connected in Settings, schema MailMailbox; RFC 8621 Mailbox objects, read-only, no Email yet) is an empty object here; its account object is MailAccountCapability. It follows the calendars gate, and each Mailbox/get logs in once and counts with saving and testing the mailbox (serverUnavailable with retryAfter when spent; serverFail with the IMAP code when the mailbox cannot be opened). The vendor capability `urn:wgw:jmap:settings` (#3221) is an empty object here; its account object is `{ pushType: "UserSettings" }`. UserSettings/get|changes|set read and update the caller's own profile and settings, one object with the id `singleton` (schema SettingsUserSettings; the update is SettingsProfileRequest; create and destroy get the SetError `singleton`). It is advertised to every signed-in user, invited guests included, who may read but not set it. `urn:ietf:params:jmap:quota` (RFC 9425) is an empty object here and in accountCapabilities; Quota/get|changes|query|queryChanges return one `octets` Drive quota per writable root (personal drive and each writable group drive), ids `dq-{rootNodeId}`, `hardLimit = used + free disk space`, and no Drive quota when free space is unknown or `urn:ietf:params:jmap:filenode` is not in `using`. `urn:ietf:params:jmap:blob` (RFC 9404) is an empty object here; its account object has maxSizeBlobSet, maxDataSources (within the step budget, raised to the RFC floor of 64), and empty supportedTypeNames / supportedDigestAlgorithms (Blob/upload, Blob/get with id and size only). The WGW extensions `https://wegotworkspace.org/jmap/blob-assembly` (BlobAssembly/set|append|finish|get; account object maxSizeAssembly, stepBudgetBytes, assemblyTtlSeconds), `https://wegotworkspace.org/jmap/filenode-version-check` (the FileNode/set update property expectedBlobId, the FileNode/set argument destroyExpectedBlobIds { nodeId: blobId } for ids in destroy, SetError versionMismatch, FileNode property contentHashPending), `https://wegotworkspace.org/jmap/filenode-client-modified` (`modified` on a FileNode/set create or update becomes the file's modification time; more than a day ahead becomes the server's time; the updated entry returns the stored value), and `https://wegotworkspace.org/jmap/filenode-share-flags` (FileNode/get property shareFlags { hasShares, hasPublicShare, hasTeamShare } with the caller's own shares; members only) are empty objects here; see packages/api/docs/files/jmap-blob-assembly.md. The WGW extension `https://wegotworkspace.org/jmap/filenode-tree` (#2063) is an empty object here and in accountCapabilities: with it in `using`, FileNode/query takes the top-level arguments `idAfter` (ascending node id keyset over the unfiltered visible tree; no filter, sort only `id`, no position) and `asOfState` (only nodes created at or before that state's sequence), and FileNode/get returns `path`, the node's virtual path; see packages/api/docs/files/jmap-filenode-design.md. The capability `https://wegotworkspace.org/jmap/native-client` holds contractVersion, oldestContractVersion and minimumClientVersion, the same values as GET /native/discovery. The capability `https://wegotworkspace.org/jmap/methods` (#3088) holds `methods`, every method this session can call mapped to the capability URN it needs in `using`, and `cli`, naming hints per data type for the CLI (`name`, `columns`, `hidden`), the JMAP counterpart of `x-wgw-cli`. It also appears on a share-link guest session, listing only the guest methods, and `using` accepts it. Feature-gated-off domains are absent */
             capabilities: {
                 [key: string]: Record<string, never>;
             };
@@ -8158,91 +7896,6 @@ export interface components {
              */
             grants?: components["schemas"]["SettingsMcpGrant"][];
         };
-        DocsFileThreadAuthor: {
-            /** @description Author principal username. */
-            id: string;
-            name: string;
-        };
-        DocsFileThreadMessage: {
-            /** @description Client-generated ULID (VJOURNAL UID). */
-            id: string;
-            body: string;
-            createdAt: components["schemas"]["JmapUTCDateTime"];
-            author: components["schemas"]["DocsFileThreadAuthor"];
-        };
-        DocsFileThreadReaction: {
-            emoji: string;
-            /** @description Principal usernames that toggled this emoji on the thread root. */
-            userIds: string[];
-        };
-        DocsFileThread: {
-            /** @description Thread root ULID (VJOURNAL UID of the first message). */
-            id: string;
-            /** @enum {string} */
-            kind: "comment" | "suggestion";
-            /** @description Doc virtual path (X-WGW-DOC-PATH). */
-            path: string;
-            /** @description Suggestion mark join key (X-WGW-CHANGE-ID). Null for comment threads. */
-            changeId?: string | null;
-            anchorText: string;
-            anchorFrom?: number | null;
-            anchorTo?: number | null;
-            anchorOccurrence?: number | null;
-            createdAt: components["schemas"]["JmapUTCDateTime"];
-            createdBy: components["schemas"]["DocsFileThreadAuthor"];
-            /** @description X-WGW-RESOLVED on comment roots. */
-            resolved: boolean;
-            /** @description X-WGW-ARCHIVED on suggestion roots — not STATUS:CANCELLED. */
-            archived: boolean;
-            messages: components["schemas"]["DocsFileThreadMessage"][];
-            reactions: components["schemas"]["DocsFileThreadReaction"][];
-        };
-        DocsFileThreadListResponse: {
-            list: components["schemas"]["DocsFileThread"][];
-        };
-        DocsFileThreadCreate: {
-            /** @description Client-generated ULID — thread root id and idempotency key. */
-            id: string;
-            /** @enum {string} */
-            kind: "comment" | "suggestion";
-            /** @description First message body. Empty string is allowed for suggestion roots created to hold reactions only. */
-            body: string;
-            /** @description Required for suggestion threads — editor track-change id. */
-            changeId?: string | null;
-            anchorText?: string;
-            anchorFrom?: number;
-            anchorTo?: number;
-            anchorOccurrence?: number;
-        };
-        DocsFileThreadReplyCreate: {
-            /** @description Client-generated ULID for the reply message. */
-            id: string;
-            body: string;
-        };
-        DocsFileThreadPatch: {
-            /** @description Set X-WGW-RESOLVED on a comment root. */
-            resolved?: boolean;
-            /** @description Set X-WGW-ARCHIVED on a suggestion root. */
-            archived?: boolean;
-            /** @description Alternate lookup for suggestion archive when the client keys by mark id. */
-            changeId?: string;
-            /** @description Suggestion snapshot summary or quoted text persisted when archiving. */
-            anchorText?: string;
-            anchorFrom?: number;
-            anchorTo?: number;
-        };
-        DocsFileThreadReactionToggle: {
-            emoji: string;
-        };
-        /** @description Path-scoped calendarchanges feed for the owner's docs-threads pool. */
-        DocsFileThreadChangesResponse: {
-            oldState: string;
-            newState: string;
-            created: string[];
-            updated: string[];
-            destroyed: string[];
-            hasMoreChanges: boolean;
-        };
         Notification: {
             id: string;
             eventId: string;
@@ -8751,88 +8404,6 @@ export interface components {
         TaskListMembersResponse: {
             list: components["schemas"]["TaskListMember"][];
         };
-        ThreadEntryAuthor: {
-            /** @description Author principal username. */
-            username: string;
-            /** @description Current display name; the username when the account is gone. */
-            displayName: string;
-        };
-        ThreadEntryMention: {
-            /** @description Mentioned principal username. */
-            id: string;
-            displayName: string;
-        };
-        ThreadEntryReaction: {
-            emoji: string;
-            /** @description Usernames that added this emoji. */
-            authors: string[];
-        };
-        /** @description One entry of a shared thread (#2173): a comment, a reply or a server-written activity entry. */
-        ThreadEntry: {
-            /** @description ULID (VJOURNAL UID). The client's id, or a fresh one when that id was taken. */
-            id: string;
-            /** @enum {string} */
-            kind: "comment" | "reply" | "activity";
-            /** @description The root comment of a reply. */
-            parentId: string | null;
-            author: components["schemas"]["ThreadEntryAuthor"];
-            /** @description Null for activity entries and deleted entries. */
-            body: string | null;
-            mentions: components["schemas"]["ThreadEntryMention"][];
-            reactions: components["schemas"]["ThreadEntryReaction"][];
-            /**
-             * Format: date-time
-             * @description Server arrival time, UTC.
-             */
-            createdAt: string;
-            /** Format: date-time */
-            editedAt: string | null;
-            /** Format: date-time */
-            deletedAt: string | null;
-            /** @description For activity entries: {field, from, to} or {field, added, removed}. Rendered by the client. */
-            activity: {
-                [key: string]: unknown;
-            } | null;
-        };
-        ThreadEntryList: {
-            /** @description In arrival order, at most 200 per page. */
-            list: components["schemas"]["ThreadEntry"][];
-            /** @description Pass as `cursor` for the next page; null on the last page. */
-            nextCursor: string | null;
-            /** @description Thread state for `/changes`. */
-            state: string;
-            /** @description Whether the caller may comment, reply, react, edit and delete their own entries. */
-            canPost: boolean;
-        };
-        ThreadEntryCreate: {
-            /** @description Client ULID. Retrying the same id is idempotent. */
-            id: string;
-            /** @description At most 65 536 bytes. */
-            body: string;
-            /** @description A root comment under the subject's current key. */
-            parentId?: string | null;
-            /** @description The scope the writer saw the subject in (for a task, its list id). A stale one answers 409 subject_moved. */
-            scopeId?: string | null;
-            /** @description Mentions outside the subject's audience are not stored. */
-            mentions?: {
-                id: string;
-                displayName?: string | null;
-            }[];
-        };
-        ThreadEntryPatch: {
-            body: string;
-        };
-        ThreadReactionToggle: {
-            emoji: string;
-        };
-        ThreadChangesResponse: {
-            oldState: string;
-            newState: string;
-            /** @description Entry ids created or changed since oldState. */
-            changed: string[];
-            removed: string[];
-            hasMoreChanges: boolean;
-        };
         /** @description A named password for one calendar, contacts, files or meeting app. The secret itself is never listed. */
         SettingsAppPassword: {
             id: number;
@@ -8860,7 +8431,7 @@ export interface components {
             appPasswords?: components["schemas"]["SettingsAppPassword"][];
         };
         /**
-         * @description Send `code` when the caller has two-factor on (the account password is not accepted then), otherwise `currentPassword`. `GET /me` → `mfa.enabled` says which.
+         * @description Send `code` when the caller has two-factor on (the account password is not accepted then), otherwise `currentPassword`. `UserSettings/get` → `mfa.enabled` says which.
          * @example {
          *       "name": "Phone calendar",
          *       "currentPassword": "correct horse battery staple"
@@ -8914,7 +8485,7 @@ export interface components {
             /** @description Path of the Project folder in the Drive, e.g. `/groups/{team}/{name}`. Follows the Project's name. */
             driveFolderPath: string | null;
         };
-        /** @description A Project of one of the caller's Teams: a calendar, task list, notebook, chat channel and Drive folder. Access is Team membership. */
+        /** @description The JMAP `Project` object (urn:wgw:jmap:projects, #3226): a Project of one of the caller's Teams, or one they collaborate on from outside (#2841), bundling a calendar, task list, notebook, chat channel and Drive folder. Read with Project/get and Project/query; changed with Project/set (`archived` archives and unarchives, destroy purges an archived Project). Access is Team membership; writes need the team-admin role. */
         Project: {
             id: string;
             teamSlug: string;
@@ -8945,10 +8516,11 @@ export interface components {
             /** @description Hex color like `#3b82f6`. Defaults to a palette color. */
             color?: string;
         };
-        /** @description Name and color are written through to the Project's calendar, task list, notebook and channel. Slugs, uris and ids stay. */
+        /** @description A Project/set update. Name and color are written through to the Project's calendar, task list, notebook and channel; slugs, uris and ids stay. `archived` archives or unarchives the Project. */
         ProjectPatchRequest: {
             name?: string;
             color?: string;
+            archived?: boolean;
         };
         /** @description Answer to a correct username and password. `ok` carries tokens and sets the refresh cookie; `mfa_required` carries a challenge for the code step and sets no cookie. `mfa_setup_required` (#3049) carries a `setup` challenge and a new secret and sets no cookie. */
         AuthLoginResponse: components["schemas"]["AuthTokenResponse"] | components["schemas"]["MfaRequiredResponse"] | components["schemas"]["MfaSetupRequiredResponse"];
@@ -9599,8 +9171,11 @@ export interface components {
             };
             report: components["schemas"]["ContactArchiveReport"];
         };
-        /** @description A person from outside the organization who works on one Project (#2841). The app shows the external marker on this name. */
+        /** @description The JMAP `ProjectCollaborator` object (#3226): a person from outside the organization who works on one Project (#2841). Members of the Project's Team read it (ProjectCollaborator/get, /query by `projectId`); its team admins add and remove it (ProjectCollaborator/set). The app shows the external marker on this name. */
         ProjectCollaborator: {
+            /** @description `c` and the grant row id. A removed and re-added collaborator gets a new id. */
+            id: string;
+            projectId: string;
             /** @description The `gst-` or `fed-` username. */
             username: string;
             displayName: string;
@@ -9621,8 +9196,9 @@ export interface components {
         ProjectCollaboratorList: {
             list: components["schemas"]["ProjectCollaborator"][];
         };
-        /** @description Exactly one of `email` and `username`. */
+        /** @description A ProjectCollaborator/set create: `projectId` and exactly one of `email` and `username`. The created object also carries `invitationMailed`. */
         ProjectCollaboratorAddRequest: {
+            projectId: string;
             /**
              * Format: email
              * @description Invite a guest by address. A local account's address is refused (`local_user`).
@@ -9638,7 +9214,10 @@ export interface components {
             /** @description True when a sign-in link mail will go out after the response. False for a username add and when this instance cannot send mail. */
             invitationMailed: boolean;
         };
+        /** @description The JMAP `ProjectPerson` object (#3226): someone a picker inside one Project's items offers, a member of its Team or one of its collaborators. Read with ProjectPerson/get and the argument `projectId`. */
         ProjectPerson: {
+            /** @description The username, like TeamMember/get. */
+            id?: string;
             username: string;
             displayName: string;
             email: string | null;
@@ -10013,14 +9592,6 @@ export interface components {
             roomId: string;
             path: string;
         };
-        WorkspaceStateResponse: {
-            username: string;
-            isAdmin: boolean;
-            /** @description Which apps are on for this workspace. */
-            availability: {
-                [key: string]: boolean;
-            };
-        };
         /** @description Nothing was imported: the shared error body (code nothing_imported, error names the first reason) with each per-item reason under errors. A missing id or unreadable body is a plain Error with code bad_request. */
         CalendarEventImportFailed: components["schemas"]["ProblemDetails"] & {
             list?: unknown[];
@@ -10222,6 +9793,27 @@ export interface components {
                 imap: components["schemas"]["MailAccountDiscoveryServer"] | null;
                 smtp: components["schemas"]["MailAccountDiscoveryServer"] | null;
             };
+        };
+        /** @description The JMAP `UserSettings` object (vendor capability `urn:wgw:jmap:settings`, #3221): the caller's own profile and account settings, one object per account with the id `singleton`. Read with `UserSettings/get`, followed with `UserSettings/changes` and the push type `UserSettings`, written with `UserSettings/set` (body `SettingsProfileRequest` as the update of `singleton`). Replaces `GET /settings/state` and `PUT /settings/profile`. */
+        SettingsUserSettings: {
+            /** @enum {string} */
+            id: "singleton";
+            username: string;
+            /** @description The display name, or the username when none is set. */
+            displayName: string;
+            /** @description Empty when none is set. */
+            email: string;
+            /** @description Where the account comes from: `local`, `federated` or `guest` (an invited guest, Epic #2840). */
+            origin: string;
+            /** @description An invited guest who works on at least one Project: that one keeps an offline copy (#2841). */
+            projectCollaborator: boolean;
+            groups: components["schemas"]["SettingsUserGroupList"];
+            /** @description Whether the caller is an organization admin. Admin is a role per user, not membership of a Team. */
+            isAdmin: boolean;
+            logoutUrl: string;
+            /** @description Whether AI assistants (MCP) is enabled for this instance. Readable by any signed-in user so Settings can hide the pane without calling Admin APIs. */
+            mcpEnabled: boolean;
+            mfa: components["schemas"]["MfaStatus"];
         };
     };
     responses: {
@@ -10655,64 +10247,6 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
-        };
-    };
-    getSettingsState: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Settings state */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SettingsStateResponse"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-        };
-    };
-    updateSettingsProfile: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["SettingsProfileRequest"];
-            };
-        };
-        responses: {
-            /** @description Updated settings state */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SettingsStateResponse"];
-                };
-            };
-            /** @description Invalid request, or the email address is already in use by another account (`bad_request`). */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            429: components["responses"]["TooManyRequests"];
         };
     };
     listNotesItems: {
@@ -12440,28 +11974,6 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
-    getWorkspaceState: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkspaceStateResponse"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-        };
-    };
     importContactsCards: {
         parameters: {
             query: {
@@ -13225,7 +12737,7 @@ export interface operations {
                 "X-WGW-Rtc-Peers"?: string;
             };
             path: {
-                /** @description `*` or a comma-separated list of type names: Note, Notebook, CalendarEvent, Calendar, ContactCard, AddressBook, ChatMessage, ChatChannel, FileNode, Task, TaskList, Notification, DocThread, ThreadEntry, RtcRoom, Project, MeetCall, TeamAvailability, Email. Unknown names are ignored. */
+                /** @description `*` or a comma-separated list of type names: Note, Notebook, CalendarEvent, Calendar, ContactCard, AddressBook, ChatMessage, ChatChannel, FileNode, Task, TaskList, Notification, DocThread, ThreadEntry, RtcRoom, Project, ProjectCollaborator, MeetCall, TeamAvailability, Email, UserSettings. Unknown names are ignored. */
                 types: string;
                 /** @description Accepted for RFC compatibility; every response closes after one block. */
                 closeafter: "state" | "no";
@@ -14724,200 +14236,6 @@ export interface operations {
             };
         };
     };
-    listFilesThreadsChanges: {
-        parameters: {
-            query: {
-                path: string;
-                since?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Path-scoped calendarchanges */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DocsFileThreadChangesResponse"];
-                };
-            };
-            400: components["responses"]["JmapBadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["JmapForbidden"];
-            404: components["responses"]["JmapNotFound"];
-        };
-    };
-    listFilesThreads: {
-        parameters: {
-            query: {
-                path: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Assembled threads for the Doc */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DocsFileThreadListResponse"];
-                };
-            };
-            400: components["responses"]["JmapBadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["JmapForbidden"];
-            404: components["responses"]["JmapNotFound"];
-        };
-    };
-    createFilesThread: {
-        parameters: {
-            query: {
-                path: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DocsFileThreadCreate"];
-            };
-        };
-        responses: {
-            /** @description Created thread */
-            201: {
-                headers: {
-                    "X-Wgw-Notified": components["headers"]["X-Wgw-Notified"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DocsFileThread"];
-                };
-            };
-            400: components["responses"]["JmapBadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["JmapForbidden"];
-            404: components["responses"]["JmapNotFound"];
-            409: components["responses"]["JmapConflict"];
-            413: components["responses"]["JmapPayloadTooLarge"];
-            500: components["responses"]["ServerError"];
-        };
-    };
-    createFilesThreadReply: {
-        parameters: {
-            query: {
-                path: string;
-            };
-            header?: never;
-            path: {
-                threadId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DocsFileThreadReplyCreate"];
-            };
-        };
-        responses: {
-            /** @description Updated thread */
-            200: {
-                headers: {
-                    "X-Wgw-Notified": components["headers"]["X-Wgw-Notified"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DocsFileThread"];
-                };
-            };
-            400: components["responses"]["JmapBadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["JmapForbidden"];
-            404: components["responses"]["JmapNotFound"];
-            409: components["responses"]["Conflict"];
-        };
-    };
-    createFilesThreadReaction: {
-        parameters: {
-            query: {
-                path: string;
-            };
-            header?: never;
-            path: {
-                threadId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DocsFileThreadReactionToggle"];
-            };
-        };
-        responses: {
-            /** @description Updated thread */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DocsFileThread"];
-                };
-            };
-            400: components["responses"]["JmapBadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["JmapForbidden"];
-            404: components["responses"]["JmapNotFound"];
-            /** @description A new reaction is not an emoji (invalid_emoji), or the entry already holds 20 different emoji (too_many_reactions) */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    updateFilesThread: {
-        parameters: {
-            query: {
-                path: string;
-            };
-            header?: never;
-            path: {
-                threadId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DocsFileThreadPatch"];
-            };
-        };
-        responses: {
-            /** @description Updated thread */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DocsFileThread"];
-                };
-            };
-            400: components["responses"]["JmapBadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["JmapForbidden"];
-            404: components["responses"]["JmapNotFound"];
-        };
-    };
     listNotifications: {
         parameters: {
             query?: {
@@ -16263,237 +15581,6 @@ export interface operations {
             403: components["responses"]["Forbidden"];
         };
     };
-    listThreadEntries: {
-        parameters: {
-            query?: {
-                /** @description `nextCursor` of the previous page. */
-                cursor?: string;
-            };
-            header?: never;
-            path: {
-                /** @description A registered subject type, such as `task`. */
-                subjectType: string;
-                /** @description The subject's id in its own app (for a task, its task id). */
-                subjectId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Entries, thread state and canPost */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ThreadEntryList"];
-                };
-            };
-            400: components["responses"]["JmapBadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["JmapForbidden"];
-            404: components["responses"]["JmapNotFound"];
-        };
-    };
-    createThreadEntry: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description A registered subject type, such as `task`. */
-                subjectType: string;
-                /** @description The subject's id in its own app (for a task, its task id). */
-                subjectId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ThreadEntryCreate"];
-            };
-        };
-        responses: {
-            /** @description Idempotent retry of the caller's own entry */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ThreadEntry"];
-                };
-            };
-            /** @description Stored entry */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ThreadEntry"];
-                };
-            };
-            400: components["responses"]["JmapBadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["JmapForbidden"];
-            404: components["responses"]["JmapNotFound"];
-            409: components["responses"]["JmapConflict"];
-            413: components["responses"]["JmapPayloadTooLarge"];
-            /** @description parentId is not a root comment under the current key */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    deleteThreadEntry: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description A registered subject type, such as `task`. */
-                subjectType: string;
-                /** @description The subject's id in its own app (for a task, its task id). */
-                subjectId: string;
-                /** @description Entry ULID under the subject's current key. */
-                entryId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Tombstoned entry */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ThreadEntry"];
-                };
-            };
-            400: components["responses"]["JmapBadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["JmapForbidden"];
-            404: components["responses"]["JmapNotFound"];
-            409: components["responses"]["JmapConflict"];
-        };
-    };
-    updateThreadEntry: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description A registered subject type, such as `task`. */
-                subjectType: string;
-                /** @description The subject's id in its own app (for a task, its task id). */
-                subjectId: string;
-                /** @description Entry ULID under the subject's current key. */
-                entryId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ThreadEntryPatch"];
-            };
-        };
-        responses: {
-            /** @description Updated entry */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ThreadEntry"];
-                };
-            };
-            400: components["responses"]["JmapBadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["JmapForbidden"];
-            404: components["responses"]["JmapNotFound"];
-            409: components["responses"]["JmapConflict"];
-            413: components["responses"]["JmapPayloadTooLarge"];
-        };
-    };
-    createThreadEntryReaction: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description A registered subject type, such as `task`. */
-                subjectType: string;
-                /** @description The subject's id in its own app (for a task, its task id). */
-                subjectId: string;
-                /** @description Entry ULID under the subject's current key. */
-                entryId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ThreadReactionToggle"];
-            };
-        };
-        responses: {
-            /** @description Updated entry */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ThreadEntry"];
-                };
-            };
-            400: components["responses"]["JmapBadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["JmapForbidden"];
-            404: components["responses"]["JmapNotFound"];
-            409: components["responses"]["JmapConflict"];
-            /** @description A new reaction is not an emoji (invalid_emoji), or the entry already holds 20 different emoji (too_many_reactions) */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    listThreadChanges: {
-        parameters: {
-            query?: {
-                /** @description A `state` or `newState` from earlier. */
-                since?: string;
-            };
-            header?: never;
-            path: {
-                /** @description A registered subject type, such as `task`. */
-                subjectType: string;
-                /** @description The subject's id in its own app (for a task, its task id). */
-                subjectId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Changed entry ids */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ThreadChangesResponse"];
-                };
-            };
-            400: components["responses"]["JmapBadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["JmapForbidden"];
-            404: components["responses"]["JmapNotFound"];
-        };
-    };
     listSettingsAppPasswords: {
         parameters: {
             query?: never;
@@ -16628,60 +15715,6 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-        };
-    };
-    listProjects: {
-        parameters: {
-            query?: {
-                /** @description `1` includes archived Projects. */
-                archived?: "0" | "1";
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProjectListResponse"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-        };
-    };
-    createProject: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ProjectCreateRequest"];
-            };
-        };
-        responses: {
-            /** @description Created */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Project"];
-                };
-            };
-            400: components["responses"]["JmapBadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["JmapForbidden"];
-            404: components["responses"]["JmapNotFound"];
-            500: components["responses"]["ServerError"];
         };
     };
     resetAdminUserMfa: {
@@ -18723,277 +17756,6 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-        };
-    };
-    getProject: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                projectId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Project"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["JmapNotFound"];
-        };
-    };
-    deleteProject: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                projectId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Purged */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            401: components["responses"]["Unauthorized"];
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Project not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Not archived, or the default Project */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            500: components["responses"]["ServerError"];
-        };
-    };
-    updateProject: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                projectId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ProjectPatchRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Project"];
-                };
-            };
-            400: components["responses"]["JmapBadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["JmapForbidden"];
-            404: components["responses"]["JmapNotFound"];
-            409: components["responses"]["JmapConflict"];
-        };
-    };
-    archiveProject: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                projectId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Project"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["JmapForbidden"];
-            404: components["responses"]["JmapNotFound"];
-            409: components["responses"]["JmapConflict"];
-        };
-    };
-    unarchiveProject: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                projectId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Project"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["JmapForbidden"];
-            404: components["responses"]["JmapNotFound"];
-            409: components["responses"]["JmapConflict"];
-        };
-    };
-    listProjectPeople: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                projectId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProjectPeopleList"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["JmapNotFound"];
-        };
-    };
-    listProjectCollaborators: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                projectId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProjectCollaboratorList"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["JmapNotFound"];
-        };
-    };
-    addProjectCollaborator: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                projectId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ProjectCollaboratorAddRequest"];
-            };
-        };
-        responses: {
-            /** @description Created */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProjectCollaboratorAdded"];
-                };
-            };
-            400: components["responses"]["JmapBadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["JmapForbidden"];
-            404: components["responses"]["JmapNotFound"];
-            409: components["responses"]["JmapConflict"];
-            /** @description Too many invitation mails (`throttled`). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    removeProjectCollaborator: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                projectId: string;
-                username: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Done */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["JmapForbidden"];
-            404: components["responses"]["JmapNotFound"];
         };
     };
     deleteAdminGroup: {

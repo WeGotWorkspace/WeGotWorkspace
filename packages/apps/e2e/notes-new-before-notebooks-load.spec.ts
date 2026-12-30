@@ -8,8 +8,8 @@
 // and typed into. It must reach the server in the default notebook and still be
 // there after a reload.
 import { expect, test } from "./helpers/live-test";
+import { deleteNoteJmap, isNotebookRead } from "./helpers/notes-jmap";
 import {
-  api,
   openUser,
   OWNER,
   PRIVATE_NOTEBOOK,
@@ -32,7 +32,8 @@ test("a note started before the notebooks load is saved in the default notebook"
   let uid = "";
   try {
     const page = await context.newPage();
-    await page.route("**/api/v1/notes/notebooks**", async (route) => {
+    await page.route("**/api/v1/jmap", async (route) => {
+      if (!isNotebookRead(route.request())) return route.fallback();
       await sleep(NOTEBOOKS_DELAY_MS);
       await route.continue().catch(() => undefined);
     });
@@ -64,13 +65,13 @@ test("a note started before the notebooks load is saved in the default notebook"
       })
       .toContain(marker);
 
-    await page.unroute("**/api/v1/notes/notebooks**");
+    await page.unroute("**/api/v1/jmap");
     await page.reload();
     await expect(page.locator(".list-item__button", { hasText: marker })).toHaveCount(1, {
       timeout: 60_000,
     });
   } finally {
     await context.close().catch(() => undefined);
-    if (uid) await api(OWNER, "DELETE", `/notes/items/${uid}`).catch(() => undefined);
+    if (uid) await deleteNoteJmap(uid).catch(() => undefined);
   }
 });

@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace App\Services\Jmap;
 
 use App\Services\Jmap\Blobs\JmapBlobLimits;
+use App\Services\Projects\ProjectService;
+use App\Services\Threads\ThreadEntryJournal;
+use App\Services\Threads\ThreadRepository;
 
 /**
  * JMAP capability URNs, advertised limits, and the session state constant
@@ -83,11 +86,25 @@ final class JmapCapabilities
     public const CHAT = 'urn:wgw:jmap:chat';
 
     /**
+     * Vendor comment threads (#3224): one ThreadEntry type for every subject
+     * (Docs files, tasks), over the Docs thread pools and the shared thread
+     * service. No IETF datatype, vendor URN only.
+     */
+    public const THREADS = 'urn:wgw:jmap:threads';
+
+    /**
      * Vendor Team availability (#1909): TeamMember/get and
      * TeamMember/getAvailability, computed on request. Close to the standard
      * Principal/getAvailability so a later move is a rename.
      */
     public const AVAILABILITY = 'urn:wgw:jmap:availability';
+
+    /**
+     * Vendor profile and account settings (#3221): one `UserSettings` object per user (id
+     * `singleton`), with get, changes and set. Replaces `GET /settings/state` and
+     * `PUT /settings/profile`, so the push type `UserSettings` wakes a tab instead of a timer.
+     */
+    public const SETTINGS = 'urn:wgw:jmap:settings';
 
     /**
      * Vendor mail over the user's connected IMAP mailbox: Mailbox/get only, with
@@ -96,6 +113,13 @@ final class JmapCapabilities
      * standard client never meets a half mail capability; the move is a rename.
      */
     public const MAIL = 'urn:wgw:jmap:mail';
+
+    /**
+     * Vendor Projects of the caller's Teams (#3226, Epic #3216): Project, its
+     * collaborators from outside (ProjectCollaborator) and the people a picker
+     * inside a Project offers (ProjectPerson). No IETF datatype exists.
+     */
+    public const PROJECTS = 'urn:wgw:jmap:projects';
 
     /**
      * RFC 8621 mail over the user's own IMAP account (#401). Advertised only
@@ -115,6 +139,15 @@ final class JmapCapabilities
 
     /** Capabilities only the mail accounts carry. */
     public const MAIL_ACCOUNT_URNS = [self::MAIL_IETF, self::SUBMISSION, self::MAIL_ACCOUNT];
+
+    /**
+     * Vendor suite-wide notification inbox (the bell): Notification/get,
+     * changes, query, queryChanges and set (read, unread, dismiss), plus
+     * Notification/localAck, which tells the push sweep a visible window
+     * showed rows and changes no state. Not TaskNotification: that standard
+     * type describes task changes only (docs/architecture/notifications.md, "JMAP").
+     */
+    public const NOTIFICATIONS = 'urn:wgw:jmap:notifications';
 
     /**
      * Session document version, used as the prefix of the derived session
@@ -243,6 +276,18 @@ final class JmapCapabilities
     }
 
     /**
+     * Vendor Projects account-level capability (#3226). Session-level value is the empty object.
+     *
+     * @return array<string, mixed>
+     */
+    public static function projectsAccountCapability(): array
+    {
+        return [
+            'maxNameLength' => ProjectService::NAME_MAX_LENGTH,
+        ];
+    }
+
+    /**
      * Vendor notes account-level capability. Session-level value is the empty object.
      *
      * @return array<string, mixed>
@@ -257,8 +302,8 @@ final class JmapCapabilities
 
     /**
      * Vendor chat account-level capability. Session-level value is the empty
-     * object. Mutations stay on REST /chat/* (get/changes only — the client
-     * never calls ChatChannel/set or ChatMessage/set).
+     * object. ChatChannel/set and ChatMessage/set carry every chat write; the
+     * REST /chat writes are deprecated.
      *
      * @return array<string, mixed>
      */
@@ -267,6 +312,22 @@ final class JmapCapabilities
         return [
             'maxChannelsPerMessage' => 1,
             'mayCreateChannel' => true,
+        ];
+    }
+
+    /**
+     * Vendor threads account-level capability (#3224). Session-level value is
+     * the empty object.
+     *
+     * @param  list<string>  $subjectTypes
+     * @return array{subjectTypes: list<string>, maxEntriesPerThread: int, maxBodySize: int}
+     */
+    public static function threadsAccountCapability(array $subjectTypes): array
+    {
+        return [
+            'subjectTypes' => $subjectTypes,
+            'maxEntriesPerThread' => ThreadRepository::MAX_ENTRIES,
+            'maxBodySize' => ThreadEntryJournal::MAX_BODY_BYTES,
         ];
     }
 

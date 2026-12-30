@@ -1,4 +1,4 @@
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/datetime/temporal";
 import type {
   JmapCalendar,
   JmapCalendarEvent,
@@ -121,6 +121,8 @@ export class MockJmapServer {
   #idCounter = 0;
   #sessionState = "session-1";
 
+  /** Advertised as `maxCallsInRequest`, as the WGW server does (32). */
+  maxCallsInRequest = 32;
   /** Number of POST requests handled; useful for asserting batching behavior. */
   requestCount = 0;
   /** When set, the next CalendarEvent/set update/create is rejected with this SetError. */
@@ -213,7 +215,10 @@ export class MockJmapServer {
   session(): JmapSession {
     return {
       capabilities: {
-        [CORE_CAPABILITY]: { maxObjectsInGet: MAX_OBJECTS_IN_GET },
+        [CORE_CAPABILITY]: {
+          maxObjectsInGet: MAX_OBJECTS_IN_GET,
+          maxCallsInRequest: this.maxCallsInRequest,
+        },
         [CALENDARS_CAPABILITY]: {},
         [CONTACTS_CAPABILITY]: {},
         [NOTES_CAPABILITY]: {},
@@ -307,6 +312,7 @@ export class MockJmapServer {
     if (isMockRecordType(type)) {
       if (method === "get") return this.#get(this.#store(type), args);
       if (method === "changes") return this.#changes(type, args);
+      if (type === "ChatChannel" && method === "query") return this.#channelQuery(args);
       const queryFilter = QUERY_FILTERS[type];
       if (method === "query" && queryFilter) return this.#recordQuery(type, queryFilter, args);
     }
@@ -464,14 +470,53 @@ export class MockJmapServer {
       throw new MethodError("unsupportedFilter");
     }
     if (Array.isArray(args.sort) && args.sort.length > 0) throw new MethodError("unsupportedSort");
-    const position = (args.position as number | undefined) ?? 0;
+    const asked = (args.position as number | undefined) ?? 0;
     const limit = args.limit as number | undefined;
     const ids = [...this.#store(type).values()]
       .filter((record) => !(filterName in filter) || matches(record, filter[filterName]))
       .map((record) => record.id);
+    // RFC 8620 §5.5: a negative position counts from the end, clamped to the first id.
+    const position = asked < 0 ? Math.max(0, ids.length + asked) : asked;
     return {
       accountId: ACCOUNT_ID,
       queryState: this.state,
+      canCalculateChanges: false,
+      position,
+      ids: ids.slice(position, limit === undefined ? undefined : position + limit),
+      total: ids.length,
+      ...(limit === undefined ? {} : { limit }),
+    };
+  }
+
+  /**
+   * `ChatChannel/query` as the WGW server answers it: name order, then id; filters
+   * `kind` and `room` (guest room code, id or the id without `chat-`); a queryState
+   * that moves only when the listed ids do.
+   */
+  #channelQuery(args: Record<string, unknown>): Record<string, unknown> {
+    const filter = (args.filter ?? {}) as { kind?: unknown; room?: unknown };
+    if (Object.keys(filter).some((key) => key !== "kind" && key !== "room")) {
+      throw new MethodError("unsupportedFilter");
+    }
+    if (Array.isArray(args.sort) && args.sort.length > 0) throw new MethodError("unsupportedSort");
+    const room = typeof filter.room === "string" ? filter.room.trim().toLowerCase() : null;
+    const inRoom = (record: MockRecord): boolean => {
+      const id = record.id.toLowerCase();
+      const guest = String(record.guestRoomCode ?? "").toLowerCase();
+      return guest === room || id === room || id.replace(/^chat-(grp-)?/, "") === room;
+    };
+    const ids = [...this.#store("ChatChannel").values()]
+      .filter((record) => filter.kind === undefined || record.kind === filter.kind)
+      .filter((record) => room === null || inRoom(record))
+      .map((record) => ({ id: record.id, name: String(record.name ?? "").toLowerCase() }))
+      .sort((a, b) => (a.name === b.name ? (a.id < b.id ? -1 : 1) : a.name < b.name ? -1 : 1))
+      .map((row) => row.id);
+    const asked = (args.position as number | undefined) ?? 0;
+    const limit = args.limit as number | undefined;
+    const position = asked < 0 ? Math.max(0, ids.length + asked) : asked;
+    return {
+      accountId: ACCOUNT_ID,
+      queryState: `q:${ids.join(",")}`,
       canCalculateChanges: false,
       position,
       ids: ids.slice(position, limit === undefined ? undefined : position + limit),

@@ -1,5 +1,5 @@
 /**
- * The app is turned off in this account's settings (`/settings/state`
+ * The app is turned off in this account's settings (`UserSettings`
  * `apps.<app> === false`), so its bootstrap stops before loading data. The
  * message is the marker the Contacts and Tasks app shells check for
  * (`CONTACTS_SETTINGS_MISSING`, `TASKS_SETTINGS_MISSING`), so it stays as is.

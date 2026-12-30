@@ -1,4 +1,4 @@
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/datetime/temporal";
 import { expandEvents, type CalendarEventsMap } from "@/lib/calendar-engine";
 import { jmapEventToInternalRows, type JmapCalendarEvent } from "@/lib/jmap-client";
 import { isInstantOrOffset, localToPlainDateTime } from "@/lib/jmap-client/mapping/datetime";

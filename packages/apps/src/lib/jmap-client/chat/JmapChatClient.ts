@@ -1,5 +1,6 @@
 import { fetchAllByQuery } from "../core/fetch-all.js";
 import { getInChunks, maxObjectsInGet } from "../core/get-chunks.js";
+import { walkQueryPages } from "../core/query-pages.js";
 import type { JmapClient } from "../core/JmapClient.js";
 import { CHAT_CAPABILITY, CORE_CAPABILITY } from "../core/types.js";
 import type { ChangesResponse, GetResponse, JmapId, JmapState } from "../core/types.js";
@@ -11,8 +12,15 @@ const MESSAGE_TYPE = "ChatMessage";
 export const CHAT_USING = [CORE_CAPABILITY, CHAT_CAPABILITY];
 
 /**
- * Typed ChatChannel / ChatMessage methods over {@link JmapClient}. Inbound-only:
- * mutations stay on REST `/chat/*` (mirrors `JmapNotesClient` for the Notes flow).
+ * Channels per page of the channel list. Every list on JMAP pages through its
+ * `/query` (paging rule #3134): one page at a time, never every id.
+ */
+export const CHAT_CHANNEL_PAGE_SIZE = 100;
+
+/**
+ * Typed ChatChannel / ChatMessage read methods over {@link JmapClient}. Writes are
+ * `ChatMessage/set` / `ChatChannel/set` in `lib/api/wgw/meet-chat-jmap.ts`, which keeps
+ * the REST status of each refusal for the offline outbox.
  *
  * Contract assumptions against the not-yet-built chunk D methods are documented
  * in `packages/apps/docs/meet-chat-client.md`.
@@ -35,6 +43,22 @@ export class JmapChatClient {
     );
     this.client.recordGetState(accountId, CHANNEL_TYPE, response.state, ids);
     return response;
+  }
+
+  /**
+   * Every channel, one `ChatChannel/query` page per request with its `/get` by
+   * reference. The recorded state is the first page's: a change made while the
+   * pages load comes with the next `/changes`.
+   */
+  async getAllChannels(accountId: JmapId): Promise<GetResponse<JmapChatChannel>> {
+    const walk = await walkQueryPages<JmapChatChannel>(this.client, {
+      accountId,
+      type: CHANNEL_TYPE,
+      using: CHAT_USING,
+      limit: Math.min(CHAT_CHANNEL_PAGE_SIZE, maxObjectsInGet(this.client.session)),
+    });
+    this.client.setState(accountId, CHANNEL_TYPE, walk.state);
+    return { accountId, state: walk.state, list: walk.list, notFound: [] };
   }
 
   async channelChanges(

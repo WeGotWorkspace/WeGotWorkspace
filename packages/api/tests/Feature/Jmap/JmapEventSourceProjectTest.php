@@ -41,7 +41,7 @@ final class JmapEventSourceProjectTest extends WgwDatabaseTestCase
         $this->assertNotNull($created);
         $this->assertNotSame($before, $created);
 
-        $this->asUser('bob')->patchJson('/api/v1/projects/'.$project['id'], ['name' => 'Big launch'])->assertOk();
+        $this->asUser('bob')->projects()->patch($project['id'], ['name' => 'Big launch'])->assertOk();
         $afterPatch = $this->readEventSource($dave, 'Project', $afterCreate['id']);
         $this->assertNotSame($created, $this->changedStates($afterPatch, 'dave')['Project'] ?? $created);
 

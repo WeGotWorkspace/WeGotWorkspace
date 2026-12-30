@@ -20,7 +20,7 @@ vi.mock("@tanstack/react-router", () => ({
 const anonymousIo: MeetInviteAccessIo = {
   hasSession: async () => false,
   getChannel: async () => null,
-  listChannels: async () => [],
+  findChannelForRoom: async () => null,
 };
 
 describe("guest conversation refusal", () => {

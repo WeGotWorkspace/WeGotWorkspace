@@ -47,6 +47,11 @@ final class JmapSetErrors
             'alreadyExists' => 'invalidProperties',
             // RFC 8620 §5.3: a PatchObject pointer that does not resolve.
             'invalidPatch' => 'invalidPatch',
+            // Chat reactions: a refused emoji or too many on one message.
+            'invalid_emoji', 'too_many_reactions' => 'invalidProperties',
+            // A spent rate budget: the same 429 REST answers.
+            'throttled', 'rate_limited' => 'rateLimit',
+            'insufficient_storage' => 'overQuota',
             default => 'serverFail',
         };
 

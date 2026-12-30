@@ -7,6 +7,9 @@ namespace Tests\Feature\Notify;
 use App\Models\Notification;
 use PHPUnit\Framework\Attributes\Group;
 use Tests\Support\DocsTestFixtures;
+use Tests\Support\Tasks\TasksJmapResult;
+use Tests\Support\Threads\ThreadsJmapClient;
+use Tests\Support\Threads\ThreadsOverJmap;
 use Tests\Support\WgwDatabaseTestCase;
 
 /**
@@ -18,6 +21,7 @@ use Tests\Support\WgwDatabaseTestCase;
 final class ThreadMentionedNotifyTest extends WgwDatabaseTestCase
 {
     use DocsTestFixtures;
+    use ThreadsOverJmap;
 
     private const ULID_PREFIX = '01J6Y6M0R2V9GKJ4W1T8Q3ZB';
 
@@ -46,7 +50,7 @@ final class ThreadMentionedNotifyTest extends WgwDatabaseTestCase
 
     public function test_mentioned_reader_gets_a_mention_row_instead_of_the_general_one(): void
     {
-        $this->comment('plan.md', 'AA', 'bob', 'hey @alice please look')->assertCreated();
+        $this->comment('plan.md', 'AA', 'bob', 'hey @alice please look')->assertSucceeded();
 
         $row = $this->mentionRows('alice')->first();
         $this->assertNotNull($row);
@@ -63,7 +67,7 @@ final class ThreadMentionedNotifyTest extends WgwDatabaseTestCase
 
     public function test_a_spreadsheet_mention_is_a_sheets_mention(): void
     {
-        $this->comment('budget.ycsv', 'AB', 'bob', 'check @alice')->assertCreated();
+        $this->comment('budget.ycsv', 'AB', 'bob', 'check @alice')->assertSucceeded();
 
         $row = $this->mentionRows('alice')->firstOrFail();
         $this->assertSame('sheets', $row->domain);
@@ -74,18 +78,18 @@ final class ThreadMentionedNotifyTest extends WgwDatabaseTestCase
 
     public function test_someone_who_cannot_read_the_file_gets_nothing_at_all(): void
     {
-        $this->comment('plan.md', 'AC', 'bob', 'secret plan, @carol')->assertCreated();
+        $this->comment('plan.md', 'AC', 'bob', 'secret plan, @carol')->assertSucceeded();
 
         $this->assertSame(0, Notification::query()->where('principal', 'carol')->count());
     }
 
     public function test_another_comment_in_the_same_thread_updates_the_same_row(): void
     {
-        $this->comment('plan.md', 'AD', 'bob', 'ping @alice')->assertCreated();
-        $this->asUser('bob')->postJson($this->threadUrl('plan.md', self::ULID_PREFIX.'AD/replies'), [
+        $this->comment('plan.md', 'AD', 'bob', 'ping @alice')->assertSucceeded();
+        $this->threads('bob')->replyDocThread('/users/bob/docs/plan.md', self::ULID_PREFIX.'AD', [
             'id' => self::ULID_PREFIX.'AE',
             'body' => 'again @alice',
-        ])->assertOk();
+        ])->assertSucceeded();
 
         $rows = $this->mentionRows('alice')->get();
         $this->assertCount(1, $rows);
@@ -95,7 +99,7 @@ final class ThreadMentionedNotifyTest extends WgwDatabaseTestCase
 
     public function test_the_actor_is_never_told_about_their_own_mention(): void
     {
-        $this->comment('plan.md', 'AF', 'bob', 'note to self @bob')->assertCreated();
+        $this->comment('plan.md', 'AF', 'bob', 'note to self @bob')->assertSucceeded();
 
         $this->assertSame(0, Notification::query()->where('principal', 'bob')->count());
     }
@@ -115,9 +119,9 @@ final class ThreadMentionedNotifyTest extends WgwDatabaseTestCase
         return Notification::query()->where('principal', $principal)->whereIn('domain', ['docs', 'sheets'])->where('action', 'mentioned');
     }
 
-    private function comment(string $file, string $suffix, string $as, string $body)
+    private function comment(string $file, string $suffix, string $as, string $body): TasksJmapResult
     {
-        return $this->asUser($as)->postJson($this->threadUrl($file, null), [
+        return $this->threads($as)->createDocThread('/users/bob/docs/'.$file, [
             'id' => self::ULID_PREFIX.$suffix,
             'kind' => 'comment',
             'body' => $body,
@@ -125,11 +129,13 @@ final class ThreadMentionedNotifyTest extends WgwDatabaseTestCase
         ]);
     }
 
-    private function threadUrl(string $file, ?string $suffix): string
+    private function threads(string $username): ThreadsJmapClient
     {
-        $base = '/api/v1/files/threads'.($suffix !== null ? '/'.$suffix : '');
-
-        return $base.'?path='.urlencode('/users/bob/docs/'.$file);
+        return $this->threadsAs($username, match ($username) {
+            'alice' => $this->adminBearerToken(),
+            'carol' => $this->carolBearerToken(),
+            default => $this->userBearerToken(),
+        });
     }
 
     private function asUser(string $username)

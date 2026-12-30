@@ -31,6 +31,30 @@ describe("meet control messages", () => {
     });
   });
 
+  it("carries a paused share, and reads only true as paused (#2938)", () => {
+    const paused = buildMeetControlMessage({
+      kind: "media",
+      mic: true,
+      camera: false,
+      screen: true,
+      screenPaused: true,
+    });
+    expect(parseMeetControlMessage(paused)).toEqual({
+      kind: "media",
+      mic: true,
+      camera: false,
+      screen: true,
+      screenPaused: true,
+    });
+    const odd = paused.replace('"screenPaused":true', '"screenPaused":"yes"');
+    expect(parseMeetControlMessage(odd)).toEqual({
+      kind: "media",
+      mic: true,
+      camera: false,
+      screen: true,
+    });
+  });
+
   it("parses knock, admit, deny, and end controls", () => {
     expect(
       parseMeetControlMessage(

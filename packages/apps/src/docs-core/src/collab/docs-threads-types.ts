@@ -85,7 +85,3 @@ export function isDocsThreadsSnapshotClient(
 ): client is DocsThreadsSnapshotClient {
   return typeof (client as DocsThreadsSnapshotClient).snapshot === "function";
 }
-
-export function threadsQuery(path: string): string {
-  return `path=${encodeURIComponent(path)}`;
-}
