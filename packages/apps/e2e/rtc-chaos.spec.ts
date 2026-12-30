@@ -215,6 +215,56 @@ test("forced HTTP fallback syncs two editors (#1095)", async ({ browser }) => {
   }
 });
 
+test("a quiet HTTP fallback pair backs off its polls and an edit restores the fast poll", async ({
+  browser,
+}) => {
+  test.setTimeout(300_000);
+  const apiPath = `/users/admin/e2e-chaos-http-backoff-${uniqueId()}.md`;
+  const sessions = await openUsers(browser, ["admin", "admin"]);
+  const [left, right] = sessions;
+  try {
+    await uploadMarkdown(apiPath, "# HTTP backoff\n");
+    await Promise.all(
+      sessions.map((session) =>
+        setRtcTestOverrides(session.context, { debug: true, forceRelay: true }),
+      ),
+    );
+    const url = docsUrlForFile(apiPath);
+    await Promise.all([left.page.goto(url), right.page.goto(url)]);
+    await expect(left.page.locator(".ProseMirror")).toHaveAttribute("contenteditable", "true");
+    await expect(right.page.locator(".ProseMirror")).toHaveAttribute("contenteditable", "true");
+
+    const polls: number[] = [];
+    right.page.on("request", (request) => {
+      if (request.method() === "GET" && /\/api\/v1\/rooms\/[^/?]+\/events/.test(request.url())) {
+        polls.push(Date.now());
+      }
+    });
+
+    const first = uniqueId("first").replaceAll("x", "q");
+    await typeIntoDoc(left.page, first);
+    await expect(right.page.locator(".ProseMirror")).toContainText(first, { timeout: 2_000 });
+
+    // Past the 30 s fast window and the 120 s quiet threshold.
+    await right.page.waitForTimeout(150_000);
+
+    const from = Date.now();
+    await right.page.waitForTimeout(60_000);
+    const quietPolls = polls.filter((at) => at >= from).length;
+    expect(quietPolls).toBeLessThanOrEqual(7);
+
+    const second = uniqueId("slow").replaceAll("x", "q");
+    await typeIntoDoc(left.page, second);
+    await expect(right.page.locator(".ProseMirror")).toContainText(second, { timeout: 12_000 });
+
+    const third = uniqueId("third").replaceAll("x", "q");
+    await typeIntoDoc(left.page, third);
+    await expect(right.page.locator(".ProseMirror")).toContainText(third, { timeout: 2_000 });
+  } finally {
+    await closeSessions(...sessions);
+  }
+});
+
 test("two browsers of one user keep edits moving without reuse fallback", async ({ browser }) => {
   test.setTimeout(180_000);
   const seed = `Two browsers ${uniqueId()}`;
