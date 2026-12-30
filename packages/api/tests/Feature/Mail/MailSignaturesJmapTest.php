@@ -157,7 +157,9 @@ Studio &amp; co', $this->identity('alice', $team)['htmlSignature']);
             'negative order' => ['name' => 'A', 'text' => 'A', 'sortOrder' => -1],
             'accountIds not a list' => ['name' => 'A', 'text' => 'A', 'accountIds' => 'mail-x'],
             'unknown property' => ['name' => 'A', 'text' => 'A', 'colour' => 'red'],
-            'server-set id' => ['id' => 's1', 'name' => 'A', 'text' => 'A', 'html' => '<b>'],
+            'server-set id' => ['id' => 's1', 'name' => 'A', 'text' => 'A'],
+            'clientId not a string' => ['clientId' => 7, 'name' => 'A', 'text' => 'A'],
+            'clientId with a space' => ['clientId' => 'a b', 'name' => 'A', 'text' => 'A'],
         ];
         $set = $this->setSignatures('alice', ['create' => $bad]);
         $this->assertSame([], (array) $set['created']);
@@ -175,6 +177,26 @@ Studio &amp; co', $this->identity('alice', $team)['htmlSignature']);
         }
         MailSignature::query()->insert($rows);
         $this->assertSame('overQuota', $this->setSignatures('alice', ['create' => ['one' => ['name' => 'A', 'text' => 'A']]])['notCreated']['one']['type']);
+    }
+
+    public function test_a_create_sent_again_with_its_client_id_makes_one_signature(): void
+    {
+        $create = ['create' => ['sig-1' => ['clientId' => 'sig-1', 'name' => 'Work', 'text' => 'Alice']]];
+        $first = $this->setSignatures('alice', $create)['created']['sig-1']['id'];
+        // The answer was lost (a closed tab, the connection dropped); the queue sends it again.
+        $again = $this->setSignatures('alice', $create)['created']['sig-1']['id'];
+
+        $this->assertSame($first, $again);
+        $this->assertSame([$first], array_column($this->signatures('alice')['list'], 'id'));
+        $this->assertArrayNotHasKey('clientId', $this->signatures('alice')['list'][0]);
+
+        // Another user's create with the same client id is their own.
+        $bob = $this->setSignatures('bob', $create)['created']['sig-1']['id'];
+        $this->assertNotSame($first, $bob);
+        $this->assertSame(2, MailSignature::query()->count());
+
+        // A client id is set on create only.
+        $this->assertSame('invalidProperties', $this->setSignatures('alice', ['update' => [$first => ['clientId' => 'sig-2']]])['notUpdated'][$first]['type']);
     }
 
     public function test_a_deleted_user_leaves_no_signatures(): void

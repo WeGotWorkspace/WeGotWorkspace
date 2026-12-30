@@ -440,7 +440,7 @@ export function createMailSignaturesStore(
     queue(
       missing.slice(0, room).map((signature, index) => ({
         kind: "create" as const,
-        id: `device-${Date.now().toString(36)}-${index}`,
+        id: `device-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}-${index}`,
         fields: {
           name: signature.name.slice(0, 100),
           text: signature.text.slice(0, 10000),
@@ -530,6 +530,8 @@ export function createMemoryMailSignaturesServer(initial: readonly MailSignature
   }));
   let version = 1;
   let next = 1;
+  /** Device id => id, as the server keeps `clientId`: a create sent again makes no new row. */
+  const made = new Map<string, string>();
   const server = {
     online: true,
     /** The ids a /set gets refused, by id, with the reason. */
@@ -552,7 +554,13 @@ export function createMemoryMailSignaturesServer(initial: readonly MailSignature
             result.refused[deviceId] = server.refuse[deviceId];
             continue;
           }
+          const known = made.get(deviceId);
+          if (known) {
+            result.created[deviceId] = known;
+            continue;
+          }
           const id = `m${next++}`;
+          made.set(deviceId, id);
           result.created[deviceId] = id;
           rows.push({ id, ...fields });
         }

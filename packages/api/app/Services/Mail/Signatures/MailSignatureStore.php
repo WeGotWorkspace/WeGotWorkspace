@@ -21,6 +21,10 @@ use Illuminate\Support\Facades\DB;
  * owner the user cannot use right now (left the Team, mailbox not connected) stays on the row
  * and comes back with the mailbox; a client never sees it, so an update keeps it.
  *
+ * A create may carry `clientId`, the client's own id for it. A second create with the same
+ * `clientId` changes nothing and answers with the first one's id: a client that lost the answer
+ * to a create (offline, a closed tab) can send it again.
+ *
  * @phpstan-type ApiSignature array{id: string, name: string, text: string, sortOrder: int, accountIds: list<string>}
  */
 class MailSignatureStore
@@ -36,6 +40,9 @@ class MailSignatureStore
     private const ID_PREFIX = 's';
 
     private const PROPERTIES = ['name', 'text', 'sortOrder', 'accountIds'];
+
+    /** Create only and never read back: the client's own id for a create, so a retry is harmless. */
+    private const CLIENT_ID = 'clientId';
 
     public function __construct(private readonly MailAccountAccess $access) {}
 
@@ -105,11 +112,19 @@ class MailSignatureStore
         });
     }
 
-    /** @return string the new id */
+    /** @return string the new id, or the id of the signature this create's `clientId` already made */
     public function create(string $username, mixed $properties): string
     {
         if (! is_array($properties) || ($properties !== [] && array_is_list($properties))) {
             throw new MailSignatureSetError('invalidProperties', 'A MailSignature is an object.');
+        }
+        $clientId = self::clientId($properties);
+        unset($properties[self::CLIENT_ID]);
+        if ($clientId !== null) {
+            $made = MailSignature::query()->where('username', $username)->where('client_id', $clientId)->first();
+            if ($made !== null) {
+                return self::ID_PREFIX.$made->id;
+            }
         }
         if (MailSignature::query()->where('username', $username)->count() >= self::MAX_SIGNATURES) {
             throw new MailSignatureSetError('overQuota', 'At most '.self::MAX_SIGNATURES.' signatures.');
@@ -124,6 +139,7 @@ class MailSignatureStore
         $now = time();
         $row = MailSignature::query()->create([
             'username' => $username,
+            'client_id' => $clientId,
             'name' => $valid['name'],
             'text' => $valid['text'],
             'sort_order' => $valid['sortOrder'],
@@ -166,6 +182,20 @@ class MailSignatureStore
     public function destroy(string $username, string $id): void
     {
         $this->row($username, $id)->delete();
+    }
+
+    /** @param  array<string|int, mixed>  $properties */
+    private static function clientId(array $properties): ?string
+    {
+        if (! array_key_exists(self::CLIENT_ID, $properties)) {
+            return null;
+        }
+        $clientId = $properties[self::CLIENT_ID];
+        if (! is_string($clientId) || preg_match('/^[A-Za-z0-9_-]{1,64}$/', $clientId) !== 1) {
+            throw new MailSignatureSetError('invalidProperties', 'clientId has 1 to 64 letters, digits, - or _.', [self::CLIENT_ID]);
+        }
+
+        return $clientId;
     }
 
     /** @return list<MailSignature> */
@@ -254,7 +284,7 @@ class MailSignatureStore
     {
         $unknown = array_values(array_filter(
             array_map('strval', $given),
-            static fn (string $property): bool => $property !== 'id' && ! in_array($property, self::PROPERTIES, true),
+            static fn (string $property): bool => ! in_array($property, self::PROPERTIES, true),
         ));
         if ($unknown !== []) {
             throw new MailSignatureSetError('invalidProperties', 'Unknown properties.', $unknown);

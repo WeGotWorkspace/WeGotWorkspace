@@ -114,10 +114,16 @@ export function createWgwMailSignaturesTransport(): MailSignaturesTransport {
       return { signatures: sanitise(answer.list) ?? [], state: String(answer.state ?? "") };
     },
     // Per signature, without `ifInState`: a change made offline is not refused because another
-    // device changed another signature meanwhile.
+    // device changed another signature meanwhile. A create carries its device id as `clientId`,
+    // so sending it again after a lost answer makes no second signature.
     write: async (change) => {
       const answer = await jmap("MailSignature/set", {
-        create: change.create,
+        create: Object.fromEntries(
+          Object.entries(change.create).map(([deviceId, fields]) => [
+            deviceId,
+            { ...fields, clientId: deviceId },
+          ]),
+        ),
         update: change.update,
         destroy: change.destroy,
       });

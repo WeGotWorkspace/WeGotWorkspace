@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Model;
  *
  * @property int $id
  * @property string $username
+ * @property string|null $client_id
  * @property string $name
  * @property string $text
  * @property int $sort_order

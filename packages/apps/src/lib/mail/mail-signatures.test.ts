@@ -133,6 +133,34 @@ describe("mail signatures store", () => {
     ]);
   });
 
+  it("makes one signature when a create is sent again after its answer was lost", async () => {
+    const server = createMemoryMailSignaturesServer();
+    const inner = server.transport();
+    let loseAnswer = true;
+    const store = createMailSignaturesStore({
+      ...inner,
+      write: async (change) => {
+        const result = await inner.write(change);
+        if (loseAnswer) {
+          loseAnswer = false;
+          throw new Error("connection dropped");
+        }
+        return result;
+      },
+    });
+    await loaded(store);
+
+    await store.save([sig("device-1", "First")]);
+    expect(server.rows()).toHaveLength(1);
+    expect(store.getSnapshot().pendingIds).toEqual(["device-1"]);
+
+    // The queue sends the create again; the server knows its device id.
+    await store.refresh();
+    expect(server.rows()).toHaveLength(1);
+    expect(store.getSnapshot().signatures.map((s) => s.id)).toEqual([server.rows()[0].id]);
+    expect(store.getSnapshot().pendingIds).toEqual([]);
+  });
+
   it("names the server's id for a device id, so a view that held the device id can still reach it", async () => {
     const server = createMemoryMailSignaturesServer();
     const store = createMailSignaturesStore(server.transport());
