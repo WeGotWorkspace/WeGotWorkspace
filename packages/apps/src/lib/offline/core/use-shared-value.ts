@@ -16,6 +16,8 @@ export function useSharedValue<T>(next: T): T {
   if (next === held.input) return held.value;
   const shared = shareUnchanged(held.value, next);
   // Remember it for the next render (React's "state from the previous render" pattern).
-  setHeld({ input: next, value: shared });
+  // Only when the value changed: an equal result must not schedule a render-phase update,
+  // or an input that is new on every render would loop.
+  if (shared !== held.value) setHeld({ input: next, value: shared });
   return shared;
 }
