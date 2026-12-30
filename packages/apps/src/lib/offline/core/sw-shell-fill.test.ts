@@ -26,6 +26,7 @@ type HarnessOptions = {
   result?: (entry: ShellFillEntry) => FillResult | "throw";
   online?: () => boolean;
   braked?: () => boolean;
+  superseded?: () => boolean;
 };
 
 function harness(options: HarnessOptions = {}) {
@@ -46,6 +47,7 @@ function harness(options: HarnessOptions = {}) {
     },
     isOnline: options.online ?? (() => true),
     isBraked: options.braked ?? (() => false),
+    superseded: options.superseded,
     now: () => Date.now(),
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   });
@@ -230,6 +232,49 @@ describe("ShellFill order and state", () => {
     const status = await fill.status();
     expect(status).toMatchObject({ done: false, missing: 1, cached: ENTRIES.length - 1 });
     expect(sent.filter((url) => url === ENTRIES[2].url)).toHaveLength(1);
+  });
+
+  it("ends its run within a poll once a newer worker is installing or waiting", async () => {
+    // Chrome activates the new worker only once this one has no open event (#3275).
+    let newer = false;
+    const { fill, sent } = harness({ superseded: () => newer });
+    let ended = false;
+    const run = fill.start().then(() => {
+      ended = true;
+    });
+    // Mid-run: requests have gone out and both lanes sit in their pause.
+    await vi.advanceTimersByTimeAsync(SHELL_FILL_PACE.quietMs + SHELL_FILL_PACE.pauseMs * 2);
+    const before = sent.length;
+    expect(before).toBeGreaterThan(0);
+    newer = true;
+    await vi.advanceTimersByTimeAsync(SHELL_FILL_PACE.pollMs);
+    expect(ended).toBe(true);
+    await run;
+    expect(sent).toHaveLength(before);
+    expect((await fill.status()).state).toBe("superseded");
+  });
+
+  it("stops waiting for a quiet page once a newer worker is there", async () => {
+    let newer = false;
+    const { fill, sent } = harness({ superseded: () => newer });
+    let ended = false;
+    const run = fill.start().then(() => {
+      ended = true;
+    });
+    fill.noteAppRequest();
+    await vi.advanceTimersByTimeAsync(SHELL_FILL_PACE.pollMs);
+    newer = true;
+    await vi.advanceTimersByTimeAsync(SHELL_FILL_PACE.pollMs);
+    expect(ended).toBe(true);
+    await run;
+    expect(sent).toHaveLength(0);
+  });
+
+  it("does not start while a newer worker is installing or waiting", async () => {
+    const { fill, sent } = harness({ superseded: () => true });
+    await fill.start([ENTRIES[0].url]);
+    expect(sent).toHaveLength(0);
+    expect((await fill.status()).state).toBe("superseded");
   });
 
   it("does not start offline", async () => {

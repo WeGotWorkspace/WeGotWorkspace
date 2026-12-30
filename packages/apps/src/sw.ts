@@ -137,6 +137,8 @@ const shellFill = new ShellFill({
     fetchAndStoreEntry(entry, await precacheCache(), (request) => self.fetch(request)),
   isOnline: () => self.navigator.onLine,
   isBraked: () => governor.isBraked(),
+  // A new version is on its way: stop, so it can activate (see ShellFillDeps).
+  superseded: () => Boolean(self.registration.installing || self.registration.waiting),
   now: () => Date.now(),
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   pace: fillPaceOverride(import.meta.env.VITE_WGW_SW_FILL_PAUSE_MS as string | undefined),

@@ -75,7 +75,7 @@ export function fillPaceOverride(raw: string | undefined): Partial<ShellFillPace
  * `filling`: a request is going out. `offline`: the last run stopped because the
  * connection went away; the next nudge resumes it. `done`: every entry is cached.
  */
-export type ShellFillState = "waiting" | "filling" | "offline" | "done";
+export type ShellFillState = "waiting" | "filling" | "offline" | "superseded" | "done";
 
 export type ShellFillStatus = {
   state: ShellFillState;
@@ -101,6 +101,13 @@ export type ShellFillDeps = {
   isOnline: () => boolean;
   /** The governor's shared brake is on. */
   isBraked: () => boolean;
+  /**
+   * A newer worker is installing or waiting. The fill then stops within a poll:
+   * Chrome activates a waiting worker, even one that called `skipWaiting()`,
+   * only once the active worker has no open event, and the fill holds one (the
+   * nudge's `waitUntil`) for up to a slice. The new worker fills from there.
+   */
+  superseded?: () => boolean;
   now: () => number;
   sleep: (ms: number) => Promise<void>;
   pace?: Partial<ShellFillPace>;
@@ -218,6 +225,10 @@ export class ShellFill {
   }
 
   private async run(first: readonly string[]): Promise<void> {
+    if (this.isSuperseded()) {
+      this.state = "superseded";
+      return;
+    }
     const deadline = this.deps.now() + this.pace.sliceMs;
     const queue = await this.pending(first);
     if (queue.length === 0) {
@@ -251,6 +262,10 @@ export class ShellFill {
     if (now.length === 0 || !this.deps.isOnline()) return;
     const batch = 6;
     for (let at = 0; at < now.length && stop.reason === null; at += batch) {
+      if (this.isSuperseded()) {
+        stop.reason = "superseded";
+        return;
+      }
       await Promise.all(
         now.slice(at, at + batch).map(async (entry) => {
           this.fetched += 1;
@@ -286,8 +301,8 @@ export class ShellFill {
     stop: { reason: ShellFillState | null },
   ): Promise<void> {
     // Stagger the lanes, so their requests interleave instead of pairing up.
-    if (lane > 0) await this.deps.sleep((this.pace.pauseMs * lane) / this.pace.concurrency);
     try {
+      if (lane > 0) await this.pause((this.pace.pauseMs * lane) / this.pace.concurrency, stop);
       while (queue.length > 0 && stop.reason === null) {
         await this.waitForTurn(deadline, stop);
         const entry = queue.shift();
@@ -308,11 +323,24 @@ export class ShellFill {
           throw new FillStopped("waiting");
         }
         this.state = "waiting";
-        await this.deps.sleep(this.pace.pauseMs);
+        await this.pause(this.pace.pauseMs, stop);
       }
     } catch (error) {
       if (!(error instanceof FillStopped)) throw error;
       stop.reason ??= error.message as ShellFillState;
+    }
+  }
+
+  private isSuperseded(): boolean {
+    return this.deps.superseded?.() ?? false;
+  }
+
+  /** Sleep `ms` in polls, so a newer worker or another lane's stop ends it early. */
+  private async pause(ms: number, stop: { reason: ShellFillState | null }): Promise<void> {
+    for (let left = ms; left > 0; left -= this.pace.pollMs) {
+      if (stop.reason !== null) throw new FillStopped(stop.reason);
+      if (this.isSuperseded()) throw new FillStopped("superseded");
+      await this.deps.sleep(Math.min(left, this.pace.pollMs));
     }
   }
 
@@ -324,6 +352,7 @@ export class ShellFill {
     const started = this.deps.now();
     for (;;) {
       if (stop.reason !== null) throw new FillStopped(stop.reason);
+      if (this.isSuperseded()) throw new FillStopped("superseded");
       if (!this.deps.isOnline()) throw new FillStopped("offline");
       const now = this.deps.now();
       if (now >= deadline) throw new FillStopped("waiting");
