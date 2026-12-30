@@ -11,7 +11,7 @@ import { useCallback, useMemo, useState } from "react";
 import { ChevronRight, Download, Files, PanelRight } from "lucide-react";
 import { IconButton } from "@/button/src/button";
 import { useAppToast } from "@/hooks/use-app-toast";
-import { useStableHandler } from "@/hooks/use-stable-handler";
+import { useStableHandler } from "@/lib/use-stable-items";
 import { NoticeBar } from "@/notice-bar/src/notice-bar";
 import { useSyncRetryNotice } from "@/notice-bar/src/use-sync-retry-notice";
 import { AppSidebar } from "@/app-sidebar/src/app-sidebar";
@@ -128,6 +128,7 @@ export function DriveWorkspace({
   const activeMayManageStructure =
     activeFile?.mayManageStructure ?? fetchedActiveMayManageStructure;
 
+  const { openShareDialog } = shareDialog;
   const handleOpenShareForFile = useCallback(
     (apiPath: string, title: string) => {
       // The active item may be a file the listing does not show (opened from
@@ -135,10 +136,10 @@ export function DriveWorkspace({
       const entry =
         controller.files.find((file) => file.apiPath === apiPath) ??
         (controller.active?.apiPath === apiPath ? controller.active : undefined);
-      shareDialog.openShareDialog(apiPath, title, entry ? entry.kind === "folder" : true);
+      openShareDialog(apiPath, title, entry ? entry.kind === "folder" : true);
       onOpenShare?.(apiPath);
     },
-    [controller.active, controller.files, onOpenShare, shareDialog],
+    [controller.active, controller.files, onOpenShare, openShareDialog],
   );
 
   const {

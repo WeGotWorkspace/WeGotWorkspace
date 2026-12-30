@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useStableHandler } from "@/hooks/use-stable-handler";
+import { useStableHandler } from "@/lib/use-stable-items";
 import type { DriveFile } from "@/lib/files/drive-models";
 import {
   type FolderDropZoneProps,

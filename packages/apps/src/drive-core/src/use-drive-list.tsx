@@ -109,8 +109,11 @@ export function useDriveList({ shell, onOpenDocsFile }: UseDriveListArgs) {
   }, [viewResetKey]);
 
   // Shared with me and Starred list items that are not in the current folder.
-  const fileById = (id: string) =>
-    [...(liveSearchResults ?? []), ...files, ...visibleItems].find((f) => f.id === id) ?? null;
+  const fileById = useCallback(
+    (id: string) =>
+      [...(liveSearchResults ?? []), ...files, ...visibleItems].find((f) => f.id === id) ?? null,
+    [files, liveSearchResults, visibleItems],
+  );
 
   const active = activeId ? fileById(activeId) : null;
 
