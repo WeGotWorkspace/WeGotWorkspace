@@ -1,4 +1,4 @@
-import * as Y from "yjs";
+import type * as Y from "yjs";
 import type {
   DeleteRange,
   DocState,
@@ -25,18 +25,20 @@ export function serverBaseOf(store: ServerBaseStore, ydoc: Y.Doc): DocState | nu
   const inputs = store.facts.get(ydoc);
   store.facts.delete(ydoc);
   if (!inputs) return current;
-  const base = foldServerBase(current, inputs);
+  const base = foldServerBase(store, current, inputs);
   if (base) resolved.set(ydoc, base);
   return base;
 }
 
 /** The server holds `known`, learned without a read (a peer's save carried this state). */
 export function noteServerHolds(ydoc: Y.Doc, known: DocState): void {
-  resolved.set(ydoc, foldServerBase(resolved.get(ydoc) ?? null, { snapshot: known }) ?? known);
+  const current = resolved.get(ydoc);
+  resolved.set(ydoc, current ? unionSnapshots(current, known) : known);
 }
 
 /** `current` raised by `inputs`; null while nothing is known. */
-export function foldServerBase(
+function foldServerBase(
+  store: ServerBaseStore,
   current: DocState | null,
   inputs: ServerBaseInputs,
 ): DocState | null {
@@ -44,10 +46,10 @@ export function foldServerBase(
   const raise = (next: DocState) => {
     base = base ? unionSnapshots(base, next) : next;
   };
-  if (inputs.seed) raise(seedSnapshot(inputs.seed));
+  if (inputs.seed) raise(store.stateOfSeed(inputs.seed));
   if (inputs.read) {
     try {
-      raise(snapshotOfUpdate(inputs.read));
+      raise(store.stateOfUpdate(inputs.read));
     } catch {
       // Not a v1 update this client can read: the base stays as it was.
     }
@@ -110,21 +112,6 @@ export function snapshotTag(snapshot: DocState): string {
     .filter((entry) => !entry.endsWith(":"));
   const bytes = new TextEncoder().encode(`${vector}|${deletes}`);
   return `${bytes.length.toString(36)}.${fnv1a(bytes, 2166136261)}.${fnv1a(bytes, 3735928559)}`;
-}
-
-function seedSnapshot(seed: (target: Y.Doc) => void): DocState {
-  const temp = new Y.Doc();
-  try {
-    seed(temp);
-    return snapshotOfUpdate(Y.encodeStateAsUpdate(temp));
-  } finally {
-    temp.destroy();
-  }
-}
-
-function snapshotOfUpdate(update: Uint8Array): DocState {
-  const sv = Y.decodeStateVector(Y.encodeStateVectorFromUpdate(update));
-  return { sv, ds: Y.decodeUpdate(update).ds.clients };
 }
 
 function unionSnapshots(a: DocState, b: DocState): DocState {

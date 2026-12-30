@@ -68,7 +68,7 @@ export function useDocsCollabOrphanSave({
           persistToServer,
           scheduleSave,
           store: serverBaseStore,
-          isRemoteUpdate: (origin) => isRemoteUpdateOrigin(origin, refs.persistenceRef.current),
+          isRemoteUpdate: isRemoteUpdateOrigin,
           online: getConnectivitySnapshot,
         });
       },

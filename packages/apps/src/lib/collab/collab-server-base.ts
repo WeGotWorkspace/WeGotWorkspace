@@ -31,6 +31,23 @@ export function docStateOf(ydoc: Y.Doc): DocState {
   };
 }
 
+/** The state an update holds. Throws on an update this client cannot read. */
+function docStateOfUpdate(update: Uint8Array): DocState {
+  const sv = Y.decodeStateVector(Y.encodeStateVectorFromUpdate(update));
+  return { sv, ds: Y.decodeUpdate(update).ds.clients };
+}
+
+/** The state `seed` writes into an empty doc. */
+function docStateOfSeed(seed: (target: Y.Doc) => void): DocState {
+  const temp = new Y.Doc();
+  try {
+    seed(temp);
+    return docStateOf(temp);
+  } finally {
+    temp.destroy();
+  }
+}
+
 export type ServerBaseInputs = {
   /** A snapshot read from the server: its full stored state as one update. */
   read?: Uint8Array;
@@ -49,7 +66,10 @@ export type ServerBaseInputs = {
 export const serverBaseStore = {
   facts: new WeakMap<Y.Doc, ServerBaseInputs>(),
   watchers: new WeakMap<Y.Doc, (input: ServerBaseInputs) => void>(),
+  // The Yjs reads the watch needs, handed over so its lazy chunk imports nothing.
   stateOf: docStateOf,
+  stateOfUpdate: docStateOfUpdate,
+  stateOfSeed: docStateOfSeed,
 };
 
 export type ServerBaseStore = typeof serverBaseStore;

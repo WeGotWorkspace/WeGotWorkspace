@@ -50,7 +50,10 @@ export type OrphanSaveWatch = {
   /** The facts `collab-server-base` recorded about what the server holds. */
   store: ServerBaseStore;
   /** Whether a doc update came from a peer or storage rather than this tab's typing. */
-  isRemoteUpdate: (origin: unknown) => boolean;
+  isRemoteUpdate: (
+    origin: unknown,
+    persistence: DocsCollabSessionRefs["persistenceRef"]["current"],
+  ) => boolean;
   /** Whether the browser is online. */
   online: () => boolean;
 };
@@ -116,7 +119,7 @@ export function watchOrphanSaves({
   }
 
   const onUpdate = (_update: Uint8Array, origin: unknown) => {
-    if (isRemoteUpdate(origin)) arm();
+    if (isRemoteUpdate(origin, refs.persistenceRef.current)) arm();
   };
   // A peer that left can no longer save what it typed.
   const onAwarenessChange = ({
