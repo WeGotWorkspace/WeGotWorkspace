@@ -92,6 +92,8 @@ type BlockEntry = {
   texts: Map<number, string | null>;
 };
 
+type BlockContext = Pick<BlockEntry, "closedBefore" | "atBlockStartBefore" | "tail" | "run">;
+
 type SerializerContext = {
   State: StateClass;
   options: Record<string, unknown>;
@@ -269,8 +271,6 @@ function trimmedLeftovers(entries: readonly BlockEntry[]): number[] {
   });
   return trimmed;
 }
-
-type BlockContext = Pick<BlockEntry, "closedBefore" | "atBlockStartBefore" | "tail" | "run">;
 
 /** The cached entry when it was rendered in the same context, else a new render. */
 function entryFor(
