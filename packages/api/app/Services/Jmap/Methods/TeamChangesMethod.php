@@ -12,9 +12,12 @@ use App\Services\Teams\TeamObjects;
 
 /**
  * Team/changes (#3227): diffs the per-Team digests the state carries. A Team the caller joined
- * is `created`, one whose name, members or roles changed is `updated`, one they left or that was
- * deleted is `destroyed`. A Team deleted outside the state's reach (its principal is gone, so
- * its id cannot be named) answers `cannotCalculateChanges`: the client reads `Team/get` again.
+ * is `created`, one whose name, members or roles changed is `updated`. A Team in the state that
+ * is no longer in the account is `destroyed` only when the caller may still read it (a Team
+ * admin or organization admin outside it). Any other id answers `cannotCalculateChanges`, and
+ * the client reads `Team/get` again: the state comes from the client and is not signed, so an
+ * id the caller cannot read now (one they left, a deleted Team, or a foreign Team's principal
+ * id typed into the state) is never turned into a slug.
  */
 final class TeamChangesMethod implements JmapMethodInterface
 {
@@ -58,8 +61,9 @@ final class TeamChangesMethod implements JmapMethodInterface
 
         $gone = array_values(array_map(strval(...), array_diff(array_keys($since), array_keys($current))));
         $goneSlugs = $this->teams->slugsOfPrincipalIds($gone);
-        if (count($goneSlugs) !== count($gone)) {
-            throw new JmapMethodException('cannotCalculateChanges', 'A Team in this state no longer exists; read Team/get again.');
+        if (count($goneSlugs) !== count($gone)
+            || count($this->teams->read($username, array_map(strval(...), array_values($goneSlugs)))) !== count($goneSlugs)) {
+            throw new JmapMethodException('cannotCalculateChanges', 'A Team in this state is no longer readable; read Team/get again.');
         }
 
         return [

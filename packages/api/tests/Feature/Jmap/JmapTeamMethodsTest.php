@@ -73,12 +73,20 @@ final class JmapTeamMethodsTest extends WgwDatabaseTestCase
         Principal::query()->where('uri', 'principals/bob')->update(['displayname' => 'Robert']);
         $this->assertSame(['created' => [], 'updated' => ['t1'], 'destroyed' => []], $this->changes('dave', $afterRole));
 
-        // Leaving T2 and joining a new Team.
+        // Joining a new Team, then leaving T2: dave cannot read T2 any more, so its slug is
+        // not named from his state; he reads Team/get again.
         $beforeMoves = $this->state('dave');
-        app(GroupDirectoryService::class)->setMembership('principals/groups/t2', 'dave', false);
         $t3 = $this->seedWgwGroup('principals/groups/t3', 'T3');
         $this->addPrincipalToGroup($t3, Principal::forUsername('dave'));
-        $this->assertSame(['created' => ['t3'], 'updated' => [], 'destroyed' => ['t2']], $this->changes('dave', $beforeMoves));
+        $this->assertSame(['created' => ['t3'], 'updated' => [], 'destroyed' => []], $this->changes('dave', $beforeMoves));
+        app(GroupDirectoryService::class)->setMembership('principals/groups/t2', 'dave', false);
+        $this->assertSame('cannotCalculateChanges', $this->changesError('dave', $beforeMoves));
+
+        // The organization admin leaves T3 but still reads it by id, so it is `destroyed`.
+        $this->addPrincipalToGroup($t3, Principal::forUsername('alice'));
+        $aliceBefore = $this->state('alice');
+        app(GroupDirectoryService::class)->setMembership('principals/groups/t3', 'alice', false);
+        $this->assertSame(['created' => [], 'updated' => [], 'destroyed' => ['t3']], $this->changes('alice', $aliceBefore));
 
         // erin's state did not move for any of it: she is in none of these Teams.
         $this->assertSame('0:', $this->state('erin'));
@@ -92,6 +100,17 @@ final class JmapTeamMethodsTest extends WgwDatabaseTestCase
         $this->assertSame('cannotCalculateChanges', $this->changesError('dave', $start));
         $this->assertSame('cannotCalculateChanges', $this->changesError('dave', 'not-a-state'));
         $this->assertSame(['t1'], array_column($this->teamsJmap('dave', [['Team/get', ['ids' => null], 'c0']])->json('methodResponses.0.1.list'), 'id'));
+    }
+
+    public function test_a_member_cannot_learn_a_foreign_teams_slug_from_a_made_up_state(): void
+    {
+        $secret = $this->seedWgwGroup('principals/groups/secret-merger', 'Secret merger');
+        $this->addPrincipalToGroup($secret, Principal::forUsername('bob'));
+        $id = (int) Principal::query()->where('uri', 'principals/groups/secret-merger')->value('id');
+
+        $response = $this->teamsJmap('erin', [['Team/changes', ['sinceState' => '1:'.$id.':1'], 'c0']]);
+        $this->assertSame('cannotCalculateChanges', $response->json('methodResponses.0.1.type'));
+        $this->assertStringNotContainsString('secret-merger', (string) $response->getContent());
     }
 
     public function test_the_push_state_is_the_get_state_and_set_honours_if_in_state(): void
