@@ -1,0 +1,76 @@
+{
+ "label": "live-none",
+ "pages": 1000,
+ "open": {
+  "editableMs": 1731,
+  "pagesDoneMs": 1731,
+  "pages": 0
+ },
+ "live": {
+  "blocks": 7471,
+  "fullMeasureMs": 59,
+  "fullPlaceMs": 2.5,
+  "pageCount": 1359,
+  "breaks": 1358
+ },
+ "bursts": [
+  {
+   "rate": 1,
+   "n": 20,
+   "p50": 57.8,
+   "p95": 192.5,
+   "max": 192.5,
+   "perKeyMs": {
+    "task": 77.6,
+    "script": 38.1,
+    "style": 1.2,
+    "layout": 2.8
+   },
+   "perKey": {
+    "layouts": 1.4,
+    "styles": 3.3
+   },
+   "flow": {
+    "edits": 20,
+    "handlerP50": 0.4,
+    "handlerP95": 0.7,
+    "measureP50": 0.4,
+    "reflowP50": 0,
+    "reflowMax": 0.1,
+    "visitedP50": 1,
+    "visitedMax": 16,
+    "pagesTouchedP50": 1,
+    "pagesTouchedMax": 4
+   }
+  },
+  {
+   "rate": 4,
+   "n": 20,
+   "p50": 287.2,
+   "p95": 1358.1,
+   "max": 1358.1,
+   "perKeyMs": {
+    "task": 439.6,
+    "script": 231,
+    "style": 3.9,
+    "layout": 12.1
+   },
+   "perKey": {
+    "layouts": 1.2,
+    "styles": 3
+   },
+   "flow": {
+    "edits": 20,
+    "handlerP50": 1.8,
+    "handlerP95": 2.8,
+    "measureP50": 1.7,
+    "reflowP50": 0,
+    "reflowMax": 0.8,
+    "visitedP50": 1,
+    "visitedMax": 1,
+    "pagesTouchedP50": 1,
+    "pagesTouchedMax": 1
+   }
+  }
+ ]
+}

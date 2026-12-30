@@ -1,0 +1,209 @@
+{
+ "blocks": 258,
+ "refPageCount": 181,
+ "simPageCount": 181,
+ "diff": 0,
+ "firstDiffs": [],
+ "stats": {
+  "lines": 3757,
+  "boxes": 570
+ },
+ "geometry": {
+  "period": 1148.515625,
+  "bandH": 218,
+  "firstBandTop": 1026.515625,
+  "contentH": 930.515625,
+  "scale": 1
+ },
+ "render": {
+  "driftInfo": {
+   "first": {
+    "i": 19,
+    "d": 16,
+    "tag": "P",
+    "simTop": 15026.7,
+    "page": [
+     13,
+     13
+    ]
+   },
+   "at4600": null,
+   "at4617": null,
+   "max": 2026.14,
+   "samples": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  "spacers": 167,
+  "fallbacks": 0,
+  "lineSpacers": 107,
+  "findMs": 10,
+  "writeAndLayoutMs": 29,
+  "diff": 150,
+  "firstDiffs": [
+   {
+    "i": 36,
+    "ref": [
+     27,
+     27
+    ],
+    "got": [
+     27,
+     28
+    ],
+    "tag": "DIV",
+    "text": ""
+   },
+   {
+    "i": 38,
+    "ref": [
+     28,
+     28
+    ],
+    "got": [
+     28,
+     29
+    ],
+    "tag": "DIV",
+    "text": ""
+   },
+   {
+    "i": 39,
+    "ref": [
+     29,
+     29
+    ],
+    "got": [
+     29,
+     30
+    ],
+    "tag": "DIV",
+    "text": ""
+   },
+   {
+    "i": 48,
+    "ref": [
+     38,
+     40
+    ],
+    "got": [
+     38,
+     41
+    ],
+    "tag": "BLOCKQUOTE",
+    "text": "harbour lantern winter quiet s"
+   },
+   {
+    "i": 49,
+    "ref": [
+     40,
+     43
+    ],
+    "got": [
+     41,
+     43
+    ],
+    "tag": "PRE",
+    "text": "line 0 harbour lantern winter "
+   },
+   {
+    "i": 65,
+    "ref": [
+     43,
+     43
+    ],
+    "got": [
+     43,
+     44
+    ],
+    "tag": "P",
+    "text": ""
+   },
+   {
+    "i": 66,
+    "ref": [
+     43,
+     43
+    ],
+    "got": [
+     44,
+     44
+    ],
+    "tag": "P",
+    "text": ""
+   },
+   {
+    "i": 67,
+    "ref": [
+     43,
+     43
+    ],
+    "got": [
+     44,
+     44
+    ],
+    "tag": "P",
+    "text": ""
+   }
+  ]
+ },
+ "measureMs": 10,
+ "computeMs": 0.6,
+ "incFromMidMs": 0.3,
+ "realignBlocksAfter": 37,
+ "remeasureOneMs": 0.1,
+ "oneAtoms": 1,
+ "byTag": {
+  "H2": {
+   "n": 6,
+   "split": 0,
+   "dataDiff": 0
+  },
+  "P": {
+   "n": 192,
+   "split": 12,
+   "dataDiff": 0
+  },
+  "UL": {
+   "n": 6,
+   "split": 6,
+   "dataDiff": 0
+  },
+  "OL": {
+   "n": 6,
+   "split": 6,
+   "dataDiff": 0
+  },
+  "BLOCKQUOTE": {
+   "n": 6,
+   "split": 6,
+   "dataDiff": 0
+  },
+  "PRE": {
+   "n": 6,
+   "split": 6,
+   "dataDiff": 0
+  },
+  "DIV": {
+   "n": 12,
+   "split": 12,
+   "dataDiff": 0
+  },
+  "DIV:page-break": {
+   "n": 18,
+   "split": 0,
+   "dataDiff": 0
+  },
+  "H3": {
+   "n": 6,
+   "split": 0,
+   "dataDiff": 0
+  }
+ }
+}

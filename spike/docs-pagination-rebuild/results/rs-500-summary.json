@@ -1,0 +1,57 @@
+{
+ "blocks": 3711,
+ "refPageCount": 720,
+ "simPageCount": 720,
+ "diff": 0,
+ "firstDiffs": [],
+ "stats": {
+  "lines": 22552,
+  "boxes": 300
+ },
+ "geometry": {
+  "period": 1148.515625,
+  "bandH": 218,
+  "firstBandTop": 1026.515625,
+  "contentH": 930.515625,
+  "scale": 1
+ },
+ "render": {
+  "driftInfo": {
+   "first": {
+    "i": 263,
+    "d": 16,
+    "tag": "P",
+    "simTop": 58923.55,
+    "page": [
+     51,
+     51
+    ]
+   },
+   "at4600": null,
+   "at4617": null,
+   "max": 84.06,
+   "samples": [
+    16,
+    33,
+    54,
+    81,
+    null,
+    null,
+    null
+   ]
+  },
+  "spacers": 719,
+  "fallbacks": 0,
+  "lineSpacers": 702,
+  "findMs": 9,
+  "writeAndLayoutMs": 50,
+  "diff": 0,
+  "firstDiffs": []
+ },
+ "measureMs": 49,
+ "computeMs": 1.6,
+ "incFromMidMs": 0.8,
+ "realignBlocksAfter": 185,
+ "remeasureOneMs": 0.1,
+ "oneAtoms": 10
+}

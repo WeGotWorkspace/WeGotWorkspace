@@ -1,0 +1,292 @@
+{
+ "label": "base",
+ "pages": 1000,
+ "open": {
+  "editableMs": 13392,
+  "pagesDoneMs": 14999,
+  "pages": 1441
+ },
+ "bursts": [
+  {
+   "rate": 1,
+   "n": 20,
+   "p50": 77.2,
+   "p95": 248.3,
+   "max": 248.3,
+   "perKeyMs": {
+    "task": 103.9,
+    "script": 58.7,
+    "style": 1.3,
+    "layout": 3.1
+   },
+   "perKey": {
+    "layouts": 1.3,
+    "styles": 3.3
+   }
+  },
+  {
+   "rate": 4,
+   "n": 20,
+   "p50": 726.2,
+   "p95": 1726.1,
+   "max": 1726.1,
+   "perKeyMs": {
+    "task": 602.8,
+    "script": 310.7,
+    "style": 3.9,
+    "layout": 16.4
+   },
+   "perKey": {
+    "layouts": 1.2,
+    "styles": 2.8
+   },
+   "cpu": {
+    "busyMs": 12606,
+    "bySource": [
+     [
+      "(program)",
+      2948
+     ],
+     [
+      "(native)",
+      2600
+     ],
+     [
+      "npm:prosemirror-model",
+      1473
+     ],
+     [
+      "npm:@tiptap/y-tiptap",
+      956
+     ],
+     [
+      "npm:prosemirror-view",
+      797
+     ],
+     [
+      "npm:react-dom",
+      782
+     ],
+     [
+      "npm:yjs",
+      578
+     ],
+     [
+      "text-editor-core/src/text-editor-markdown-blocks.ts",
+      424
+     ],
+     [
+      "npm:lib0",
+      369
+     ],
+     [
+      "npm:@tiptap/core",
+      259
+     ],
+     [
+      "(garbage collector)",
+      229
+     ],
+     [
+      "npm:tiptap-markdown",
+      182
+     ],
+     [
+      "npm:prosemirror-markdown",
+      93
+     ],
+     [
+      "npm:tiptap-pagination-plus",
+      90
+     ],
+     [
+      "lib/collab/docs-collab-utils.ts",
+      80
+     ],
+     [
+      "npm:tiptap-track-changes",
+      53
+     ],
+     [
+      "text-editor-core/src/text-editor-image-node-view.ts",
+      51
+     ],
+     [
+      "docs-core/src/docs-text-stats.ts",
+      37
+     ],
+     [
+      "lib/api/wgw/jwt-exp.ts",
+      32
+     ],
+     [
+      "npm:dexie",
+      32
+     ],
+     [
+      "text-editor-core/docs-collab/docs-collab-save-body.ts",
+      31
+     ],
+     [
+      "lib/use-stable-items.ts",
+      28
+     ],
+     [
+      "npm:prosemirror-tables",
+      26
+     ],
+     [
+      "text-editor-core/src/text-editor-page-break-fill.ts",
+      25
+     ],
+     [
+      "npm:markdown-it",
+      25
+     ],
+     [
+      "docs-core/src/collab/docs-collab-review/docs-collab-review-markers.tsx",
+      24
+     ],
+     [
+      "npm:react",
+      23
+     ],
+     [
+      "npm:prosemirror-state",
+      23
+     ],
+     [
+      "text-editor-core/src/text-editor-page-columns.ts",
+      22
+     ],
+     [
+      "npm:@tiptap/extension-table",
+      22
+     ]
+    ],
+    "byFunction": [
+     [
+      "(program) @ (program)",
+      2948
+     ],
+     [
+      "getBoundingClientRect @ (native)",
+      995
+     ],
+     [
+      "nodesBetween @ npm:prosemirror-model",
+      579
+     ],
+     [
+      "Qn @ npm:@tiptap/y-tiptap",
+      523
+     ],
+     [
+      "tQ @ npm:react-dom",
+      496
+     ],
+     [
+      "querySelectorAll @ (native)",
+      430
+     ],
+     [
+      "fetch @ (native)",
+      404
+     ],
+     [
+      "descAt @ npm:prosemirror-view",
+      286
+     ],
+     [
+      "sameMarkup @ npm:prosemirror-model",
+      265
+     ],
+     [
+      "xo @ text-editor-core/src/text-editor-markdown-blocks.ts",
+      237
+     ],
+     [
+      "(garbage collector) @ (garbage collector)",
+      229
+     ],
+     [
+      "Nb @ npm:prosemirror-model",
+      177
+     ],
+     [
+      "WC @ npm:@tiptap/y-tiptap",
+      177
+     ],
+     [
+      "encodeInto @ (native)",
+      169
+     ],
+     [
+      "decode @ (native)",
+      141
+     ],
+     [
+      "Mr @ npm:lib0",
+      129
+     ],
+     [
+      "(anon) @ npm:@tiptap/core",
+      125
+     ],
+     [
+      "A @ npm:lib0",
+      119
+     ],
+     [
+      "serialize @ npm:tiptap-markdown",
+      116
+     ],
+     [
+      "ni @ npm:prosemirror-model",
+      107
+     ],
+     [
+      "eq @ npm:prosemirror-model",
+      95
+     ],
+     [
+      "pl @ npm:@tiptap/y-tiptap",
+      93
+     ],
+     [
+      "(anon) @ npm:yjs",
+      86
+     ],
+     [
+      "getMissing @ npm:yjs",
+      86
+     ],
+     [
+      "lQ @ npm:react-dom",
+      85
+     ],
+     [
+      "insertBefore @ (native)",
+      85
+     ],
+     [
+      "wo @ text-editor-core/src/text-editor-markdown-blocks.ts",
+      81
+     ],
+     [
+      "si @ npm:@tiptap/y-tiptap",
+      80
+     ],
+     [
+      "M @ lib/collab/docs-collab-utils.ts",
+      80
+     ],
+     [
+      "integrate @ npm:yjs",
+      73
+     ]
+    ]
+   }
+  }
+ ]
+}
