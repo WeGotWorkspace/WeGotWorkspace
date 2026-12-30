@@ -37,7 +37,7 @@ vi.mock("@/lib/offline/notes/notes-hybrid-operations", () => ({
 }));
 
 vi.mock("@/lib/offline/notes/notes-inbound-sync", () => ({
-  syncNotesInboundFromRest: async () => ({ changed: false, usedFullResync: false }),
+  syncNotesInbound: async () => ({ changed: false, usedFullResync: false }),
 }));
 
 vi.mock("@/lib/offline/notes/notes-bootstrap-sync", () => ({

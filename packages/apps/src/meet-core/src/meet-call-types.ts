@@ -11,5 +11,10 @@ export type MeetRemotePeer = {
   /** Inbound RTP heuristics; null until a few polls after the peer is connected. */
   remoteMedia: { camera: boolean; mic: boolean } | null;
   /** Mic/camera intent from peer (control chat); null until the peer announces. */
-  disclosedMedia: { camera: boolean; mic: boolean; screen?: boolean } | null;
+  disclosedMedia: {
+    camera: boolean;
+    mic: boolean;
+    screen?: boolean;
+    screenPaused?: boolean;
+  } | null;
 };

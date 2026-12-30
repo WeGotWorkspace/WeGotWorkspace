@@ -29,8 +29,8 @@ final class ProjectAccessTest extends WgwDatabaseTestCase
         $id = (string) $this->createProject('bob', 't1', 'Launch')['id'];
 
         $calls = [
-            'show' => fn (string $project): TestResponse => $this->getJson('/api/v1/projects/'.$project),
-            'patch' => fn (string $project): TestResponse => $this->patchJson('/api/v1/projects/'.$project, ['name' => 'Taken over']),
+            'show' => fn (string $project): TestResponse => $this->projects()->show($project),
+            'patch' => fn (string $project): TestResponse => $this->projects()->patch($project, ['name' => 'Taken over']),
         ];
         // carol: team admin of another Team. alice: organization admin outside T1. erin: in no Team.
         foreach (['carol', 'alice', 'erin'] as $caller) {
@@ -46,7 +46,7 @@ final class ProjectAccessTest extends WgwDatabaseTestCase
             $this->assertNotContains('t1', $teams, "{$caller} lists no Project of T1.");
         }
 
-        $this->asUser('bob')->getJson('/api/v1/projects/'.$id)->assertOk()->assertJsonPath('name', 'Launch');
+        $this->asUser('bob')->projects()->show($id)->assertOk()->assertJsonPath('name', 'Launch');
     }
 
     public function test_member_reads_and_only_the_team_admin_writes(): void
@@ -59,10 +59,10 @@ final class ProjectAccessTest extends WgwDatabaseTestCase
         $this->assertFalse($list[1]['mayManage']);
         $this->assertTrue($this->listProjects('bob')->json('list.1.mayManage'));
 
-        $this->asUser('dave')->postJson('/api/v1/projects', ['teamSlug' => 't1', 'name' => 'Mine'])
+        $this->asUser('dave')->projects()->create(['teamSlug' => 't1', 'name' => 'Mine'])
             ->assertForbidden()
             ->assertJsonPath('code', 'team_admin_only');
-        $this->asUser('dave')->patchJson('/api/v1/projects/'.$id, ['name' => 'Mine'])
+        $this->asUser('dave')->projects()->patch($id, ['name' => 'Mine'])
             ->assertForbidden()
             ->assertJsonPath('code', 'team_admin_only');
 
@@ -78,20 +78,21 @@ final class ProjectAccessTest extends WgwDatabaseTestCase
         $after = $this->listProjects('dave')->assertOk()->json('state');
         $this->assertNotSame($before, $after, 'A new Project moves the state.');
 
-        $this->assertArrayNotHasKey('state', $this->listProjects('dave', true)->assertOk()->json());
+        // Over JMAP the archived list names the same state: both are pages of one Project type.
+        $this->assertSame($after, $this->listProjects('dave', true)->assertOk()->json('state'));
     }
 
     public function test_create_needs_membership_of_the_team(): void
     {
-        $unknown = $this->asUser('bob')->postJson('/api/v1/projects', ['teamSlug' => 'nope', 'name' => 'X'])->assertNotFound();
+        $unknown = $this->asUser('bob')->projects()->create(['teamSlug' => 'nope', 'name' => 'X'])->assertNotFound();
 
         // bob is team admin of T1 only; alice is organization admin but in no Team.
         foreach ([['bob', 't2'], ['alice', 't1'], ['erin', 't1']] as [$caller, $team]) {
-            $refused = $this->asUser($caller)->postJson('/api/v1/projects', ['teamSlug' => $team, 'name' => 'X'])->assertNotFound();
+            $refused = $this->asUser($caller)->projects()->create(['teamSlug' => $team, 'name' => 'X'])->assertNotFound();
             $this->assertSame($unknown->json(), $refused->json(), "{$caller} on {$team}");
         }
 
-        $this->asUser('bob')->postJson('/api/v1/projects', ['name' => 'X'])
+        $this->asUser('bob')->projects()->create(['name' => 'X'])
             ->assertStatus(400)
             ->assertJsonPath('code', 'invalidProperties');
     }

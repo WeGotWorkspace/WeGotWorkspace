@@ -1,6 +1,7 @@
 import { expect, test } from "./helpers/live-test";
 import { api } from "./helpers/live-matrix";
 import { collaboratorWorld, ok, openGuest } from "./helpers/project-collaborators";
+import { removeCollaborator } from "./helpers/projects-jmap";
 
 /**
  * A collaborator's offline copy (#2841): the Project's calendar and a note are cached, an offline
@@ -79,7 +80,7 @@ test("a collaborator reads the Project offline, and removal wipes the copy", asy
     await context.setOffline(false);
 
     // The lead removes the collaborator: within a poll round the device copy is gone.
-    await ok(api(lead, "DELETE", `/projects/${project.id}/collaborators/${guest}`));
+    await ok(removeCollaborator(lead, project.id, guest));
     await expect.poll(databases, { timeout: 120_000, intervals: [3_000] }).toHaveLength(0);
 
     // Offline, nothing of the Project is left to show.

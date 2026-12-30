@@ -316,6 +316,49 @@ describe("Meet call screen-share layout", () => {
     expect(thumbnail?.querySelector(".meet-peer-tile__fill")).not.toBeNull();
   });
 
+  it("a paused share says why on the presenter's tile (#2938)", () => {
+    const [presenter, ...others] = STORY_MEET_PEERS;
+    const controller = createMeetStoryController(createRef<HTMLVideoElement>(), {
+      peers: [
+        {
+          ...presenter!,
+          stream: mediaStream(),
+          disclosedMedia: { camera: false, mic: true, screen: true, screenPaused: true },
+        },
+        ...others,
+      ],
+      videoOn: false,
+      displayName: "Demo User",
+    });
+    const { container } = render(
+      <TooltipProvider>
+        <MeetCallExpanded
+          monitorSpeech={false}
+          controller={controller}
+          displayName="Demo User"
+          hasSignedInIdentity
+          participantCount={STORY_MEET_PEERS.length + 1}
+          callExitLabel={meetLabels.leave}
+          callExitTitle={meetLabels.leave}
+          callExitDescription={meetLabels.leave}
+          cameras={STORY_MEET_DEVICES}
+          microphones={STORY_MEET_MICROPHONES}
+          speakers={STORY_MEET_SPEAKERS}
+          activeCamera={STORY_MEET_DEVICES[0]!.id}
+          activeMic={STORY_MEET_MICROPHONES[0]!.id}
+          activeSpeaker={STORY_MEET_SPEAKERS[0]!.id}
+          onSpeakerChange={() => undefined}
+          onCopyLink={() => undefined}
+          onToastInfo={() => undefined}
+          onToastError={() => undefined}
+        />
+      </TooltipProvider>,
+    );
+    const featured = container.querySelector(".meet-call-stage__share-main");
+    expect(featured?.textContent).toContain(meetLabels.sharePausedForViewers(presenter!.name));
+    expect(featured?.querySelector(".meet-peer-tile__fill")).not.toBeNull();
+  });
+
   it("hides the control dock while waiting for admission", () => {
     const controller = createMeetStoryController(createRef<HTMLVideoElement>(), {
       waitingForAdmission: true,
