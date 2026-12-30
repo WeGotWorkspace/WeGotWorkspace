@@ -1,9 +1,10 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { registerBuiltinSettings } from "@/settings-core/src/register-builtin-settings";
 import {
   getSettingsPanel,
   panelForApp,
   panelsForNav,
+  preloadSettingsPanel,
   registerPanel,
   registerSlice,
   resetSettingsRegistryForTests,
@@ -17,6 +18,26 @@ describe("settings-registry", () => {
 
   afterEach(() => {
     resetSettingsRegistryForTests();
+  });
+
+  it("preloads every slice of a panel, and only that panel's", async () => {
+    const calendar = vi.fn(() => Promise.resolve());
+    const shared = vi.fn(() => Promise.reject(new Error("chunk gone")));
+    const tasks = vi.fn(() => Promise.resolve());
+    registerSlice({ id: "a", panelIds: ["calendar"], render: () => null, preload: calendar });
+    registerSlice({
+      id: "b",
+      panelIds: ["calendar", "tasks"],
+      render: () => null,
+      preload: shared,
+    });
+    registerSlice({ id: "c", panelIds: ["tasks"], render: () => null, preload: tasks });
+    registerSlice({ id: "d", panelIds: ["calendar"], render: () => null });
+    // A failed chunk does not reject: the panel shows that when it renders.
+    await expect(preloadSettingsPanel("calendar")).resolves.toBeUndefined();
+    expect(calendar).toHaveBeenCalledTimes(1);
+    expect(shared).toHaveBeenCalledTimes(1);
+    expect(tasks).not.toHaveBeenCalled();
   });
 
   it("hides a panel when zero slices are reachable", () => {

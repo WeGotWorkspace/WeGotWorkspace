@@ -2968,6 +2968,12 @@ exports[`workspace label snapshot > resolved labels match the snapshot: meet 1`]
 }
 `;
 
+exports[`workspace label snapshot > resolved labels match the snapshot: meetSharePause 1`] = `
+{
+  "why": "Phones, iPhone in particular, stop or slow down screen sharing in the background. It continues when you come back to the call.",
+}
+`;
+
 exports[`workspace label snapshot > resolved labels match the snapshot: notes 1`] = `
 {
   "accessLostMessage": "You no longer have access to this note. Unsaved edits were not stored.",
