@@ -5,7 +5,7 @@ import { setCollabLogSavesForTests } from "@/lib/collab/collab-log-io";
 import * as Y from "yjs";
 import { docsLabels } from "@/docs-core/src/docs-labels";
 import { setDocsSyncConflictListener } from "@/lib/offline/docs/docs-sync-conflicts";
-import { decodeFramedPayload } from "@/lib/wire/framed-payload";
+import { decodeFramedPayload } from "@/lib/wire/framed-payload-decode";
 import {
   getConnectivitySnapshot,
   resetConnectivityHubForTests,

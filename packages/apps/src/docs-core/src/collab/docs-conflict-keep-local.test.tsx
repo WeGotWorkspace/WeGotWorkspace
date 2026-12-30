@@ -6,7 +6,7 @@ import { setCollabLogSavesForTests } from "@/lib/collab/collab-log-io";
 import type { IndexeddbPersistence } from "y-indexeddb";
 import * as Y from "yjs";
 import { resetConnectivityHubForTests } from "@/lib/offline/core/browser-online";
-import { decodeFramedPayload } from "@/lib/wire/framed-payload";
+import { decodeFramedPayload } from "@/lib/wire/framed-payload-decode";
 import { resetDocsCollabBackoffForTests } from "@/text-editor-core/docs-collab/docs-collab-room-backoff";
 import { clearDocsCollabSyncState } from "@/text-editor-core/docs-collab/docs-collab-sync-registry";
 import { rememberSidecarEtag, resetSidecarEtagsForTests } from "@/lib/collab/docs-collab-etag";

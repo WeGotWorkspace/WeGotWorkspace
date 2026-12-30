@@ -6,7 +6,7 @@ import { IndexeddbPersistence } from "y-indexeddb";
 import { docsLabels } from "@/docs-core/src/docs-labels";
 import { resetConnectivityHubForTests } from "@/lib/offline/core/browser-online";
 import { DEFAULT_RTC_SETTINGS } from "@/lib/rtc/types";
-import { decodeFramedPayload } from "@/lib/wire/framed-payload";
+import { decodeFramedPayload } from "@/lib/wire/framed-payload-decode";
 import { setCollabLogSavesForTests } from "@/lib/collab/collab-log-io";
 import {
   applyContentSeedToYDoc,

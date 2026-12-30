@@ -1,17 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
-import { decodeFramedPayload, encodeFramedPayload } from "@/lib/wire/framed-payload";
+import { encodeFramedPayload } from "@/lib/wire/framed-payload";
+import { decodeFramedPayload } from "@/lib/wire/framed-payload-decode";
 import { gzipSidecar } from "./collab-sidecar-gzip";
+import { docStateOf, serverBaseStore } from "./collab-server-base";
 import {
-  COLLAB_EPOCH_HEADER,
   collabLogDocumentKey,
   collabLogPosition,
-  collabLogSavesEnabled,
   collabLogStateAsUpdate,
   collabLogUrl,
   encodeCollabFoldBody,
   parseCollabLogFrame,
   resetCollabLogPositionsForTests,
+} from "./collab-log-wire";
+import {
+  COLLAB_EPOCH_HEADER,
+  collabLogSavesEnabled,
   setCollabLogSavesForTests,
 } from "./collab-log-io";
 import { fetchYjsSnapshot, saveDocument } from "./docs-collab-server-io";
@@ -162,6 +166,23 @@ describe("a fold reproduces the document (#2446)", () => {
     const reader = new Y.Doc();
     Y.applyUpdate(reader, folded);
     sameDocument(author, reader);
+  });
+
+  it("the folded load is the server base the orphan-save watch reads (#3215)", async () => {
+    const author = new Y.Doc();
+    const fragment = author.getXmlFragment("default");
+    fragment.insert(0, [paragraph("first"), paragraph("second")]);
+    const base = Y.encodeStateAsUpdate(author);
+    const entries = recordUpdates(author);
+    fragment.insert(2, [paragraph("third")]);
+    fragment.delete(0, 1);
+
+    const folded = await collabLogStateAsUpdate(parseCollabLogFrame(loadFrame(base, entries))!);
+    const read = serverBaseStore.stateOfUpdate(folded);
+    const held = docStateOf(author);
+    expect(read.sv).toEqual(held.sv);
+    expect(read.ds).toEqual(held.ds);
+    expect(read.ds.size).toBeGreaterThan(0);
   });
 
   it("a gzipped base with no entries comes back as the bytes it holds", async () => {

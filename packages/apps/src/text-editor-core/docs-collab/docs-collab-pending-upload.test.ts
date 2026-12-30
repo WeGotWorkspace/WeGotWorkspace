@@ -15,7 +15,7 @@ import {
   setCollabRoomPendingServerSave,
 } from "@/lib/collab/docs-collab-pending-registry";
 import { PENDING_SERVER_SAVE_KEY } from "@/lib/collab/pending-server-save-key";
-import { decodeFramedPayload } from "@/lib/wire/framed-payload";
+import { decodeFramedPayload } from "@/lib/wire/framed-payload-decode";
 import { TEXT_FIELDS_BODY, TEXT_FIELDS_TITLE } from "./docs-collab-text-fields";
 import { collabDocumentFormat } from "@/lib/collab/docs-collab-utils";
 

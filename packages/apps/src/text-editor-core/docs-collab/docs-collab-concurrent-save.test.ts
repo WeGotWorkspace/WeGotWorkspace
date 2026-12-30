@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { setCollabLogSavesForTests } from "@/lib/collab/collab-log-io";
 import * as Y from "yjs";
-import { decodeFramedPayload } from "@/lib/wire/framed-payload";
+import { decodeFramedPayload } from "@/lib/wire/framed-payload-decode";
 import { loadYjsSnapshot, saveDocument } from "@/lib/collab/docs-collab-server-io";
 import {
   rememberSidecarEtag,

@@ -2,12 +2,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
 import { setDocsSyncConflictListener } from "@/lib/offline/docs/docs-sync-conflicts";
-import { decodeFramedPayload, encodeFramedPayload } from "@/lib/wire/framed-payload";
-import {
-  COLLAB_EPOCH_HEADER,
-  resetCollabLogPositionsForTests,
-  setCollabLogSavesForTests,
-} from "@/lib/collab/collab-log-io";
+import { encodeFramedPayload } from "@/lib/wire/framed-payload";
+import { decodeFramedPayload } from "@/lib/wire/framed-payload-decode";
+import { COLLAB_EPOCH_HEADER, setCollabLogSavesForTests } from "@/lib/collab/collab-log-io";
+import { resetCollabLogPositionsForTests } from "@/lib/collab/collab-log-wire";
 import { loadBootstrapInParallel } from "@/lib/collab/docs-collab-bootstrap";
 import {
   rememberSidecarEtag,
