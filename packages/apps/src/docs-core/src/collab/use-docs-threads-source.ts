@@ -61,7 +61,7 @@ function upsertThread(list: DocsFileThread[], thread: DocsFileThread): DocsFileT
 }
 
 /**
- * Most `files/threads/changes` pages one pull walks; the walk itself is the
+ * Most `ThreadEntry/queryChanges` rounds one pull walks; the walk itself is the
  * shared doorbell pull in `@/lib/live/use-push-pulled-list`.
  */
 export const DOCS_THREADS_MAX_CHANGE_PAGES = PUSH_PULLED_MAX_CHANGE_PAGES;

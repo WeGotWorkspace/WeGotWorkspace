@@ -11,7 +11,7 @@
  * path prefix (`/list/`). Free-text search is `?q=` so reload keeps results.
  */
 
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/datetime/temporal";
 import { todayISODate } from "@/calendar-core/src/calendar-event-model";
 import type { CalendarPresentation, CalendarViewId } from "@/lib/models/calendar-types";
 

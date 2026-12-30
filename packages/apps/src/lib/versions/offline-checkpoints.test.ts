@@ -16,7 +16,7 @@ import { setVersionsAccountForTests } from "./offline-checkpoint-store";
 import { syncOfflineCheckpoints, type CheckpointSyncDeps } from "./offline-checkpoint-sync";
 import {
   collabMergeCheckpointFor,
-  noteCollabHydratedText,
+  noteCollabHydratedSidecar,
   noteCollabSaved,
   noteCollabTextReady,
   noteCollabVersionRead,
@@ -25,6 +25,13 @@ import {
 import { resetOfflineCollabEditsForTests } from "./offline-checkpoint-edits";
 import { listLocalCheckpoints, readLocalCheckpointContent } from "./offline-file-history";
 import type { FileVersionCheckpointUploadRequest } from "./types";
+
+// A sidecar's text needs the editor codec; here a sidecar is its text as UTF-8.
+const textOfSidecar = vi.hoisted(() =>
+  vi.fn(async (_room: string, update: Uint8Array) => new TextDecoder().decode(update)),
+);
+vi.mock("./offline-sidecar-text", () => ({ textOfSidecar }));
+const sidecar = (text: string) => new TextEncoder().encode(text);
 
 vi.mock("@/lib/offline/core/browser-online", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/offline/core/browser-online")>()),
@@ -330,11 +337,68 @@ describe("offline checkpoints", () => {
       null,
       NODE,
     );
-    await noteCollabHydratedText(ROOM, NODE, id, "pinned\n");
+    await noteCollabHydratedSidecar(ROOM, NODE, id, sidecar("pinned\n"));
     await captureOfflineCheckpoint({ room: ROOM, nodeId: NODE, text: "pinned\nedited\n", now: T0 });
     await syncOfflineCheckpoints(server.deps());
     expect(server.requests[0]!.baseVersionId).toBe(id);
     expect(server.contents.get(server.head)).toBe("pinned\nedited\n");
+  });
+
+  it("stores a pinned file's sidecar and reads its text only when a checkpoint needs it", async () => {
+    textOfSidecar.mockClear();
+    const id = server.version("pinned\n");
+    const yjsUrl = `/api/v1/files/collaboration?path=${encodeURIComponent(ROOM)}&format=yjs`;
+    noteCollabVersionRead(yjsUrl, headers(id, await sha256Hex("pinned\n")), null, NODE);
+    await noteCollabHydratedSidecar(ROOM, NODE, id, sidecar("pinned\n"));
+    expect(textOfSidecar).not.toHaveBeenCalled();
+    const stored = await versionCheckpointBasesTable(db()).get(`latest:${ROOM}`);
+    expect(stored).toMatchObject({ baseVersionId: id, text: "", nodeId: NODE });
+    expect(stored?.sidecar).toBeInstanceOf(Uint8Array);
+
+    await captureOfflineCheckpoint({ room: ROOM, nodeId: NODE, text: "pinned\nedited\n", now: T0 });
+    await captureOfflineCheckpoint({
+      room: ROOM,
+      nodeId: NODE,
+      text: "pinned\nedited more\n",
+      now: T0 + 1_000,
+    });
+    expect(textOfSidecar).toHaveBeenCalledTimes(1);
+    const resolved = await versionCheckpointBasesTable(db()).get(`latest:${ROOM}`);
+    expect(resolved).toMatchObject({ text: "pinned\n", baseSha256: await sha256Hex("pinned\n") });
+    expect(resolved?.sidecar).toBeUndefined();
+  });
+
+  it("never reads a pinned file's sidecar when a save replaces its base first", async () => {
+    textOfSidecar.mockClear();
+    const id = server.version("pinned\n");
+    const yjsUrl = `/api/v1/files/collaboration?path=${encodeURIComponent(ROOM)}&format=yjs`;
+    noteCollabVersionRead(yjsUrl, headers(id, await sha256Hex("pinned\n")), null, NODE);
+    await noteCollabHydratedSidecar(ROOM, NODE, id, sidecar("pinned\n"));
+    const saved = server.version("saved\n");
+    noteCollabSaved({
+      url: URL_GET,
+      markdown: "saved\n",
+      body: { ok: true, versionId: saved },
+      sentMergeCheckpoint: null,
+    });
+    await settle();
+    await captureOfflineCheckpoint({ room: ROOM, nodeId: NODE, text: "saved\nmore\n", now: T0 });
+    expect(textOfSidecar).not.toHaveBeenCalled();
+    await syncOfflineCheckpoints(server.deps());
+    expect(server.contents.get(server.head)).toBe("saved\nmore\n");
+  });
+
+  it("keeps no base when a pinned file's sidecar cannot be read", async () => {
+    const id = server.version("pinned\n");
+    const yjsUrl = `/api/v1/files/collaboration?path=${encodeURIComponent(ROOM)}&format=yjs`;
+    noteCollabVersionRead(yjsUrl, headers(id, await sha256Hex("pinned\n")), null, NODE);
+    await noteCollabHydratedSidecar(ROOM, NODE, id, sidecar("pinned\n"));
+    textOfSidecar.mockRejectedValueOnce(new Error("codec chunk missing"));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(await captureOfflineCheckpoint({ room: ROOM, nodeId: NODE, text: "x\n", now: T0 })).toBe(
+      "no-base",
+    );
+    warn.mockRestore();
   });
 
   it("keeps a sidecar text off a newer read that is waiting for its own text", async () => {
@@ -343,7 +407,7 @@ describe("offline checkpoints", () => {
     const yjsUrl = `/api/v1/files/collaboration?path=${encodeURIComponent(ROOM)}&format=yjs`;
     noteCollabVersionRead(yjsUrl, headers(older, await sha256Hex("older\n")), null, NODE);
     noteCollabVersionRead(yjsUrl, headers(newer, await sha256Hex("newer\n")), null, NODE);
-    await noteCollabHydratedText(ROOM, NODE, older, "older\n");
+    await noteCollabHydratedSidecar(ROOM, NODE, older, sidecar("older\n"));
     noteCollabTextReady(ROOM, NODE, () => "newer\n");
     await settle();
     await captureOfflineCheckpoint({ room: ROOM, nodeId: NODE, text: "newer\nmore\n", now: T0 });
@@ -353,7 +417,12 @@ describe("offline checkpoints", () => {
 
   it("keeps a sidecar text from replacing an exact base a text read stored", async () => {
     await openFromServer(server, "exact\n");
-    await noteCollabHydratedText(ROOM, NODE, "01JDVOTHER0000000000000000", "codec round trip\n");
+    await noteCollabHydratedSidecar(
+      ROOM,
+      NODE,
+      "01JDVOTHER0000000000000000",
+      sidecar("codec round trip\n"),
+    );
     await captureOfflineCheckpoint({ room: ROOM, nodeId: NODE, text: "exact\nmore\n", now: T0 });
     await syncOfflineCheckpoints(server.deps());
     expect(server.contents.get(server.head)).toBe("exact\nmore\n");

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "./helpers/live-test";
 import { api, openUser } from "./helpers/live-matrix";
 import { collaboratorWorld, ok, openGuest } from "./helpers/project-collaborators";
+import { removeCollaborator } from "./helpers/projects-jmap";
 
 /**
  * Project DMs (#2841): member B and collaborator C message each other in two browser contexts,
@@ -72,7 +73,7 @@ test("a member and a collaborator message each other, and the DM closes on remov
 
     // A removes C: the DM leaves C's rail and a send answers not found.
     const dm = (await ok(api(mate, "POST", "/chat/dms", { principal: guest }))) as { id: string };
-    await ok(api(lead, "DELETE", `/projects/${project.id}/collaborators/${guest}`));
+    await ok(removeCollaborator(lead, project.id, guest));
     // The guest has no password: C's own token, read from the page, makes the calls.
     const asGuest = (method: string, path: string, body?: unknown) =>
       c.evaluate(

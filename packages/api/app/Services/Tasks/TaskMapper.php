@@ -53,15 +53,49 @@ final class TaskMapper
      */
     public function toTasks(CalendarObject $object, string $taskListUri, bool $lean = false): array
     {
-        $raw = is_string($object->calendardata) ? $object->calendardata : (string) $object->calendardata;
+        $parsed = $this->parse($object, $taskListUri);
         $calendarId = (int) $object->calendarid;
-        $parsed = $this->converter->tasksFromIcs($raw, (string) $object->uri, $taskListUri);
         $tasks = $lean
             ? $parsed
             : array_map(
                 fn (array $task): array => $this->participants->resolveTask($task, $calendarId, $this->viewer),
                 $parsed,
             );
+
+        return self::stamp($object, $tasks, $lean);
+    }
+
+    /**
+     * Every field of {@see toTasks()}, but participants as stored: nobody is
+     * looked up. For the Task/query index (#3304), which reads none of them
+     * and is the same for every viewer.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function toUnresolvedTasks(CalendarObject $object, string $taskListUri): array
+    {
+        return self::stamp($object, $this->parse($object, $taskListUri), false);
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function parse(CalendarObject $object, string $taskListUri): array
+    {
+        $raw = is_string($object->calendardata) ? $object->calendardata : (string) $object->calendardata;
+
+        return $this->converter->tasksFromIcs($raw, (string) $object->uri, $taskListUri);
+    }
+
+    /**
+     * The object's etag, and its last change as `created`/`updated` where the
+     * VTODO has none.
+     *
+     * @param  list<array<string, mixed>>  $tasks
+     * @return list<array<string, mixed>>
+     */
+    private static function stamp(CalendarObject $object, array $tasks, bool $lean): array
+    {
         $etag = OptimisticConcurrency::formatEtag(is_string($object->etag) ? $object->etag : null);
         $lastModified = (int) ($object->lastmodified ?? 0);
         if ($lastModified <= 0 && $etag === null) {
@@ -70,7 +104,7 @@ final class TaskMapper
 
         $timestamp = $lastModified > 0 ? gmdate('Y-m-d\TH:i:s\Z', $lastModified) : null;
 
-        return array_map(function (array $task) use ($timestamp, $etag, $lean): array {
+        return array_map(static function (array $task) use ($timestamp, $etag, $lean): array {
             if ($etag !== null) {
                 $task['etag'] = $etag;
             }

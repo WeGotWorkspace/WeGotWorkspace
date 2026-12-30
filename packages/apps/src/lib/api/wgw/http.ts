@@ -828,7 +828,7 @@ export function wgwSignedInUsername(): string | null {
   return typeof sub === "string" && sub.trim() ? sub : null;
 }
 
-/** JMAP `UserSettings` (as settings and me), `GET /projects` and the scheduling invitees, once per browser; see `shared-account-read.ts`. */
+/** JMAP `UserSettings` (as settings and me), Projects over JMAP and the scheduling invitees, once per browser; see `shared-account-read.ts`. */
 const accountReads = createAccountReads({
   fetch: wgwFetch,
   readJson: wgwReadJson,

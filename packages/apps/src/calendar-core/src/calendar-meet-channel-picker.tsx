@@ -13,13 +13,15 @@ import {
   calendarMeetPickerChannels,
   parseCalendarMeetHref,
   type CalendarMeetChannelOption,
+  type CalendarMeetChannelPageSource,
 } from "@/lib/meetings/calendar-meet-link";
 import type { ControlSize } from "@/ui/control-size";
 import { ColorSwatchTrigger } from "@/ui/color-swatch-trigger";
 
 export type CalendarMeetChannelPickerProps = {
   labels: CalendarUILabels;
-  listChannels?: () => Promise<CalendarMeetChannelOption[]>;
+  /** One page of channels and the total; the menu asks for the next page on demand. */
+  listChannels?: CalendarMeetChannelPageSource;
   disabled?: boolean;
   reserving?: boolean;
   /** Control height of the menu trigger. Default `md`. */
@@ -36,12 +38,21 @@ type ChannelLoadState =
   | { phase: "idle" }
   | { phase: "loading" }
   | { phase: "error" }
-  | { phase: "ready"; channels: CalendarMeetChannelOption[] };
+  | {
+      phase: "ready";
+      channels: CalendarMeetChannelOption[];
+      /** Rows the server listed so far, and in all. */
+      listed: number;
+      total: number;
+      /** `loading`: the next page is on its way; `error`: it failed (retry from the item). */
+      more: "idle" | "loading" | "error";
+    };
 
 /**
  * Meet actions on the event form: a ghost video dropdown (like the calendar dot) to
- * join, generate an ad-hoc link or pick a `#` chat channel (lazy-loaded; meeting-kind
- * collections excluded; DMs already filtered upstream).
+ * join, generate an ad-hoc link or pick a `#` chat channel (lazy-loaded one page at a
+ * time, the next page from a "more" item; meeting-kind collections excluded; DMs
+ * already filtered upstream).
  */
 export function CalendarMeetChannelPicker({
   labels,
@@ -66,11 +77,42 @@ export function CalendarMeetChannelPicker({
   const loadChannels = (): void => {
     if (!listChannels) return;
     setState({ phase: "loading" });
-    void listChannels()
-      .then((channels) =>
-        setState({ phase: "ready", channels: calendarMeetPickerChannels(channels) }),
+    void listChannels({ position: 0 })
+      .then((page) =>
+        setState({
+          phase: "ready",
+          channels: calendarMeetPickerChannels(page.channels),
+          listed: page.channels.length,
+          total: page.total,
+          more: "idle",
+        }),
       )
       .catch(() => setState({ phase: "error" }));
+  };
+
+  const loadMoreChannels = (): void => {
+    if (!listChannels || state.phase !== "ready" || state.more === "loading") return;
+    const { channels, listed } = state;
+    setState({ ...state, more: "loading" });
+    void listChannels({ position: listed })
+      .then((page) =>
+        setState({
+          phase: "ready",
+          // Offset paging: a channel added between pages shifts the next one, so a row
+          // can come twice. Keep the first copy (React keys stay unique).
+          channels: calendarMeetPickerChannels([
+            ...channels,
+            ...page.channels.filter((row) => !channels.some((known) => known.id === row.id)),
+          ]),
+          // An empty page ends the list even if the total said otherwise.
+          listed: listed + page.channels.length,
+          total: page.channels.length === 0 ? listed : page.total,
+          more: "idle",
+        }),
+      )
+      .catch(() =>
+        setState((prev) => (prev.phase === "ready" ? { ...prev, more: "error" } : prev)),
+      );
   };
 
   const handleJoin = (): void => {
@@ -137,6 +179,18 @@ export function CalendarMeetChannelPicker({
               </DropdownMenuItem>
             ))
           : null}
+        {listChannels && state.phase === "ready" && state.listed < state.total ? (
+          <DropdownMenuItem
+            disabled={state.more === "loading"}
+            onSelect={(event) => {
+              event.preventDefault();
+              loadMoreChannels();
+            }}
+          >
+            {state.more === "loading" ? <LoadingSpinner size="sm" /> : null}
+            {state.more === "error" ? labels.eventMeetChannelsError : labels.eventMeetChannelsMore}
+          </DropdownMenuItem>
+        ) : null}
       </DropdownMenuContent>
     </DropdownMenu>
   );

@@ -18,6 +18,13 @@ const { makeDocsOfflineAvailable, readDriveEntryFromCache, net, meta, docs, blob
 );
 
 vi.mock("@/lib/api/wgw/http", () => ({ wgwFetch: (...args: unknown[]) => net.fetch(...args) }));
+vi.mock("@/lib/api/wgw/drive-jmap", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api/wgw/drive-jmap")>()),
+  driveJmapSession: async () => ({ driveUser: { username: "alice" } }),
+  resolveDownloadableFileNode: async (_session: unknown, path: string) => ({ path, blobId: "b" }),
+  fileNodeDownloadPath: (_session: unknown, node: { path: string }) =>
+    `/jmap/download/${encodeURIComponent(node.path)}`,
+}));
 vi.mock("@/lib/offline/core/browser-online", () => ({ getConnectivitySnapshot: () => net.online }));
 vi.mock("@/lib/offline/core/offline-device-settings", () => ({
   isEligibleForAutoContentSync: () => true,
@@ -87,7 +94,7 @@ function listing(path: string) {
 
 function fetchedPaths(): string[] {
   return net.fetch.mock.calls.map((call) =>
-    decodeURIComponent(String(call[0]).split("path=")[1] ?? ""),
+    decodeURIComponent(String(call[0]).split("/jmap/download/")[1] ?? ""),
   );
 }
 

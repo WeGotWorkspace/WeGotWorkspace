@@ -187,6 +187,7 @@ export function useMeetPollHandler({
                 mic: control.mic,
                 camera: control.camera,
                 screen: control.screen,
+                ...(control.screenPaused ? { screenPaused: true } : {}),
               });
               refreshPeersRef.current();
             }

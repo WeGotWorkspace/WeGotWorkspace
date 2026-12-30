@@ -1,4 +1,4 @@
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/datetime/temporal";
 import type { CalendarEventsMap } from "../../types/event.js";
 
 export function createDailySeriesState(): CalendarEventsMap {

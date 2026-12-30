@@ -17,6 +17,8 @@ export const NOTES_CAPABILITY = "urn:wgw:jmap:notes";
 /** draft-ietf-jmap-tasks-07 (#3170): TaskList/* and Task/*. */
 export const TASKS_CAPABILITY = "urn:ietf:params:jmap:tasks";
 export const CHAT_CAPABILITY = "urn:wgw:jmap:chat";
+/** WGW vendor capability (#3224): ThreadEntry/* — comment threads on Docs files, tasks and other subjects. */
+export const THREADS_CAPABILITY = "urn:wgw:jmap:threads";
 /** WGW vendor capability (#1909): TeamMember/get and TeamMember/getAvailability. */
 export const AVAILABILITY_CAPABILITY = "urn:wgw:jmap:availability";
 /**
@@ -41,6 +43,13 @@ export const FILENODE_TREE_CAPABILITY = "https://wegotworkspace.org/jmap/filenod
 /** WGW extension (#2063 S3): `FileNode/get` returns `shareFlags` for nodes the caller owns. */
 export const FILENODE_SHARE_FLAGS_CAPABILITY =
   "https://wegotworkspace.org/jmap/filenode-share-flags";
+/**
+ * WGW extension (#3222): `FileNode/get` returns the caller's own `isStarred`, `FileNode/set`
+ * updates it, and `FileNode/query` filters on it.
+ */
+export const FILENODE_STARS_CAPABILITY = "https://wegotworkspace.org/jmap/filenode-stars";
+/** WGW extension (#3222): the account capability is the Drive context `{ name, role, roots }`. */
+export const DRIVE_CONTEXT_CAPABILITY = "https://wegotworkspace.org/jmap/drive-context";
 /** RFC 9425 Quota/get: one Drive quota per writable root (#1500). */
 export const QUOTA_CAPABILITY = "urn:ietf:params:jmap:quota";
 /** Vendor (#3221): the caller's own `UserSettings` singleton (profile and account settings). */

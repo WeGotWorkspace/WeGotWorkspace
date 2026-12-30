@@ -27,7 +27,9 @@ export const MCP_CONSENT_GROUP_APP_ID: Record<string, WorkspaceAppId | undefined
   Tasks: "tasks",
   Docs: "docs",
   Drive: "drive",
+  Mail: "mail",
   Meet: "meet",
+  Sheets: "sheets",
   Settings: "settings",
 };
 
@@ -42,9 +44,13 @@ export const MCP_SCOPE_CATALOG: Record<string, string> = {
   "tasks.write": "Create, update, delete, and share tasks and task lists",
   "docs.read": "Read and search Docs files",
   "docs.write": "Create, update, and delete Docs files",
+  "sheets.read": "Read and search Sheets spreadsheets",
+  "sheets.write": "Create, update, and delete Sheets spreadsheets",
   "drive.read": "Read and search Drive files and folders",
   "drive.write": "Create, update, move, and delete Drive files and folders",
-  "drive.share": "Share Drive files and Docs with workspace members",
+  "drive.share": "Share Drive files, Docs, and Sheets with workspace members",
+  "mail.read": "Read and search mailboxes and messages",
+  "mail.send": "Send mail as you",
   "meet.read": "Read Meet channels and messages",
   "meet.write": "Create, update, and delete Meet channels and messages",
   settings: "Read your profile and user settings",
@@ -63,8 +69,10 @@ const GROUP_IDS: { label: string; ids: string[]; legacyId?: string }[] = [
   { label: "Contacts", ids: ["contacts.read", "contacts.write"], legacyId: "contacts" },
   { label: "Docs", ids: ["docs.read", "docs.write"], legacyId: "docs" },
   { label: "Drive", ids: ["drive.read", "drive.write", "drive.share"], legacyId: "drive" },
+  { label: "Mail", ids: ["mail.read", "mail.send"] },
   { label: "Meet", ids: ["meet.read", "meet.write"] },
   { label: "Notes", ids: ["notes.read", "notes.write"] },
+  { label: "Sheets", ids: ["sheets.read", "sheets.write"] },
   { label: "Tasks", ids: ["tasks.read", "tasks.write"], legacyId: "tasks" },
   { label: "Settings", ids: ["settings"] },
 ];
@@ -75,6 +83,8 @@ export function mcpScopeActionLabel(id: string): string {
   switch (id) {
     case "drive.share":
       return "Share";
+    case "mail.send":
+      return "Send";
     case "settings":
       return "Read";
     case "offline_access":
@@ -191,11 +201,20 @@ export function mcpAccessLevelsFor(group: McpConsentGroup): McpAccessLevel[] {
   return levels;
 }
 
-/** Read & write where offered, else Read, else None. Sharing is always opt-in. */
+/** Off until the user picks them. Mirrors `McpScopes::consentUncheckedByDefault()`. */
+const OPT_IN_SCOPE_IDS = new Set(["drive.share", "mail.send"]);
+
+/**
+ * Read & write where offered, else Read, else None, skipping a level that holds an opt-in
+ * scope: sharing and sending mail are always opt-in, so Mail starts at Read.
+ */
 export function mcpDefaultAccessLevel(group: McpConsentGroup): McpAccessLevel {
   const levels = mcpAccessLevelsFor(group);
-  if (levels.includes("write")) return "write";
-  return levels.includes("read") ? "read" : "none";
+  for (const level of ["write", "read"] as const) {
+    const ids = mcpScopeIdsForAccess(group, level);
+    if (levels.includes(level) && !ids.some((id) => OPT_IN_SCOPE_IDS.has(id))) return level;
+  }
+  return "none";
 }
 
 /** The scope ids a level grants: each level includes the ones below it. */

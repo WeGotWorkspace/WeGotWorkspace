@@ -34,10 +34,6 @@ final class FilesDeprecationHeaderTest extends WgwDatabaseTestCase
     {
         $token = $this->userBearerToken();
 
-        $this->withBearer($token)->getJson('/api/v1/files/context')
-            ->assertOk()
-            ->assertHeader('Deprecation', self::DEPRECATED_SINCE);
-
         $create = $this->withBearer($token)->postJson('/api/v1/files/shares', [
             'path' => '/users/bob/shared.md',
             'kind' => 'public',
@@ -49,25 +45,5 @@ final class FilesDeprecationHeaderTest extends WgwDatabaseTestCase
             ->assertOk()
             ->assertHeader('Deprecation', self::DEPRECATED_SINCE)
             ->assertJsonPath('data', 'Deleted');
-    }
-
-    public function test_star_unstar_and_the_starred_list_send_the_header(): void
-    {
-        $token = $this->userBearerToken();
-        $path = $this->seedPrivateFile('bob', 'doc.md');
-
-        $this->withBearer($token)->postJson('/api/v1/files/star?path='.$path)
-            ->assertOk()
-            ->assertHeader('Deprecation', self::DEPRECATED_SINCE)
-            ->assertJsonPath('data', 'Updated');
-
-        $this->withBearer($token)->getJson('/api/v1/files/starred')
-            ->assertOk()
-            ->assertHeader('Deprecation', self::DEPRECATED_SINCE)
-            ->assertJsonPath('list', [$path]);
-
-        $this->withBearer($token)->deleteJson('/api/v1/files/star?path='.$path)
-            ->assertOk()
-            ->assertHeader('Deprecation', self::DEPRECATED_SINCE);
     }
 }

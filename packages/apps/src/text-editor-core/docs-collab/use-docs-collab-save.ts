@@ -1,4 +1,4 @@
-import { useCallback, useRef } from "react";
+import { useCallback } from "react";
 import type * as Y from "yjs";
 import { readLoggedOutMarker } from "@/lib/api/wgw/logged-out-marker";
 import { isWipedCollabPersistence } from "@/lib/collab/collab-room-persistence";
@@ -72,8 +72,6 @@ export function useDocsCollabSave({
   setPendingSync,
   setFailedSync,
 }: UseDocsCollabSaveOptions) {
-  const conflictRemergeAttemptedRef = useRef(false);
-
   const updatePendingState = useCallback(
     async (pending: boolean, failed = false) => {
       setPendingSync(pending);
@@ -145,7 +143,6 @@ export function useDocsCollabSave({
         ydoc,
         markdown,
         authToken: refs.authTokenRef.current,
-        remergeAttempted: conflictRemergeAttemptedRef,
         markdownAfterMerge: body.afterMerge,
         markdownOverrideRef: refs.markdownOverrideRef,
         externalWriteSeen: refs.externalWriteSeenRef.current ?? body.seenFallback(),
@@ -159,7 +156,7 @@ export function useDocsCollabSave({
         landedSignature(body.textFields, { markdown, signature }, savedMarkdown, ydoc),
       );
       // Typed while this save was on its way: still dirty, saved by the next round.
-      if (baseCandidate) await baseCandidate.landed(savedMarkdown);
+      await baseCandidate.landed(savedMarkdown);
       const editedSince = body.editedSince(savedMarkdown, refs.getMarkdownRef.current);
       noteSaveLanded(refs, editedSince, markdown);
       refs.lastSuccessfulSaveSignatureRef.current = success.lastSuccessfulSaveSignature ?? null;

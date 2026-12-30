@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { hasDocsCollabOfflinePersistence } from "@/lib/offline/docs/docs-collab-offline-availability";
 import {
   listDocsAvailability,
@@ -21,6 +21,8 @@ import {
   subscribeDocsBodyRunState,
 } from "@/lib/offline/docs/docs-body-run-state";
 import type { DriveFile } from "@/lib/files/drive-models";
+import { DOCS_HOME_EXTENSIONS } from "@/lib/files/docs-home-listing";
+import { shareUnchanged } from "@/lib/offline/core/stable-rows";
 
 /** Row refreshes while a body sync runs: at most one per this many ms. */
 const BODY_RUN_REFRESH_MS = 1500;
@@ -28,6 +30,65 @@ const BODY_RUN_REFRESH_MS = 1500;
 function fileApiPath(file: DriveFile): string | null {
   const path = file.apiPath?.trim();
   return path ? normalizeDocsAvailabilityPath(path) : null;
+}
+
+const BODY_SYNC_EXTENSIONS: ReadonlySet<string> = new Set(DOCS_HOME_EXTENSIONS);
+
+/** A file the Docs body sync fetches (Markdown, plain text): only those rows show its progress. */
+function isBodySyncFile(file: DriveFile): boolean {
+  const name = file.apiPath ?? file.title ?? "";
+  const dot = name.lastIndexOf(".");
+  return dot >= 0 && BODY_SYNC_EXTENSIONS.has(name.slice(dot + 1).toLowerCase());
+}
+
+/** Keeps the current set when the new one has the same members: no render (#3270). */
+function keepSameSet(next: ReadonlySet<string>) {
+  return (prev: ReadonlySet<string>) => shareUnchanged(prev, next);
+}
+
+/** The rows' offline sets: stored on the device, pinned, and with a change not yet on the server. */
+async function resolveDocsHomeOfflineSets(
+  username: string,
+  files: readonly DriveFile[],
+): Promise<{ available: Set<string>; pinned: Set<string>; pending: Set<string> }> {
+  const pinnedPaths = new Set<string>();
+  const availabilityRows = await listDocsAvailability(username);
+  for (const row of availabilityRows) pinnedPaths.add(row.id);
+
+  const outboxPendingPaths = new Set<string>();
+  const outboxRows = await listOutboxMutationsForDomain(username, DOCS_DOMAIN);
+  for (const row of outboxRows) {
+    const path = docsOutboxApiPath(row);
+    if (path) outboxPendingPaths.add(path);
+  }
+
+  const available = new Set<string>();
+  const pinned = new Set<string>();
+  const pending = new Set<string>();
+
+  await Promise.all(
+    files.map(async (file) => {
+      const apiPath = fileApiPath(file);
+      if (!apiPath) return;
+
+      if (pinnedPaths.has(apiPath)) {
+        pinned.add(file.id);
+      }
+
+      const hasLocal = await hasDocsCollabOfflinePersistence(apiPath);
+      if (hasLocal || pinnedPaths.has(apiPath)) {
+        available.add(file.id);
+      }
+
+      const roomKey = docsCollabRoomKey(apiPath);
+      const syncState = getDocsCollabSyncState(roomKey);
+      const idbPending = await hasDocsCollabPendingServerSave(apiPath);
+      if (syncState.pendingServerSave || idbPending || outboxPendingPaths.has(apiPath)) {
+        pending.add(file.id);
+      }
+    }),
+  );
+  return { available, pinned, pending };
 }
 
 /** Resolves offline auto-sync availability state for Docs home rows. */
@@ -55,29 +116,31 @@ export function useDocsHomeOfflineAvailability(
   );
   const [isResolving, setIsResolving] = useState(false);
   const [resolvedFor, setResolvedFor] = useState<string | null>(null);
-  const [refreshToken, setRefreshToken] = useState(0);
   const [bodyRunQueued, setBodyRunQueued] = useState<ReadonlySet<string>>(() => new Set());
+  /**
+   * Runs the pass again for the current files. A re-run renders nothing until its
+   * sets are known, and nothing at all when they did not change: the body sync asks
+   * for one every few seconds while it runs in the background (#3270).
+   */
+  const rerun = useRef<() => void>(() => undefined);
 
   const fileKeys = useMemo(
     () => files.map((file) => `${file.id}:${file.apiPath ?? ""}`).join("|"),
     [files],
   );
+  // Sheets home (and a folder without documents) shows no body-sync progress: it
+  // does not follow the Docs body run while that downloads in the background (#3270).
+  const followsBodyRun = useMemo(() => files.some(isBodySyncFile), [files]);
 
-  const refresh = useCallback(() => {
-    setRefreshToken((value) => value + 1);
-  }, []);
+  const refresh = useCallback(() => rerun.current(), []);
 
-  useEffect(() => {
-    return subscribeDocsCollabSyncState(() => {
-      setRefreshToken((value) => value + 1);
-    });
-  }, []);
+  useEffect(() => subscribeDocsCollabSyncState(() => rerun.current()), []);
 
   // Each Doc the body sync stores drops its row's "syncing offline" badge now,
   // not when the whole run ends; at most one pass per interval while it runs.
   useEffect(() => {
-    if (!username) {
-      setBodyRunQueued(new Set());
+    if (!username || !followsBodyRun) {
+      setBodyRunQueued(keepSameSet(new Set()));
       return undefined;
     }
     let timer: ReturnType<typeof setTimeout> | null = null;
@@ -85,83 +148,54 @@ export function useDocsHomeOfflineAvailability(
       if (timer) return;
       timer = setTimeout(() => {
         timer = null;
-        setBodyRunQueued(snapshotDocsBodyQueue(username));
-        setRefreshToken((value) => value + 1);
+        setBodyRunQueued(keepSameSet(snapshotDocsBodyQueue(username)));
+        rerun.current();
       }, BODY_RUN_REFRESH_MS);
     });
     // After subscribing, so a run that begins in between is not missed.
-    setBodyRunQueued(snapshotDocsBodyQueue(username));
+    setBodyRunQueued(keepSameSet(snapshotDocsBodyQueue(username)));
     return () => {
       unsubscribe();
       if (timer) clearTimeout(timer);
     };
-  }, [username]);
+  }, [followsBodyRun, username]);
 
   useEffect(() => {
     if (!enabled || !username || files.length === 0) {
-      setOfflineAvailableIds(new Set());
-      setOfflinePinnedIds(new Set());
-      setOfflinePendingSyncIds(new Set());
+      rerun.current = () => undefined;
+      setOfflineAvailableIds(keepSameSet(new Set()));
+      setOfflinePinnedIds(keepSameSet(new Set()));
+      setOfflinePendingSyncIds(keepSameSet(new Set()));
       setIsResolving(false);
       setResolvedFor(null);
       return;
     }
 
     let cancelled = false;
+    let started = 0;
+    let applied = 0;
+    const resolve = async () => {
+      const mine = ++started;
+      const sets = await resolveDocsHomeOfflineSets(username, files);
+      // Any pass newer than the one on screen lands, so frequent re-runs never starve it.
+      if (cancelled || mine <= applied) return;
+      applied = mine;
+      // A re-run while a body sync lands usually finds the same sets: keep them.
+      setOfflineAvailableIds(keepSameSet(sets.available));
+      setOfflinePinnedIds(keepSameSet(sets.pinned));
+      setOfflinePendingSyncIds(keepSameSet(sets.pending));
+      setIsResolving(false);
+      setResolvedFor(username);
+    };
+    rerun.current = () => void resolve();
     setIsResolving(true);
-
-    void (async () => {
-      const pinnedPaths = new Set<string>();
-      const availabilityRows = await listDocsAvailability(username);
-      for (const row of availabilityRows) pinnedPaths.add(row.id);
-
-      const outboxPendingPaths = new Set<string>();
-      const outboxRows = await listOutboxMutationsForDomain(username, DOCS_DOMAIN);
-      for (const row of outboxRows) {
-        const path = docsOutboxApiPath(row);
-        if (path) outboxPendingPaths.add(path);
-      }
-
-      const available = new Set<string>();
-      const pinnedIds = new Set<string>();
-      const pendingIds = new Set<string>();
-
-      await Promise.all(
-        files.map(async (file) => {
-          const apiPath = fileApiPath(file);
-          if (!apiPath) return;
-
-          if (pinnedPaths.has(apiPath)) {
-            pinnedIds.add(file.id);
-          }
-
-          const hasLocal = await hasDocsCollabOfflinePersistence(apiPath);
-          if (hasLocal || pinnedPaths.has(apiPath)) {
-            available.add(file.id);
-          }
-
-          const roomKey = docsCollabRoomKey(apiPath);
-          const syncState = getDocsCollabSyncState(roomKey);
-          const idbPending = await hasDocsCollabPendingServerSave(apiPath);
-          if (syncState.pendingServerSave || idbPending || outboxPendingPaths.has(apiPath)) {
-            pendingIds.add(file.id);
-          }
-        }),
-      );
-
-      if (!cancelled) {
-        setOfflineAvailableIds(available);
-        setOfflinePinnedIds(pinnedIds);
-        setOfflinePendingSyncIds(pendingIds);
-        setIsResolving(false);
-        setResolvedFor(username);
-      }
-    })();
+    void resolve();
 
     return () => {
       cancelled = true;
+      rerun.current = () => undefined;
     };
-  }, [enabled, fileKeys, files, refreshToken, username]);
+  }, [enabled, fileKeys, files, username]);
 
   return {
     offlineAvailableIds,

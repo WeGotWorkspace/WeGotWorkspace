@@ -8,6 +8,7 @@ use App\Models\DriveStarredItem;
 use App\Storage\WgwStorage;
 use Tests\Support\DriveTestFixtures;
 use Tests\Support\InteractsWithFileNodeJmap;
+use Tests\Support\InteractsWithFileNodeStars;
 use Tests\Support\WgwDatabaseTestCase;
 
 /**
@@ -18,6 +19,7 @@ final class JmapFileNodeNotesTest extends WgwDatabaseTestCase
 {
     use DriveTestFixtures;
     use InteractsWithFileNodeJmap;
+    use InteractsWithFileNodeStars;
 
     protected function setUp(): void
     {
@@ -133,27 +135,19 @@ final class JmapFileNodeNotesTest extends WgwDatabaseTestCase
         $token = $this->userBearerToken();
         $path = '/users/bob/.notes/Drafts/welcome.md';
 
-        $this->withBearer($token)
-            ->postJson('/api/v1/files/star?path='.$path)
-            ->assertOk()
-            ->assertJsonPath('data', 'Updated');
+        // FileNode/set isStarred (#3222) on the note's node: the star row persists.
+        $this->assertStarSet($token, 'bob', $path, true);
 
         $this->assertNotNull(
             DriveStarredItem::query()->where('username', 'bob')->where('path', $path)->first()
         );
         $this->assertArrayNotHasKey('note', $this->getNoteByName('welcome.md'));
 
-        $starred = $this->withBearer($token)->getJson('/api/v1/files/starred');
-        $starred->assertOk();
-        $paths = $starred->json('data.paths');
-        $this->assertIsArray($paths);
-        foreach ($paths as $listed) {
-            $this->assertStringNotContainsString('/.notes/', (string) $listed);
+        foreach ($this->starredPaths($token, 'bob') as $listed) {
+            $this->assertStringNotContainsString('/.notes/', $listed);
         }
 
-        $this->withBearer($token)
-            ->deleteJson('/api/v1/files/star?path='.$path)
-            ->assertOk();
+        $this->assertStarSet($token, 'bob', $path, false);
         $this->assertArrayNotHasKey('note', $this->getNoteByName('welcome.md'));
     }
 

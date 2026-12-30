@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace App\Services\Jmap;
 
 use App\Services\Jmap\Blobs\JmapBlobLimits;
+use App\Services\Projects\ProjectService;
+use App\Services\Threads\ThreadEntryJournal;
+use App\Services\Threads\ThreadRepository;
 
 /**
  * JMAP capability URNs, advertised limits, and the session state constant
@@ -66,6 +69,20 @@ final class JmapCapabilities
     public const FILENODE_TREE = 'https://wegotworkspace.org/jmap/filenode-tree';
 
     /**
+     * WGW extension to draft-ietf-jmap-filenode-14 (#3222): the per-user FileNode
+     * property `isStarred`, set with FileNode/set and matched by the FileNode/query
+     * filter condition `isStarred`. Replaces the REST `files/star` and `files/starred`.
+     */
+    public const FILENODE_STARS = 'https://wegotworkspace.org/jmap/filenode-stars';
+
+    /**
+     * WGW extension (#3222): the account capability carries the Drive context of the
+     * signed-in user (`name`, `role`, `roots`), so the client reads it from the Session
+     * instead of the REST `files/context`.
+     */
+    public const DRIVE_CONTEXT = 'https://wegotworkspace.org/jmap/drive-context';
+
+    /**
      * The contract with the native client WeGotDrive, with its version ({@see NativeContract}).
      */
     public const NATIVE_CLIENT = 'https://wegotworkspace.org/jmap/native-client';
@@ -81,6 +98,13 @@ final class JmapCapabilities
      * (chat-/dm- collections). Like notes: no IETF datatype, vendor URN only.
      */
     public const CHAT = 'urn:wgw:jmap:chat';
+
+    /**
+     * Vendor comment threads (#3224): one ThreadEntry type for every subject
+     * (Docs files, tasks), over the Docs thread pools and the shared thread
+     * service. No IETF datatype, vendor URN only.
+     */
+    public const THREADS = 'urn:wgw:jmap:threads';
 
     /**
      * Vendor Team availability (#1909): TeamMember/get and
@@ -103,6 +127,13 @@ final class JmapCapabilities
      * standard client never meets a half mail capability; the move is a rename.
      */
     public const MAIL = 'urn:wgw:jmap:mail';
+
+    /**
+     * Vendor Projects of the caller's Teams (#3226, Epic #3216): Project, its
+     * collaborators from outside (ProjectCollaborator) and the people a picker
+     * inside a Project offers (ProjectPerson). No IETF datatype exists.
+     */
+    public const PROJECTS = 'urn:wgw:jmap:projects';
 
     /**
      * RFC 8621 mail over the user's own IMAP account (#401). Advertised only
@@ -259,6 +290,18 @@ final class JmapCapabilities
     }
 
     /**
+     * Vendor Projects account-level capability (#3226). Session-level value is the empty object.
+     *
+     * @return array<string, mixed>
+     */
+    public static function projectsAccountCapability(): array
+    {
+        return [
+            'maxNameLength' => ProjectService::NAME_MAX_LENGTH,
+        ];
+    }
+
+    /**
      * Vendor notes account-level capability. Session-level value is the empty object.
      *
      * @return array<string, mixed>
@@ -283,6 +326,22 @@ final class JmapCapabilities
         return [
             'maxChannelsPerMessage' => 1,
             'mayCreateChannel' => true,
+        ];
+    }
+
+    /**
+     * Vendor threads account-level capability (#3224). Session-level value is
+     * the empty object.
+     *
+     * @param  list<string>  $subjectTypes
+     * @return array{subjectTypes: list<string>, maxEntriesPerThread: int, maxBodySize: int}
+     */
+    public static function threadsAccountCapability(array $subjectTypes): array
+    {
+        return [
+            'subjectTypes' => $subjectTypes,
+            'maxEntriesPerThread' => ThreadRepository::MAX_ENTRIES,
+            'maxBodySize' => ThreadEntryJournal::MAX_BODY_BYTES,
         ];
     }
 

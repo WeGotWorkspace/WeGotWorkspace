@@ -1,5 +1,6 @@
 import * as Y from "yjs";
 import { collabShapeOf, shapeHolding } from "@/lib/collab/collab-document-shape";
+import { docStateOf, noteServerBase, type DocState } from "@/lib/collab/collab-server-base";
 import { readContentFromYDoc } from "./docs-collab-editor-surface";
 import {
   isTextFieldsDoc,
@@ -28,8 +29,8 @@ export type CollabSaveBody = {
   textFields: boolean;
   /** Typing landed while the save was on its way. */
   editedSince: (saved: string, latest: (() => string) | null) => boolean;
-  /** Called before the request; records `base` once the save lands. */
-  startSave: () => { landed: (saved: string) => Promise<void> } | null;
+  /** Called before the request; records what the save carried once it lands. */
+  startSave: () => { landed: (saved: string) => Promise<void> };
 };
 
 export function collabSaveBody(
@@ -71,7 +72,17 @@ export function collabSaveBody(
       if (shape) return shape.read(ydoc) !== saved;
       return latest ? markdownForSave(ydoc, latest()) !== saved : false;
     },
-    startSave: () => (textFields ? textFieldsSaveBase(ydoc) : null),
+    startSave: () => {
+      // What the server holds once this save lands (#3215): at least the state sent now.
+      const sent = docStateOf(ydoc);
+      const textFieldsBase = textFields ? textFieldsSaveBase(ydoc) : null;
+      return {
+        landed: async (saved) => {
+          const write = await textFieldsBase?.landed(saved);
+          noteServerBase(ydoc, { snapshot: sent, write });
+        },
+      };
+    },
   };
 }
 
@@ -94,9 +105,12 @@ export function markdownForSave(ydoc: Y.Doc, editorMarkdown: string): string {
 /**
  * What a text-fields save records as `base` once it lands: the text and
  * vector as encoded now, written only if `text-fields-meta` did not change
- * meanwhile (a replacement or a peer's newer `base` wins).
+ * meanwhile (a replacement or a peer's newer `base` wins). Returns the doc
+ * snapshots just before and after that write.
  */
-function textFieldsSaveBase(ydoc: Y.Doc): { landed: (savedDescription: string) => Promise<void> } {
+function textFieldsSaveBase(ydoc: Y.Doc): {
+  landed: (savedDescription: string) => Promise<{ before: DocState; after: DocState }>;
+} {
   const token = textFieldsMetaToken(ydoc);
   const { title } = readTextFields(ydoc);
   const vector: Record<string, number> = {};
@@ -106,7 +120,9 @@ function textFieldsSaveBase(ydoc: Y.Doc): { landed: (savedDescription: string) =
   return {
     landed: async (description) => {
       const contentTag = await textFieldsContentTag({ title, description });
+      const before = docStateOf(ydoc);
       writeTextFieldsBaseIfUnchanged(ydoc, token, { contentTag, title, description, vector });
+      return { before, after: docStateOf(ydoc) };
     },
   };
 }

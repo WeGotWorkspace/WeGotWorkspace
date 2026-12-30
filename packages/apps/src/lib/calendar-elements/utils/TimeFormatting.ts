@@ -1,4 +1,4 @@
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/datetime/temporal";
 import { resolveLocale } from "./Locale.js";
 
 type TimeLike = Temporal.PlainTime | Temporal.PlainDateTime;

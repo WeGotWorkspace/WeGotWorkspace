@@ -1,7 +1,7 @@
 import type { MouseEvent } from "react";
 import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/datetime/temporal";
 import type { CalendarInfo } from "@/lib/models/calendar-types";
 import type { AgendaDay } from "@/lib/calendar-elements/utils/agenda-days";
 import type { ConfirmDialogRequest } from "@/hooks/use-confirm-dialog";
@@ -163,5 +163,75 @@ describe("useCalendarListSelection", () => {
     rerender(result.current.moveDialog);
     fireEvent.click(screen.getByRole("button", { name: L.selectionMove }));
     expect(moveEvents).toHaveBeenCalledWith(["a", "b"], "family");
+  });
+
+  it("opens the next or previous event with the arrow keys and selects it", () => {
+    const openEvent = vi.fn();
+    const { result, rerender } = renderHook(
+      ({ activeKey }) =>
+        useCalendarListSelection({
+          L,
+          rows,
+          resetKey: "week",
+          activeKey,
+          calendars,
+          openEvent,
+          leaveEvent: vi.fn(),
+          requestConfirm: vi.fn(),
+          deleteEvents: vi.fn(),
+          moveEvents: vi.fn(),
+        }),
+      { initialProps: { activeKey: "b" } },
+    );
+    act(() => result.current.navigateListByKeyboard(1, false));
+    expect(openEvent).toHaveBeenLastCalledWith("c");
+    expect(result.current.selectedIds).toEqual(["c"]);
+    rerender({ activeKey: "c" });
+    act(() => result.current.navigateListByKeyboard(-1, false));
+    expect(openEvent).toHaveBeenLastCalledWith("b");
+  });
+
+  it("opens the first or last row when the open event is not in the list", () => {
+    const openEvent = vi.fn();
+    const render = () =>
+      renderHook(() =>
+        useCalendarListSelection({
+          L,
+          rows,
+          resetKey: "week",
+          activeKey: "gone",
+          calendars,
+          openEvent,
+          leaveEvent: vi.fn(),
+          requestConfirm: vi.fn(),
+          deleteEvents: vi.fn(),
+          moveEvents: vi.fn(),
+        }),
+      );
+    const down = render();
+    act(() => down.result.current.navigateListByKeyboard(1, false));
+    expect(openEvent).toHaveBeenLastCalledWith("a");
+    const up = render();
+    act(() => up.result.current.navigateListByKeyboard(-1, false));
+    expect(openEvent).toHaveBeenLastCalledWith("c");
+  });
+
+  it("steps from the picked row when the open row is an overlay (no active key)", () => {
+    const { result, openEvent } = renderSelection();
+    act(() => result.current.selection.onItemClick("b", click()));
+    openEvent.mockClear();
+    act(() => result.current.navigateListByKeyboard(1, false));
+    expect(openEvent).toHaveBeenLastCalledWith("c");
+  });
+
+  it("opens the first row on ↓ and the last on ↑ when nothing is open or picked", () => {
+    const { result, openEvent } = renderSelection();
+    act(() => result.current.navigateListByKeyboard(1, false));
+    expect(openEvent).toHaveBeenLastCalledWith("a");
+    expect(result.current.selectedIds).toEqual(["a"]);
+
+    const second = renderSelection();
+    act(() => second.result.current.navigateListByKeyboard(-1, false));
+    expect(second.openEvent).toHaveBeenLastCalledWith("c");
   });
 });

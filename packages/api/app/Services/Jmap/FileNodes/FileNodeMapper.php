@@ -36,6 +36,7 @@ final class FileNodeMapper
         private readonly JmapRequestContext $context,
         private readonly ProjectFolderRegistry $projectFolders,
         private readonly DriveShareIndicators $shareIndicators,
+        private readonly FileNodeStars $stars,
         private readonly FileNodeTags $tags = new FileNodeTags,
     ) {}
 
@@ -55,9 +56,13 @@ final class FileNodeMapper
         $shareFlags = $this->context->uses(JmapCapabilities::FILENODE_SHARE_FLAGS) && $projection->wants('shareFlags')
             ? $this->shareFlagsFor($nodes, $principal)
             : null;
+        // WGW stars extension (#3222): the caller's own star; a guest has none.
+        $starred = $this->stars->enabled() && $projection->wants(FileNodeStars::PROPERTY)
+            ? (strtolower($principal['role']) === 'guest' ? [] : $this->stars->forNodes($principal['username'], $nodes))
+            : null;
 
         return array_map(
-            function (JmapFileNode $node) use ($principal, $projection, $tagMap, $shareFlags, $showTags): array {
+            function (JmapFileNode $node) use ($principal, $projection, $tagMap, $shareFlags, $starred, $showTags): array {
                 $shape = [
                     ...$this->toFileNode($node, $principal, $projection->wants('type')),
                     // WGW extension (#2402): who sees a node sees its tags.
@@ -65,6 +70,9 @@ final class FileNodeMapper
                 ];
                 if ($shareFlags !== null) {
                     $shape['shareFlags'] = $shareFlags[(string) $node->node_id] ?? null;
+                }
+                if ($starred !== null) {
+                    $shape[FileNodeStars::PROPERTY] = $starred[(string) $node->node_id] ?? false;
                 }
 
                 return $projection->apply($shape);

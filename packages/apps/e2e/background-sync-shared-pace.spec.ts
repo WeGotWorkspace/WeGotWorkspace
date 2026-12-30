@@ -7,6 +7,7 @@
 // Runs in a fresh browser context: nothing cached, like a new device.
 import { expect, test, type Request } from "./helpers/live-test";
 import { E2E_PASSWORD, E2E_USERNAME } from "./helpers/notes-live";
+import { downloadedName, isJmapDownload } from "./helpers/jmap-download";
 
 const API = process.env.WGW_E2E_API_URL ?? "http://127.0.0.1:9080";
 const RUN = Date.now().toString(36);
@@ -50,12 +51,12 @@ function isBackgroundSync(
 ): { seeded: string | null } | null {
   const url = new URL(request.url());
   if (request.method() === "GET") {
-    if (
-      url.pathname !== "/api/v1/files/content" &&
-      url.pathname !== "/api/v1/files/collaboration"
-    ) {
-      return null;
+    // A file body is a JMAP blob download (#3222), named by its file name.
+    if (isJmapDownload(request.url())) {
+      const name = downloadedName(request.url());
+      return { seeded: FILES.find((file) => file === name) ?? null };
     }
+    if (url.pathname !== "/api/v1/files/collaboration") return null;
     const path = url.searchParams.get("path") ?? "";
     const seeded = FILES.find((name) => path.endsWith(`/${FOLDER}/${name}`)) ?? null;
     return { seeded };
