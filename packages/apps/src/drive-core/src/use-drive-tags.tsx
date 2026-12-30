@@ -1,4 +1,5 @@
 import { useCallback } from "react";
+import { useStableHandler } from "@/hooks/use-stable-handler";
 import { Tag as TagIcon } from "lucide-react";
 import { resolveDriveFileApiPath } from "@/drive-core/src/drive-batch-utils";
 import { driveLabels } from "@/drive-core/src/drive-labels";
@@ -113,6 +114,8 @@ export function useDriveTags({ shell, list }: { shell: DriveShellState; list: Dr
   });
   /** The selection bar's Tag action: the dialog over the selection. */
   const openBulk = useCallback(() => openFor(selectedIds), [openFor, selectedIds]);
+  // Called from a row menu click: one identity keeps the memoised list rows (#3270).
+  const openForRow = useStableHandler(openFor);
   /** Row menu entries: Tags, where the person may tag the item. */
   const actionsFor = useCallback(
     (file: DriveFile) =>
@@ -122,11 +125,11 @@ export function useDriveTags({ shell, list }: { shell: DriveShellState; list: Dr
               id: "tags",
               label: driveLabels.detailTags,
               icon: <TagIcon className="size-4" />,
-              onClick: () => openFor([file.id]),
+              onClick: () => openForRow([file.id]),
             },
           ]
         : [],
-    [canEditTags, openFor],
+    [canEditTags, openForRow],
   );
 
   return {

@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useAppToast } from "@/hooks/use-app-toast";
 import { useConnectivity } from "@/hooks/use-connectivity";
 import type { ActionBarAction } from "@/action-bar/src/action-bar";
@@ -68,12 +68,18 @@ export function useDriveOfflineFileActions({
     [onChanged, show, showError, username],
   );
 
+  // The rows call this while they render, and a row re-renders when its own availability
+  // changes. Reading the set from a ref keeps one identity while copies land, so the other
+  // memoised rows skip that render (#3270). The ref is written during render on purpose:
+  // the rows below read it in the same render.
+  const availableIds = useRef(offlineAvailableIds);
+  availableIds.current = offlineAvailableIds;
   const extraFileActions = useCallback(
     (file: DriveFile): ActionBarAction[] => {
       if (!username || file.kind === "folder" || !file.apiPath) return [];
 
       const actions: ActionBarAction[] = [];
-      const hasLocalCopy = offlineAvailableIds?.has(file.id) ?? false;
+      const hasLocalCopy = availableIds.current?.has(file.id) ?? false;
 
       if (online && !hasLocalCopy) {
         actions.push({
@@ -97,7 +103,7 @@ export function useDriveOfflineFileActions({
 
       return actions;
     },
-    [offlineAvailableIds, online, pinOfflineFile, removeOfflineFile, username],
+    [online, pinOfflineFile, removeOfflineFile, username],
   );
 
   return { extraFileActions, pinOfflineFile, removeOfflineFile, pinLoadingId };

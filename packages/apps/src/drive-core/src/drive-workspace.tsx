@@ -8,6 +8,7 @@ import { useSelectedProjectIds } from "@/lib/projects/use-project-filter";
 import { useDriveProjectScope } from "@/drive-core/src/use-drive-project-scope";
 import { TooltipProvider } from "@/ui/tooltip";
 import { useCallback, useMemo, useState } from "react";
+import { useStableHandler } from "@/hooks/use-stable-handler";
 import { ChevronRight, Download, Files, PanelRight } from "lucide-react";
 import { IconButton } from "@/button/src/button";
 import { useAppToast } from "@/hooks/use-app-toast";
@@ -188,22 +189,21 @@ export function DriveWorkspace({
     [pinOfflineFile],
   );
 
-  const guardedOpenFile = useCallback(
-    (file: DriveFile) => {
-      // A file placeholder has nothing on the server to open yet. A folder of
-      // a folder upload opens: it lists what is uploading into it (#1620).
-      if (file.upload && file.kind !== "folder") {
-        show(driveLabels.uploadOpenUnavailable);
-        return;
-      }
-      if (!canOpenOffline(file)) {
-        showError("This file is not available offline. Make it available while online.");
-        return;
-      }
-      controller.openFile(file);
-    },
-    [canOpenOffline, controller, show, showError],
-  );
+  // Called on a click only: one identity keeps the memoised list rows from re-rendering
+  // when the controller or the availability set changes (#3270).
+  const guardedOpenFile = useStableHandler((file: DriveFile) => {
+    // A file placeholder has nothing on the server to open yet. A folder of
+    // a folder upload opens: it lists what is uploading into it (#1620).
+    if (file.upload && file.kind !== "folder") {
+      show(driveLabels.uploadOpenUnavailable);
+      return;
+    }
+    if (!canOpenOffline(file)) {
+      showError("This file is not available offline. Make it available while online.");
+      return;
+    }
+    controller.openFile(file);
+  });
   const fileExtraActions = useCallback(
     (file: DriveFile) =>
       file.upload
