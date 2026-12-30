@@ -243,6 +243,10 @@ export function createMailSignaturesStore(
   let failed: MailSignatureOp[] = [];
   /** What a request in flight carries: later changes never merge into it. */
   let inflight: MailSignatureOp[] = [];
+  /** Device ids of creates sent whose answer never came: the server may already have the row. */
+  const sentCreates = new Set<string>();
+  /** Changes to such a create: held until the next answer, then replayed under the server id. */
+  let held: MailSignatureOp[] = [];
   /** Changes made in this tab that the device copy does not have yet. */
   let local: MailSignatureOp[] = [];
   /** The last write of the device copy failed: memory is the truth until one succeeds. */
@@ -263,10 +267,10 @@ export function createMailSignaturesStore(
 
   const publish = (loaded = true, synced = state.synced) => {
     state = {
-      signatures: rebase(server, [...failed, ...inflight, ...pending]),
+      signatures: rebase(server, [...failed, ...inflight, ...pending, ...held]),
       loaded,
       synced,
-      pendingIds: [...inflight, ...pending].map((op) => op.id),
+      pendingIds: [...new Set([...inflight, ...pending, ...held].map((op) => op.id))],
       failedIds: failed.map((op) => op.id),
       renamed,
     };
@@ -276,6 +280,16 @@ export function createMailSignaturesStore(
   const queue = (ops: readonly MailSignatureOp[], record = true) => {
     for (const op of ops) {
       if (record) local.push(op);
+      const sentCreate = pending.find(
+        (item) => item.id === op.id && item.kind === "create" && sentCreates.has(item.id),
+      );
+      if (sentCreate && op.kind !== "create") {
+        const old = held.find((item) => item.id === op.id);
+        held = held.filter((item) => item.id !== op.id);
+        const merged = mergeOp(old, op);
+        if (merged) held.push(merged);
+        continue;
+      }
       // A refused change that is changed again goes back to the queue with the new change.
       const waiting =
         pending.find((item) => item.id === op.id) ?? failed.find((item) => item.id === op.id);
@@ -359,6 +373,7 @@ export function createMailSignaturesStore(
     } catch (error) {
       inflight = [];
       pending = sent;
+      for (const op of sent) if (op.kind === "create") sentCreates.add(op.id);
       const mine = local;
       local = [];
       queue(mine, false);
@@ -388,7 +403,9 @@ export function createMailSignaturesStore(
       }
     }
     // What arrived while the request ran goes next, under the server's ids.
-    const later = local.map((op) => withId(op, result.created));
+    for (const op of sent) sentCreates.delete(op.id);
+    const later = [...held, ...local].map((op) => withId(op, result.created));
+    held = [];
     local = [];
     pending = [];
     queue(later, false);

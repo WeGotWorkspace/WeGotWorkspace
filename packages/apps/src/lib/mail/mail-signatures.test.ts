@@ -161,6 +161,45 @@ describe("mail signatures store", () => {
     expect(store.getSnapshot().pendingIds).toEqual([]);
   });
 
+  describe("after a create's answer was lost", () => {
+    const lost = async () => {
+      const server = createMemoryMailSignaturesServer();
+      const inner = server.transport();
+      let loseAnswer = true;
+      const store = createMailSignaturesStore({
+        ...inner,
+        write: async (change) => {
+          const result = await inner.write(change);
+          if (loseAnswer) {
+            loseAnswer = false;
+            throw new Error("connection dropped");
+          }
+          return result;
+        },
+      });
+      await loaded(store);
+      await store.save([sig("device-1", "First")]);
+      return { server, store };
+    };
+
+    it("keeps a later edit", async () => {
+      const { server, store } = await lost();
+      await store.save([{ ...sig("device-1", "First"), name: "Renamed" }]);
+      await store.refresh();
+      expect(server.rows()).toHaveLength(1);
+      expect(server.rows()[0].name).toBe("Renamed");
+      expect(store.getSnapshot().signatures.map((s) => s.name)).toEqual(["Renamed"]);
+    });
+
+    it("keeps a later delete", async () => {
+      const { server, store } = await lost();
+      await store.save([]);
+      await store.refresh();
+      expect(server.rows()).toEqual([]);
+      expect(store.getSnapshot().signatures).toEqual([]);
+    });
+  });
+
   it("names the server's id for a device id, so a view that held the device id can still reach it", async () => {
     const server = createMemoryMailSignaturesServer();
     const store = createMailSignaturesStore(server.transport());
