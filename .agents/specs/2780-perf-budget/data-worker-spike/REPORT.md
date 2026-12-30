@@ -231,3 +231,40 @@ rendering less per update:
 
 The next spike to measure this: Contacts with the React Compiler on, counted with
 `render-count.mjs` and timed with `ab-transitions.mjs`.
+
+## Follow-up 3: React Compiler (in progress: build and compile stats only)
+
+**Setup.** `babel-plugin-react-compiler` 1.0 runs through `@vitejs/plugin-react`'s babel option,
+behind `WGW_REACT_COMPILER=1`, with `panicThreshold: "none"` and a JSONL logger
+(`WGW_RC_LOG`). Babel had to be told to parse Lit's standard decorators and `accessor` fields
+(`parserOpts`, parse only). Without that the build fails on `src/lib/calendar-elements`.
+
+**Compile result** (`results/react-compiler/compiler-events.jsonl`):
+- 1,156 files were looked at; 1,305 functions were compiled.
+- 294 files have at least one function skipped: 624 skip events.
+- Top reasons for skipping:
+  - reading a ref during render (338);
+  - `try`/`finally` and `try` without `catch` not supported yet (94);
+  - existing `useMemo`/`useCallback` that could not be preserved (52);
+  - an eslint-disable for react-hooks in the file (34);
+  - mutating a value the compiler treats as immutable (30).
+- **The components that start the whole-app re-renders are among the skipped ones:**
+  - `ContactsApp` (eslint suppression);
+  - `useContactsController` (5× "existing memoization could not be preserved");
+  - `CalendarWorkspace` (same);
+  - `MailApp` (a `try`/`finally`);
+  - `MailWorkspace` (refs during render).
+
+  The shell chrome mostly compiles: `IconButton`, `AppRail`, `AppSidebar`, `UserAvatar`,
+  `ListItem`, `MailListRow`, the dashboard and the workspace layout. `Tooltip` compiles 3
+  functions and skips some with "Immutability".
+
+**Bundle.** All JS gzipped: 3.08 MB → 3.40 MB (+10%). Main entry raw: 1,590 KB → 1,664 KB (+5%).
+
+**Not done yet:**
+- the smoke test (typecheck, unit tests, click-through);
+- render counts per load and per click;
+- the interleaved A/B (TBT, Contacts interaction p50/p95).
+
+The Mac's battery reached 6% during the builds. Both builds are kept in the scratchpad
+(`dist-base`, `dist-rc`) and can be served side by side on two ports.
