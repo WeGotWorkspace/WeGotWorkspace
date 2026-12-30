@@ -225,25 +225,47 @@ test("a quiet HTTP fallback pair backs off its polls and an edit restores the fa
   try {
     await uploadMarkdown(apiPath, "# HTTP backoff\n");
     await Promise.all(
-      sessions.map((session) =>
-        setRtcTestOverrides(session.context, { debug: true, forceRelay: true }),
-      ),
+      sessions.map(async (session) => {
+        await setRtcTestOverrides(session.context, { debug: true, forceRelay: true });
+        // No offer is ever made, so no peer link forms and the pair stays on the mailbox.
+        await session.context.addInitScript(() => {
+          RTCPeerConnection.prototype.createOffer = () => new Promise(() => undefined);
+        });
+      }),
     );
+    const dataChannelOpened = [false, false];
+    sessions.forEach((session, index) => {
+      session.page.on("console", (message) => {
+        const line = message.text();
+        if (
+          line.includes("[rtc][collab]") &&
+          (line.includes("[dc-open]") || line.includes("[datachannel-open]"))
+        ) {
+          dataChannelOpened[index] = true;
+        }
+      });
+    });
+    const docRoomEvents = /\/api\/v1\/rooms\/f_[^/?]+\/events/;
+    const polls: number[] = [];
+    right.page.on("request", (request) => {
+      if (request.method() === "GET" && docRoomEvents.test(request.url())) {
+        polls.push(Date.now());
+      }
+    });
+    let leftPosts = 0;
+    left.page.on("request", (request) => {
+      if (request.method() === "POST" && docRoomEvents.test(request.url())) leftPosts += 1;
+    });
     const url = docsUrlForFile(apiPath);
     await Promise.all([left.page.goto(url), right.page.goto(url)]);
     await expect(left.page.locator(".ProseMirror")).toHaveAttribute("contenteditable", "true");
     await expect(right.page.locator(".ProseMirror")).toHaveAttribute("contenteditable", "true");
 
-    const polls: number[] = [];
-    right.page.on("request", (request) => {
-      if (request.method() === "GET" && /\/api\/v1\/rooms\/[^/?]+\/events/.test(request.url())) {
-        polls.push(Date.now());
-      }
-    });
-
     const first = uniqueId("first").replaceAll("x", "q");
     await typeIntoDoc(left.page, first);
     await expect(right.page.locator(".ProseMirror")).toContainText(first, { timeout: 2_000 });
+    expect(leftPosts).toBeGreaterThan(0);
+    expect(dataChannelOpened).toEqual([false, false]);
 
     // Past the 30 s fast window and the 120 s quiet threshold.
     await right.page.waitForTimeout(150_000);
@@ -251,7 +273,10 @@ test("a quiet HTTP fallback pair backs off its polls and an edit restores the fa
     const from = Date.now();
     await right.page.waitForTimeout(60_000);
     const quietPolls = polls.filter((at) => at >= from).length;
+    // A 10 s poll makes about 6 in 60 s. Zero would mean the pair linked and left the mailbox.
+    expect(quietPolls).toBeGreaterThanOrEqual(3);
     expect(quietPolls).toBeLessThanOrEqual(7);
+    expect(dataChannelOpened).toEqual([false, false]);
 
     const second = uniqueId("slow").replaceAll("x", "q");
     await typeIntoDoc(left.page, second);
