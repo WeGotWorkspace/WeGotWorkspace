@@ -114,3 +114,72 @@ for the traffic work, not a main-thread one.
   `lit-html` add about 135 ms. That is the biggest single item in this spike.
 - `src/lib/api/wgw/jwt-exp.ts` showed up at 20–30 ms in short tasks on Mail. It probably
   decodes the token on every request. Small, but cheap to cache.
+
+## Follow-up: what makes the React time blocking?
+
+Two extra views of the same cold loads.
+
+**1. The long-task samples that have a React frame on the stack** (`react-zoom.mjs`, same 3
+traces per page, 4x). This counts everything that runs under React, so the view-model code
+called during render (`calendar-event-model` and friends) is included. That makes the totals
+higher than the React column above.
+
+| page | ms under React | render phase | commit: layout effects / refs | commit: DOM writes | useEffect | sync work loop | concurrent work loop |
+|---|---|---|---|---|---|---|---|
+| Contacts | 235 | 63% | 25% | 4% | 2% | 100% | 0% |
+| Calendar week | 396 | 70% | 19% | 4% | 2% | 100% | 0% |
+| Home | 308 | 85% | 9% | 1% | 1% | 100% | 0% |
+| Mail | 198 | 65% | 22% | 4% | 2% | 100% | 0% |
+
+- **Every render is synchronous.** Each sample has `workLoopSync` or `performSyncWorkOnRoot` on
+  the stack; `workLoopConcurrent` never appears. React only yields to input during transitions
+  (`startTransition`, `useDeferredValue`), and only 5 files in the app use those. So each data
+  update renders as one task that cannot be interrupted.
+- **React's own fiber work is the biggest single item**: Contacts 99 ms, Mail 85 ms,
+  Calendar 108 ms of the samples. Expensive components are not the main cost. The
+  exceptions are Calendar and Home, where the event-model code runs inside render (about
+  70–90 ms).
+
+**2. How many components render, and what starts it** (`render-count.mjs`, one round per page,
+not timed). A stub DevTools hook walks the fiber tree on every commit. An *origin* is a
+component that re-rendered while its parent did not, i.e. where a state change started.
+
+| page | commits | component renders | mounts | re-renders | main origins (times; re-renders under them) |
+|---|---|---|---|---|---|
+| Contacts | 34 | 4,443 | 1,221 | 3,222 (73%) | `ContactsWorkspace` 7×; 1,410, `ContactsApp` 6×; 1,333 |
+| Calendar week | 34 | 7,833 | 1,218 | 6,615 (84%) | `CalendarWorkspace` 12×; 4,613, `CalendarApp` 6×; 1,531 |
+| Home | 28 | 3,436 | 456 | 2,980 (87%) | `Dashboard` 14×; 2,675 |
+| Mail | 32 | 4,414 | 1,102 | 3,312 (75%) | `MailApp` 4×; 1,316, `MailWorkspaceScoped` 4×; 1,173 |
+
+- **The pattern is the same in every app.** The app controller (`useContactsController`,
+  `useCalendarController`, the dashboard data, the Mail app) holds its state at the top of
+  the app. Every data step sets that state, which re-renders the whole app, the sidebar and
+  shell chrome included. Data steps include a first-download page, a cache re-read, the
+  online status and a sync round. Calendar re-renders about 385 components per pass, 18
+  times during one cold load.
+- **The components that re-render most are shell chrome, not content:**
+  - `Tooltip`: Contacts 138×, Calendar 373×, Mail 187×, Home 100×;
+  - lucide `Icon` (up to 443×);
+  - `IconButton`;
+  - Radix `Presence`, `Dialog` and `Popper` providers, i.e. menus and dialogs mounted while
+    closed;
+  - `UserAvatar`, `AppRailItem`.
+- **`MailListRow` is wrapped in `memo` but still renders 375 times.** Its props probably
+  change identity on every parent render, so the memo does not hold.
+- About a quarter of React time on Contacts and Mail goes to the commit's layout-effect phase
+  (`useLayoutEffect`, refs). This runs synchronously before paint. Measuring hooks are a
+  likely cause, but this was not narrowed down further.
+
+**What this suggests.** These are not done, and their effect is not measured.
+
+1. Put data-driven updates in `startTransition`: cold-download pages, cache re-reads and sync
+   rounds. React can then render them in slices and let input through. This is a small
+   change per app controller.
+2. Stop the shell from re-rendering on app data: memoised sidebar/rail/toolbar subtrees with
+   stable props, and closed menus and dialogs not mounted.
+3. Fewer top-level commits per load: batch the progress pages, and split controller state so
+   that a list update does not re-render the shell.
+
+This links back to the data layer. The data work itself is cheap. What costs time is how
+often its results land in top-level React state: 13–18 whole-app re-renders per cold load.
+A worker does not change that; batching and transitions do.
