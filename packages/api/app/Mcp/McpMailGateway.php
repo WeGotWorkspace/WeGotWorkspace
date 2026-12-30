@@ -27,7 +27,7 @@ final class McpMailGateway
 {
     private const SEARCH_PROPERTIES = ['id', 'threadId', 'mailboxIds', 'keywords', 'receivedAt', 'from', 'to', 'subject', 'preview', 'hasAttachment'];
 
-    private const READ_PROPERTIES = ['id', 'threadId', 'mailboxIds', 'keywords', 'receivedAt', 'sentAt', 'messageId', 'from', 'to', 'cc', 'replyTo', 'subject', 'hasAttachment', 'textBody', 'attachments', 'bodyValues'];
+    private const READ_PROPERTIES = ['id', 'threadId', 'mailboxIds', 'keywords', 'receivedAt', 'sentAt', 'messageId', 'from', 'to', 'cc', 'replyTo', 'subject', 'hasAttachment', 'textBody', 'attachments', 'bodyValues', 'bodyStructure'];
 
     public function __construct(
         private readonly MailAccountAccess $access,
@@ -143,8 +143,8 @@ final class McpMailGateway
         if (! is_array($email)) {
             throw new \InvalidArgumentException('Email not found.');
         }
-        if (($email['textBody'] ?? []) === []) {
-            // Email/get answers the index row with no parts when the raw message could not be fetched.
+        if (($email['bodyStructure'] ?? null) === null) {
+            // Email/get answers a null bodyStructure only when the raw message could not be fetched.
             throw new \RuntimeException('Email body is not available.');
         }
         $values = (array) ($email['bodyValues'] ?? []);
@@ -167,7 +167,7 @@ final class McpMailGateway
         foreach ($email['attachments'] ?? [] as $part) {
             $attachments[] = array_intersect_key($part, array_flip(['name', 'type', 'size']));
         }
-        unset($email['textBody'], $email['bodyValues']);
+        unset($email['textBody'], $email['bodyValues'], $email['bodyStructure']);
 
         return [
             'accountId' => $result['accountId'],

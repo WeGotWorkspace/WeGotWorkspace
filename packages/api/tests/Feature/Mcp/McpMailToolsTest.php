@@ -219,6 +219,23 @@ final class McpMailToolsTest extends WgwDatabaseTestCase
             ->assertHasErrors(['Email body is not available.']);
     }
 
+    public function test_mail_read_succeeds_for_a_message_with_only_an_attachment(): void
+    {
+        $bob = $this->mcpUser('bob');
+        $account = $this->account('bob');
+        $inbox = $this->mailbox($account, 'INBOX', 'inbox');
+        $row = $this->message($account, $inbox, 1, 'Scan', 'alice@example.test');
+        $this->raw[$row->id] = "From: alice@example.test\r\nTo: bob@example.test\r\nSubject: Scan\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"b1\"\r\n\r\n--b1\r\nContent-Type: application/pdf; name=\"scan.pdf\"\r\nContent-Disposition: attachment; filename=\"scan.pdf\"\r\nContent-Transfer-Encoding: base64\r\n\r\nJVBERi0xLjQK\r\n--b1--\r\n";
+        Passport::actingAs($bob, [McpScopes::MAIL_READ], 'api', $this->mcpClient());
+
+        WorkspaceServer::actingAs($bob, 'api')
+            ->tool(MailReadTool::class, ['emailId' => 'e'.$row->id])
+            ->assertOk()
+            ->assertSee('scan.pdf')
+            ->assertSee('"text":""')
+            ->assertDontSee('bodyStructure');
+    }
+
     public function test_mail_read_tools_need_mail_read(): void
     {
         $bob = $this->mcpUser('bob');
