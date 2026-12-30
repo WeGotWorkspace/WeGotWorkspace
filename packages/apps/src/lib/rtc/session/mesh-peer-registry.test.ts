@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createMediaBinding } from "@/lib/rtc/session/bindings";
+import { createMediaBinding } from "@/lib/rtc/session/media-binding";
 import { MeshPeerRegistry, type MeshPeerEntry } from "@/lib/rtc/session/mesh-peer-registry";
 
 type FakeTransceiver = {
