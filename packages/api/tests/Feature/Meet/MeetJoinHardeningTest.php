@@ -28,7 +28,7 @@ final class MeetJoinHardeningTest extends WgwDatabaseTestCase
             'name' => 'Impostor',
         ])
             ->assertStatus(409)
-            ->assertJson(['error' => 'peer_id_taken', 'code' => 'peer_id_taken']);
+            ->assertJson(['code' => 'peer_id_taken']);
 
         $this->assertSame('First Guest', MeetPeer::query()
             ->where('peer_id', 'shared-peer')

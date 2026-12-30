@@ -182,7 +182,7 @@ final class TeamCollectionRoleTest extends WgwDatabaseTestCase
         $this->asUser('erin')->postJson('/api/v1/notes/notebooks', ['name' => 'Sneaky', 'groupSlug' => self::TEAM])
             ->assertForbidden()
             ->assertJsonPath('code', 'forbidden')
-            ->assertJsonPath('error', 'Not a member of this team.');
+            ->assertJsonPath('detail', 'Not a member of this team.');
     }
 
     /**
@@ -221,7 +221,7 @@ final class TeamCollectionRoleTest extends WgwDatabaseTestCase
         }
         $response->assertForbidden()
             ->assertJsonPath('code', 'team_admin_only')
-            ->assertJsonPath('error', $message);
+            ->assertJsonPath('detail', $message);
     }
 
     /**

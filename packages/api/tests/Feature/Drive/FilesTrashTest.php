@@ -89,7 +89,7 @@ final class FilesTrashTest extends WgwDatabaseTestCase
 
         $this->withBearer($token)->get('/api/v1/files/content?path=/users/bob/.Trash/old.md')
             ->assertNotFound()
-            ->assertJsonPath('error', 'File not found.');
+            ->assertJsonPath('detail', 'File not found.');
 
         $listing = $this->withBearer($token)->getJson('/api/v1/files/children?path=/users/bob/.Trash');
         $listing->assertOk()->assertJsonMissing(['name' => 'old.md']);

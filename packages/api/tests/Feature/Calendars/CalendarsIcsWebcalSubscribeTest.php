@@ -183,7 +183,7 @@ final class CalendarsIcsWebcalSubscribeTest extends WgwDatabaseTestCase
         $this->asBob()->postJson('/api/v1/calendars/subscriptions', [
             'url' => 'https://mapped.example.test/secret.ics',
         ])->assertStatus(400)
-            ->assertJsonPath('error', 'This URL is not allowed.')
+            ->assertJsonPath('detail', 'This URL is not allowed.')
             ->assertJsonPath('code', 'bad_request');
 
         $this->assertSame(0, CalendarSubscription::query()->count());
@@ -356,7 +356,7 @@ final class CalendarsIcsWebcalSubscribeTest extends WgwDatabaseTestCase
             'groupSlug' => 'team',
         ])->assertStatus(400)
             ->assertJsonPath('code', 'bad_request')
-            ->assertJsonPath('error', 'The calendar feed contains no events.');
+            ->assertJsonPath('detail', 'The calendar feed contains no events.');
 
         $this->assertSame(0, CalendarSubscription::query()->count());
         $this->assertNull(
@@ -389,7 +389,7 @@ final class CalendarsIcsWebcalSubscribeTest extends WgwDatabaseTestCase
                 'groupSlug' => 'team',
             ])->assertStatus(500)
                 ->assertJsonPath('code', 'server_error')
-                ->assertJsonPath('error', 'The subscription could not be saved.');
+                ->assertJsonPath('detail', 'The subscription could not be saved.');
         } finally {
             $failSave = false;
         }

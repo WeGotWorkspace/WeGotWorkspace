@@ -54,7 +54,7 @@ final class DriveShareSessionRevocationTest extends WgwDatabaseTestCase
 
         $this->withBearer($guestToken)->getJson('/api/v1/files/children?path='.self::SHARE_ROOT)
             ->assertNotFound()
-            ->assertJsonPath('error', 'Path not found.');
+            ->assertJsonPath('detail', 'Path not found.');
     }
 
     public function test_password_rotation_revokes_existing_sessions_immediately(): void

@@ -14,12 +14,12 @@ use App\Services\Notes\Conversion\NoteJournalConverter;
  */
 final class NoteArchiveGuard
 {
-    /** Patch keys that change the note. `status` alone is restore or archive. */
+    /** Patch keys that change the note. `archived` alone is restore or archive. */
     private const CHANGING_KEYS = ['title', 'body', 'categories', 'categoriesAdd', 'categoriesRemove', 'notebookId', 'yjs'];
 
     /**
-     * Same shape as `external_write` (#1381): 409, and the message is the
-     * code too, because the shared collab client reads `error`.
+     * Same shape as `external_write` (#1381): 409, and the `detail` is the
+     * code too, because the shared collab client matches on it.
      */
     public const ERROR = 'note_archived';
 
@@ -45,6 +45,6 @@ final class NoteArchiveGuard
     {
         $raw = is_string($object->calendardata) ? $object->calendardata : (string) $object->calendardata;
 
-        return $converter->fromIcs($raw, (string) $object->uid)['status'] === 'CANCELLED';
+        return $converter->fromIcs($raw, (string) $object->uid)['archived'] === true;
     }
 }

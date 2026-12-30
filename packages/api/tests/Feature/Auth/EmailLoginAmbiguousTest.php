@@ -56,7 +56,7 @@ final class EmailLoginAmbiguousTest extends WgwDatabaseTestCase
     {
         $this->postJson('/api/v1/auth/token', ['username' => 'shared@example.test', 'password' => 'secret'])
             ->assertStatus(401)
-            ->assertJsonPath('error', 'Invalid credentials.');
+            ->assertJsonPath('detail', 'Invalid credentials.');
         $this->assertNull($this->meet('shared@example.test', 'secret'));
     }
 

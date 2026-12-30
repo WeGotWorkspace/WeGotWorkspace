@@ -100,7 +100,7 @@ final class CalendarsSubscriptionCollisionTest extends WgwDatabaseTestCase
                 'name' => 'Villa',
                 'groupSlug' => 'team-a',
             ])->assertStatus(500)
-                ->assertJsonPath('error', 'The subscription could not be saved.');
+                ->assertJsonPath('detail', 'The subscription could not be saved.');
         } finally {
             $failSave = false;
         }

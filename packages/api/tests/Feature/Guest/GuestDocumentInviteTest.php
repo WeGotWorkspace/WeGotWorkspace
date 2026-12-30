@@ -471,7 +471,7 @@ final class GuestDocumentInviteTest extends WgwDatabaseTestCase
         // A guest without a grant on this share is still an unknown user here.
         $other = $this->seedGuest('hugo@outside.example', 'Hugo');
         $this->patchShare('bob', $shareId, [$other->username => ['access' => 'view']])
-            ->assertStatus(400)->assertJsonPath('error', 'Unknown user.');
+            ->assertStatus(400)->assertJsonPath('detail', 'Unknown user.');
     }
 
     /**

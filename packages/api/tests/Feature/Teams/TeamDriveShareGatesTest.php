@@ -144,7 +144,7 @@ final class TeamDriveShareGatesTest extends WgwDatabaseTestCase
         $this->asUser('bob')->patchJson('/api/v1/files/shares/'.$shareId, [
             'updatedAt' => $this->updatedAt('bob', $shareId),
             'shareWith' => ['alice' => ['access' => 'full']],
-        ])->assertStatus(400)->assertJsonPath('error', 'Unknown user.');
+        ])->assertStatus(400)->assertJsonPath('detail', 'Unknown user.');
         $this->asUser('bob')->patchJson('/api/v1/files/shares/'.$shareId, [
             'updatedAt' => $this->updatedAt('bob', $shareId),
             'shareWith' => ['carol@example.test' => ['access' => 'view']],

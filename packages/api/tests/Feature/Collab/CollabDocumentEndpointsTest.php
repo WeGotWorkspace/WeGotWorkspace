@@ -355,28 +355,28 @@ final class CollabDocumentEndpointsTest extends WgwDatabaseTestCase
         $this->withBearer($token)
             ->putCollaborationRaw($url, pack('n', 40).'short')
             ->assertStatus(400)
-            ->assertJsonPath('error', FramedPayload::INVALID_BODY_MESSAGE)
+            ->assertJsonPath('detail', FramedPayload::INVALID_BODY_MESSAGE)
             ->assertJsonPath('code', 'invalid_body');
 
         $json = '{"documentLen":1,"yjsLen":1}';
         $this->withBearer($token)
             ->putCollaborationRaw($url, pack('n', strlen($json)).$json.'x')
             ->assertStatus(400)
-            ->assertJsonPath('error', FramedPayload::INVALID_BODY_MESSAGE)
+            ->assertJsonPath('detail', FramedPayload::INVALID_BODY_MESSAGE)
             ->assertJsonPath('code', 'invalid_body');
 
         $notJson = 'not-json';
         $this->withBearer($token)
             ->putCollaborationRaw($url, pack('n', strlen($notJson)).$notJson)
             ->assertStatus(400)
-            ->assertJsonPath('error', FramedPayload::INVALID_BODY_MESSAGE)
+            ->assertJsonPath('detail', FramedPayload::INVALID_BODY_MESSAGE)
             ->assertJsonPath('code', 'invalid_body');
 
         $array = '[1,2]';
         $this->withBearer($token)
             ->putCollaborationRaw($url, pack('n', strlen($array)).$array)
             ->assertStatus(400)
-            ->assertJsonPath('error', FramedPayload::INVALID_BODY_MESSAGE)
+            ->assertJsonPath('detail', FramedPayload::INVALID_BODY_MESSAGE)
             ->assertJsonPath('code', 'invalid_body');
     }
 
@@ -422,7 +422,7 @@ final class CollabDocumentEndpointsTest extends WgwDatabaseTestCase
         $this->withBearer($token)
             ->putCollaboration($doc, $bigText, 'x')
             ->assertStatus(413)
-            ->assertJsonPath('error', 'markdown_too_large');
+            ->assertJsonPath('detail', 'markdown_too_large');
     }
 
     public function test_a_large_yjs_update_round_trips_through_the_endpoint(): void

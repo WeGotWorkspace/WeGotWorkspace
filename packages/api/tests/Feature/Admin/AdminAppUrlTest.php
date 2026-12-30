@@ -123,7 +123,7 @@ final class AdminAppUrlTest extends WgwDatabaseTestCase
 
         $this->putAppUrl('https://wgw.example')
             ->assertStatus(409)
-            ->assertJsonPath('error', 'packages/api/.env is read-only, so it is left alone. Add this line there by hand: APP_URL=https://wgw.example');
+            ->assertJsonPath('detail', 'packages/api/.env is read-only, so it is left alone. Add this line there by hand: APP_URL=https://wgw.example');
 
         $this->assertStringContainsString('APP_URL=http://localhost', (string) file_get_contents($this->envDir.'/.env'));
     }
@@ -136,7 +136,7 @@ final class AdminAppUrlTest extends WgwDatabaseTestCase
         $url = 'https://a${APP_KEY}.example';
         $line = 'APP_URL="https://a\\${APP_KEY}.example"';
 
-        $error = (string) $this->putAppUrl($url)->assertStatus(409)->json('error');
+        $error = (string) $this->putAppUrl($url)->assertStatus(409)->json('detail');
 
         $this->assertStringEndsWith(' '.$line, $error);
         $this->assertSame($url, Dotenv::parse("APP_KEY=secret\n".$line)['APP_URL']);
@@ -154,7 +154,7 @@ final class AdminAppUrlTest extends WgwDatabaseTestCase
         }
 
         $response->assertStatus(409)
-            ->assertJsonPath('error', 'The web server cannot replace packages/api/.env: it needs write access to the folder that holds it. Add this line there by hand: APP_URL=https://wgw.example');
+            ->assertJsonPath('detail', 'The web server cannot replace packages/api/.env: it needs write access to the folder that holds it. Add this line there by hand: APP_URL=https://wgw.example');
         $this->assertSame("APP_URL=http://localhost\n", (string) file_get_contents($this->envDir.'/.env'));
     }
 
@@ -164,7 +164,7 @@ final class AdminAppUrlTest extends WgwDatabaseTestCase
 
         $this->putAppUrl('https://wgw.example')
             ->assertStatus(409)
-            ->assertJsonPath('error', 'packages/api/.env does not exist. Create it from packages/api/.env.example and add this line: APP_URL=https://wgw.example');
+            ->assertJsonPath('detail', 'packages/api/.env does not exist. Create it from packages/api/.env.example and add this line: APP_URL=https://wgw.example');
 
         $this->assertFileDoesNotExist($this->envDir.'/.env');
     }
@@ -176,7 +176,7 @@ final class AdminAppUrlTest extends WgwDatabaseTestCase
         $response = $this->putAppUrl('https://wgw.example');
 
         $response->assertStatus(409)
-            ->assertJsonPath('error', 'The configuration is cached, so packages/api/.env is not read. Add this line there, then run php artisan config:clear: APP_URL=https://wgw.example');
+            ->assertJsonPath('detail', 'The configuration is cached, so packages/api/.env is not read. Add this line there, then run php artisan config:clear: APP_URL=https://wgw.example');
         $this->assertSame("APP_URL=http://localhost\n", (string) file_get_contents($this->envDir.'/.env'));
     }
 

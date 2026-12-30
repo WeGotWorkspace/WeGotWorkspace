@@ -741,12 +741,11 @@ export function wgwLooksLikeHtml(body: string): boolean {
 
 export function parseApiErrorJson(
   body: string,
-): { detail?: unknown; error?: unknown; message?: unknown; code?: unknown } | null {
+): { detail?: unknown; error?: unknown; code?: unknown } | null {
   try {
     return JSON.parse(body) as {
       detail?: unknown;
       error?: unknown;
-      message?: unknown;
       code?: unknown;
     };
   } catch {
@@ -759,7 +758,6 @@ export function parseApiErrorJson(
       return JSON.parse(body.slice(start, end + 1)) as {
         detail?: unknown;
         error?: unknown;
-        message?: unknown;
         code?: unknown;
       };
     } catch {

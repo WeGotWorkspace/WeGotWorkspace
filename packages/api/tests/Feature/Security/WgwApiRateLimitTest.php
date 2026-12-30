@@ -52,7 +52,7 @@ final class WgwApiRateLimitTest extends WgwDatabaseTestCase
             ->get('/api/v1/me')
             ->assertStatus(429)
             ->assertJsonPath('code', 'rate_limited')
-            ->assertJsonPath('error', 'Too many requests.')
+            ->assertJsonPath('detail', 'Too many requests.')
             ->assertHeader('Retry-After');
 
         $this->flushHeaders();
@@ -77,7 +77,7 @@ final class WgwApiRateLimitTest extends WgwDatabaseTestCase
         $this->getJson('/api/v1/search/results?q=hello')
             ->assertStatus(429)
             ->assertJsonPath('code', 'rate_limited')
-            ->assertJsonPath('error', 'Too many requests.')
+            ->assertJsonPath('detail', 'Too many requests.')
             ->assertHeader('Retry-After');
 
         $this->getJson('/api/v1/me')->assertOk();

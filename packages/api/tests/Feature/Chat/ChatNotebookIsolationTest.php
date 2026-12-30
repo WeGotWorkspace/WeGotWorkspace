@@ -90,10 +90,10 @@ final class ChatNotebookIsolationTest extends WgwDatabaseTestCase
     {
         $this->asUser('alice')->postJson('/api/v1/notes/notebooks', [
             'name' => 'Not a channel', 'id' => 'chat-evil',
-        ])->assertStatus(409)->assertJsonPath('error', 'This notebook id is reserved for chat channels.');
+        ])->assertStatus(409)->assertJsonPath('detail', 'This notebook id is reserved for chat channels.');
         $this->asUser('alice')->postJson('/api/v1/notes/notebooks', [
             'name' => 'Not a DM', 'id' => 'dm-evil',
-        ])->assertStatus(409)->assertJsonPath('error', 'This notebook id is reserved for chat channels.');
+        ])->assertStatus(409)->assertJsonPath('detail', 'This notebook id is reserved for chat channels.');
 
         $channelId = (string) $this->asUser('alice')->postJson('/api/v1/chat/channels', [
             'name' => 'Real', 'kind' => 'channel',

@@ -203,7 +203,7 @@ final class PasswordRecoveryTest extends WgwDatabaseTestCase
 
         $this->postJson('/api/v1/auth/password-resets/'.$token, ['password' => 'short'])
             ->assertStatus(400)
-            ->assertJsonPath('error', 'The password field must be at least 10 characters.');
+            ->assertJsonPath('detail', 'The password field must be at least 10 characters.');
     }
 
     public function test_invalid_recipient_is_treated_as_no_send_generic_ok(): void

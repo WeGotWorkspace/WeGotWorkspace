@@ -261,7 +261,7 @@ final class ProjectsJmapClient
             $type === 'rateLimit' => 429,
             default => 500,
         };
-        $body = ['code' => $reason ?? $type, 'error' => (string) ($error['description'] ?? '')];
+        $body = ['code' => $reason ?? $type, 'detail' => (string) ($error['description'] ?? '')];
         if (isset($error['properties'])) {
             $body['properties'] = $error['properties'];
         }

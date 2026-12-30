@@ -70,7 +70,7 @@ final class MeetRoomLimitsTest extends WgwDatabaseTestCase
             'peerId' => 'peer-other-browser',
             'name' => 'Other',
             'browserId' => $this->browserId(200),
-        ])->assertStatus(409)->assertJsonPath('error', 'room_full');
+        ])->assertStatus(409)->assertJsonPath('detail', 'room_full');
         $this->assertRoomFull('peer-14');
 
         // Joining again from that browser replaces its own row, so the room stays full.
@@ -110,7 +110,7 @@ final class MeetRoomLimitsTest extends WgwDatabaseTestCase
             'peerId' => 'member-phone',
             'name' => 'Member',
             'browserId' => $this->browserId(101),
-        ])->assertStatus(409)->assertJsonPath('error', 'room_full');
+        ])->assertStatus(409)->assertJsonPath('detail', 'room_full');
         $this->withoutBearer();
 
         $this->assertRoomFull('peer-13');

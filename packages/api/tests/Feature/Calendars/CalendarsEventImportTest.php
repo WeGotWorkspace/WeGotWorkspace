@@ -59,7 +59,7 @@ final class CalendarsEventImportTest extends WgwDatabaseTestCase
             ->assertStatus(400)
             ->assertJsonPath('code', 'nothing_imported')
             ->assertJsonPath('list', []);
-        $this->assertSame('Nothing was imported: '.$response->json('errors.0.message'), $response->json('error'));
+        $this->assertSame('Nothing was imported: '.$response->json('errors.0.message'), $response->json('detail'));
     }
 
     public function test_import_body_over_max_ics_bytes_returns_payload_too_large(): void

@@ -64,7 +64,7 @@ final class CollabLogProblem extends RuntimeException implements RendersApiError
         return $this->status;
     }
 
-    /** @return array{error: string, code: string, type: string, title: string, status: int, detail?: string, epoch?: string, archived?: bool} */
+    /** @return array{code: string, type: string, title: string, status: int, detail?: string, epoch?: string, archived?: bool} */
     public function apiErrorBody(): array
     {
         $members = [
@@ -76,7 +76,7 @@ final class CollabLogProblem extends RuntimeException implements RendersApiError
             $members['detail'] = $this->detail;
         }
 
-        return ['error' => $this->problemCode, 'code' => $this->problemCode, ...$members, ...$this->extensions];
+        return ['code' => $this->problemCode, ...$members, ...$this->extensions];
     }
 
     public function apiErrorHeaders(): array

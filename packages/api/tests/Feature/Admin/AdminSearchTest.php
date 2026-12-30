@@ -117,7 +117,7 @@ final class AdminSearchTest extends WgwDatabaseTestCase
         $this->withBearer($this->adminBearerToken())
             ->deleteJson('/api/v1/admin/search/jobs/current')
             ->assertBadRequest()
-            ->assertJsonPath('error', 'No search reindex is currently running.');
+            ->assertJsonPath('detail', 'No search reindex is currently running.');
     }
 
     public function test_cancel_a_running_reindex_asks_it_to_stop_and_returns_the_state(): void

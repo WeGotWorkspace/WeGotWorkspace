@@ -43,7 +43,7 @@ final class NotesCollabExternalWriteTest extends WgwDatabaseTestCase
 
         $this->save($id, 'Body, edited', 'Inside', ['If-Match' => $this->stateEtag()])
             ->assertStatus(409)
-            ->assertJsonPath('error', 'external_write');
+            ->assertJsonPath('detail', 'external_write');
 
         $this->readNote($id)
             ->assertOk()

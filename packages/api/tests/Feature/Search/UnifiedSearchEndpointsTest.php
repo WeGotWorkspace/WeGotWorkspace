@@ -747,7 +747,7 @@ final class UnifiedSearchEndpointsTest extends WgwDatabaseTestCase
             $error = (string) $this->withBearer($token)
                 ->getJson('/api/v1/search/results?'.http_build_query(['sources' => ['file'], ...$filter]))
                 ->assertStatus(400)
-                ->json('error');
+                ->json('detail');
 
             $this->assertStringContainsString($name, $error);
             $this->assertStringNotContainsString(strtolower((string) preg_replace('/([A-Z])/', ' $1', $name)), $error);

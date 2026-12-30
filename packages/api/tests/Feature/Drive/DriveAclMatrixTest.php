@@ -99,15 +99,15 @@ final class DriveAclMatrixTest extends WgwDatabaseTestCase
         $this->withBearer($this->token($role))
             ->getJson('/api/v1/files/children?path=/users/alice')
             ->assertNotFound()
-            ->assertJsonPath('error', 'Path not found.');
+            ->assertJsonPath('detail', 'Path not found.');
 
         $this->download(self::PRIVATE_FILE, $role)
             ->assertNotFound()
-            ->assertJsonPath('error', 'Path not found.');
+            ->assertJsonPath('detail', 'Path not found.');
 
         $this->readCollab(self::PRIVATE_FILE, $role)
             ->assertNotFound()
-            ->assertJsonPath('error', 'not_found');
+            ->assertJsonPath('detail', 'not_found');
     }
 
     public function test_owner_can_read_files_outside_the_share(): void
@@ -138,7 +138,7 @@ final class DriveAclMatrixTest extends WgwDatabaseTestCase
             return;
         }
 
-        $write->assertJsonPath('error', 'forbidden');
+        $write->assertJsonPath('detail', 'forbidden');
         $this->assertSame(self::PLAN_BODY, $this->readCollab(self::PLAN, 'owner')->assertOk()->getContent());
     }
 
@@ -163,11 +163,11 @@ final class DriveAclMatrixTest extends WgwDatabaseTestCase
 
         $this->writeCollab($path, 'viewer', "nope\n")
             ->assertForbidden()
-            ->assertJsonPath('error', 'forbidden');
+            ->assertJsonPath('detail', 'forbidden');
 
         $this->download($path, 'owner')
             ->assertNotFound()
-            ->assertJsonPath('error', 'File not found.');
+            ->assertJsonPath('detail', 'File not found.');
     }
 
     public function test_owner_can_create_folder_move_and_delete(): void
@@ -299,7 +299,7 @@ final class DriveAclMatrixTest extends WgwDatabaseTestCase
 
         $this->download(self::OWNER_TRASH.'/plan-renamed.md', 'editor')
             ->assertNotFound()
-            ->assertJsonPath('error', 'Path not found.');
+            ->assertJsonPath('detail', 'Path not found.');
     }
 
     public function test_admin_cannot_read_another_users_private_files(): void
@@ -313,11 +313,11 @@ final class DriveAclMatrixTest extends WgwDatabaseTestCase
         $this->withBearer($this->token('owner'))
             ->getJson('/api/v1/files/children?path='.urlencode('/users/bob'))
             ->assertNotFound()
-            ->assertJsonPath('error', 'Path not found.');
+            ->assertJsonPath('detail', 'Path not found.');
 
         $this->download('/users/bob/secret.md', 'owner')
             ->assertNotFound()
-            ->assertJsonPath('error', 'Path not found.');
+            ->assertJsonPath('detail', 'Path not found.');
     }
 
     #[DataProvider('rightsProvider')]
@@ -346,7 +346,7 @@ final class DriveAclMatrixTest extends WgwDatabaseTestCase
             'shareWith' => ['carol' => ['access' => self::EDITOR_ACCESS]],
         ])->assertForbidden()
             ->assertJsonPath('code', 'forbidden')
-            ->assertJsonPath('error', 'Cannot share this path.');
+            ->assertJsonPath('detail', 'Cannot share this path.');
 
         // Load updatedAt before withBearer($role): that helper overwrites the default Authorization header.
         $updatedAt = $this->shareUpdatedAt();
@@ -421,7 +421,7 @@ final class DriveAclMatrixTest extends WgwDatabaseTestCase
 
         $this->writeCollab(self::PLAN, 'editor', "after downgrade\n")
             ->assertForbidden()
-            ->assertJsonPath('error', 'forbidden');
+            ->assertJsonPath('detail', 'forbidden');
         $this->assertSame('while editor', $this->readCollab(self::PLAN, 'editor')->assertOk()->getContent());
         $this->listWorkspace('editor')->assertOk()->assertJsonFragment(['name' => 'plan.md']);
     }
@@ -501,13 +501,13 @@ final class DriveAclMatrixTest extends WgwDatabaseTestCase
         $this->withBearer($this->token('viewer'))
             ->getJson('/api/v1/files/children?path=/groups/team')
             ->assertNotFound()
-            ->assertJsonPath('error', 'Path not found.');
+            ->assertJsonPath('detail', 'Path not found.');
         $this->download('/groups/team/roster.md', 'viewer')
             ->assertNotFound()
-            ->assertJsonPath('error', 'Path not found.');
+            ->assertJsonPath('detail', 'Path not found.');
         $this->writeCollab('/groups/team/roster.md', 'viewer', "non-member\n")
             ->assertNotFound()
-            ->assertJsonPath('error', 'not_found');
+            ->assertJsonPath('detail', 'not_found');
         $this->assertSame('member write', $this->readCollab('/groups/team/roster.md', 'editor')->assertOk()->getContent());
     }
 
@@ -532,10 +532,10 @@ final class DriveAclMatrixTest extends WgwDatabaseTestCase
 
         $this->download($path, 'viewer')
             ->assertNotFound()
-            ->assertJsonPath('error', 'Path not found.');
+            ->assertJsonPath('detail', 'Path not found.');
         $this->readCollab($path, 'viewer')
             ->assertNotFound()
-            ->assertJsonPath('error', 'not_found');
+            ->assertJsonPath('detail', 'not_found');
         $this->writeCollab($path, 'viewer', "outside group\n")->assertNotFound();
         $this->assertSame('via group', $this->readCollab($path, 'owner')->assertOk()->getContent());
     }
@@ -571,10 +571,10 @@ final class DriveAclMatrixTest extends WgwDatabaseTestCase
 
         $this->download(self::OWNER_TRASH.'/plan.md', 'editor')
             ->assertNotFound()
-            ->assertJsonPath('error', 'Path not found.');
+            ->assertJsonPath('detail', 'Path not found.');
         $this->download(self::OWNER_TRASH.'/plan.md', 'dave')
             ->assertNotFound()
-            ->assertJsonPath('error', 'Path not found.');
+            ->assertJsonPath('detail', 'Path not found.');
 
         $this->moveNode('owner', $planId, $this->workspaceNodeId())->assertOk()
             ->assertJsonPath('methodResponses.0.1.updated.'.$planId, null);
@@ -603,10 +603,10 @@ final class DriveAclMatrixTest extends WgwDatabaseTestCase
 
         $this->download(self::PLAN, 'editor')
             ->assertNotFound()
-            ->assertJsonPath('error', 'File not found.');
+            ->assertJsonPath('detail', 'File not found.');
         $this->download('/users/alice/plan.md', 'editor')
             ->assertNotFound()
-            ->assertJsonPath('error', 'Path not found.');
+            ->assertJsonPath('detail', 'Path not found.');
     }
 
     public function test_editor_cannot_write_attachment_under_another_principal_prefix(): void

@@ -12,9 +12,7 @@ use RuntimeException;
  * Error from the realtime routes (Meet, Collab, Principal presence).
  *
  * The body is problem details like every REST error (#3142): the sentence in
- * `detail` (the code when there is none), the machine code in `code`. For one
- * release it keeps the realtime shape too: the code in `error` (older clients
- * classify on it) and the sentence in `message`.
+ * `detail` (the code when there is none), the machine code in `code`.
  *
  * One class for all three domains: a caller that catches it around a domain
  * check (for example `CollabJoinAuthorizer::assertMayJoin`) only ever sees that
@@ -54,13 +52,7 @@ final class RealtimeApiException extends RuntimeException implements RendersApiE
 
     public function apiErrorBody(): array
     {
-        $body = ApiProblem::body($this->status, $this->detail ?? $this->errorCode, $this->errorCode);
-        $body['error'] = $this->errorCode;
-        if ($this->detail !== null) {
-            $body['message'] = $this->detail;
-        }
-
-        return $body;
+        return ApiProblem::body($this->status, $this->detail ?? $this->errorCode, $this->errorCode);
     }
 
     public function apiErrorHeaders(): array

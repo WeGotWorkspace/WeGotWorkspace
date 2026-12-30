@@ -207,9 +207,9 @@ export class HttpSignalingClient {
     if (text.startsWith("<?php") || text.trimStart().startsWith("<!")) {
       throw new Error("Signaling endpoint returned HTML instead of JSON.");
     }
-    let data: { code?: string; error?: string; message?: string };
+    let data: { code?: string; detail?: string };
     try {
-      data = JSON.parse(text) as { code?: string; error?: string; message?: string };
+      data = JSON.parse(text) as { code?: string; detail?: string };
     } catch {
       throw new Error(`Invalid signaling response (${res.status}): ${text.slice(0, 80)}`);
     }

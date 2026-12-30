@@ -11053,7 +11053,6 @@
             "schema": {
               "type": "boolean"
             }
-
           }
         ],
         "responses": {
@@ -11404,7 +11403,7 @@
             }
           },
           "409": {
-            "description": "`external_write` — SUMMARY or DESCRIPTION changed outside the app since the state was written, and the request did not name that content in `X-Wgw-External-Write`. Nothing is written. A tag, move, or archive alone does not refuse. `note_archived` — the note is archived (STATUS:CANCELLED). Nothing is written; restore the note first. Both codes are in `error` and `code`. `epoch_changed` (with `epoch` and `archived`), `epochs_disabled` (phase setting off, or a compaction), `external_write`, or `client_outdated` for an old client on a document with a log.",
+            "description": "`external_write` — SUMMARY or DESCRIPTION changed outside the app since the state was written, and the request did not name that content in `X-Wgw-External-Write`. Nothing is written. A tag, move, or archive alone does not refuse. `note_archived` — the note is archived (STATUS:CANCELLED). Nothing is written; restore the note first. Both codes are in `code`. `epoch_changed` (with `epoch` and `archived`), `epochs_disabled` (phase setting off, or a compaction), `external_write`, or `client_outdated` for an old client on a document with a log.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -11529,7 +11528,7 @@
             "$ref": "#/components/responses/JmapNotFound"
           },
           "409": {
-            "description": "`alreadyExists` — a move would put the note in a notebook that already holds its UID. `note_archived` — the note is archived (STATUS:CANCELLED) and the patch carries `title`, `body`, `categories`, `categoriesAdd`, `categoriesRemove`, `notebookId`, or `yjs`. Nothing is written. A patch with only `archived` (restore, or archive again) is accepted. The code is in `error` and `code`. Phase 2 (#2446): `client_outdated` for a `yjs` state on a note with a log.",
+            "description": "`alreadyExists` — a move would put the note in a notebook that already holds its UID. `note_archived` — the note is archived (STATUS:CANCELLED) and the patch carries `title`, `body`, `categories`, `categoriesAdd`, `categoriesRemove`, `notebookId`, or `yjs`. Nothing is written. A patch with only `archived` (restore, or archive again) is accepted. The code is in `code`. Phase 2 (#2446): `client_outdated` for a `yjs` state on a note with a log.",
             "content": {
               "application/problem+json": {
                 "schema": {

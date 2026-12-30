@@ -70,7 +70,7 @@ final class CollabUpdateLogEndpointsTest extends WgwDatabaseTestCase
             ->assertStatus(409)
             ->assertHeader('Content-Type', 'application/problem+json')
             ->assertJsonPath('code', 'epochs_disabled')
-            ->assertJsonPath('error', 'epochs_disabled')
+            ->assertJsonMissingPath('error')
             ->assertJsonPath('status', 409);
         $this->withBearer($this->token)
             ->sendLog('PUT', $this->url(), self::logFrame(['epoch' => self::EPOCH_1, 'compactFrom' => 'e0', 'foldsThrough' => 0, 'compactedBytes' => 5], "\x03new"), ['If-Match' => '"'.sha1("\x01base").'"'])
@@ -292,7 +292,7 @@ final class CollabUpdateLogEndpointsTest extends WgwDatabaseTestCase
         $this->withBearer($this->token)
             ->putCollaboration($this->url(), "# Old\n", "\x01old", ['If-Match' => '"'.sha1("\x01base").'"'])
             ->assertStatus(409)
-            ->assertJsonPath('error', 'client_outdated');
+            ->assertJsonPath('code', 'client_outdated');
         $frame = self::readLogFrame((string) $this->withBearer($this->token)->get($this->url().'&format=yjs_log')->getContent());
         $this->assertSame(["\x02a"], $frame['entries']);
         $this->assertSame("\x01base", $frame['base']);

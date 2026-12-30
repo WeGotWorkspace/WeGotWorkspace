@@ -108,7 +108,7 @@ final class AuthEndpointsTest extends WgwDatabaseTestCase
         $this->postJson('/api/v1/auth/refresh')
             ->assertUnauthorized()
             ->assertJson([
-                'error' => 'Missing refresh token.',
+                'detail' => 'Missing refresh token.',
                 'code' => 'unauthorized',
             ])
             ->assertCookieExpired(RefreshCookie::NAME);
@@ -138,7 +138,7 @@ final class AuthEndpointsTest extends WgwDatabaseTestCase
             'refresh_token' => $refresh,
         ])->assertUnauthorized()
             ->assertJson([
-                'error' => 'Missing refresh token.',
+                'detail' => 'Missing refresh token.',
                 'code' => 'unauthorized',
             ])
             ->assertCookieExpired(RefreshCookie::NAME);
@@ -162,7 +162,7 @@ final class AuthEndpointsTest extends WgwDatabaseTestCase
         ])
             ->assertUnauthorized()
             ->assertJson([
-                'error' => 'Invalid credentials.',
+                'detail' => 'Invalid credentials.',
                 'code' => 'unauthorized',
             ]);
     }
@@ -200,14 +200,14 @@ final class AuthEndpointsTest extends WgwDatabaseTestCase
         ])
             ->assertUnauthorized()
             ->assertJson([
-                'error' => 'Invalid credentials.',
+                'detail' => 'Invalid credentials.',
                 'code' => 'unauthorized',
             ]);
 
         $this->postRefresh($refresh)
             ->assertUnauthorized()
             ->assertJson([
-                'error' => 'Invalid credentials.',
+                'detail' => 'Invalid credentials.',
                 'code' => 'unauthorized',
             ]);
     }

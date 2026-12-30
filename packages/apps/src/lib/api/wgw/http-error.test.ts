@@ -8,31 +8,26 @@ import {
 } from "./http";
 
 describe("wgwErrorMessageFromBody", () => {
-  it("prefers JSON error and message fields", () => {
+  it("reads the error field of a non-REST body", () => {
     expect(wgwErrorMessageFromBody(JSON.stringify({ error: "markdown_too_large" }), 413)).toBe(
       "markdown_too_large",
     );
     expect(wgwErrorMessageFromBody(JSON.stringify({ message: "Server exploded" }), 500)).toBe(
-      "Server exploded",
+      "HTTP 500",
     );
   });
 
-  it("reads detail from a problem details body before the old error field (#3142)", () => {
+  it("reads detail from a problem details body (#3142)", () => {
     const problem = {
       type: "about:blank",
       title: "Not Found",
       status: 404,
       detail: "Note not found.",
       code: "not_found",
-      error: "Note not found.",
     };
     expect(wgwErrorMessageFromBody(JSON.stringify(problem), 404)).toBe("Note not found.");
-    // The realtime routes sent the code in error and the sentence in message.
     expect(
-      wgwErrorMessageFromBody(
-        JSON.stringify({ detail: "Room is full.", code: "room_full", error: "room_full" }),
-        409,
-      ),
+      wgwErrorMessageFromBody(JSON.stringify({ detail: "Room is full.", code: "room_full" }), 409),
     ).toBe("Room is full.");
   });
 
@@ -95,10 +90,12 @@ describe("wgwErrorMessageFromBody", () => {
 });
 
 describe("apiErrorText", () => {
-  it("is the sentence of an error body, whichever generation sent it", () => {
-    expect(apiErrorText({ detail: " Gone. ", error: "old" })).toBe("Gone.");
-    expect(apiErrorText({ error: "Old shape." })).toBe("Old shape.");
-    expect(apiErrorText({ message: "Realtime sentence." })).toBe("Realtime sentence.");
+  it("is detail, else the error of a non-REST body", () => {
+    expect(apiErrorText({ detail: " Gone. ", error: "invalid_request" })).toBe("Gone.");
+    expect(apiErrorText({ error: "Send the code step as JSON." })).toBe(
+      "Send the code step as JSON.",
+    );
+    expect(apiErrorText({ message: "Realtime sentence." })).toBeNull();
     expect(apiErrorText({ detail: "", error: "" })).toBeNull();
     expect(apiErrorText("not an object")).toBeNull();
     expect(apiErrorText(null)).toBeNull();

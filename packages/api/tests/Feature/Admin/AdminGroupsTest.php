@@ -151,7 +151,7 @@ final class AdminGroupsTest extends WgwDatabaseTestCase
                 'displayName' => 'Changed',
             ])
             ->assertBadRequest()
-            ->assertJsonPath('error', 'You cannot remove your own administrator access.');
+            ->assertJsonPath('detail', 'You cannot remove your own administrator access.');
 
         $this->assertDatabaseHas('users', ['username' => 'alice', 'is_admin' => true], 'wgw');
         $this->assertDatabaseMissing('principals', ['uri' => 'principals/alice', 'displayname' => 'Changed'], 'wgw');
@@ -162,7 +162,7 @@ final class AdminGroupsTest extends WgwDatabaseTestCase
         $this->withBearer($this->adminBearerToken())
             ->deleteJson('/api/v1/admin/users/alice')
             ->assertBadRequest()
-            ->assertJsonPath('error', 'The last administrator cannot be removed.');
+            ->assertJsonPath('detail', 'The last administrator cannot be removed.');
 
         try {
             app(AdminRoleWriter::class)->set('alice', false, 'someone-else');
@@ -182,7 +182,7 @@ final class AdminGroupsTest extends WgwDatabaseTestCase
         $this->withBearer($token)
             ->deleteJson('/api/v1/admin/users/alice')
             ->assertBadRequest()
-            ->assertJsonPath('error', 'The last administrator cannot be removed.');
+            ->assertJsonPath('detail', 'The last administrator cannot be removed.');
         $this->assertDatabaseHas('users', ['username' => 'alice', 'is_admin' => true], 'wgw');
 
         $this->withBearer($token)
