@@ -60,15 +60,16 @@ export function useDocsTagEditor({
   );
 
   // New tags show over the rows at once; taking them back sets the old tags until the list catches up.
+  const setOverrides = overrides?.set;
   const show = useCallback(
     (tagsById: ReadonlyMap<string, readonly string[]>) => {
       const before = new Map(
         files.filter((row) => tagsById.has(row.id)).map((row) => [row.id, row.tags]),
       );
-      overrides?.set(tagsById);
-      return () => overrides?.set(before);
+      setOverrides?.(tagsById);
+      return () => setOverrides?.(before);
     },
-    [files, overrides],
+    [files, setOverrides],
   );
   const change = useTagChanges({
     setTags,
@@ -83,12 +84,14 @@ export function useDocsTagEditor({
   const fileById = useCallback((id: string) => filesById.get(id), [filesById]);
   // Every tag in use on Docs files, for autocomplete (the same list as the sidebar).
   const suggestions = useFileTreeTags(username, entryFilter);
+  // Stable, so the row tag editor and the menu actions keep their identity (#3270).
+  const onNothingWritable = useCallback(() => showError(driveLabels.tagsNoneWritable), [showError]);
   const { openFor, dialog, rowEditor } = useTagDialog({
     fileById,
     canEdit,
     change,
     suggestions,
-    onNothingWritable: () => showError(driveLabels.tagsNoneWritable),
+    onNothingWritable,
   });
 
   const actionsFor = useCallback(

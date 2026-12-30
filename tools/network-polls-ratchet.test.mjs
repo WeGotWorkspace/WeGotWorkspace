@@ -73,6 +73,10 @@ const ALLOWED = {
     "push-down",
     "Docs threads backup pull, runs only while push is down (use-push-pulled-list)",
   ],
+  "lib/offline/core/sw-update.ts::setInterval": [
+    "no-network",
+    "a worker update reload that waits out a call: checks the page's leave guards and idle state, sends no request",
+  ],
   "lib/live/use-push-backup-poll.ts::setInterval": [
     "push-down",
     "the one backup poll of every inbound sync, armed only while push is not healthy (#2296)",
@@ -190,6 +194,11 @@ const ALLOWED = {
   ],
   "text-editor-core/docs-collab/docs-collab-http-wire.ts::YJS_HTTP_IDLE_POLL_MS":
     ["always", "Yjs HTTP fallback poll in idle mode"],
+  "text-editor-core/docs-collab/docs-collab-http-poll-cadence.ts::YJS_HTTP_SLOW_POLL_MS":
+    [
+      "mailbox",
+      "mailbox: no timer of its own, the slower delay the Yjs HTTP fallback asks of the room poll for a pair that stays unlinked and quiet; it replaces the idle delay (#3259)",
+    ],
   "text-editor-core/docs-collab/docs-collab-http-sync.ts::setInterval": [
     "always",
     "Yjs HTTP resync of due documents",
@@ -226,6 +235,10 @@ const ALLOWED = {
     "no-network",
     "no network: lock fallback timer",
   ],
+  "lib/offline/core/sw-shell-fill-message.ts::setInterval": [
+    "no-network",
+    "no network: a message to the service worker once a minute that keeps the one-time background fill of app code going (#3275); the fill paces itself (SHELL_FILL_PACE, at most 12 a minute) and the timer stops once the worker reports done",
+  ],
   "lib/rtc/session/push-heartbeat-peers.ts::setInterval": [
     "no-network",
     "no network: rewrites this tab's push-heartbeat peers in localStorage every 20 s",
@@ -246,31 +259,15 @@ const ALLOWED = {
     "no-network",
     "no network: reads the local outbox",
   ],
-  "calendar-core/src/use-calendar-pending-sync.ts::setInterval": [
+  "lib/offline/core/use-polled-pending-ids.ts::setInterval": [
     "no-network",
     "no network: reads the local outbox",
   ],
-  "contacts-core/src/use-contacts-pending-sync.ts::setInterval": [
-    "no-network",
-    "no network: reads the local outbox",
-  ],
-  "tasks-core/src/use-tasks-pending-sync.ts::setInterval": [
-    "no-network",
-    "no network: reads the local outbox",
-  ],
-  "calendar-core/src/use-calendar-pending-sync.ts::POLL_INTERVAL_MS": [
-    "no-network",
-    "no network: reads the local outbox",
-  ],
-  "contacts-core/src/use-contacts-pending-sync.ts::POLL_INTERVAL_MS": [
+  "lib/offline/core/use-polled-pending-ids.ts::PENDING_IDS_POLL_INTERVAL_MS": [
     "no-network",
     "no network: reads the local outbox",
   ],
   "hooks/use-failed-outbox-count.ts::POLL_INTERVAL_MS": [
-    "no-network",
-    "no network: reads the local outbox",
-  ],
-  "tasks-core/src/use-tasks-pending-sync.ts::POLL_INTERVAL_MS": [
     "no-network",
     "no network: reads the local outbox",
   ],

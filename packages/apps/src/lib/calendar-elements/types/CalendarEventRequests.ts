@@ -1,4 +1,4 @@
-import type { Temporal } from "@js-temporal/polyfill";
+import type { Temporal } from "@/lib/datetime/temporal";
 import type { CalendarEventData, CalendarEventEnvelope } from "@/lib/calendar-engine";
 
 /** UI-emitted payloads use an explicit `end` time (not duration-only). */

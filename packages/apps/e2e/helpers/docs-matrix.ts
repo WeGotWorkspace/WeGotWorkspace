@@ -2,6 +2,7 @@
 // server holds for one Doc as each user sees it, what a tab holds in its
 // offline cache, and "does every tab match the server". Users, API calls and
 // per-tab offline live in `live-matrix.ts`.
+import { setStarOverJmap, starredPathsOverJmap, type JmapCaller } from "./drive-stars-jmap";
 import { api, passwordFor, type Tab } from "./live-matrix";
 
 export { api, openUser, OWNER, setTabOffline, TEAMMATE, type Tab } from "./live-matrix";
@@ -89,9 +90,12 @@ export async function removeQuietly(user: string, apiPaths: readonly string[]): 
 
 /** Paths `user` has starred (a star is per person). */
 export async function serverStars(user: string): Promise<string[]> {
-  const res = await api(user, "GET", "/files/starred");
-  if (res.status !== 200) throw new Error(`GET starred as ${user}: ${res.status}`);
-  return ((res.json as { data?: { paths?: string[] } }).data?.paths ?? []).map(normalizePath);
+  return (await starredPathsOverJmap(jmapAs(user))).map(normalizePath);
+}
+
+/** JMAP as `user`, whose account id is the username. */
+function jmapAs(user: string): JmapCaller {
+  return { send: (body) => api(user, "POST", "/jmap", body), accountId: user };
 }
 
 export function normalizePath(apiPath: string): string {
@@ -203,8 +207,7 @@ export async function sharesOf(owner: string, apiPath: string): Promise<string[]
 }
 
 export async function starOnServer(user: string, apiPath: string): Promise<void> {
-  const res = await api(user, "POST", `/files/star?path=${encodeURIComponent(apiPath)}`, {});
-  if (res.status >= 300) throw new Error(`star ${apiPath} as ${user}: ${res.status}`);
+  await setStarOverJmap(jmapAs(user), apiPath, true);
 }
 
 /** A share between the two users stays out of every other case: drop it. */

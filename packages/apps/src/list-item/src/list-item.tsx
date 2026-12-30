@@ -105,6 +105,12 @@ type ListItemProps = {
    * and moves with the row when it swipes. Stop its clicks from reaching the row.
    */
   leadingControl?: React.ReactNode;
+  /**
+   * Roving focus (Drive's rows, a windowed list): `true` for the one row Tab reaches,
+   * `false` for the rest. The row then is the list's focus target, so ↑/↓ move focus
+   * with the selection. Left out, every row is a Tab stop, as before.
+   */
+  tabStop?: boolean;
 };
 
 const defaultTheme: ListItemTheme = {
@@ -162,6 +168,7 @@ export function ListItem({
   theme,
   leading,
   leadingControl,
+  tabStop,
 }: ListItemProps) {
   const entityId = itemId ?? id;
   const leadingSlot =
@@ -212,6 +219,7 @@ export function ListItem({
     <button
       type="button"
       data-list-item-id={entityId}
+      {...(tabStop === undefined ? {} : { "data-list-item-focus": "", tabIndex: tabStop ? 0 : -1 })}
       data-active={highlight.isActive ? "true" : "false"}
       data-selected={highlight.isSelected ? "true" : "false"}
       {...(hasSelectionStore ? {} : { "data-selection-mode": selectionMode ? "true" : "false" })}

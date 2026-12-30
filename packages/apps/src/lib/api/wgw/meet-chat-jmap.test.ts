@@ -8,6 +8,9 @@ let answer: (call: [string, Record<string, unknown>, string]) => unknown = () =>
 
 vi.mock("@/lib/api/wgw/http", () => ({
   wgwApiBaseUrl: () => "/api/v1",
+  wgwIsGuestSession: () => false,
+  wgwGuestSharePath: () => null,
+  wgwSignedInUsername: () => "bob",
   wgwFetch: vi.fn(async (url: string, init: RequestInit) => {
     if (url === "/jmap/session") {
       return Response.json({
@@ -34,14 +37,14 @@ import {
   chatSetDestroy,
   chatSetUpdate,
   MeetChatRequestError,
-  resetMeetChatJmapWriteClientForTests,
+  resetMeetChatJmapForTests,
 } from "@/lib/api/wgw/meet-chat-jmap";
 import { chatAttachmentsToWire } from "@/lib/api/wgw/meet-chat";
 
 describe("chat writes over JMAP", () => {
   beforeEach(() => {
     sent.length = 0;
-    resetMeetChatJmapWriteClientForTests();
+    resetMeetChatJmapForTests();
   });
   afterEach(() => {
     answer = () => ({});

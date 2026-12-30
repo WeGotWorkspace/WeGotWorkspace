@@ -114,15 +114,17 @@ export const collabExecutors = {
 
   async "note.create"(a, ctx) {
     const uid = uuid();
-    const note = await ctx.client(a.persona).post("/api/v1/notes/items", { uid, notebookId: "notes-general", title: a.params.title, body: a.params.body });
-    return { ids: { noteId: note?.id ?? uid }, extra: { title: a.params.title } };
+    const c = ctx.client(a.persona);
+    const res = setOk(await jmap1(c, USING.notes, "Note/set", { accountId: c.username, create: { n: { uid, notebookId: "notes-general", title: a.params.title, body: a.params.body } } }), "Note create");
+    return { ids: { noteId: res.created?.n?.id ?? uid }, extra: { title: a.params.title } };
   },
 
   async "note.edit"(a, ctx) {
     const n = need(ctx, a.params.note);
     const c = ctx.client(a.persona);
-    const note = await c.get(`/api/v1/notes/items/${n.ids.noteId}`);
-    await c.patch(`/api/v1/notes/items/${n.ids.noteId}`, { body: `${note.body ?? ""}\n${a.params.append}` }, { headers: { "if-match": note.etag } });
+    const [note] = (await jmap1(c, USING.notes, "Note/get", { accountId: c.username, ids: [n.ids.noteId] })).list ?? [];
+    if (!note) throw new Error(`note ${n.ids.noteId} not found`);
+    setOk(await jmap1(c, USING.notes, "Note/set", { accountId: c.username, update: { [note.id]: { body: `${note.body ?? ""}\n${a.params.append}` } }, "wgw:ifMatch": { [note.id]: note.etag } }), "Note edit");
     return {};
   },
 };

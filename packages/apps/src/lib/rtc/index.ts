@@ -4,6 +4,7 @@ export * from "@/lib/rtc/debug";
 export * from "@/lib/rtc/log";
 export * from "@/lib/rtc/signaling/http-client";
 export * from "@/lib/rtc/session/bindings";
+export * from "@/lib/rtc/session/media-binding";
 export * from "@/lib/rtc/session/peer-mesh";
 export * from "@/lib/rtc/session/sdp";
 export * from "@/lib/rtc/telemetry/selected-pair";

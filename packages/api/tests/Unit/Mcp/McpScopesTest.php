@@ -20,6 +20,8 @@ final class McpScopesTest extends TestCase
             'docs.read', 'docs.write',
             'drive.read', 'drive.write',
             'meet.read', 'meet.write',
+            'sheets.read', 'sheets.write',
+            'mail.read', 'mail.send',
             'settings', 'offline_access',
         ] as $scope) {
             $this->assertContains($scope, $ids);
@@ -27,14 +29,12 @@ final class McpScopesTest extends TestCase
         $this->assertContains('drive.share', $ids);
         $this->assertNotContains('calendar', $ids);
         $this->assertNotContains('docs', $ids);
-        $this->assertNotContains('mail.read', $ids);
-        $this->assertNotContains('mail.send', $ids);
     }
 
     public function test_drive_share_is_advertised_unchecked_and_not_implied_by_write(): void
     {
         $this->assertSame(
-            'Share Drive files and Docs with workspace members',
+            'Share Drive files, Docs, and Sheets with workspace members',
             McpScopes::advertisedDescriptions()['drive.share'] ?? null,
         );
         $this->assertContains('drive.share', McpScopes::clientAllowlist());
@@ -44,6 +44,27 @@ final class McpScopesTest extends TestCase
         $this->assertFalse(McpScopes::grantedSatisfies([McpScopes::DRIVE], 'drive.share'));
         $this->assertFalse(McpScopes::grantedSatisfies([McpScopes::DOCS_WRITE], 'drive.share'));
         $this->assertFalse(McpScopes::grantedSatisfies([McpScopes::DOCS], 'drive.share'));
+        $this->assertFalse(McpScopes::grantedSatisfies([McpScopes::SHEETS_WRITE], 'drive.share'));
+    }
+
+    public function test_mail_scopes_are_advertised_and_send_is_opt_in(): void
+    {
+        $this->assertArrayHasKey(McpScopes::MAIL_READ, McpScopes::advertisedDescriptions());
+        $this->assertArrayHasKey(McpScopes::MAIL_SEND, McpScopes::advertisedDescriptions());
+        $this->assertArrayNotHasKey(McpScopes::MAIL_READ, McpScopes::legacyDescriptions());
+        $this->assertContains(McpScopes::MAIL_SEND, McpScopes::consentUncheckedByDefault());
+        $this->assertNotContains(McpScopes::MAIL_READ, McpScopes::consentUncheckedByDefault());
+        $this->assertFalse(McpScopes::grantedSatisfies([McpScopes::MAIL_READ], McpScopes::MAIL_SEND));
+        $this->assertSame('mail', McpScopes::consentAppIcon('Mail'));
+        $this->assertSame('sheets', McpScopes::consentAppIcon('Sheets'));
+    }
+
+    public function test_sheets_scopes_have_no_legacy_alias(): void
+    {
+        $this->assertFalse(McpScopes::grantedSatisfies([McpScopes::DOCS], McpScopes::SHEETS_READ));
+        $this->assertFalse(McpScopes::grantedSatisfies([McpScopes::DOCS_WRITE], McpScopes::SHEETS_WRITE));
+        $this->assertFalse(McpScopes::grantedSatisfies([McpScopes::DRIVE], McpScopes::SHEETS_WRITE));
+        $this->assertFalse(McpScopes::grantedSatisfies([McpScopes::SHEETS_READ], McpScopes::SHEETS_WRITE));
     }
 
     public function test_client_allowlist_keeps_advertised_and_legacy_ids(): void
@@ -110,7 +131,7 @@ final class McpScopesTest extends TestCase
     public function test_consent_groups_follow_the_app_rail_order(): void
     {
         $this->assertSame(
-            ['Calendar', 'Contacts', 'Docs', 'Drive', 'Meet', 'Notes', 'Tasks', 'Settings'],
+            ['Calendar', 'Contacts', 'Docs', 'Drive', 'Mail', 'Meet', 'Notes', 'Sheets', 'Tasks', 'Settings'],
             array_column(McpScopes::consentGroups(), 'label'),
         );
     }
@@ -157,7 +178,8 @@ final class McpScopesTest extends TestCase
             static fn (string $id): object => (object) ['id' => $id, 'description' => $id],
             [McpScopes::MAIL_READ, McpScopes::MAIL_SEND, McpScopes::DRIVE_READ],
         ));
-        $this->assertSame(['Drive'], array_column($groups, 'label'));
+        $this->assertSame(['Drive', 'Mail'], array_column($groups, 'label'));
+        $this->assertSame([McpScopes::MAIL_READ, McpScopes::MAIL_SEND], array_map(static fn (object $s): string => $s->id, $groups[1]['scopes']));
         $this->assertSame('calendar', McpScopes::consentAppIcon('Calendar'));
         $this->assertSame('settings', McpScopes::consentAppIcon('Settings'));
         $this->assertNull(McpScopes::consentAppIcon('Connection'));

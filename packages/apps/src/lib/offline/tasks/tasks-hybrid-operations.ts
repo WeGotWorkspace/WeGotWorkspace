@@ -62,6 +62,7 @@ import {
 } from "@/lib/offline/core/connectivity-sync-runner";
 import { isCrossTabLockTimeout } from "@/lib/offline/core/cross-tab-lock";
 import { OfflineNotCachedError } from "@/lib/offline/core/offline-not-cached-error";
+import { syncTasksInbound } from "@/lib/offline/tasks/tasks-inbound-sync";
 
 function concurrencyEtag(task: Task, opts?: TasksMutationOpts): string | undefined {
   return opts?.ifMatch ?? taskEtag(task);
@@ -537,9 +538,20 @@ async function writeTasksSnapshotWithState(
   }
 }
 
-export async function fetchTasksHybridBootstrap(): Promise<
-  Awaited<ReturnType<typeof fetchTasksLiveBootstrap>>
-> {
+/** A cold load paints the list on screen first (#3271); see {@link fetchTasksHybridBootstrap}. */
+export type TasksBootstrapLoadOptions = {
+  firstListId?: string;
+  onProgress?: (partial: Awaited<ReturnType<typeof fetchTasksLiveBootstrap>>) => void;
+};
+
+/**
+ * The bootstrap: the cache when the server's state still matches it, else a snapshot
+ * that replaces the cache. A snapshot reads the list on screen first and reports what
+ * it has after each request (`options`), so the list paints before the other lists.
+ */
+export async function fetchTasksHybridBootstrap(
+  options?: TasksBootstrapLoadOptions,
+): Promise<Awaited<ReturnType<typeof fetchTasksLiveBootstrap>>> {
   const knownUsername = readOfflineTasksUsername();
   const expectedStored = knownUsername ? await readTasksChangesState(knownUsername) : undefined;
   // With a cache to reuse, one small read tells whether anything changed since it.
@@ -571,7 +583,17 @@ export async function fetchTasksHybridBootstrap(): Promise<
     }
   }
   // The snapshot's state is read before its tasks: a change in between shows up again next pull.
-  const { bootstrap, state: snapshotState } = await fetchTasksLiveBootstrapWithState();
+  let painted = false;
+  const onProgress = options?.onProgress;
+  const { bootstrap, state: snapshotState } = await fetchTasksLiveBootstrapWithState({
+    firstListId: options?.firstListId,
+    onProgress:
+      onProgress &&
+      ((partial) => {
+        painted = true;
+        onProgress(partial);
+      }),
+  });
   const username = bootstrap.session.user.username;
   if (!username) {
     throw new Error("Tasks bootstrap missing username");
@@ -590,12 +612,19 @@ export async function fetchTasksHybridBootstrap(): Promise<
     const cached = await readTasksBootstrapFromCache(username);
     if (cached) return cached;
   }
+  if (painted) {
+    // The list was on screen while the other lists loaded: a task changed then (here or
+    // elsewhere) may be older in the snapshot. One pull from the snapshot's state brings
+    // it in before the full list replaces what is shown.
+    await syncTasksInbound(username, { waitForLock: true }).catch(() => undefined);
+    return (await readTasksBootstrapFromCache(username)) ?? bootstrap;
+  }
   return bootstrap;
 }
 
-export async function loadTasksBootstrapHybrid(): Promise<
-  Awaited<ReturnType<typeof fetchTasksLiveBootstrap>>
-> {
+export async function loadTasksBootstrapHybrid(
+  options?: TasksBootstrapLoadOptions,
+): Promise<Awaited<ReturnType<typeof fetchTasksLiveBootstrap>>> {
   if (!readBrowserOnline()) {
     const username = readOfflineTasksUsername();
     if (username) {
@@ -605,7 +634,7 @@ export async function loadTasksBootstrapHybrid(): Promise<
     throw new OfflineNotCachedError("tasks");
   }
 
-  return fetchTasksHybridBootstrap();
+  return fetchTasksHybridBootstrap(options);
 }
 
 export function getTasksSyncRunner(username: string): ConnectivitySyncRunner<OutboxFlushResult> {

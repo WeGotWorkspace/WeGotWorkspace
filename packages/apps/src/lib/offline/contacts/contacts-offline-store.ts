@@ -8,6 +8,7 @@ import {
   replaceMirrorRows,
   writeMirrorSession,
 } from "@/lib/offline/core/mirror-cache";
+import { createMirrorRowParser } from "@/lib/offline/core/stable-rows";
 import {
   isSyncNoticeOutboxRow,
   listOutboxMutationsForDomain,
@@ -52,6 +53,11 @@ function contactCardRow(card: ContactCard, pendingSync: boolean): OfflineContact
   };
 }
 
+// One parser per table: every reader in this tab (Contacts, Calendar, Home) gets the
+// same object for a card that did not change since the last read (#3270).
+const parseCachedBooks = createMirrorRowParser();
+const parseCachedCards = createMirrorRowParser();
+
 export async function readContactsBootstrapFromCache(
   username: string,
 ): Promise<ContactsAppBootstrap | null> {
@@ -68,8 +74,8 @@ export async function readContactsBootstrapFromCache(
   return {
     session,
     data: {
-      addressBooks: parseMirrorRows<AddressBook>(books),
-      cards: parseMirrorRows<ContactCard>(cards),
+      addressBooks: parseMirrorRows<AddressBook>(books, parseCachedBooks),
+      cards: parseMirrorRows<ContactCard>(cards, parseCachedCards),
     },
     ...(partialCardIds?.length ? { partialCardIds } : {}),
   };

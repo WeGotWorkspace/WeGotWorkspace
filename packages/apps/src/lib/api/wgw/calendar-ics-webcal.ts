@@ -4,7 +4,9 @@ import {
   wgwErrorMessageFromBody,
   wgwFetch,
   wgwReadJson,
+  wgwSignedInUsername,
 } from "@/lib/api/wgw/http";
+import { createTabSharedRead, TAB_READ_KEEP_MS } from "@/lib/api/wgw/tab-shared-read";
 import type {
   CalendarFeed,
   CalendarSubscription,
@@ -33,22 +35,34 @@ async function readOkJson<T>(res: Response, method: string, path: string): Promi
   return (await wgwReadJson(res)) as T;
 }
 
+/** The ICS subscriptions: Calendar and Meet each ask for them on open. */
+const subscriptionsRead = createTabSharedRead<CalendarSubscription[]>({
+  load: async () => {
+    const path = "/calendars/subscriptions";
+    const res = await wgwFetch(path);
+    const body = await readOkJson<CalendarSubscriptionListResponse>(res, "GET", path);
+    return Array.isArray(body.list) ? body.list : [];
+  },
+  identity: () => wgwSignedInUsername() ?? "",
+  keepMs: TAB_READ_KEEP_MS,
+  dropOnPush: true,
+});
+
 export async function listCalendarSubscriptionsLive(): Promise<CalendarSubscription[]> {
-  const path = "/calendars/subscriptions";
-  const res = await wgwFetch(path);
-  const body = await readOkJson<CalendarSubscriptionListResponse>(res, "GET", path);
-  return Array.isArray(body.list) ? body.list : [];
+  return structuredClone(await subscriptionsRead.read());
 }
 
 export async function createCalendarSubscriptionLive(
   draft: CalendarSubscriptionCreateRequest,
 ): Promise<CalendarSubscription> {
   const path = "/calendars/subscriptions";
-  const res = await wgwFetch(path, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(draft),
-  });
+  const res = await subscriptionsRead.afterWrite(() =>
+    wgwFetch(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(draft),
+    }),
+  );
   return readOkJson<CalendarSubscription>(res, "POST", path);
 }
 
@@ -60,13 +74,13 @@ export async function getCalendarSubscriptionLive(id: string): Promise<CalendarS
 
 export async function deleteCalendarSubscriptionLive(id: string): Promise<void> {
   const path = `/calendars/subscriptions/${encodeURIComponent(id)}`;
-  const res = await wgwFetch(path, { method: "DELETE" });
+  const res = await subscriptionsRead.afterWrite(() => wgwFetch(path, { method: "DELETE" }));
   await throwUnlessOk(res, "DELETE", path);
 }
 
 export async function refreshCalendarSubscriptionLive(id: string): Promise<CalendarSubscription> {
   const path = `/calendars/subscriptions/${encodeURIComponent(id)}/refresh`;
-  const res = await wgwFetch(path, { method: "POST" });
+  const res = await subscriptionsRead.afterWrite(() => wgwFetch(path, { method: "POST" }));
   return readOkJson<CalendarSubscription>(res, "POST", path);
 }
 
@@ -93,7 +107,7 @@ export async function publishCalendarFeedLive(
 
 export async function unpublishCalendarFeedLive(calendarId: string): Promise<void> {
   const path = `/calendars/${encodeURIComponent(calendarId)}/feed`;
-  const res = await wgwFetch(path, { method: "DELETE" });
+  const res = await subscriptionsRead.afterWrite(() => wgwFetch(path, { method: "DELETE" }));
   await throwUnlessOk(res, "DELETE", path);
 }
 

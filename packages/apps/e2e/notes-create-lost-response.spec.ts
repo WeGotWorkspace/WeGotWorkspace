@@ -1,13 +1,12 @@
 // Notes create whose response is lost (live app and API, #1514).
 //
-// The POST reaches the server and creates the note, then the tab goes away
-// before the app reads the response. A second tab in the same browser context
+// The create (a JMAP Note/set) reaches the server and creates the note, then
+// the tab goes away before the app reads the response. A second tab in the same browser context
 // (same IndexedDB and outbox) retries the create. The client-chosen note UID
-// makes that retry return the note the first POST made, so the server holds
+// makes that retry return the note the first create made, so the server holds
 // exactly one new note and the list shows it once.
 import { expect, test } from "./helpers/live-test";
 import {
-  api,
   converge,
   listTitles,
   openNotesTab,
@@ -20,14 +19,13 @@ import {
   warmUpApp,
   type Tab,
 } from "./helpers/notes-matrix";
+import { deleteNoteJmap, isNoteCreate, notesInNotebook } from "./helpers/notes-jmap";
 import { NOTE_EDITOR } from "./helpers/notes-live";
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
 async function serverCount(): Promise<number> {
-  const res = await api(OWNER, "GET", `/notes/items?notebookId=${PRIVATE_NOTEBOOK}`);
-  expect(res.status).toBe(200);
-  return ((res.json as { list?: unknown[] }).list ?? []).length;
+  return (await notesInNotebook(PRIVATE_NOTEBOOK)).length;
 }
 
 /**
@@ -66,13 +64,13 @@ test("create whose response is lost, then reopened: one note, listed once", asyn
     const serverBefore = await serverCount();
 
     // The server creates the note; the app never sees the response.
-    await a.route("**/api/v1/notes/items", async (route) => {
-      if (route.request().method() !== "POST") return route.continue();
+    await a.route("**/api/v1/jmap", async (route) => {
+      if (!isNoteCreate(route.request())) return route.continue();
       await route.fetch();
       await route.abort("failed");
     });
 
-    // Create offline, then reconnect, so the one create POST goes out on its own.
+    // Create offline, then reconnect, so the one create goes out on its own.
     await setTabOffline(a, true);
     await a.getByRole("button", { name: "New note" }).click();
     const body = a.locator(NOTE_EDITOR).first();
@@ -92,7 +90,7 @@ test("create whose response is lost, then reopened: one note, listed once", asyn
           await a.evaluate(() => window.dispatchEvent(new Event("online"))).catch(() => undefined);
           return false;
         },
-        { message: "the first POST landed on the server", timeout: 100_000, intervals: [1_000] },
+        { message: "the first create landed on the server", timeout: 100_000, intervals: [1_000] },
       )
       .toBe(true);
     await a.close();
@@ -115,6 +113,6 @@ test("create whose response is lost, then reopened: one note, listed once", asyn
     for (const event of events)
       test.info().annotations.push({ type: "page error", description: event });
     await context.close().catch(() => undefined);
-    if (uid) await api(OWNER, "DELETE", `/notes/items/${uid}`).catch(() => undefined);
+    if (uid) await deleteNoteJmap(uid).catch(() => undefined);
   }
 });

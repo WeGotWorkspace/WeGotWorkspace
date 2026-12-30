@@ -121,6 +121,7 @@ export class JmapPushHub {
   #subscriptions = new Set<StateChangeSubscription>();
   #confirmations = new PushConfirmations();
   #statusListeners = new Set<(connected: boolean) => void>();
+  #observers = new Set<(changed: StateChange["changed"]) => void>();
   #connected = false;
   #published = "";
   #active = false;
@@ -164,6 +165,17 @@ export class JmapPushHub {
       subscription.dispose();
       if (this.#subscriptions.size === 0) this.#stop();
       else this.#publishTab();
+    };
+  }
+
+  /**
+   * Hear every pushed state (per account, per type) before any subscriber
+   * reacts to it. Opens no stream: it only hears what the apps' subscriptions bring in.
+   */
+  observe(listener: (changed: StateChange["changed"]) => void): () => void {
+    this.#observers.add(listener);
+    return () => {
+      this.#observers.delete(listener);
     };
   }
 
@@ -458,6 +470,7 @@ export class JmapPushHub {
   }
 
   #offer(changed: StateChange["changed"], hashes: PushHashes): void {
+    for (const observer of this.#observers) observer(changed);
     for (const [accountId, states] of Object.entries(changed)) {
       const pushed: Record<string, PushedState> = {};
       for (const [type, state] of Object.entries(states)) {

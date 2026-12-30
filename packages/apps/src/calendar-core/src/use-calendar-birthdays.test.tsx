@@ -1,4 +1,4 @@
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/datetime/temporal";
 import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/ui/tooltip";
@@ -15,6 +15,7 @@ import {
 } from "@/calendar-core/src/use-calendar-birthdays";
 import { PROJECT_FILTER_STORAGE_KEY } from "@/lib/projects/project-filter";
 import type { AddressBook, ContactCard } from "@/lib/models/contacts-types";
+import { createSharedStore } from "@/lib/offline/core/shared-store";
 
 function card(id: string, name: string, book: string): ContactCard {
   return {
@@ -52,11 +53,14 @@ const range = {
   end: Temporal.PlainDate.from("2026-12-14"),
 };
 
+const contactsOf = (list: ContactCard[], books: AddressBook[] = addressBooks) =>
+  createSharedStore({ cards: list, addressBooks: books, cacheComplete: false });
+
 function names(args: Partial<CalendarBirthdaysArgs> = {}) {
+  const contacts = contactsOf(cards);
   const { result } = renderHook(() =>
     useCalendarBirthdays({
-      cards,
-      addressBooks,
+      contacts,
       hidden: false,
       range,
       online: true,
@@ -88,20 +92,101 @@ describe("useCalendarBirthdays", () => {
     expect(names()).toEqual(["Dirk"]);
   });
 
+  it("keeps the overlay, and renders nothing, for a sync page without a birthday in view (#3270)", () => {
+    const contacts = contactsOf(cards);
+    let renders = 0;
+    const { result } = renderHook(() => {
+      renders += 1;
+      return useCalendarBirthdays({
+        contacts,
+        hidden: false,
+        range,
+        online: true,
+        contactsCacheComplete: true,
+      });
+    });
+    const before = result.current;
+    const rendersBefore = renders;
+    const june = card("ju", "June", "default");
+    (june.anniversaries!.b as { date: { month: number } }).date.month = 6;
+    act(() => contacts.set({ cards: [...cards, june], addressBooks, cacheComplete: true }));
+    expect(result.current).toBe(before);
+    expect(renders).toBe(rendersBefore);
+
+    act(() =>
+      contacts.set({
+        cards: [...cards, june, card("de2", "Dana", "default")],
+        addressBooks,
+        cacheComplete: true,
+      }),
+    );
+    expect(result.current.markers.map((marker) => marker.occurrence.birthday.name)).toContain(
+      "Dana",
+    );
+  });
+
+  it("picks up a renamed address book for the same birthdays", () => {
+    const contacts = contactsOf(cards);
+    const { result } = renderHook(() =>
+      useCalendarBirthdays({
+        contacts,
+        hidden: false,
+        range,
+        online: true,
+        contactsCacheComplete: true,
+      }),
+    );
+    const bookOf = (name: string) =>
+      result.current.markers.find((marker) => marker.occurrence.birthday.name === name)!.occurrence
+        .birthday.addressBookName;
+    expect(bookOf("Mia")).toBe("Personal");
+    act(() =>
+      contacts.set({
+        cards,
+        addressBooks: [
+          { id: "default", name: "Family" },
+          ...addressBooks.slice(1),
+        ] as unknown as AddressBook[],
+        cacheComplete: true,
+      }),
+    );
+    expect(bookOf("Mia")).toBe("Family");
+  });
+
+  it("picks up a card that moved to another address book, with the same birthday", () => {
+    const contacts = contactsOf(cards);
+    const { result } = renderHook(() =>
+      useCalendarBirthdays({
+        contacts,
+        hidden: false,
+        range,
+        online: true,
+        contactsCacheComplete: true,
+      }),
+    );
+    const moved = cards.map((entry) =>
+      entry.id === "sa" ? { ...entry, addressBookIds: { "group-design": true } } : entry,
+    ) as ContactCard[];
+    act(() => contacts.set({ cards: moved, addressBooks, cacheComplete: true }));
+    const sam = result.current.markers.find((marker) => marker.occurrence.birthday.name === "Sam");
+    expect(sam?.occurrence.birthday.addressBookId).toBe("group-design");
+    expect(sam?.occurrence.birthday.addressBookName).toBe("Design");
+  });
+
   it("paints nothing while hidden", () => {
     expect(names({ hidden: true })).toEqual([]);
   });
 
   it("asks for the shared Contacts download until the cache is finished, only when shown and online", () => {
     const start = vi.fn();
-    names({ cards: [], startContactsDownload: start, hidden: true });
-    names({ cards: [], startContactsDownload: start, online: false });
+    names({ contacts: contactsOf([]), startContactsDownload: start, hidden: true });
+    names({ contacts: contactsOf([]), startContactsDownload: start, online: false });
     names({ startContactsDownload: start, contactsCacheComplete: true });
     expect(start).not.toHaveBeenCalled();
+    const empty = contactsOf([], []);
     const { rerender } = renderHook(() =>
       useCalendarBirthdays({
-        cards: [],
-        addressBooks: [],
+        contacts: empty,
         hidden: false,
         range,
         online: true,

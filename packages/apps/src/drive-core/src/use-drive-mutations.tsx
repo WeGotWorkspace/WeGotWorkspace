@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState, type DragEvent } from "react";
+import { useStableHandler } from "@/lib/use-stable-items";
 import { Star, StarOff, FolderPlus, Pencil, ScrollText } from "lucide-react";
 import { useAppToast } from "@/hooks/use-app-toast";
 import { canMoveDriveItemsToFolder } from "@/drive-core/src/drive-item-path";
@@ -242,14 +243,13 @@ export function useDriveMutations({
     [listItemDragHandlers, structureEnabled],
   );
 
-  const commitMoveToFolder = useCallback(
-    (ids: string[], destinationPath: string) => {
-      if (!structureEnabled) return;
-      const movable = canMoveDriveItemsToFolder(driveRowsById(ids, fileById), ids, destinationPath);
-      if (movable.length > 0) moveToFolder(movable, destinationPath);
-    },
-    [fileById, moveToFolder, structureEnabled],
-  );
+  // Called on a drop only: one identity keeps `folderDropZoneProps`, and so the
+  // memoised list rows, unchanged until the drag state changes (#3270).
+  const commitMoveToFolder = useStableHandler((ids: string[], destinationPath: string) => {
+    if (!structureEnabled) return;
+    const movable = canMoveDriveItemsToFolder(driveRowsById(ids, fileById), ids, destinationPath);
+    if (movable.length > 0) moveToFolder(movable, destinationPath);
+  });
 
   const folderDropZoneProps = useCallback(
     (destinationPath: string) =>

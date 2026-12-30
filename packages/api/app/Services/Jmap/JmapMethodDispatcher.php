@@ -25,6 +25,8 @@ use App\Services\Jmap\Methods\CalendarGetMethod;
 use App\Services\Jmap\Methods\CalendarSetMethod;
 use App\Services\Jmap\Methods\ChatChannelChangesMethod;
 use App\Services\Jmap\Methods\ChatChannelGetMethod;
+use App\Services\Jmap\Methods\ChatChannelQueryChangesMethod;
+use App\Services\Jmap\Methods\ChatChannelQueryMethod;
 use App\Services\Jmap\Methods\ChatChannelSetMethod;
 use App\Services\Jmap\Methods\ChatMessageChangesMethod;
 use App\Services\Jmap\Methods\ChatMessageGetMethod;
@@ -73,6 +75,17 @@ use App\Services\Jmap\Methods\NotificationLocalAckMethod;
 use App\Services\Jmap\Methods\NotificationQueryChangesMethod;
 use App\Services\Jmap\Methods\NotificationQueryMethod;
 use App\Services\Jmap\Methods\NotificationSetMethod;
+use App\Services\Jmap\Methods\ProjectChangesMethod;
+use App\Services\Jmap\Methods\ProjectCollaboratorChangesMethod;
+use App\Services\Jmap\Methods\ProjectCollaboratorGetMethod;
+use App\Services\Jmap\Methods\ProjectCollaboratorQueryChangesMethod;
+use App\Services\Jmap\Methods\ProjectCollaboratorQueryMethod;
+use App\Services\Jmap\Methods\ProjectCollaboratorSetMethod;
+use App\Services\Jmap\Methods\ProjectGetMethod;
+use App\Services\Jmap\Methods\ProjectPersonGetMethod;
+use App\Services\Jmap\Methods\ProjectQueryChangesMethod;
+use App\Services\Jmap\Methods\ProjectQueryMethod;
+use App\Services\Jmap\Methods\ProjectSetMethod;
 use App\Services\Jmap\Methods\QuotaChangesMethod;
 use App\Services\Jmap\Methods\QuotaGetMethod;
 use App\Services\Jmap\Methods\QuotaQueryChangesMethod;
@@ -99,6 +112,9 @@ use App\Services\Jmap\Methods\ThreadEntryQueryChangesMethod;
 use App\Services\Jmap\Methods\ThreadEntryQueryMethod;
 use App\Services\Jmap\Methods\ThreadEntrySetMethod;
 use App\Services\Jmap\Methods\ThreadGetMethod;
+use App\Services\Jmap\Methods\UserSettingsChangesMethod;
+use App\Services\Jmap\Methods\UserSettingsGetMethod;
+use App\Services\Jmap\Methods\UserSettingsSetMethod;
 use App\Support\Timing\RequestTimings;
 use Closure;
 
@@ -182,6 +198,8 @@ final class JmapMethodDispatcher
         ChatChannelGetMethod::class,
         ChatChannelChangesMethod::class,
         ChatChannelSetMethod::class,
+        ChatChannelQueryMethod::class,
+        ChatChannelQueryChangesMethod::class,
         ChatMessageGetMethod::class,
         ChatMessageChangesMethod::class,
         ChatMessageSetMethod::class,
@@ -193,6 +211,18 @@ final class JmapMethodDispatcher
         ThreadEntrySetMethod::class,
         ThreadEntryQueryMethod::class,
         ThreadEntryQueryChangesMethod::class,
+        // urn:wgw:jmap:projects (vendor Projects and their collaborators, #3226)
+        ProjectGetMethod::class,
+        ProjectChangesMethod::class,
+        ProjectQueryMethod::class,
+        ProjectQueryChangesMethod::class,
+        ProjectSetMethod::class,
+        ProjectCollaboratorGetMethod::class,
+        ProjectCollaboratorChangesMethod::class,
+        ProjectCollaboratorQueryMethod::class,
+        ProjectCollaboratorQueryChangesMethod::class,
+        ProjectCollaboratorSetMethod::class,
+        ProjectPersonGetMethod::class,
         // urn:wgw:jmap:availability (vendor Team availability, #1909)
         TeamMemberGetMethod::class,
         TeamMemberGetAvailabilityMethod::class,
@@ -225,6 +255,10 @@ final class JmapMethodDispatcher
         QuotaChangesMethod::class,
         QuotaQueryMethod::class,
         QuotaQueryChangesMethod::class,
+        // urn:wgw:jmap:settings (vendor; the caller's own profile and settings, #3221)
+        UserSettingsGetMethod::class,
+        UserSettingsChangesMethod::class,
+        UserSettingsSetMethod::class,
     ];
 
     /** @var array<string, class-string<JmapMethodInterface>> method name => handler class */

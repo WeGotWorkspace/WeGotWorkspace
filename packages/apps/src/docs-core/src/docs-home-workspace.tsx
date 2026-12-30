@@ -510,6 +510,19 @@ export function DocsHomeWorkspace({
     handleCreateDocument();
   }, [config, handleCreateDocument, selectView, view]);
 
+  // Stable props for the list, so a badge change repaints only the rows it touches (#3270).
+  const offlineSyncing = offlineSyncingIds.size > 0;
+  const offlineLabels = useMemo(
+    () => docsHomePaneOfflineLabels(labels, offlineSyncing),
+    [labels, offlineSyncing],
+  );
+  const { actionsFor: markdownActionsFor } = saveAsMarkdown;
+  const { actionsFor: tagActionsFor } = tagEditor;
+  const extraFileActions = useCallback(
+    (file: DriveFile) => [...markdownActionsFor(file), ...tagActionsFor(file)],
+    [markdownActionsFor, tagActionsFor],
+  );
+
   return (
     <TooltipProvider delayDuration={200}>
       <WorkspaceAppLayout
@@ -612,7 +625,7 @@ export function DocsHomeWorkspace({
             error={listing.error}
             notice={<NoticeBar label={labels.noticeBarLabel} notices={[syncNotice]} />}
             offlinePendingSyncIds={offlineBadgePendingIds}
-            offlineLabels={docsHomePaneOfflineLabels(labels, offlineSyncingIds.size > 0)}
+            offlineLabels={offlineLabels}
             query={query}
             onQueryChange={setQuery}
             searchEnabled
@@ -641,10 +654,7 @@ export function DocsHomeWorkspace({
             username={username}
             rowTagEditor={tagEditor.rowEditor}
             showTagsColumn={!sharedOnly}
-            extraFileActions={(file) => [
-              ...saveAsMarkdown.actionsFor(file),
-              ...tagEditor.actionsFor(file),
-            ]}
+            extraFileActions={extraFileActions}
           />
         }
       />

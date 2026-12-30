@@ -15,7 +15,7 @@ import { sendWgwApiRequest, type WgwRequestInit } from "@/lib/api/wgw/send-api-r
 import { WgwSessionRenewalError } from "@/lib/api/wgw/session-renewal-error";
 import { WgwSignInRequiredError } from "@/lib/api/wgw/sign-in-required-error";
 import { WgwRequestError } from "@/lib/api/wgw/request-error";
-import { workspaceSessionFromAccountReads } from "@/lib/api/wgw/principal-from-account";
+import { workspaceSessionFromUserSettings } from "@/lib/api/wgw/principal-from-account";
 import { createAccountReads } from "@/lib/api/wgw/shared-account-read";
 import { apiErrorText } from "@/lib/api/wgw/error-text";
 
@@ -828,13 +828,14 @@ export function wgwSignedInUsername(): string | null {
   return typeof sub === "string" && sub.trim() ? sub : null;
 }
 
-/** `GET /settings/state`, `GET /me`, `GET /projects` and the scheduling invitees, once per browser; see `shared-account-read.ts`. */
+/** JMAP `UserSettings` (as settings and me), Projects over JMAP and the scheduling invitees, once per browser; see `shared-account-read.ts`. */
 const accountReads = createAccountReads({
   fetch: wgwFetch,
   readJson: wgwReadJson,
   identity: wgwSignedInUsername,
 });
 export const wgwSettingsStateRead = accountReads.settings;
+export const wgwUserSettingsRead = accountReads.userSettings;
 export const { me: wgwMeRead, projects: wgwProjectsRead, invitees: wgwInviteesRead } = accountReads;
 export const wgwInvalidateAccountReads = accountReads.invalidateAll;
 
@@ -847,14 +848,9 @@ export async function wgwFetchPrincipal(): Promise<WorkspaceSession> {
     return wgwGuestPrincipalFromAccessToken(accessToken);
   }
 
-  const meRead = await wgwMeRead.read();
-  if (!meRead.ok) throw new WgwRequestError(`GET /me failed (${meRead.status})`, meRead.status);
-  // Keep identity consistent with Settings when available; /me is the fallback.
-  const settingsRead = await wgwSettingsStateRead.read().catch(() => undefined);
-  return workspaceSessionFromAccountReads(
-    meRead.json,
-    settingsRead?.ok ? settingsRead.json : undefined,
-  );
+  const read = await wgwUserSettingsRead.read();
+  if (!read.ok) throw new WgwRequestError(`UserSettings failed (${read.status})`, read.status);
+  return workspaceSessionFromUserSettings(read.json);
 }
 
 export function resetWgwSessionStateForTests(keepTokens = false): void {

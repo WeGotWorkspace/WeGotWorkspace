@@ -20,6 +20,19 @@ const baseProps = {
 };
 
 describe("ListItem", () => {
+  it("is a roving focus target only when tabStop is set", () => {
+    const plain = render(<ListItem {...baseProps} />).container.querySelector("button")!;
+    expect(plain.hasAttribute("data-list-item-focus")).toBe(false);
+    expect(plain.hasAttribute("tabindex")).toBe(false);
+    const stop = render(<ListItem {...baseProps} tabStop />).container.querySelector("button")!;
+    expect(stop.hasAttribute("data-list-item-focus")).toBe(true);
+    expect(stop.tabIndex).toBe(0);
+    const other = render(<ListItem {...baseProps} tabStop={false} />).container.querySelector(
+      "button",
+    )!;
+    expect(other.tabIndex).toBe(-1);
+  });
+
   it("renders subtitle above title by default (mail layout)", () => {
     const { container } = render(<ListItem {...baseProps} />);
     const content = container.querySelector(".list-item__content");

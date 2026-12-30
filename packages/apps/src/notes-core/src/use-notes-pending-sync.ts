@@ -9,11 +9,13 @@ import {
   readNotesBootstrapFromCache,
 } from "@/lib/offline/notes/notes-offline-store";
 import {
-  getCollabRoomPendingRevision,
+  type CollabRoomPendingUpdate,
+  readCollabPendingRevisions,
   readCollabPendingRooms,
-  setCollabRoomPendingServerSave,
+  setCollabRoomsPendingServerSave,
 } from "@/lib/collab/docs-collab-pending-registry";
 import { listExistingIndexedDatabaseNames } from "@/lib/collab/docs-collab-persistence";
+import { sameIdSet } from "@/lib/offline/core/use-polled-pending-ids";
 
 const POLL_INTERVAL_MS = 4000;
 
@@ -72,21 +74,16 @@ export function useNotesPendingSync(
   return pendingIds;
 }
 
-function sameIdSet(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
-  if (a.size !== b.size) return false;
-  for (const id of a) if (!b.has(id)) return false;
-  return true;
-}
-
 async function seedPendingRecord(noteIds: readonly string[]): Promise<void> {
   const existingDatabaseNames = await listExistingIndexedDatabaseNames("notes");
+  // One read and one write of the shared record for the whole scan, not one per note.
+  const before = readCollabPendingRevisions();
+  const updates: CollabRoomPendingUpdate[] = [];
   for (const id of noteIds) {
     const room = noteCollabRoomKey(id);
-    const before = getCollabRoomPendingRevision(room);
     const pending = await hasNoteCollabPendingServerSave(id, existingDatabaseNames);
-    // An open editor or a finished save wrote the room during the read: keep that.
-    if (getCollabRoomPendingRevision(room) === before) {
-      setCollabRoomPendingServerSave(room, pending);
-    }
+    // An open editor or a finished save that wrote the room during the scan wins.
+    updates.push({ room, pending, ifRevision: before[room] ?? 0 });
   }
+  setCollabRoomsPendingServerSave(updates);
 }

@@ -28,6 +28,10 @@ final class McpScopes
 
     public const DOCS_WRITE = 'docs.write';
 
+    public const SHEETS_READ = 'sheets.read';
+
+    public const SHEETS_WRITE = 'sheets.write';
+
     public const DRIVE_READ = 'drive.read';
 
     public const DRIVE_WRITE = 'drive.write';
@@ -40,10 +44,10 @@ final class McpScopes
 
     public const MEET_WRITE = 'meet.write';
 
-    /** Retired with the mail client. Still recognized; see {@see legacyDescriptions()}. */
+    /** Mailboxes and messages over the JMAP mail layer (revived 2026-12; the old mail client is gone). */
     public const MAIL_READ = 'mail.read';
 
-    /** Retired with the mail client. Still recognized; see {@see legacyDescriptions()}. */
+    /** Send mail as the user from a mail account they may use. Opt-in on consent. */
     public const MAIL_SEND = 'mail.send';
 
     public const SETTINGS = 'settings';
@@ -83,9 +87,13 @@ final class McpScopes
             self::TASKS_WRITE => 'Create, update, delete, and share tasks and task lists',
             self::DOCS_READ => 'Read and search Docs files',
             self::DOCS_WRITE => 'Create, update, and delete Docs files',
+            self::SHEETS_READ => 'Read and search Sheets spreadsheets',
+            self::SHEETS_WRITE => 'Create, update, and delete Sheets spreadsheets',
             self::DRIVE_READ => 'Read and search Drive files and folders',
             self::DRIVE_WRITE => 'Create, update, move, and delete Drive files and folders',
-            self::DRIVE_SHARE => 'Share Drive files and Docs with workspace members',
+            self::DRIVE_SHARE => 'Share Drive files, Docs, and Sheets with workspace members',
+            self::MAIL_READ => 'Read and search mailboxes and messages',
+            self::MAIL_SEND => 'Send mail as you',
             self::MEET_READ => 'Read Meet channels and messages',
             self::MEET_WRITE => 'Create, update, and delete Meet channels and messages',
             self::SETTINGS => 'Read your profile and user settings',
@@ -98,10 +106,6 @@ final class McpScopes
     /**
      * Legacy aliases so existing grants keep working. Not shown as the default consent set.
      *
-     * The mail scopes no longer unlock any tool. They stay recognized because a
-     * refresh re-validates the token's scopes: dropping them would fail the
-     * refresh of every grant issued with them.
-     *
      * @return array<string, string>
      */
     public static function legacyDescriptions(): array
@@ -112,8 +116,6 @@ final class McpScopes
             self::TASKS => 'Read and write tasks and task lists (legacy grant)',
             self::CONTACTS => 'Read and write contacts (legacy grant)',
             self::DOCS => 'Read and write Docs and Notes (legacy grant)',
-            self::MAIL_READ => 'Read mailboxes and messages (retired)',
-            self::MAIL_SEND => 'Send mail as you (retired)',
         ];
     }
 
@@ -175,8 +177,10 @@ final class McpScopes
             ['label' => 'Contacts', 'scopes' => [self::CONTACTS_READ, self::CONTACTS_WRITE]],
             ['label' => 'Docs', 'scopes' => [self::DOCS_READ, self::DOCS_WRITE]],
             ['label' => 'Drive', 'scopes' => [self::DRIVE_READ, self::DRIVE_WRITE, self::DRIVE_SHARE]],
+            ['label' => 'Mail', 'scopes' => [self::MAIL_READ, self::MAIL_SEND]],
             ['label' => 'Meet', 'scopes' => [self::MEET_READ, self::MEET_WRITE]],
             ['label' => 'Notes', 'scopes' => [self::NOTES_READ, self::NOTES_WRITE]],
+            ['label' => 'Sheets', 'scopes' => [self::SHEETS_READ, self::SHEETS_WRITE]],
             ['label' => 'Tasks', 'scopes' => [self::TASKS_READ, self::TASKS_WRITE]],
             ['label' => 'Settings', 'scopes' => [self::SETTINGS]],
         ];
@@ -225,9 +229,6 @@ final class McpScopes
             }
         }
         unset($byId[self::OFFLINE_ACCESS]);
-        foreach (self::consentHiddenIds() as $hiddenId) {
-            unset($byId[$hiddenId]);
-        }
         if ($byId !== []) {
             $groups[] = ['label' => 'Other', 'scopes' => array_values($byId)];
         }
@@ -236,24 +237,14 @@ final class McpScopes
     }
 
     /**
-     * Still valid on existing tokens, never offered on consent.
-     * Grant cards keep them so an old token can be revoked.
-     *
-     * @return list<string>
-     */
-    public static function consentHiddenIds(): array
-    {
-        return [self::MAIL_READ, self::MAIL_SEND];
-    }
-
-    /**
      * Shown on consent, off until the user checks them. Not injected like offline_access.
+     * Sending mail cannot be taken back, so Mail starts at Read.
      *
      * @return list<string>
      */
     public static function consentUncheckedByDefault(): array
     {
-        return [self::DRIVE_SHARE];
+        return [self::DRIVE_SHARE, self::MAIL_SEND];
     }
 
     /**
@@ -267,6 +258,7 @@ final class McpScopes
         return [
             'drive_share',
             'docs_share',
+            'sheets_share',
             'calendar_share',
             'addressbook_share',
             'notebook_share',
@@ -304,7 +296,6 @@ final class McpScopes
     /**
      * Scopes shown on Settings grant cards.
      * `offline_access` stays in {@see advertisedDescriptions()} / `scopes_supported`.
-     * Retired mail scopes stay here; consent hides them in {@see groupConsentScopes()}.
      *
      * @param  list<string>  $ids
      * @return list<string>
@@ -331,7 +322,9 @@ final class McpScopes
             'Tasks' => 'tasks',
             'Docs' => 'docs',
             'Drive' => 'drive',
+            'Mail' => 'mail',
             'Meet' => 'meet',
+            'Sheets' => 'sheets',
             'Settings' => 'settings',
             default => null,
         };

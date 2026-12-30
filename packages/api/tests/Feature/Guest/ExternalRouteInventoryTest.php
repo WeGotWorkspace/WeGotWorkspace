@@ -39,8 +39,6 @@ final class ExternalRouteInventoryTest extends TestCase
         'GET rooms/{roomId}/configuration' => 'shared by Meet, collab and principal rooms; row 12 inside MeetSignalingService',
         'POST rooms/{roomId}/messages' => 'shared by Meet, collab and principal rooms; row 12 inside MeetSignalingService',
         'POST rooms/{roomId}/relay' => 'shared by Meet, collab and principal rooms; row 12 inside MeetSignalingService',
-        'GET workspace/state' => 'own home state; lists only what grants reach',
-        'GET settings/state' => 'own settings; nothing personal is created by reading it',
         'GET dav/capabilities' => 'static capability flags; DAV itself refuses guests (chunk A)',
         // Notifications and push for the guest's own account.
         'GET notifications' => 'own notifications',
@@ -53,8 +51,6 @@ final class ExternalRouteInventoryTest extends TestCase
         'DELETE notifications/push/subscriptions' => 'push for own account',
         // Drive: what a guest opens comes from share grants (DriveShareAuthorizer); the personal
         // root and the drive roots are refused in StoragePaths / DriveShareAuthorizer.
-        'GET files' => 'grant-checked; personal root refused in StoragePaths',
-        'GET files/context' => 'grant-checked',
         'GET files/node' => 'grant-checked; Docs opens by id',
         'POST files/rooms' => 'collab room of a readable file',
         'GET files/shared-with-me' => 'the guest landing lists this',
@@ -85,9 +81,9 @@ final class ExternalRouteInventoryTest extends TestCase
         'POST files/shares/{shareId}/invites' => 'owner only',
         'POST files/shares/{shareId}/invites/{inviteId}/resend' => 'owner only',
         'DELETE files/shares/{shareId}/invites/{inviteId}' => 'owner only',
-        'POST files/star' => 'own stars on readable files',
-        'DELETE files/star' => 'own stars',
-        'GET files/starred' => 'own stars',
+        'POST files/star' => 'own stars on readable files (deprecated, #3222)',
+        'DELETE files/star' => 'own stars (deprecated, #3222)',
+        'GET files/starred' => 'own stars (deprecated, #3222)',
         'GET link-previews/images/{imageId}' => 'images inside documents the guest reads',
         'POST link-previews' => 'paste a link while editing a shared document',
         // JMAP: one route for every method. The Session and `using` leave out Mail, Contacts,
@@ -145,9 +141,6 @@ final class ExternalRouteInventoryTest extends TestCase
         'DELETE chat/messages/{messageId}' => 'author only',
         'POST chat/messages/{messageId}/reactions' => 'access-checked',
         // Projects of the caller's Teams: a guest is in none, so the list is empty. Writes are gated.
-        'GET projects' => 'membership read; a guest sees only the Projects they collaborate on (#2841)',
-        'GET projects/{projectId}' => 'membership read; 404 for a guest outside the Project (#2841)',
-        'GET projects/{projectId}/people' => 'Project audience; a guest reads it only for a Project they collaborate on (#2841)',
     ];
 
     public function test_every_member_route_is_gated_or_allowed(): void

@@ -3,15 +3,12 @@
  * Shared by the Notes app and the offline note store.
  */
 import type { Note } from "@/lib/models/note";
-import {
-  markdownToNoteBody,
-  markdownToPlainText,
-  noteBodyToMarkdown,
-} from "@/lib/models/note-body-markdown";
+import { markdownToNoteBody, noteBodyToMarkdown } from "@/lib/models/note-body-markdown";
+import { noteBodyListText } from "@/lib/models/note-body-list-text";
 import { normalizeTag } from "@/lib/models/note-tag";
 
 export function plainTextFromBody(body: string[] | undefined): string {
-  return markdownToPlainText(noteBodyToMarkdown(body ?? []));
+  return noteBodyListText(body).plainText;
 }
 
 /** Temporary id an older app gave offline-created notes; it may still show as a label. */
@@ -43,27 +40,33 @@ export function noteHasListableBody(note: Pick<Note, "body"> & { id?: string }):
 }
 
 export function computeWordCount(body: string[]): number {
-  return plainTextFromBody(body).split(/\s+/).filter(Boolean).length;
+  return noteBodyListText(body).wordCount;
+}
+
+const EXCERPT_MAX = 180;
+
+function excerptFromPlainText(text: string): string {
+  if (text.length <= EXCERPT_MAX) return text;
+  return `${text.slice(0, EXCERPT_MAX - 1)}…`;
 }
 
 export function computeExcerpt(body: string[]): string {
-  const text = plainTextFromBody(body);
-  if (text.length <= 180) return text;
-  return `${text.slice(0, 179)}…`;
+  return excerptFromPlainText(noteBodyListText(body).plainText);
 }
 
 /**
  * Recomputes excerpt + word count from body. Call on every hydrate/read path so
  * historical rows with empty excerpt still preview correctly when body exists.
+ * The body is turned into plain text once per distinct body (see {@link noteBodyListText}).
  */
 export function enrichNote(note: Note): Note {
   const body = Array.isArray(note.body) && note.body.length > 0 ? note.body : [""];
-  const excerpt = computeExcerpt(body);
+  const { plainText, wordCount } = noteBodyListText(body);
   return {
     ...note,
     body,
-    excerpt: usableNoteListPreview(excerpt, note.id),
-    wordCount: noteHasListableBody({ ...note, body }) ? computeWordCount(body) : 0,
+    excerpt: usableNoteListPreview(excerptFromPlainText(plainText), note.id),
+    wordCount: usableNoteListPreview(plainText, note.id) ? wordCount : 0,
   };
 }
 

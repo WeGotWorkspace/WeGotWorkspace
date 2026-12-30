@@ -3,20 +3,20 @@ import { TRAFFIC_CLASS_HEADER } from "@/lib/traffic/request-governor";
 import type {
   ChatAttachment as WgwChatAttachment,
   ChatChannel as WgwChatChannel,
-  ChatChannelChangesResponse,
   ChatChannelCreate,
-  ChatChannelListResponse,
   ChatChannelPatch,
   ChatFileAccessResponse,
   ChatFileRef as WgwChatFileRef,
   ChatFileRefCreate as WgwChatFileCreate,
   ChatMessage as WgwChatMessage,
-  ChatMessageChangesResponse,
   ChatMessageCreate,
-  ChatMessageListResponse,
   ChatMessagePatch,
 } from "@wgw/openapi-types/chat-types";
 import {
+  chatGetChannels,
+  chatQueryChannels,
+  type ChatChannelFilter,
+  type ChatChannelPage,
   chatSetCreate,
   chatSetDestroy,
   chatSetUpdate,
@@ -240,26 +240,40 @@ export function chatAttachmentFromWire(row: WgwChatAttachment): ChatAttachment {
 
 // --- channels ------------------------------------------------------------------------------------
 
-export async function listChatChannels(opts?: MeetChatRequestOpts): Promise<WgwChatChannel[]> {
-  const json = (await requestChatJson(
-    "/chat/channels",
-    "GET",
-    undefined,
-    opts,
-  )) as ChatChannelListResponse;
-  return Array.isArray(json?.list) ? json.list : [];
+/**
+ * One page of the channels the caller can read, in name order, with the total
+ * (`ChatChannel/query` + `ChatChannel/get` by reference; paging rule #3134).
+ */
+export function queryChatChannels(
+  query: { filter?: ChatChannelFilter; position?: number; limit?: number } = {},
+  opts?: MeetChatRequestOpts,
+): Promise<ChatChannelPage<WgwChatChannel>> {
+  return chatQueryChannels<WgwChatChannel>(query, opts);
 }
 
+/**
+ * The channel an RTC room belongs to (meeting `guestRoomCode`, channel id or public
+ * id), or null when the caller can read none: one filtered page of at most one.
+ */
+export async function findChatChannelForRoom(
+  room: string,
+  opts?: MeetChatRequestOpts,
+): Promise<WgwChatChannel | null> {
+  const page = await chatQueryChannels<WgwChatChannel>({ filter: { room }, limit: 1 }, opts);
+  return page.channels[0] ?? null;
+}
+
+/** One channel; a channel the caller cannot read answers 404, as the REST read did. */
 export async function getChatChannel(
   channelId: string,
   opts?: MeetChatRequestOpts,
 ): Promise<WgwChatChannel> {
-  return (await requestChatJson(
-    `/chat/channels/${encodeURIComponent(channelId)}`,
-    "GET",
-    undefined,
-    opts,
-  )) as WgwChatChannel;
+  const { list } = await chatGetChannels<WgwChatChannel>([channelId], opts);
+  const channel = list.find((row) => row.id === channelId);
+  if (!channel) {
+    throw new MeetChatRequestError("ChatChannel/get: notFound", 404, "notFound");
+  }
+  return channel;
 }
 
 export async function createChatChannel(
@@ -312,50 +326,7 @@ export async function fetchChatDmPeople(
   return Array.isArray(body.list) ? body.list : [];
 }
 
-export async function listChatChannelChanges(
-  since: string | null,
-  opts?: MeetChatRequestOpts,
-): Promise<ChatChannelChangesResponse> {
-  const query = since ? `?since=${encodeURIComponent(since)}` : "";
-  return (await requestChatJson(
-    `/chat/channels/changes${query}`,
-    "GET",
-    undefined,
-    opts,
-  )) as ChatChannelChangesResponse;
-}
-
 // --- messages ------------------------------------------------------------------------------------
-
-export type ListChatMessagesOptions = MeetChatRequestOpts & {
-  /** Return messages after this ULID cursor (exclusive), ascending. */
-  since?: string;
-  /** The `nextCursor` of the previous page: return messages before it (exclusive) — history backfill. */
-  cursor?: string;
-  limit?: number;
-};
-
-export async function listChatMessages(
-  channelId: string,
-  opts?: ListChatMessagesOptions,
-): Promise<Pick<ChatMessageListResponse, "list" | "nextCursor">> {
-  const params = new URLSearchParams();
-  if (opts?.since) params.set("since", opts.since);
-  if (opts?.cursor) params.set("cursor", opts.cursor);
-  if (opts?.limit !== undefined) params.set("limit", String(opts.limit));
-  const query = params.size > 0 ? `?${params.toString()}` : "";
-  const json = (await requestChatJson(
-    `/chat/channels/${encodeURIComponent(channelId)}/messages${query}`,
-    "GET",
-    undefined,
-    opts,
-  )) as ChatMessageListResponse;
-  return {
-    list: Array.isArray(json?.list) ? json.list : [],
-    nextCursor:
-      typeof json?.nextCursor === "string" && json.nextCursor !== "" ? json.nextCursor : null,
-  };
-}
 
 export async function sendChatMessage(
   channelId: string,
@@ -469,19 +440,4 @@ export async function putChatReadMarker(
 ): Promise<void> {
   // A ChatChannel/set update of the caller's own read marker; the inbox rows ride along.
   await chatSetUpdate<WgwChatChannel>("ChatChannel", channelId, { readMarker: body }, opts);
-}
-
-export async function listChatMessageChanges(
-  channelId: string,
-  since: string | null,
-  opts?: MeetChatRequestOpts,
-): Promise<ChatMessageChangesResponse> {
-  const params = new URLSearchParams({ channelId });
-  if (since) params.set("since", since);
-  return (await requestChatJson(
-    `/chat/messages/changes?${params.toString()}`,
-    "GET",
-    undefined,
-    opts,
-  )) as ChatMessageChangesResponse;
 }

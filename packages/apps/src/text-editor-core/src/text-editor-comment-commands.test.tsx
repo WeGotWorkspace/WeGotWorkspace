@@ -1,6 +1,6 @@
 import { Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   CommentMark,
   findAnchorOccurrenceAtRange,
@@ -287,6 +287,53 @@ describe("text-editor comment commands", () => {
 
     expect(syncPersistedCommentMarks(editor, [])).toBe(true);
     expect(editor.getHTML()).not.toContain("data-comment-id");
+    editor.destroy();
+  });
+
+  it("finds the comment marks of many threads in a long document in one walk", () => {
+    const threadCount = 200;
+    const paragraphs = Array.from({ length: 2_000 }, (_, index) =>
+      index % 10 === 0 && index / 10 < threadCount
+        ? `<p>Para ${index} <span data-comment-id="c-${index / 10}" class="comment-mark">marked ${index}</span> tail.</p>`
+        : `<p>Para ${index} plain text that nobody commented on.</p>`,
+    );
+    const editor = createCommentEditor(paragraphs.join(""));
+    const threads = Array.from({ length: threadCount }, (_, index) => ({
+      id: `c-${index}`,
+      anchorText: `marked ${index * 10}`,
+      resolved: false,
+      messages: [{ id: `m-${index}` }],
+    }));
+    const walk = vi.spyOn(editor.state.doc, "descendants");
+
+    expect(syncPersistedCommentMarks(editor, threads)).toBe(false);
+    expect(walk).toHaveBeenCalledTimes(1);
+
+    walk.mockRestore();
+    editor.destroy();
+  });
+
+  it("removes orphans, repeats and restores missing marks from the same walk", () => {
+    const editor = createCommentEditor(
+      '<p><span data-comment-id="c-orphan" class="comment-mark">Gone</span> and ' +
+        '<span data-comment-id="c-kept" class="comment-mark">kept</span>.</p>' +
+        '<p><span data-comment-id="c-twice" class="comment-mark">twice</span> then ' +
+        '<span data-comment-id="c-twice" class="comment-mark">twice</span> and missing.</p>',
+    );
+
+    expect(
+      syncPersistedCommentMarks(editor, [
+        { id: "c-kept", anchorText: "kept", resolved: false, messages: [{}] },
+        { id: "c-twice", anchorText: "twice", resolved: false, messages: [{}] },
+        { id: "c-missing", anchorText: "missing", resolved: false, messages: [{}] },
+      ]),
+    ).toBe(true);
+
+    const html = editor.getHTML();
+    expect(html).not.toContain('data-comment-id="c-orphan"');
+    expect(html).toContain('data-comment-id="c-kept"');
+    expect(html.match(/data-comment-id="c-twice"/g)).toHaveLength(1);
+    expect(html).toContain('data-comment-id="c-missing"');
     editor.destroy();
   });
 });

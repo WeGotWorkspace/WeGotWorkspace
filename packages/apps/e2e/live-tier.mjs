@@ -44,11 +44,15 @@ export const liveTierSpecs = [
   "dashboard-live",
   "dashboard-notification-scope",
   "docs-collab-access-revoked",
+  "docs-collab-concurrent-typing",
   "docs-collab-doorbell",
   "docs-collab-external-write",
   "docs-collab-invited-guest",
+  "docs-collab-log-mixed-room",
+  "docs-collab-orphan-save-412",
   "docs-collab-push-heartbeat",
   "docs-collab-racing-open",
+  "docs-collab-reload-before-save",
   "docs-collab-signaling-lane",
   "docs-collab-solo-read",
   "docs-collab-suggest-save",
@@ -73,6 +77,7 @@ export const liveTierSpecs = [
   "docs-suggestion-reaction-author",
   "docs-tags",
   "docs-version-restore",
+  "drive-content-remote-edit",
   "drive-file-node-push",
   "drive-first-sync",
   "drive-first-sync-concurrent-write",
@@ -110,6 +115,7 @@ export const liveTierSpecs = [
   "meet-chat-jmap-writes",
   "meet-chat-link-preview",
   "meet-chat-push",
+  "meet-chat-read-requests",
   "meet-chat-windowed",
   "meet-connect-time-measure",
   "meet-frames-worker-measure",
@@ -132,6 +138,7 @@ export const liveTierSpecs = [
   "meet-relay-tree",
   "meet-relay-tree-measure",
   "meet-scrolled-out-tiles",
+  "meet-share-paused",
   "meet-speaker-send-budget",
   "meet-speech-stats-measure",
   "meet-video-frames",
@@ -149,6 +156,7 @@ export const liveTierSpecs = [
   "notes-collab-planted-state",
   "notes-collab-steady-typing",
   "notes-create-lost-response",
+  "notes-jmap-writes",
   "notes-leave-within-save-delay",
   "notes-list-preview-hydrate",
   "notes-list-windowed",
@@ -242,8 +250,11 @@ export const liveTierSpecs = [
   "tasks-ics-import",
   "tasks-inbound-sync",
   "tasks-list-pages",
+  "tasks-list-progressive-off",
+  "tasks-list-progressive-write",
   "tasks-list-windowed",
   "tasks-live-text",
+  "tasks-orphan-save",
   "tasks-push",
   "tasks-reload-queued-create",
   "tasks-subtasks-live",
@@ -302,6 +313,13 @@ export const calendarSyncMatrixSpecPattern = /calendar-sync-matrix\.spec\.ts/;
  */
 export const meetChatSyncMatrixSpecPattern = /meet-chat-sync-matrix\.spec\.ts/;
 
+/**
+ * Requests per view open: each read once. Runs on the production build in the
+ * nightly matrix job, because the dev server's React StrictMode runs every
+ * effect twice and the counts would not be what a person's browser sends.
+ */
+export const viewOpenBudgetSpecPattern = /view-open-request-budget\.spec\.ts/;
+
 /** Real-time chaos suite (#1091). Parallel, and not part of the Storybook tier. */
 export const chaosTierSpecPattern = /rtc-chaos\.spec\.ts/;
 
@@ -314,7 +332,7 @@ export const relayTierSpecPattern = /rtc-relay\.spec\.ts/;
  * `playwright.pwa.config.mjs` runs it. Not part of the Storybook or live tier.
  */
 export const pwaTierSpecPattern =
-  /(drive-offline-tree|pwa-offline-reload|pwa-update-activates)\.spec\.ts/;
+  /(drive-offline-tree|pwa-offline-before-fill|pwa-offline-reload|pwa-route-before-fill|pwa-shell-fill-offline|pwa-update-activates|pwa-update-call-guard|pwa-update-during-fill)\.spec\.ts/;
 
 /**
  * Traffic budget measurement (#2292): several minutes per scenario against the

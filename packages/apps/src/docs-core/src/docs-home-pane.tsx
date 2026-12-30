@@ -11,6 +11,7 @@ import { useWorkspaceListController } from "@/hooks/use-workspace-list-controlle
 import { useWorkspaceListKeyboardShortcuts } from "@/hooks/use-workspace-list-keyboard-shortcuts";
 import { DriveGridView } from "@/drive-core/src/drive-browser";
 import { DriveListView } from "@/drive-core/src/drive-list-view";
+import type { FolderDropZoneProps } from "@/drive-core/src/drive-browser-item-parts";
 import type { DriveFile } from "@/lib/files/drive-models";
 import type { DriveFileMenuAction } from "@/drive-core/src/drive-file-actions";
 import { driveLabels } from "@/drive-core/src/drive-labels";
@@ -36,6 +37,8 @@ import type { DocsUILabels } from "@/docs-core/src/docs-labels";
 const noop = () => {};
 const noopUndo = () => false;
 const noopSetItems: Dispatch<SetStateAction<DriveFile[]>> = () => {};
+/** Docs home has no folders to drop on: one shared value, so list rows stay memoised. */
+const noFolderDropZone = (): FolderDropZoneProps => ({});
 
 /** Docs home opens newest first, like the server order. */
 const DOCS_HOME_DEFAULT_SORT: DriveListSort = { key: "modified", direction: "desc" };
@@ -241,8 +244,8 @@ export function DocsHomePane({
     setItems: noopSetItems,
     visibleIds,
     activeId: activeId ?? "",
-    setActiveId: (id) => setActiveId(id),
-    onPrimarySelect: (id) => setActiveId(id),
+    setActiveId,
+    onPrimarySelect: setActiveId,
     onMutationError: noop,
   });
 
@@ -334,12 +337,13 @@ export function DocsHomePane({
     activeFile?.mayManageStructure ?? fetchedActiveMayManageStructure;
   const shareEnabled = Boolean(shareOperations);
 
+  const { openShareDialog } = shareDialog;
   const handleShare = useCallback(
     (file: DriveFile) => {
       if (!file.apiPath) return;
-      shareDialog.openShareDialog(file.apiPath, file.title);
+      openShareDialog(file.apiPath, file.title);
     },
-    [shareDialog],
+    [openShareDialog],
   );
 
   const fileCanShare = useCallback(
@@ -363,6 +367,21 @@ export function DocsHomePane({
     [activeFile?.id, activeMayManageStructure],
   );
 
+  // Stable while nothing it reads changes, so the memoised list rows skip a sync tick (#3270).
+  const activeFileId = activeFile?.id;
+  const activeAwareExtraFileActions = useMemo(
+    () =>
+      extraFileActions
+        ? (file: DriveFile) =>
+            extraFileActions(
+              file.id === activeFileId && file.mayManageStructure === undefined
+                ? { ...file, mayManageStructure: activeMayManageStructure }
+                : file,
+            )
+        : undefined,
+    [activeFileId, activeMayManageStructure, extraFileActions],
+  );
+
   const sharedBrowserProps = {
     items: files,
     sort,
@@ -377,7 +396,7 @@ export function DocsHomePane({
     showLocationColumn: true,
     isItemDragging,
     itemDragHandlers,
-    folderDropZoneProps: () => ({}),
+    folderDropZoneProps: noFolderDropZone,
     onSelect: handleSelect,
     onOpen: openFile,
     isItemDisabled,
@@ -392,14 +411,7 @@ export function DocsHomePane({
     fileCanManageStructure,
     offlinePendingSyncIds,
     offlineBadgeLabels: offlineLabels,
-    extraFileActions: extraFileActions
-      ? (file: DriveFile) =>
-          extraFileActions(
-            file.id === activeFile?.id && file.mayManageStructure === undefined
-              ? { ...file, mayManageStructure: activeMayManageStructure }
-              : file,
-          )
-      : undefined,
+    extraFileActions: activeAwareExtraFileActions,
   };
 
   const gridBrowserProps = { ...sharedBrowserProps, filePreviews: gridFilePreviews };

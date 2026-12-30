@@ -88,7 +88,8 @@ export function createFakeThreadsJmap(): FakeThreadsJmap {
     if (typeof args.anchor === "string") {
       position = ids.indexOf(args.anchor) + Number(args.anchorOffset ?? 0);
     }
-    const limit = typeof args.limit === "number" ? args.limit : ids.length;
+    // Like the server: a page holds at most maxObjectsInGet ids, with or without `limit`.
+    const limit = Math.min(typeof args.limit === "number" ? args.limit : ids.length, 500);
     return {
       accountId: FAKE_THREADS_ACCOUNT,
       queryState: String(state),

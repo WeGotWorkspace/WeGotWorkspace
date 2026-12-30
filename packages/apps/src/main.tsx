@@ -17,8 +17,6 @@ syncDocumentTheme();
 // Before any route redirect: the window's launch path says which installed app this is.
 rememberLaunchPath(`${location.pathname}${location.search}`);
 
-const SW_REFRESHING_KEY = "wgw-sw-refreshing";
-
 if (
   "serviceWorker" in navigator &&
   shouldRegisterServiceWorker({
@@ -26,50 +24,10 @@ if (
     hostname: location.hostname,
   })
 ) {
-  void import("virtual:pwa-register").then(({ registerSW }) => {
-    const isLocalPreview = location.hostname === "localhost" || location.hostname === "127.0.0.1";
-
-    // Clear anti-loop flag after settle so a later deploy can refresh again.
-    try {
-      if (sessionStorage.getItem(SW_REFRESHING_KEY) === "1") {
-        window.setTimeout(() => {
-          try {
-            sessionStorage.removeItem(SW_REFRESHING_KEY);
-          } catch {
-            // ignore
-          }
-        }, 10_000);
-      }
-    } catch {
-      // ignore
-    }
-
-    const updateSW = registerSW({
-      immediate: true,
-      /** Local preview: never auto-reload when a new worker activates (avoids reload loops). */
-      onNeedReload() {
-        if (!isLocalPreview) {
-          window.location.reload();
-        }
-      },
-      /**
-       * Activate the waiting worker once. Reloading alone never skipWaiting()s, so
-       * production used to loop. sessionStorage blocks DevTools "Update on reload" spins.
-       */
-      onNeedRefresh() {
-        if (isLocalPreview) return;
-        try {
-          if (sessionStorage.getItem(SW_REFRESHING_KEY) === "1") {
-            return;
-          }
-          sessionStorage.setItem(SW_REFRESHING_KEY, "1");
-        } catch {
-          // storage unavailable — still attempt one activation
-        }
-        void updateSW(true);
-      },
-    });
-  });
+  // Never reloads a page in a call; see sw-update.ts. Also starts the shell fill (#3275).
+  void import("@/lib/offline/core/sw-update-register").then(({ registerServiceWorkerUpdates }) =>
+    registerServiceWorkerUpdates(),
+  );
 }
 
 const rootElement = document.getElementById("root");

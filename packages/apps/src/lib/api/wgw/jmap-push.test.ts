@@ -8,6 +8,8 @@ vi.mock("@/lib/api/wgw/http", () => ({
   wgwApiBaseUrl: () => apiBase(),
   wgwFetch: (path: string, init: RequestInit) => wgwFetch(path, init),
   wgwIsGuestSession: () => guest(),
+  wgwGuestSharePath: () => null,
+  wgwSignedInUsername: () => "alice",
   wgwLiveApiEnabled: () => false,
   wgwAwaitSessionRefreshForReconnect: async () => undefined,
 }));

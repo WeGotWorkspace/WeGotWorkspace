@@ -764,3 +764,72 @@ describe("JmapContactsClient contract batches", () => {
     expect(recorded[3]?.[0]?.[1]).toEqual({ accountId: ACCOUNT, destroy: ["card-1"] });
   });
 });
+
+describe("JmapContactsClient.contactCardChangesFrom", () => {
+  it("asks every distinct state in one request and answers each on its own", async () => {
+    const { contacts, recorded } = await makeClient((calls) =>
+      calls.map(([name, args, id]) =>
+        args.sinceState === "gone"
+          ? methodResponse("error", { type: "cannotCalculateChanges" }, id)
+          : methodResponse(
+              name,
+              {
+                accountId: ACCOUNT,
+                oldState: args.sinceState,
+                newState: "s9",
+                hasMoreChanges: false,
+                created: [],
+                updated: [`from-${String(args.sinceState)}`],
+                destroyed: [],
+              },
+              id,
+            ),
+      ),
+    );
+
+    const answers = await contacts.contactCardChangesFrom(ACCOUNT, ["s1", "s2", "s1", "gone"]);
+
+    expect(recorded).toHaveLength(1);
+    expect(recorded[0]?.map(([, args]) => args.sinceState)).toEqual(["s1", "s2", "gone"]);
+    expect(answers.get("s1")).toMatchObject({ updated: ["from-s1"] });
+    expect(answers.get("s2")).toMatchObject({ updated: ["from-s2"] });
+    expect(answers.get("gone")).toBeInstanceOf(Error);
+    expect((answers.get("gone") as { errorType?: string }).errorType).toBe(
+      "cannotCalculateChanges",
+    );
+  });
+
+  it("splits the states into requests of at most maxCallsInRequest", async () => {
+    const { contacts, recorded } = await makeClient(
+      (calls) =>
+        calls.map(([name, args, id]) =>
+          methodResponse(
+            name,
+            {
+              accountId: ACCOUNT,
+              oldState: args.sinceState,
+              newState: "s9",
+              hasMoreChanges: false,
+              created: [],
+              updated: [],
+              destroyed: [],
+            },
+            id,
+          ),
+        ),
+      { maxObjectsInGet: 500, maxCallsInRequest: 4 },
+    );
+    const states = Array.from({ length: 9 }, (_, i) => `s${i}`);
+
+    const answers = await contacts.contactCardChangesFrom(ACCOUNT, states);
+
+    expect(recorded.map((batch) => batch.length)).toEqual([4, 4, 1]);
+    expect([...answers.keys()]).toEqual(states);
+  });
+
+  it("sends nothing for no states", async () => {
+    const { contacts, recorded } = await makeClient(() => []);
+    expect((await contacts.contactCardChangesFrom(ACCOUNT, [])).size).toBe(0);
+    expect(recorded).toHaveLength(0);
+  });
+});

@@ -1,27 +1,25 @@
 import { ApiError, UnexpectedApiResponseError } from "@/lib/api/api-error";
-import { wgwApiBaseUrl, wgwFetch } from "@/lib/api/wgw/http";
+import { createWgwJmapClient } from "@/lib/api/wgw/wgw-jmap-client";
 import {
+  CHAT_CHANNEL_PAGE_SIZE,
   CHAT_CAPABILITY,
   CORE_CAPABILITY,
-  JmapClient,
+  type JmapClient,
   JmapMethodError,
+  type GetResponse,
   type JmapSetError,
   type SetResponse,
 } from "@/lib/jmap-client";
-
-function toApiRelativePath(input: string): string {
-  const base = wgwApiBaseUrl();
-  const url = new URL(input, window.location.origin);
-  const path = url.pathname + url.search;
-  return path.startsWith(base) ? path.slice(base.length) : path;
-}
+import { getInChunks, maxObjectsInGet } from "@/lib/jmap-client/core/get-chunks";
+import {
+  readQueryPage,
+  walkQueryPages,
+  type QueryPageOptions,
+} from "@/lib/jmap-client/core/query-pages";
 
 /** Fresh inbound client — JmapClient tracks per-type sync states. */
 export function createMeetChatJmapClient(): JmapClient {
-  return new JmapClient({
-    sessionUrl: "/jmap/session",
-    fetch: (input, init) => wgwFetch(toApiRelativePath(input), init ?? {}),
-  });
+  return createWgwJmapClient();
 }
 
 /**
@@ -60,24 +58,102 @@ type ChatSetOpts = { signal?: AbortSignal };
 
 const CHAT_USING = [CORE_CAPABILITY, CHAT_CAPABILITY];
 
-let writeClient: Promise<{ client: JmapClient; accountId: string }> | null = null;
+export type MeetChatJmap = { client: JmapClient; accountId: string };
 
-/** One connected client for chat writes per page: its session is fetched once. */
-function chatWriteClient(): Promise<{ client: JmapClient; accountId: string }> {
-  writeClient ??= (async () => {
+let sharedClient: Promise<MeetChatJmap> | null = null;
+
+/**
+ * The page's one connected chat client, for reads, writes and the live round: its
+ * session is fetched once, and the sync states the reads keep are the ones the push
+ * compares (see `meet-chat-jmap-pull.ts`).
+ */
+export function meetChatJmap(): Promise<MeetChatJmap> {
+  sharedClient ??= (async () => {
     const client = createMeetChatJmapClient();
     await client.connect();
     return { client, accountId: client.primaryAccountId(CHAT_CAPABILITY) };
   })().catch((error: unknown) => {
-    writeClient = null;
+    sharedClient = null;
     throw error;
   });
-  return writeClient;
+  return sharedClient;
 }
 
-/** Test-only: forget the connected write client (and its session). */
-export function resetMeetChatJmapWriteClientForTests(): void {
-  writeClient = null;
+/** Test-only: forget the connected client (and its session). */
+export function resetMeetChatJmapForTests(): void {
+  sharedClient = null;
+}
+
+/** A refused chat read as the REST read answered it: `notFound` is 404, so `isMeetChatGone` holds. */
+export function chatReadError(name: string, error: JmapMethodError): MeetChatRequestError {
+  return new MeetChatRequestError(
+    `${name} failed: ${error.errorType}`,
+    SET_ERROR_STATUS[error.errorType] ?? (error.errorType === "cannotCalculateChanges" ? 409 : 400),
+    error.errorType,
+    typeof error.args.description === "string" ? error.args.description : undefined,
+  );
+}
+
+/** Channels by id. */
+export async function chatGetChannels<T>(
+  ids: readonly string[],
+  opts?: ChatSetOpts,
+): Promise<{ list: T[]; notFound: string[] }> {
+  const { client, accountId } = await meetChatJmap();
+  try {
+    const response = await client.call<{ list: T[]; notFound?: string[] | null }>(
+      "ChatChannel/get",
+      { accountId, ids: [...ids] },
+      { using: CHAT_USING, ...(opts?.signal ? { signal: opts.signal } : {}) },
+    );
+    return { list: response.list, notFound: response.notFound ?? [] };
+  } catch (error) {
+    if (error instanceof JmapMethodError) throw chatReadError("ChatChannel/get", error);
+    throw error;
+  }
+}
+
+/** `ChatChannel/query` conditions: a kind, or the channel an RTC room belongs to. */
+export type ChatChannelFilter = { kind?: "channel" | "meeting" | "dm"; room?: string };
+
+export type ChatChannelPage<T> = { channels: T[]; position: number; total: number };
+
+/** The page options for the channel list, capped at what one `/get` may return. */
+export function chatChannelPageOptions(
+  jmap: MeetChatJmap,
+  filter?: ChatChannelFilter,
+  opts?: { limit?: number; signal?: AbortSignal },
+): QueryPageOptions {
+  return {
+    accountId: jmap.accountId,
+    type: "ChatChannel",
+    using: CHAT_USING,
+    ...(filter ? { filter } : {}),
+    limit: Math.min(opts?.limit ?? CHAT_CHANNEL_PAGE_SIZE, maxObjectsInGet(jmap.client.session)),
+    ...(opts?.signal ? { signal: opts.signal } : {}),
+  };
+}
+
+/**
+ * One page of the channels the user can read, in name order, and how many there are
+ * in all: `ChatChannel/query` and `ChatChannel/get` by reference, in one request.
+ */
+export async function chatQueryChannels<T>(
+  query: { filter?: ChatChannelFilter; position?: number; limit?: number },
+  opts?: ChatSetOpts,
+): Promise<ChatChannelPage<T>> {
+  const jmap = await meetChatJmap();
+  try {
+    const page = await readQueryPage<T>(
+      jmap.client,
+      chatChannelPageOptions(jmap, query.filter, { limit: query.limit, signal: opts?.signal }),
+      query.position ?? 0,
+    );
+    return { channels: page.list, position: page.position, total: page.total };
+  } catch (error) {
+    if (error instanceof JmapMethodError) throw chatReadError(error.methodName, error);
+    throw error;
+  }
 }
 
 async function chatSet<T>(
@@ -85,7 +161,7 @@ async function chatSet<T>(
   args: Record<string, unknown>,
   opts?: ChatSetOpts,
 ): Promise<SetResponse<T>> {
-  const { client, accountId } = await chatWriteClient();
+  const { client, accountId } = await meetChatJmap();
   try {
     return await client.call<SetResponse<T>>(
       `${type}/set`,
@@ -141,4 +217,52 @@ export async function chatSetDestroy(
   const response = await chatSet<unknown>(type, { destroy: [id] }, opts);
   const setError = response.notDestroyed?.[id];
   if (setError) throw setErrorToApiError(type, setError);
+}
+
+/**
+ * Every channel and every message the caller can read: the first channel page goes
+ * with `ChatMessage/query` and `ChatMessage/get` by result reference in one request,
+ * further channel pages one request each. More messages than one get may carry are
+ * fetched again in chunks. For an account that keeps no device copy (#2840), which
+ * reads everything on every load.
+ */
+export async function chatReadAll<C, M>(): Promise<{ channels: C[]; messages: M[] }> {
+  const jmap = await meetChatJmap();
+  const { client, accountId } = jmap;
+  const [queryCall, messagesCall] = [client.nextCallId(), client.nextCallId()];
+  let walk;
+  try {
+    walk = await walkQueryPages<C>(client, chatChannelPageOptions(jmap), undefined, [
+      ["ChatMessage/query", { accountId }, queryCall],
+      [
+        "ChatMessage/get",
+        { accountId, "#ids": { resultOf: queryCall, name: "ChatMessage/query", path: "/ids" } },
+        messagesCall,
+      ],
+    ]);
+  } catch (error) {
+    if (error instanceof JmapMethodError) throw chatReadError(error.methodName, error);
+    throw error;
+  }
+  const response = walk.first;
+  const query = response.methodResponses.find(([, , id]) => id === queryCall);
+  if (!query || query[0] === "error") {
+    throw chatReadError(
+      "ChatMessage/query",
+      new JmapMethodError(
+        "ChatMessage/query",
+        queryCall,
+        (query?.[1] ?? { type: "serverFail" }) as never,
+      ),
+    );
+  }
+  const ids = (query[1] as { ids: string[] }).ids;
+  const got = response.methodResponses.find(([, , id]) => id === messagesCall);
+  if (got && got[0] !== "error")
+    return { channels: walk.list, messages: (got[1] as { list: M[] }).list };
+  // Above the server's `maxObjectsInGet`: the same ids in chunks.
+  const chunked = await getInChunks(ids, maxObjectsInGet(client.session), (pageIds) =>
+    client.call<GetResponse<M>>("ChatMessage/get", { accountId, ids: pageIds }, CHAT_USING),
+  );
+  return { channels: walk.list, messages: chunked.list };
 }

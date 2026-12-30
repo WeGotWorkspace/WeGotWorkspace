@@ -29,12 +29,30 @@ describe("groupMcpScopeIds", () => {
     ]);
   });
 
-  it("lists retired mail scopes from an old grant under Other, off the consent catalog", () => {
+  it("groups mail.read and mail.send under Mail and labels send Send", () => {
     const groups = groupMcpScopeIds(["mail.read", "mail.send", "drive.read"]);
-    expect(groups.map((group) => group.label)).toEqual(["Drive", "Other"]);
-    expect(groups[1]?.scopes.map((scope) => scope.id)).toEqual(["mail.read", "mail.send"]);
-    expect(mcpConsentCatalogScopeIds()).not.toContain("mail.read");
-    expect(mcpConsentCatalogScopeIds()).not.toContain("mail.send");
+    expect(groups.map((group) => group.label)).toEqual(["Drive", "Mail"]);
+    expect(groups[1]?.scopes).toEqual([
+      { id: "mail.read", actionLabel: "Read" },
+      { id: "mail.send", actionLabel: "Send" },
+    ]);
+    expect(mcpConsentCatalogScopeIds()).toContain("mail.read");
+    expect(mcpConsentCatalogScopeIds()).toContain("mail.send");
+  });
+
+  it("groups sheets.read and sheets.write under Sheets", () => {
+    const groups = groupMcpScopeIds(["sheets.write", "sheets.read"]);
+    expect(groups).toEqual([
+      {
+        label: "Sheets",
+        scopes: [
+          { id: "sheets.read", actionLabel: "Read" },
+          { id: "sheets.write", actionLabel: "Write" },
+        ],
+      },
+    ]);
+    expect(MCP_CONSENT_GROUP_APP_ID.Sheets).toBe("sheets");
+    expect(MCP_CONSENT_GROUP_APP_ID.Mail).toBe("mail");
   });
 
   it("groups drive.share with Drive and labels it Share", () => {
@@ -50,7 +68,7 @@ describe("groupMcpScopeIds", () => {
       },
     ]);
     expect(MCP_SCOPE_CATALOG["drive.share"]).toBe(
-      "Share Drive files and Docs with workspace members",
+      "Share Drive files, Docs, and Sheets with workspace members",
     );
     expect(mcpConsentCatalogScopeIds()).toContain("drive.share");
   });
@@ -121,8 +139,10 @@ describe("consent app order", () => {
       "Contacts",
       "Docs",
       "Drive",
+      "Mail",
       "Meet",
       "Notes",
+      "Sheets",
       "Tasks",
       "Settings",
     ]);
@@ -145,6 +165,13 @@ describe("consent access levels", () => {
     expect(mcpDefaultAccessLevel(calendar)).toBe("write");
     expect(mcpDefaultAccessLevel(drive)).toBe("write");
     expect(mcpDefaultAccessLevel(profile)).toBe("read");
+  });
+
+  it("defaults Mail to Read: sending is opt-in", () => {
+    const mail = groups.find((g) => g.label === "Mail")!;
+    expect(mcpAccessLevelsFor(mail)).toEqual(["none", "read", "write"]);
+    expect(mcpDefaultAccessLevel(mail)).toBe("read");
+    expect(mcpScopeIdsForAccess(mail, "write")).toEqual(["mail.read", "mail.send"]);
   });
 
   it("defaults to None for a group that only offers sharing", () => {

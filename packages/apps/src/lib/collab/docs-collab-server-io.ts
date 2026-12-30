@@ -14,6 +14,7 @@ import {
   noteCollabVersionRead,
 } from "@/lib/versions/offline-collab-base";
 import { VERSION_HEADERS, VERSION_RESPONSE_HEADERS } from "@/lib/versions/types";
+import { collabLogSavesEnabled } from "./collab-log-io";
 
 const textEncoder = new TextEncoder();
 
@@ -24,7 +25,8 @@ export function externalWriteFromHeader(headers: Headers): boolean {
   return headers.get(EXTERNAL_WRITE_HEADER) === "1";
 }
 
-function withBearerAuth(
+/** @internal shared with `collab-log-wire` */
+export function withBearerAuth(
   headers: Record<string, string>,
   authToken?: string,
 ): Record<string, string> {
@@ -154,6 +156,17 @@ export async function fetchYjsSnapshot(
   /** The FileNode of the room, for a URL without `&node=` (offline version base). */
   nodeId?: string | null,
 ): Promise<YjsSnapshot> {
+  // `&fallback=markdown` (offline pinning) has no log form; it stays a legacy read.
+  if (collabLogSavesEnabled() && !yjsUrl.includes("fallback=")) {
+    const wire = await loadCollabLogWire();
+    if (wire) return wire.fetchCollabLogSnapshot(yjsUrl, authToken, nodeId);
+    // The log wire did not load (offline before it was cached, or gone after a
+    // deploy): this read takes the legacy wire, and the next save is a full save.
+  }
+  // The kill switch is off: no fold may build on a position from an earlier log
+  // load. A pinning read leaves the live document's position alone.
+  if (!collabLogSavesEnabled())
+    void collabLogWire?.then((wire) => wire?.forgetCollabLogPosition(yjsUrl));
   const res = await fetch(yjsUrl, {
     headers: withBearerAuth({}, authToken),
   });
@@ -184,6 +197,22 @@ export async function fetchYjsSnapshot(
   };
 }
 
+type CollabLogWire = typeof import("./collab-log-wire");
+
+let collabLogWire: Promise<CollabLogWire | null> | null = null;
+
+/**
+ * The log wire (#2446): load frames and folds, a lazy chunk so the routes carry only
+ * the switch. Null when the chunk does not load (retried next time).
+ */
+function loadCollabLogWire(): Promise<CollabLogWire | null> {
+  collabLogWire ??= import("./collab-log-wire").catch(() => {
+    collabLogWire = null;
+    return null;
+  });
+  return collabLogWire;
+}
+
 export async function loadYjsSnapshot(
   yjsUrl: string,
   target: Y.Doc,
@@ -212,10 +241,22 @@ export async function saveDocument(
   externalWriteSeen: string | null = null,
   extraHeaders: Readonly<Record<string, string>> = {},
 ): Promise<string | null> {
+  // #2446 phase 1: a client that loaded the log saves by fold. Only a log load
+  // leaves a position, and it loaded the wire; without one, or without a base
+  // precondition, the save is today's full save.
+  if (precondition && collabLogSavesEnabled() && collabLogWire) {
+    const folded = await (
+      await collabLogWire
+    )?.foldDocument(documentUrl, markdown, ydoc, {
+      authToken,
+      precondition,
+      externalWriteSeen,
+      extraHeaders,
+    });
+    if (folded !== undefined) return folded;
+  }
   const documentBytes = textEncoder.encode(markdown);
-  const state = Y.encodeStateAsUpdate(ydoc);
-  // A shape that opts in (Sheets) stores its sidecar gzipped; Docs and Notes do not.
-  const yjsBytes = collabShapeOf(ydoc)?.compressSidecar ? await gzipSidecar(state) : state;
+  const yjsBytes = await storedStateOf(ydoc);
   // A document that adopted a title shared type sends it. Docs never creates that type.
   const title = noteTitleForSave(ydoc);
   const body = encodeFramedPayload(
@@ -249,27 +290,41 @@ export async function saveDocument(
     res = await put({});
     text = await res.text();
   }
-  if (!res.ok) {
-    const code = parseApiErrorJson(text.trim())?.code;
-    throw new CollabHttpError(
-      wgwErrorMessageFromBody(text, res.status, res.statusText),
-      res.status,
-      null,
-      typeof code === "string" ? code : undefined,
-    );
-  }
+  if (!res.ok) throw collabSaveError(res, text);
   noteCollabSaved({ url: documentUrl, markdown, body: parseJsonOrNull(text), sentMergeCheckpoint });
 
   return res.headers.get("ETag");
 }
 
-function isVersionNotInFile(status: number, text: string): boolean {
+/**
+ * The stored base as this shape stores it: Sheets gzip their sidecar, Docs and Notes do not.
+ * @internal shared with `collab-log-wire`
+ */
+export async function storedStateOf(ydoc: Y.Doc): Promise<Uint8Array> {
+  const state = Y.encodeStateAsUpdate(ydoc);
+  return collabShapeOf(ydoc)?.compressSidecar ? gzipSidecar(state) : state;
+}
+
+/** @internal shared with `collab-log-wire` */
+export function collabSaveError(res: Response, text: string): CollabHttpError {
+  const code = parseApiErrorJson(text.trim())?.code;
+  return new CollabHttpError(
+    wgwErrorMessageFromBody(text, res.status, res.statusText),
+    res.status,
+    null,
+    typeof code === "string" ? code : undefined,
+  );
+}
+
+/** @internal shared with `collab-log-wire` */
+export function isVersionNotInFile(status: number, text: string): boolean {
   if (status !== 422) return false;
   const body = parseJsonOrNull(text);
   return (body as { code?: unknown } | null)?.code === "version_not_in_file";
 }
 
-function parseJsonOrNull(text: string): unknown {
+/** @internal shared with `collab-log-wire` */
+export function parseJsonOrNull(text: string): unknown {
   try {
     return JSON.parse(text) as unknown;
   } catch {

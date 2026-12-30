@@ -4,6 +4,8 @@ import { contactBirthdays, type ContactBirthday } from "@/lib/contacts-birthdays
 import type { AddressBook, ContactCard } from "@/lib/models/contacts-types";
 import { subscribeContactsCacheChanged } from "@/lib/offline/contacts/contacts-cache-changed";
 import { getConnectivitySnapshot, subscribeBrowserOnline } from "@/lib/offline/core/browser-online";
+import { shareUnchanged } from "@/lib/offline/core/stable-rows";
+import { useSharedValue } from "@/lib/offline/core/use-shared-value";
 import type { UseContactsLiveInboundArgs } from "@/lib/offline/contacts/use-contacts-live-inbound";
 import { useAddressBooksHiddenByProject } from "@/lib/projects/address-book-scope";
 
@@ -39,7 +41,8 @@ export function useContactsCacheSnapshot(username?: string): ContactsCacheSnapsh
     const cold = cached ? await readContactsColdDownload(account) : null;
     if (gen.current !== mine) return;
     setCacheComplete(Boolean(cached) && !cold);
-    setSnapshot(cached ? cached.data : EMPTY);
+    // A page that changed a few cards keeps the others, and the snapshot when none (#3270).
+    setSnapshot((prev) => shareUnchanged(prev, cached ? cached.data : EMPTY));
   }, [account]);
 
   useEffect(() => {
@@ -64,8 +67,10 @@ export function useScopedContactBirthdays(
   addressBooks: readonly AddressBook[],
 ): ContactBirthday[] {
   const hidden = useAddressBooksHiddenByProject(addressBooks);
-  return useMemo(
+  const birthdays = useMemo(
     () => contactBirthdays(cards, addressBooks, hidden),
     [cards, addressBooks, hidden],
   );
+  // Most sync pages change no birthday: keep the list, so Calendar and Home do not repaint.
+  return useSharedValue(birthdays);
 }

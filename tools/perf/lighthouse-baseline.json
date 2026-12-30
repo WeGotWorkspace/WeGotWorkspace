@@ -1,0 +1,58 @@
+{
+  "$comment": "Speed floor per page (#3276, .agents/POLICY.md). `budget.mjs check` fails a page whose median score is more than `margin` points below its floor; once a floor is at or above `target`, the target is the page's hard minimum. `update` only raises floors (never above 100). Lowering a floor is a hand edit with a reason; this file needs code-owner review. A null floor is not seeded yet: seed from CI runs only.",
+  "phase": "report-only",
+  "$phase": "report-only: `check` lists failures and the workflow stays green. gating: a failing page fails the job, and a failing nightly on main opens or comments on the issue \"Performance budget exceeded\". Switching is a reviewed edit of this field (see .agents/POLICY.md).",
+  "target": 80,
+  "margin": 5,
+  "preset": "Lighthouse 13.9.1 (tools/perf/package.json), default config: mobile form factor, simulated throttling (150 ms RTT, 1.6 Mbps, 4x CPU), performance only; Chromium from the repo's pinned Playwright; cold signed-in load through the gzip front; median of 5 interleaved runs",
+  "pages": {
+    "login": {
+      "floor": 67,
+      "reason": "Seeded from CI: Perf budget run 52568486745 on pull request 3296 (2026-12-29), median of 5. Report-only; re-seeded from the report-only nights before gating."
+    },
+    "home": {
+      "floor": 26,
+      "reason": "Seeded from CI: Perf budget run 52568486745 on pull request 3296 (2026-12-29), median of 5. Report-only; re-seeded from the report-only nights before gating."
+    },
+    "mail": {
+      "floor": 30,
+      "reason": "Seeded from CI: Perf budget run 52568486745 on pull request 3296 (2026-12-29), median of 5. Report-only; re-seeded from the report-only nights before gating."
+    },
+    "calendar": {
+      "floor": 25,
+      "reason": "Seeded from CI: Perf budget run 52568486745 on pull request 3296 (2026-12-29), median of 5. Report-only; re-seeded from the report-only nights before gating."
+    },
+    "contacts": {
+      "floor": 45,
+      "reason": "Seeded from CI: Perf budget run 52568486745 on pull request 3296 (2026-12-29), median of 5. Report-only; re-seeded from the report-only nights before gating."
+    },
+    "tasks": {
+      "floor": 33,
+      "reason": "Seeded from CI: Perf budget run 52568486745 on pull request 3296 (2026-12-29), median of 5. Report-only; re-seeded from the report-only nights before gating."
+    },
+    "notes": {
+      "floor": 27,
+      "reason": "Seeded from CI: Perf budget run 52568486745 on pull request 3296 (2026-12-29), median of 5. Report-only; re-seeded from the report-only nights before gating."
+    },
+    "drive": {
+      "floor": 37,
+      "reason": "Seeded from CI: Perf budget run 52568486745 on pull request 3296 (2026-12-29), median of 5. Report-only; re-seeded from the report-only nights before gating."
+    },
+    "docs": {
+      "floor": 60,
+      "reason": "Seeded from CI: Perf budget run 52568486745 on pull request 3296 (2026-12-29), median of 5. Report-only; re-seeded from the report-only nights before gating."
+    },
+    "sheets": {
+      "floor": 62,
+      "reason": "Seeded from CI: Perf budget run 52568486745 on pull request 3296 (2026-12-29), median of 5. Report-only; re-seeded from the report-only nights before gating."
+    },
+    "chat": {
+      "floor": 27,
+      "reason": "Seeded from CI: Perf budget run 52568486745 on pull request 3296 (2026-12-29), median of 5. Report-only; re-seeded from the report-only nights before gating."
+    },
+    "meet": {
+      "floor": 26,
+      "reason": "Seeded from CI: Perf budget run 52568486745 on pull request 3296 (2026-12-29), median of 5. Report-only; re-seeded from the report-only nights before gating."
+    }
+  }
+}

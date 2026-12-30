@@ -1,5 +1,5 @@
 import { createElement, useEffect, useRef } from "react";
-import type { Temporal } from "@js-temporal/polyfill";
+import type { Temporal } from "@/lib/datetime/temporal";
 import type { CalendarEventsMap } from "@/lib/calendar-engine";
 import type { WgwCalendarSurface } from "@/lib/calendar-elements/wgw/wgw-calendar-surface";
 import "@/lib/calendar-elements/wgw/wgw-calendar-surface";

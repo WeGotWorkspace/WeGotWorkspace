@@ -1,4 +1,4 @@
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/datetime/temporal";
 import type { PropertyValues } from "lit";
 import { html, unsafeCSS } from "lit";
 import { customElement, property } from "lit/decorators.js";

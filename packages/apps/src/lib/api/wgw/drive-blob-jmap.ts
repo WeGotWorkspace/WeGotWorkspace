@@ -2,9 +2,9 @@ import { UnexpectedApiResponseError } from "@/lib/api/api-error";
 import {
   DriveTransportError,
   expandJmapUrl,
-  toApiRelativePath,
   type DriveJmapSession,
 } from "@/lib/api/wgw/drive-jmap";
+import { toApiRelativePath } from "@/lib/api/wgw/wgw-jmap-client";
 import {
   DriveAssemblyStepTooLargeError,
   DriveServerFullError,
