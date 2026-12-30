@@ -7,15 +7,18 @@ namespace Tests\Feature\Drive;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\DriveTestFixtures;
+use Tests\Support\InteractsWithFileNodeStars;
 use Tests\Support\WgwDatabaseTestCase;
 
 /**
  * A star is per user: someone an item is shared with may star it like their own,
- * without changing the item or what anyone else sees.
+ * without changing the item or what anyone else sees. Over the FileNode `isStarred`
+ * extension since #3222.
  */
 final class FilesShareeStarTest extends WgwDatabaseTestCase
 {
     use DriveTestFixtures;
+    use InteractsWithFileNodeStars;
 
     private const SHARE_ROOT = '/users/bob/workspace';
 
@@ -58,21 +61,14 @@ final class FilesShareeStarTest extends WgwDatabaseTestCase
         $carol = $this->carolBearerToken();
 
         foreach ([self::SHARE_ROOT, self::SHARED_FILE] as $path) {
-            $this->withBearer($carol)->postJson('/api/v1/files/star?path='.$path)
-                ->assertOk()
-                ->assertJsonPath('data', 'Updated');
+            $this->assertStarSet($carol, 'carol', $path, true);
         }
 
-        $listed = (array) $this->withBearer($carol)->getJson('/api/v1/files/starred')
-            ->assertOk()
-            ->json('data.paths');
-        $this->assertEqualsCanonicalizing([self::SHARE_ROOT, self::SHARED_FILE], $listed);
+        $this->assertEqualsCanonicalizing([self::SHARE_ROOT, self::SHARED_FILE], $this->starredPaths($carol, 'carol'));
 
-        $this->withBearer($carol)->deleteJson('/api/v1/files/star?path='.self::SHARED_FILE)->assertOk();
+        $this->assertStarSet($carol, 'carol', self::SHARED_FILE, false);
 
-        $this->withBearer($carol)->getJson('/api/v1/files/starred')
-            ->assertOk()
-            ->assertJsonPath('data.paths', [self::SHARE_ROOT]);
+        $this->assertSame([self::SHARE_ROOT], $this->starredPaths($carol, 'carol'));
     }
 
     public function test_a_sharee_star_is_invisible_to_the_owner_and_other_sharees(): void
@@ -87,16 +83,10 @@ final class FilesShareeStarTest extends WgwDatabaseTestCase
             ],
         ])->assertCreated();
 
-        $this->withBearer($this->carolBearerToken())
-            ->postJson('/api/v1/files/star?path='.self::SHARED_FILE)
-            ->assertOk();
+        $this->assertStarSet($this->carolBearerToken(), 'carol', self::SHARED_FILE, true);
 
-        $this->withBearer($this->ownerToken)->getJson('/api/v1/files/starred')
-            ->assertOk()
-            ->assertJsonPath('data.paths', []);
-        $this->withBearer($this->adminBearerToken())->getJson('/api/v1/files/starred')
-            ->assertOk()
-            ->assertJsonPath('data.paths', []);
+        $this->assertSame([], $this->starredPaths($this->ownerToken, 'bob'));
+        $this->assertSame([], $this->starredPaths($this->adminBearerToken(), 'alice'));
 
         $rows = DB::connection('wgw')->table('drive_starred_items')->pluck('username')->all();
         $this->assertSame(['carol'], $rows);
@@ -107,29 +97,25 @@ final class FilesShareeStarTest extends WgwDatabaseTestCase
         $this->shareWithCarol('view');
         $carol = $this->carolBearerToken();
 
-        $this->withBearer($this->ownerToken)->postJson('/api/v1/files/star?path='.self::SHARED_FILE)->assertOk();
-        $this->withBearer($carol)->postJson('/api/v1/files/star?path='.self::SHARED_FILE)->assertOk();
-        $this->withBearer($this->ownerToken)->deleteJson('/api/v1/files/star?path='.self::SHARED_FILE)->assertOk();
+        $this->assertStarSet($this->ownerToken, 'bob', self::SHARED_FILE, true);
+        $this->assertStarSet($carol, 'carol', self::SHARED_FILE, true);
+        $this->assertStarSet($this->ownerToken, 'bob', self::SHARED_FILE, false);
 
-        $this->withBearer($carol)->getJson('/api/v1/files/starred')
-            ->assertOk()
-            ->assertJsonPath('data.paths', [self::SHARED_FILE]);
-        $this->withBearer($this->ownerToken)->getJson('/api/v1/files/starred')
-            ->assertOk()
-            ->assertJsonPath('data.paths', []);
+        $this->assertSame([self::SHARED_FILE], $this->starredPaths($carol, 'carol'));
+        $this->assertSame([], $this->starredPaths($this->ownerToken, 'bob'));
     }
 
     public function test_a_caller_without_access_cannot_star_or_unstar(): void
     {
         $carol = $this->carolBearerToken();
 
-        $this->assertAccessDenied($this->withBearer($carol)->postJson('/api/v1/files/star?path='.self::SHARED_FILE));
-        $this->assertAccessDenied($this->withBearer($carol)->deleteJson('/api/v1/files/star?path='.self::SHARED_FILE));
+        $this->assertStarRefused($carol, 'carol', self::SHARED_FILE, true);
+        $this->assertStarRefused($carol, 'carol', self::SHARED_FILE, false);
 
         $this->shareWithCarol('view');
 
-        $this->assertAccessDenied($this->withBearer($carol)->postJson('/api/v1/files/star?path=/users/bob/private.md'));
-        $this->assertAccessDenied($this->withBearer($carol)->postJson('/api/v1/files/star?path=/users/bob'));
+        $this->assertStarRefused($carol, 'carol', '/users/bob/private.md', true);
+        $this->assertStarRefused($carol, 'carol', '/users/bob', true);
 
         $this->assertSame(0, DB::connection('wgw')->table('drive_starred_items')->count());
     }
@@ -139,19 +125,15 @@ final class FilesShareeStarTest extends WgwDatabaseTestCase
         $shareId = $this->shareWithCarol('view');
         $carol = $this->carolBearerToken();
 
-        $this->withBearer($carol)->postJson('/api/v1/files/star?path='.self::SHARED_FILE)->assertOk();
+        $this->assertStarSet($carol, 'carol', self::SHARED_FILE, true);
 
         $this->withBearer($this->ownerToken)->shareJmap('DELETE', '/api/v1/files/shares/'.$shareId)->assertOk();
 
-        $this->withBearer($carol)->getJson('/api/v1/files/starred')
-            ->assertOk()
-            ->assertJsonPath('data.paths', []);
+        $this->assertSame([], $this->starredPaths($carol, 'carol'));
 
         $this->shareWithCarol('view');
 
-        $this->withBearer($carol)->getJson('/api/v1/files/starred')
-            ->assertOk()
-            ->assertJsonPath('data.paths', [self::SHARED_FILE]);
+        $this->assertSame([self::SHARED_FILE], $this->starredPaths($carol, 'carol'));
     }
 
     private function shareWithCarol(string $access): string

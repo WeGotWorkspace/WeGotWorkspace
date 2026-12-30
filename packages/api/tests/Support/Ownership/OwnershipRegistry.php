@@ -167,7 +167,6 @@ final class OwnershipRegistry
 
         $selfOnly = [
             'GET /me' => 'Returns the caller principal.',
-            'GET /files/context' => 'Returns the caller drive context.',
             'JMAP UserSettings/get' => "Returns only the caller's own singleton; another accountId is accountNotFound (SettingsProfileTest::test_another_users_account_is_not_found_for_get_changes_and_set, AccountOwnershipTest::test_user_settings_of_another_account_are_not_found).",
             'JMAP UserSettings/changes' => "Compares the caller's own singleton only; another accountId is accountNotFound (SettingsProfileTest::test_another_users_account_is_not_found_for_get_changes_and_set).",
             'JMAP UserSettings/set' => "Updates the caller's own singleton only; another accountId is accountNotFound and a username in the patch is invalidProperties (AccountOwnershipTest::test_user_settings_set_cannot_reach_another_account).",

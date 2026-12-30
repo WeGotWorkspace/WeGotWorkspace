@@ -8,6 +8,7 @@
 import { expect, test, type Page } from "./helpers/live-test";
 import { E2E_USERNAME } from "./helpers/notes-live";
 import { moveDriveFile, putDriveFile, seedDriveFolder } from "./helpers/drive-seed";
+import { JMAP_DOWNLOAD_GLOB } from "./helpers/jmap-download";
 
 const RUN = Date.now().toString(36);
 const ROOT = `Swap ${RUN}`;
@@ -104,7 +105,8 @@ test.describe("Drive inbound sync and swapped names", () => {
     await swap("FA", "FB");
 
     // Changes-only sync, with file bodies not fetched again.
-    await page.route("**/api/v1/files/content**", (route) => route.abort("failed"));
+    // File bodies come through the JMAP blob download (#3222).
+    await page.route(JMAP_DOWNLOAD_GLOB, (route) => route.abort("failed"));
     await page.goto("/drive?view=folder&path=My%20Drive");
     await expect
       .poll(() => offlineBodies(page), { timeout: 60_000 })

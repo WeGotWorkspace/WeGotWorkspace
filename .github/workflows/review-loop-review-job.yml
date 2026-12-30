@@ -5,10 +5,16 @@ name: Review loop - review (job)
 # come from the same commit on main, whatever the PR's test merge contains.
 # Diagram and design notes: review-loop-review.yml and .github/review-loop/README.md.
 #
+# First review of a PR, both reviewers at once:
+#
 #   gate ─▶ context ─┬─▶ review (agent/) ──────────┬─▶ post: one merged review
 #                    └─▶ second-review (optional) ─┘
 #
-# The two reviewers run in parallel on separate runners. Neither holds a
+# Later reviews, the second one only if the first approves:
+#
+#   gate ─▶ context ─▶ review ─▶ second-review-after (optional) ─▶ post
+#
+# The two reviewers run on separate runners. Neither holds a
 # GitHub credential; only the post job does, and it trusts nothing from them
 # but JSON it checks itself.
 
@@ -30,6 +36,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       run: ${{ steps.gate.outputs.run }}
+      second: ${{ steps.second.outputs.when }}
     steps:
       - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         id: bot
@@ -88,6 +95,42 @@ jobs:
             gh pr edit "$PR" --remove-label needs-human 2>/dev/null || true
           fi
           echo "run=true" >> "$GITHUB_OUTPUT"
+
+      # When the second reviewer runs. Its unique finds come from first looks
+      # and from fixes, so it skips only what it has nothing to add to:
+      #   none       no second reviewer is configured
+      #   parallel   first review of the PR: next to the first reviewer
+      #   after      later reviews: only once the first reviewer approves
+      #   polished   the push is the polish round of an approval it was part of
+      #   unchanged  it already approved this exact commit
+      # The marker says it was part of a review; post sets it.
+      - name: Plan the second reviewer
+        id: second
+        if: steps.gate.outputs.run == 'true'
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          BOT: ${{ steps.bot.outputs.app-slug }}[bot]
+          ACTION: ${{ github.event.action }}
+          SENDER: ${{ github.event.sender.login }}
+          TOKEN: ${{ secrets.REVIEW_LOOP_SECOND_AGENT_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            when=none
+          else
+            when=$(gh api "repos/$GH_REPO/pulls/$PR/reviews" --paginate --slurp \
+              | jq -r --arg bot "$BOT" --arg sha "$HEAD_SHA" --arg action "$ACTION" --arg sender "$SENDER" '
+                [add[] | select(.user.login == $bot and .state != "COMMENTED")]
+                | def approved_by_both: .state == "APPROVED"
+                    and ((.body // "") | contains("<!-- review-loop:second -->"));
+                  if length == 0 then "parallel"
+                  elif any(.[]; approved_by_both and .commit_id == $sha) then "unchanged"
+                  elif $action == "synchronize" and $sender == $bot
+                    and (last | approved_by_both and (.body | contains("<!-- review-loop:polish -->")))
+                  then "polished"
+                  else "after" end')
+          fi
+          echo "Second reviewer: $when"
+          echo "when=$when" >> "$GITHUB_OUTPUT"
 
   # Everything the reviewers get besides the code, built once for both.
   context:
@@ -224,6 +267,8 @@ jobs:
     needs: context
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    outputs:
+      verdict: ${{ steps.verdict.outputs.verdict }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -263,30 +308,23 @@ jobs:
           path: ${{ steps.agent.outputs.result-file }}
           retention-days: 7
 
+      # Last, so the result is uploaded before a job that waits on it starts.
+      - name: Verdict
+        id: verdict
+        env:
+          RESULT: ${{ steps.agent.outputs.result-file }}
+        run: echo "verdict=$(jq -r .verdict "$RESULT")" >> "$GITHUB_OUTPUT"
+
   # Optional: runs only when REVIEW_LOOP_SECOND_AGENT_TOKEN is set. Its
   # failure never fails the review; the post job then goes on without it.
   second-review:
-    needs: context
+    needs: [gate, context]
+    if: needs.gate.outputs.second == 'parallel'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     continue-on-error: true
-    outputs:
-      enabled: ${{ steps.enabled.outputs.enabled }}
-    steps:
-      - name: Check for a second reviewer
-        id: enabled
-        env:
-          TOKEN: ${{ secrets.REVIEW_LOOP_SECOND_AGENT_TOKEN }}
-        run: |
-          if [ -n "$TOKEN" ]; then
-            echo "enabled=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "No second reviewer configured."
-            echo "enabled=false" >> "$GITHUB_OUTPUT"
-          fi
-
+    steps: &second-review-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: steps.enabled.outputs.enabled == 'true'
         with:
           ref: main
           path: loop
@@ -294,13 +332,11 @@ jobs:
           persist-credentials: false
 
       - uses: ./loop/.github/review-loop/prepare
-        if: steps.enabled.outputs.enabled == 'true'
         with:
           ref: ${{ env.HEAD_SHA }}
           php-vendor: "true"
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: steps.enabled.outputs.enabled == 'true'
         with:
           name: review-prompt
           path: ${{ runner.temp }}/context
@@ -308,7 +344,6 @@ jobs:
       # Not every agent can run git. Save the change as files next to the
       # code and say so in the prompt.
       - name: Save the change as files
-        if: steps.enabled.outputs.enabled == 'true'
         working-directory: pr
         env:
           MERGE_BASE: ${{ needs.context.outputs.merge-base }}
@@ -325,7 +360,6 @@ jobs:
 
       - name: Review
         id: agent
-        if: steps.enabled.outputs.enabled == 'true'
         uses: ./loop/.github/review-loop/second-agent
         with:
           prompt-file: ${{ runner.temp }}/context/prompt.md
@@ -336,14 +370,24 @@ jobs:
           effort: ${{ vars.REVIEW_LOOP_SECOND_REVIEW_EFFORT }}
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: steps.enabled.outputs.enabled == 'true'
         with:
           name: review-result-2
           path: ${{ steps.agent.outputs.result-file }}
           retention-days: 7
 
+  # The same reviewer on a later round. A change request from the first
+  # reviewer goes to the fixer anyway, so the second one waits for a head the
+  # first approves.
+  second-review-after:
+    needs: [gate, context, review]
+    if: needs.gate.outputs.second == 'after' && needs.review.outputs.verdict == 'approve'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    continue-on-error: true
+    steps: *second-review-steps
+
   post:
-    needs: [gate, context, review, second-review]
+    needs: [gate, context, review, second-review, second-review-after]
     if: ${{ !cancelled() && needs.gate.outputs.run == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -365,7 +409,9 @@ jobs:
           path: ${{ runner.temp }}/results/review-result-1
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: needs.second-review.outputs.enabled == 'true'
+        if: >-
+          needs.gate.outputs.second == 'parallel' ||
+          (needs.gate.outputs.second == 'after' && needs.review.outputs.verdict == 'approve')
         continue-on-error: true
         with:
           name: review-result-2
@@ -390,7 +436,7 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.bot.outputs.token }}
           BOT: ${{ steps.bot.outputs.app-slug }}[bot]
-          SECOND_ENABLED: ${{ needs.second-review.outputs.enabled }}
+          SECOND: ${{ needs.gate.outputs.second }}
           NAME_1: Reviewer 1 (${{ vars.REVIEW_LOOP_REVIEW_MODEL || 'default model' }})
           NAME_2: Reviewer 2 (${{ vars.REVIEW_LOOP_SECOND_REVIEW_MODEL || 'default model' }})
         run: |
@@ -403,6 +449,7 @@ jobs:
             and (.polish | type == "array") and all(.polish[]; item)
             and (.for_human | type == "array") and all(.for_human[]; item)'
           marker="<!-- review-loop:polish -->"
+          second_marker="<!-- review-loop:second -->"
 
           first="$RUNNER_TEMP/results/review-result-1/agent-result.json"
           second="$RUNNER_TEMP/results/review-result-2/second-agent-result.json"
@@ -411,24 +458,32 @@ jobs:
             exit 1
           fi
           note=""
-          if [ "$SECOND_ENABLED" != true ]; then
-            echo '[]' > "$RUNNER_TEMP/second.json"
+          echo '[]' > "$RUNNER_TEMP/second.json"
+          if [ "$SECOND" = none ]; then
+            :
+          elif [ "$SECOND" = polished ]; then
+            note="_$NAME_2 skipped this round: it approved the head before the polish._"
+          elif [ "$SECOND" = unchanged ]; then
+            note="_$NAME_2 skipped this round: it already approved this commit._"
+          elif [ "$SECOND" = after ] && [ "$(jq -r .verdict "$first")" != approve ]; then
+            note="_$NAME_2 reviews once $NAME_1 approves._"
           elif jq -e "$valid" "$second" > /dev/null 2>&1; then
             jq -s . "$second" > "$RUNNER_TEMP/second.json"
           else
             echo "::warning::No valid answer from the second reviewer; posting the first alone."
-            echo '[]' > "$RUNNER_TEMP/second.json"
             note="_$NAME_2 gave no valid answer this round; this review is $NAME_1's alone._"
           fi
 
           result="$RUNNER_TEMP/result.json"
-          # The marker is the loop's to set. Strip it from every string the
+          # The markers are the loop's to set. Strip them from every string the
           # reviewers wrote, paths included, and repeat until none is left:
           # one pass would rebuild a nested marker. A reviewer that quotes an
-          # earlier review would otherwise start a second polish round.
+          # earlier review would otherwise start a second polish round, or
+          # make the gate skip the second reviewer.
           jq -n --slurpfile one "$first" --slurpfile two "$RUNNER_TEMP/second.json" \
-            --arg n1 "$NAME_1" --arg n2 "$NAME_2" --arg note "$note" --arg m "$marker" '
-              def clean: if contains($m) then split($m) | join("") | clean else . end;
+            --arg n1 "$NAME_1" --arg n2 "$NAME_2" --arg note "$note" --arg m "$marker" --arg m2 "$second_marker" '
+              def clean: if contains($m) or contains($m2)
+                then split($m) | join("") | split($m2) | join("") | clean else . end;
               def scrub: walk(if type == "string" then clean else . end);
               # Both reviewers often report the same change a line apart.
               # Keep the second one only when the first has nothing nearby.
@@ -442,7 +497,7 @@ jobs:
                 else {
                   verdict: (if [$a.verdict, $b.verdict] | index("request_changes")
                             then "request_changes" else "approve" end),
-                  body: "### \($n1)\n\n\($a.body)\n\n### \($n2)\n\n\($b.body)",
+                  body: "### \($n1)\n\n\($a.body)\n\n### \($n2)\n\n\($b.body)\n\n\($m2)",
                   comments: ($a.comments + [$b.comments[] | .body = "_\($n2):_ " + .body]),
                   polish: ($a.polish + ($b | second("polish"; $a.polish))),
                   for_human: ($a.for_human + ($b | second("for_human"; $a.for_human)))

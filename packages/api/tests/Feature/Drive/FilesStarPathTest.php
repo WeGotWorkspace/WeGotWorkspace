@@ -17,11 +17,13 @@ use Illuminate\Testing\TestResponse;
 use Sabre\HTTP\Request as SabreRequest;
 use Sabre\HTTP\Response as SabreResponse;
 use Tests\Support\DriveTestFixtures;
+use Tests\Support\InteractsWithFileNodeStars;
 use Tests\Support\WgwDatabaseTestCase;
 
 final class FilesStarPathTest extends WgwDatabaseTestCase
 {
     use DriveTestFixtures;
+    use InteractsWithFileNodeStars;
 
     protected function setUp(): void
     {
@@ -50,7 +52,7 @@ final class FilesStarPathTest extends WgwDatabaseTestCase
         );
 
         $renamed = '/users/bob/report-renamed.txt';
-        $this->assertSame([$renamed], $this->starredPaths($token));
+        $this->assertSame([$renamed], $this->starredPaths($token, 'bob'));
         $this->assertSame([], $this->storedPaths('bob', $path));
         $this->assertSame($createdAt, $this->starCreatedAt('bob', $renamed));
         $this->assertSame('quarterly numbers', app(WgwStorage::class)->files()->get('users/bob/report-renamed.txt'));
@@ -81,7 +83,7 @@ final class FilesStarPathTest extends WgwDatabaseTestCase
             '/users/bob/Archive/plan.txt',
             $sibling,
             $stringPrefix,
-        ], $this->starredPaths($token));
+        ], $this->starredPaths($token, 'bob'));
         $this->assertSame('plan', app(WgwStorage::class)->files()->get('users/bob/Archive/plan.txt'));
 
         app(DriveService::class)->movePath(
@@ -95,7 +97,7 @@ final class FilesStarPathTest extends WgwDatabaseTestCase
             '/users/bob/plan.txt',
             $sibling,
             $stringPrefix,
-        ], $this->starredPaths($token));
+        ], $this->starredPaths($token, 'bob'));
         $this->assertSame('plan', app(WgwStorage::class)->files()->get('users/bob/plan.txt'));
     }
 
@@ -114,12 +116,12 @@ final class FilesStarPathTest extends WgwDatabaseTestCase
             [['path' => '/users/bob/Projects']],
         );
 
-        $this->assertSame([$sibling], $this->starredPaths($token));
+        $this->assertSame([$sibling], $this->starredPaths($token, 'bob'));
         $this->assertSame([], $this->storedPaths('carol', $path));
         $this->assertSame([], $this->storedPaths('bob', '/users/bob/Projects'));
 
         $this->seedPrivateFile('bob', 'Projects/plan.txt', 'new plan');
-        $this->assertSame([$sibling], $this->starredPaths($token));
+        $this->assertSame([$sibling], $this->starredPaths($token, 'bob'));
         $this->assertSame([], $this->storedPaths('bob', $path));
     }
 
@@ -138,7 +140,7 @@ final class FilesStarPathTest extends WgwDatabaseTestCase
             'taken.txt',
         );
 
-        $this->assertSame(['/users/bob/taken.txt'], $this->starredPaths($token));
+        $this->assertSame(['/users/bob/taken.txt'], $this->starredPaths($token, 'bob'));
         $this->assertSame($sourceCreatedAt, $this->starCreatedAt('bob', '/users/bob/taken.txt'));
         $this->assertSame('bytes', app(WgwStorage::class)->files()->get('users/bob/taken.txt'));
 
@@ -151,7 +153,7 @@ final class FilesStarPathTest extends WgwDatabaseTestCase
             'orphan.txt',
         );
 
-        $this->assertNotContains('/users/bob/orphan.txt', $this->starredPaths($token));
+        $this->assertNotContains('/users/bob/orphan.txt', $this->starredPaths($token, 'bob'));
         $this->assertSame([], $this->storedPaths('bob', '/users/bob/orphan.txt'));
         $this->assertSame('plain', app(WgwStorage::class)->files()->get('users/bob/orphan.txt'));
     }
@@ -197,7 +199,7 @@ final class FilesStarPathTest extends WgwDatabaseTestCase
         $this->assertEqualsCanonicalizing([
             '/users/bob/A',
             '/users/bob/A/doc-renamed.txt',
-        ], $this->starredPaths($token));
+        ], $this->starredPaths($token, 'bob'));
         $this->assertSame('doc bytes', app(WgwStorage::class)->files()->get('users/bob/A/doc-renamed.txt'));
 
         $this->jmap([
@@ -207,21 +209,21 @@ final class FilesStarPathTest extends WgwDatabaseTestCase
         $this->assertEqualsCanonicalizing([
             '/users/bob/A',
             '/users/bob/B/doc-renamed.txt',
-        ], $this->starredPaths($token));
+        ], $this->starredPaths($token, 'bob'));
 
         $this->jmap([
             ['FileNode/set', ['accountId' => 'bob', 'destroy' => [$dirId]], 'c2'],
         ])->assertOk();
 
-        $this->assertSame(['/users/bob/B/doc-renamed.txt'], $this->starredPaths($token));
+        $this->assertSame(['/users/bob/B/doc-renamed.txt'], $this->starredPaths($token, 'bob'));
 
         $this->jmap([
             ['FileNode/set', ['accountId' => 'bob', 'destroy' => [$fileId]], 'c3'],
         ])->assertOk();
 
-        $this->assertSame([], $this->starredPaths($token));
+        $this->assertSame([], $this->starredPaths($token, 'bob'));
         $this->seedPrivateFile('bob', 'B/doc-renamed.txt', 'replacement');
-        $this->assertSame([], $this->starredPaths($token));
+        $this->assertSame([], $this->starredPaths($token, 'bob'));
     }
 
     public function test_star_sync_failure_still_renames_and_deletes_the_file(): void
@@ -320,22 +322,7 @@ final class FilesStarPathTest extends WgwDatabaseTestCase
 
     private function star(string $token, string $path): void
     {
-        $this->withBearer($token)->postJson('/api/v1/files/star?path='.$path)
-            ->assertOk();
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function starredPaths(string $token): array
-    {
-        $paths = $this->withBearer($token)->getJson('/api/v1/files/starred')
-            ->assertOk()
-            ->json('data.paths');
-        $this->assertIsArray($paths);
-
-        /** @var list<string> $paths */
-        return $paths;
+        $this->assertStarSet($token, 'bob', $path, true);
     }
 
     /**

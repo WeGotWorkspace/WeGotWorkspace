@@ -56,7 +56,7 @@ final class DriveGranteeStructureTest extends WgwDatabaseTestCase
     {
         $this->withBearer($this->token('editor'))
             ->deleteJson('/api/v1/files', ['paths' => [self::WORKSPACE]])
-            ->assertStatus(405);
+            ->assertNotFound();
 
         // DELETE /api/v1/files is no longer routed (FilesEndpointsTest). MCP and
         // other DriveService callers still hit the share-root guard.

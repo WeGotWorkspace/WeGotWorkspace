@@ -18,6 +18,7 @@ import {
   openFolder,
 } from "./helpers/drive-upload-live";
 import { ensureTeamNotebook, TEAM_NOTEBOOK_NAME, TEAM_SLUG } from "./helpers/notes-matrix";
+import { downloadedName, isJmapDownload, JMAP_DOWNLOAD_GLOB } from "./helpers/jmap-download";
 
 const RUN = Date.now().toString(36);
 const DOWNLOADING = "Downloading for offline use";
@@ -85,15 +86,6 @@ async function enableContentCopies(context: BrowserContext): Promise<void> {
       );
     }
   });
-}
-
-function contentPath(url: string): string {
-  const parsed = new URL(url);
-  return decodeURIComponent(parsed.searchParams.get("path") ?? "");
-}
-
-function isContentGet(url: string): boolean {
-  return new URL(url).pathname.endsWith("/files/content");
 }
 
 /** The row of one file: the smallest element holding its name and no other seeded name. */
@@ -183,8 +175,8 @@ test.describe("Drive offline indicator, thumbnails and team names (live app)", (
     await installOnlineFlag(context);
     await enableContentCopies(context);
     const page = await context.newPage();
-    // Hold every content GET so the copy is still running when the device goes offline.
-    await page.route("**/files/content**", async (route) => {
+    // Hold every file download (JMAP blob download, #3222) so the copy is still running when the device goes offline.
+    await page.route(JMAP_DOWNLOAD_GLOB, async (route) => {
       await new Promise((resolve) => setTimeout(resolve, 6_000));
       await route.continue().catch(() => undefined);
     });
@@ -220,13 +212,13 @@ test.describe("Drive offline indicator, thumbnails and team names (live app)", (
     await enableContentCopies(context);
     const page = await context.newPage();
     const refuse = async (route: Parameters<Parameters<Page["route"]>[1]>[0]) => {
-      if (contentPath(route.request().url()).endsWith(`/${broken}`)) {
+      if (downloadedName(route.request().url()) === broken) {
         await route.fulfill({ status: 500, body: "boom" });
         return;
       }
       await route.fallback();
     };
-    await page.route("**/files/content**", refuse);
+    await page.route(JMAP_DOWNLOAD_GLOB, refuse);
     const brokenRow = () => row(page, broken, names);
 
     try {
@@ -250,7 +242,7 @@ test.describe("Drive offline indicator, thumbnails and team names (live app)", (
       await expect(brokenRow().getByRole("button", { name: DOWNLOADING })).toHaveCount(0);
 
       // The server serves it again: the button stores a copy and the row settles.
-      await page.unroute("**/files/content**", refuse);
+      await page.unroute(JMAP_DOWNLOAD_GLOB, refuse);
       await brokenRow().getByRole("button", { name: FAILED }).click();
       await expect.poll(() => hasStoredCopy(page, `/${broken}`), { timeout: 60_000 }).toBe(true);
       await expect(brokenRow().getByRole("button", { name: FAILED })).toHaveCount(0, {
@@ -285,7 +277,7 @@ test.describe("Drive offline indicator, thumbnails and team names (live app)", (
     const page = await context.newPage();
     const imageGets: string[] = [];
     page.on("request", (request) => {
-      if (isContentGet(request.url()) && contentPath(request.url()).endsWith(`/${image}`)) {
+      if (isJmapDownload(request.url()) && downloadedName(request.url()) === image) {
         imageGets.push(request.url());
       }
     });

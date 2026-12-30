@@ -301,6 +301,31 @@ final class McpConsentAndGrantsTest extends WgwDatabaseTestCase
         );
     }
 
+    public function test_consent_page_starts_mail_at_read_with_send_unchecked(): void
+    {
+        $html = view('mcp.authorize', [
+            'authToken' => 'token',
+            'client' => (object) [
+                'id' => 'client-1',
+                'name' => 'Claude',
+                'redirect_uris' => ['https://claude.ai/callback'],
+            ],
+            'user' => (object) ['username' => 'bob'],
+            'scopes' => [
+                (object) ['id' => McpScopes::MAIL_READ, 'description' => 'Read'],
+                (object) ['id' => McpScopes::MAIL_SEND, 'description' => 'Send'],
+                (object) ['id' => McpScopes::SHEETS_READ, 'description' => 'Read'],
+                (object) ['id' => McpScopes::SHEETS_WRITE, 'description' => 'Write'],
+            ],
+        ])->render();
+
+        $this->assertMatchesRegularExpression('/<input[^>]*value="mail\.read"[^>]*\bchecked\b/', $html);
+        $this->assertMatchesRegularExpression('/<input[^>]*value="mail\.send"(?![^>]*\bchecked\b)[^>]*>/', $html);
+        $this->assertMatchesRegularExpression('/<input[^>]*value="sheets\.write"[^>]*\bchecked\b/', $html);
+        $this->assertStringContainsString('/app-icons/mail.svg', $html);
+        $this->assertStringContainsString('/app-icons/sheets.svg', $html);
+    }
+
     public function test_consent_page_renders_for_a_share_only_request(): void
     {
         $html = view('mcp.authorize', [

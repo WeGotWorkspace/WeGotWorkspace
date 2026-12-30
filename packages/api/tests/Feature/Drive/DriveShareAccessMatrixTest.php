@@ -4,16 +4,19 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Drive;
 
+use App\Services\Jmap\JmapCapabilities;
 use Illuminate\Http\UploadedFile;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use Tests\Support\DriveTestFixtures;
+use Tests\Support\InteractsWithFileNodeStars;
 use Tests\Support\WgwDatabaseTestCase;
 
 #[Group('MySQLParity')]
 final class DriveShareAccessMatrixTest extends WgwDatabaseTestCase
 {
     use DriveTestFixtures;
+    use InteractsWithFileNodeStars;
 
     private const SHARE_ROOT = '/users/bob/workspace';
 
@@ -191,14 +194,14 @@ final class DriveShareAccessMatrixTest extends WgwDatabaseTestCase
 
         $this->withBearer($memberToken)->patchJson('/api/v1/files?path='.urlencode($path), [
             'name' => 'renamed-'.$filename,
-        ])->assertStatus(405);
+        ])->assertNotFound();
 
         $this->withBearer($memberToken)->deleteJson('/api/v1/files?path='.urlencode($path))
-            ->assertStatus(405);
+            ->assertNotFound();
 
         $this->withBearer($memberToken)->patchJson('/api/v1/files?path='.urlencode($path), [
             'destination' => '/users/carol',
-        ])->assertStatus(405);
+        ])->assertNotFound();
     }
 
     public function test_view_grant_allows_star_inside_and_denies_star_and_search_outside_share_scope(): void
@@ -207,15 +210,19 @@ final class DriveShareAccessMatrixTest extends WgwDatabaseTestCase
         $memberToken = $this->carolBearerToken();
         $this->createDriveFile($this->ownerToken, '/users/bob', 'outside.md');
 
-        $this->withBearer($memberToken)->postJson('/api/v1/files/star?path='.self::SHARE_ROOT.'/plan.md')
-            ->assertOk();
-        $this->assertAccessDenied(
-            $this->withBearer($memberToken)->postJson('/api/v1/files/star?path=/users/bob/outside.md')
-        );
+        $this->assertStarSet($memberToken, 'carol', self::SHARE_ROOT.'/plan.md', true);
+        $this->assertStarRefused($memberToken, 'carol', '/users/bob/outside.md', true);
 
-        $search = $this->withBearer($memberToken)->getJson('/api/v1/files?search=plan');
-        $search->assertOk();
-        $names = array_column((array) $search->json('data.files'), 'name');
+        // Search is FileNode/query on the name since #3222.
+        $search = $this->starJmap($memberToken, [
+            ['FileNode/query', ['accountId' => 'carol', 'filter' => ['nodeType' => 'file', 'nameMatch' => '*plan*']], 'q0'],
+            ['FileNode/get', [
+                'accountId' => 'carol',
+                '#ids' => ['resultOf' => 'q0', 'name' => 'FileNode/query', 'path' => '/ids'],
+                'properties' => ['name'],
+            ], 'g0'],
+        ])->assertOk();
+        $names = array_column((array) $search->json('methodResponses.1.1.list'), 'name');
         $this->assertContains('plan.md', $names);
         $this->assertNotContains('notes.txt', $names);
     }
@@ -227,10 +234,10 @@ final class DriveShareAccessMatrixTest extends WgwDatabaseTestCase
 
         $this->withBearer($memberToken)->patchJson('/api/v1/files?path='.self::SHARE_ROOT.'/plan.md', [
             'name' => 'renamed-plan.md',
-        ])->assertStatus(405);
+        ])->assertNotFound();
 
         $this->withBearer($memberToken)->deleteJson('/api/v1/files?path='.self::SHARE_ROOT.'/plan.md')
-            ->assertStatus(405);
+            ->assertNotFound();
 
         $this->withBearer($memberToken)->post('/api/v1/files/content?path='.self::SHARE_ROOT, [
             'file' => UploadedFile::fake()->createWithContent('plan.md', 'edited content'),
@@ -253,13 +260,16 @@ final class DriveShareAccessMatrixTest extends WgwDatabaseTestCase
 
         $this->withBearer($guestToken)->patchJson('/api/v1/files?path='.urlencode(self::SHARE_ROOT.'/plan.md'), [
             'name' => 'guest-rename.md',
-        ])->assertStatus(405);
+        ])->assertNotFound();
 
         $this->withBearer($guestToken)->deleteJson('/api/v1/files?path='.urlencode(self::SHARE_ROOT.'/plan.md'))
-            ->assertStatus(405);
+            ->assertNotFound();
 
-        $this->withBearer($guestToken)->postJson('/api/v1/files/star?path='.self::SHARE_ROOT.'/plan.md')
-            ->assertForbidden();
+        // Stars are FileNode/set on the member JMAP endpoint (#3222), which refuses a guest.
+        $this->withBearer($guestToken)->postJson('/api/v1/jmap', [
+            'using' => [JmapCapabilities::CORE, JmapCapabilities::FILENODE, JmapCapabilities::FILENODE_STARS],
+            'methodCalls' => [['FileNode/query', ['accountId' => 'bob', 'filter' => ['isStarred' => true]], 'q0']],
+        ])->assertForbidden();
     }
 
     public function test_guest_public_share_of_single_vcf_allows_content_download(): void

@@ -71,7 +71,6 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
 
     /** Reads addressed by path, node id, or blob id: allowed when the actor can view the target. */
     private const READ_OPS = [
-        'GET /files',
         'GET /files/children',
         'GET /files/content',
         'GET /files/node',
@@ -139,7 +138,6 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
 
     /** Every REST operation of this suite, for the anonymous rows. */
     private const REST_OPS = [
-        'GET /files',
         'GET /files/children',
         'GET /files/content',
         'GET /files/node',
@@ -687,7 +685,6 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
         }
 
         match ($case->operation) {
-            'GET /files' => $this->runSearch($case, $target),
             'GET /files/children' => $this->runChildren($case, $target),
             'GET /files/content' => $this->runContent($case, $target),
             'GET /files/node' => $this->runNodeLocate($case, $target),
@@ -1114,7 +1111,6 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
             '{versionId}' => str_repeat('0', 26),
         ]);
         $query = match ($route) {
-            '/files' => '?search=doc',
             '/files/shares/by-principal' => '?principal=dave',
             '/files/shares/principals' => '?query=a',
             '/files/shared-with-me', '/files/shares', '/files/starred' => '',
@@ -1254,22 +1250,6 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
     }
 
     // ---- Runners: path-addressed REST ------------------------------------
-
-    /**
-     * @param  array<string, mixed>  $target
-     */
-    private function runSearch(OwnershipCase $case, array $target): void
-    {
-        $response = $this->requestAs($case->actor, 'GET', '/files?search='.rawurlencode('doc-'.$case->scope->value));
-        $response->assertOk();
-        $paths = array_map('strval', array_column((array) $response->json('data.files'), 'path'));
-        if ($case->outcome === Outcome::Allowed) {
-            $this->assertContains($target['doc'], $paths, $case->key());
-
-            return;
-        }
-        $this->assertIdsAbsent([$target['doc']], $paths, $case->key());
-    }
 
     /**
      * @param  array<string, mixed>  $target

@@ -352,7 +352,6 @@ function save(
     room: requireRoom(urls),
     ydoc,
     markdown,
-    remergeAttempted: { current: false },
     markdownAfterMerge: () => markdown,
     externalWriteSeen,
   });

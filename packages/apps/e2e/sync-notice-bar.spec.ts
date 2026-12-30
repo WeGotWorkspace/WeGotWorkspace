@@ -30,6 +30,7 @@ import {
   seedDocAtPath,
 } from "./helpers/docs-live";
 import { deleteDriveFile, seedDriveFolder } from "./helpers/drive-seed";
+import { starredPathsOverJmap } from "./helpers/drive-stars-jmap";
 import { api, OWNER } from "./helpers/live-matrix";
 import { waitForNotesListReady } from "./helpers/notes-live";
 import { holdRequests, SYNC_FAILED, SYNC_FAILED_FILES, syncNoticeRow } from "./helpers/sync-notice";
@@ -261,8 +262,10 @@ test("Calendar: a new event that cannot sync shows Retry in every tab until it l
 // --- Drive and Docs home --------------------------------------------------------------------------
 
 async function serverStarred(fileName: string): Promise<boolean> {
-  const res = await api(OWNER, "GET", "/files/starred");
-  const paths = (res.json as { data?: { paths?: string[] } }).data?.paths ?? [];
+  const paths = await starredPathsOverJmap({
+    send: (body) => api(OWNER, "POST", "/jmap", body),
+    accountId: OWNER,
+  });
   return paths.some((path) => path.endsWith(`/${fileName}`));
 }
 
@@ -274,7 +277,12 @@ async function starThatCannotSync(
   reopen: () => Promise<void>,
   slot?: string,
 ): Promise<void> {
-  const release = await holdRequests(context, { method: "POST", url: /\/api\/v1\/files\/star/ });
+  // The star write is a JMAP `FileNode/set` (#3222).
+  const release = await holdRequests(context, {
+    method: "POST",
+    url: /\/api\/v1\/jmap(\?|$)/,
+    bodyIncludes: '"FileNode/set"',
+  });
   await context.setOffline(false);
   await expectRow(page, SYNC_FAILED_FILES, "Retry sync");
   if (slot) await expectInSlot(page, slot);

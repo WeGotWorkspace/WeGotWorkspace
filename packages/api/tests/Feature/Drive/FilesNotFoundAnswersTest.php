@@ -8,6 +8,7 @@ use App\Services\Jmap\FileNodes\FileNodeIndexService;
 use App\Services\Versions\WriteKind;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\DriveTestFixtures;
+use Tests\Support\InteractsWithFileNodeStars;
 use Tests\Support\WgwDatabaseTestCase;
 
 /**
@@ -17,6 +18,7 @@ use Tests\Support\WgwDatabaseTestCase;
 final class FilesNotFoundAnswersTest extends WgwDatabaseTestCase
 {
     use DriveTestFixtures;
+    use InteractsWithFileNodeStars;
 
     protected function setUp(): void
     {
@@ -117,12 +119,9 @@ final class FilesNotFoundAnswersTest extends WgwDatabaseTestCase
         $this->seedPrivateFile('carol', 'private.md', 'carol secret');
         $bob = $this->userBearerToken();
 
-        $this->assertPathNotFound(
-            $this->withBearer($bob)->postJson('/api/v1/files/star?path=/users/carol/private.md'),
-        );
-        $this->assertPathNotFound(
-            $this->withBearer($bob)->deleteJson('/api/v1/files/star?path=/users/carol/private.md'),
-        );
+        // FileNode/set answers notFound, as for an id that does not exist (#3222).
+        $this->assertStarRefused($bob, 'bob', '/users/carol/private.md', true);
+        $this->assertStarRefused($bob, 'bob', '/users/carol/private.md', false);
     }
 
     public function test_a_guest_path_outside_the_link_and_a_dead_session_are_not_found(): void
