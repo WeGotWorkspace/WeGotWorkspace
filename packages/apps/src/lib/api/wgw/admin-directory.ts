@@ -1,13 +1,6 @@
-import { wgwApiBaseUrl, wgwFetch } from "@/lib/api/wgw/http";
 import { WgwRequestError } from "@/lib/api/wgw/request-error";
-import {
-  ADMIN_CAPABILITY,
-  CORE_CAPABILITY,
-  JmapClient,
-  JmapRequestError,
-  type JmapInvocation,
-  type JmapMethodErrorArgs,
-} from "@/lib/jmap-client";
+import { memoizedWgwJmapClient, wgwJmapRequest } from "@/lib/api/wgw/wgw-jmap-request";
+import { ADMIN_CAPABILITY, CORE_CAPABILITY, type JmapInvocation } from "@/lib/jmap-client";
 import type { AdminGroup, AdminUser } from "@/lib/models/admin-types";
 
 /**
@@ -54,27 +47,12 @@ type SetResponse = {
 
 export type AdminDirectory = { users: AdminUser[]; groups: AdminGroup[] };
 
-function toApiRelativePath(input: string): string {
-  const base = wgwApiBaseUrl();
-  const url = new URL(input, globalThis.location?.origin ?? "http://localhost");
-  const path = url.pathname + url.search;
-  return path.startsWith(base) ? path.slice(base.length) : path;
-}
-
-let cachedClient: JmapClient | null = null;
-
 /** The admin page's JMAP client; the session is read once per page. */
-function adminJmapClient(): JmapClient {
-  cachedClient ??= new JmapClient({
-    sessionUrl: "/jmap/session",
-    fetch: (input, init) => wgwFetch(toApiRelativePath(input), init ?? {}),
-  });
-  return cachedClient;
-}
+const adminClient = memoizedWgwJmapClient();
 
 /** Test-only: drop the memoized client (and its session). */
 export function resetAdminDirectoryClientForTests(): void {
-  cachedClient = null;
+  adminClient.reset();
 }
 
 /** A SetError as the error the REST route threw: 404 for an unknown id, else 400 (500 for serverFail). */
@@ -97,25 +75,14 @@ async function adminRequest(
   calls: (accountId: string) => JmapInvocation[],
   signal?: AbortSignal,
 ): Promise<Record<string, unknown>[]> {
-  const client = adminJmapClient();
-  try {
-    if (!client.isConnected) await client.connect();
-    const accountId = client.primaryAccountId(ADMIN_CAPABILITY);
-    const response = await client.request(calls(accountId), USING, signal ? { signal } : undefined);
-    return response.methodResponses.map(([name, args]) => {
-      if (name === "error") {
-        const error = args as JmapMethodErrorArgs;
-        const status = error.type === "serverFail" ? 500 : error.type === "forbidden" ? 403 : 400;
-        throw new WgwRequestError(`${what} failed (${error.type})`, status, error.type);
-      }
-      return args;
-    });
-  } catch (error) {
-    if (error instanceof JmapRequestError) {
-      throw new WgwRequestError(`${what} failed (${error.status ?? 0})`, error.status ?? 0);
-    }
-    throw error;
-  }
+  return wgwJmapRequest(adminClient.get(), {
+    what,
+    capability: ADMIN_CAPABILITY,
+    using: USING,
+    calls,
+    init: signal ? { signal } : undefined,
+    methodErrorStatus: (type) => (type === "serverFail" ? 500 : type === "forbidden" ? 403 : 400),
+  });
 }
 
 /** Query + get of both lists from `position`, as method calls (ids by back-reference). */

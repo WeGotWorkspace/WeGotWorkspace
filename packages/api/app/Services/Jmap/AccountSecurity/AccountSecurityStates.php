@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Jmap\AccountSecurity;
 
 use App\Models\AccountSecurityState;
+use App\Services\Jmap\Snapshots\DigestMapChanges;
 
 /**
  * States of the account-security types (#3229), derived from the records.
@@ -30,7 +31,7 @@ final class AccountSecurityStates
      */
     public function stateOf(AccountSecurityType $type, array $records): string
     {
-        return $this->digestOfMap($this->objectDigests($type, $records));
+        return DigestMapChanges::stateOf($this->objectDigests($type, $records));
     }
 
     /**
@@ -51,7 +52,7 @@ final class AccountSecurityStates
     private function store(AccountSecurityType $type, string $username, array $objects): string
     {
         ksort($objects, SORT_STRING);
-        $state = $this->digestOfMap($objects);
+        $state = DigestMapChanges::stateOf($objects);
         $now = time();
         AccountSecurityState::query()->upsert(
             [[
@@ -102,47 +103,13 @@ final class AccountSecurityStates
         $decoded = json_decode((string) $row->objects, true);
         /** @var array<string, string> $old */
         $old = is_array($decoded) ? $decoded : [];
-        $new = $this->objectDigests($type, $records);
 
-        $created = [];
-        $updated = [];
-        foreach ($new as $id => $digest) {
-            if (! array_key_exists($id, $old)) {
-                $created[] = (string) $id;
-            } elseif ($old[$id] !== $digest) {
-                $updated[] = (string) $id;
-            }
-        }
-        $destroyed = array_map(strval(...), array_keys(array_diff_key($old, $new)));
-
-        if ($maxChanges === null || count($created) + count($updated) + count($destroyed) <= $maxChanges) {
-            return [
-                'created' => $created,
-                'updated' => $updated,
-                'destroyed' => $destroyed,
-                'newState' => $this->store($type, $username, $new),
-                'hasMoreChanges' => false,
-            ];
-        }
-
-        $created = array_slice($created, 0, $maxChanges);
-        $updated = array_slice($updated, 0, $maxChanges - count($created));
-        $destroyed = array_slice($destroyed, 0, $maxChanges - count($created) - count($updated));
-        $between = $old;
-        foreach ([...$created, ...$updated] as $id) {
-            $between[$id] = $new[$id];
-        }
-        foreach ($destroyed as $id) {
-            unset($between[$id]);
-        }
-
-        return [
-            'created' => $created,
-            'updated' => $updated,
-            'destroyed' => $destroyed,
-            'newState' => $this->store($type, $username, $between),
-            'hasMoreChanges' => true,
-        ];
+        return DigestMapChanges::between(
+            $old,
+            $this->objectDigests($type, $records),
+            $maxChanges,
+            fn (array $objects): string => $this->store($type, $username, $objects),
+        );
     }
 
     /**
@@ -161,11 +128,5 @@ final class AccountSecurityStates
         ksort($objects, SORT_STRING);
 
         return $objects;
-    }
-
-    /** @param  array<string, string>  $objects */
-    private function digestOfMap(array $objects): string
-    {
-        return substr(hash('sha256', json_encode((object) $objects, JSON_THROW_ON_ERROR)), 0, 16);
     }
 }

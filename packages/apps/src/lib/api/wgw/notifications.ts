@@ -3,15 +3,9 @@ import type {
   NotificationInboxItem,
   NotificationInboxList,
 } from "@/lib/models/notifications-types";
-import { wgwApiBaseUrl, wgwFetch, wgwReadJson } from "@/lib/api/wgw/http";
-import {
-  CORE_CAPABILITY,
-  JmapClient,
-  JmapRequestError,
-  NOTIFICATIONS_CAPABILITY,
-  type JmapInvocation,
-  type JmapMethodErrorArgs,
-} from "@/lib/jmap-client";
+import { wgwFetch, wgwReadJson } from "@/lib/api/wgw/http";
+import { memoizedWgwJmapClient, wgwJmapRequest } from "@/lib/api/wgw/wgw-jmap-request";
+import { CORE_CAPABILITY, NOTIFICATIONS_CAPABILITY, type JmapInvocation } from "@/lib/jmap-client";
 import { TRAFFIC_CLASS_HEADER } from "@/lib/traffic/request-governor";
 
 /** The bell's page: the newest rows, like the REST list before it. */
@@ -20,27 +14,12 @@ export const INBOX_PAGE_SIZE = 100;
 const USING = [CORE_CAPABILITY, NOTIFICATIONS_CAPABILITY];
 const NEWEST_FIRST = [{ property: "createdAt", isAscending: false }];
 
-function toApiRelativePath(input: string): string {
-  const base = wgwApiBaseUrl();
-  const url = new URL(input, globalThis.location?.origin ?? "http://localhost");
-  const path = url.pathname + url.search;
-  return path.startsWith(base) ? path.slice(base.length) : path;
-}
-
-let cachedClient: JmapClient | null = null;
-
 /** The inbox's JMAP client (urn:wgw:jmap:notifications); the session is read once per page. */
-function notificationsJmapClient(): JmapClient {
-  cachedClient ??= new JmapClient({
-    sessionUrl: "/jmap/session",
-    fetch: (input, init) => wgwFetch(toApiRelativePath(input), init ?? {}),
-  });
-  return cachedClient;
-}
+const notificationsClient = memoizedWgwJmapClient();
 
 /** Test-only: drop the memoized client (and its session). */
 export function resetNotificationsJmapClientForTests(): void {
-  cachedClient = null;
+  notificationsClient.reset();
 }
 
 /**
@@ -54,25 +33,14 @@ async function inboxRequest(
   calls: (accountId: string) => JmapInvocation[],
   init?: { signal?: AbortSignal; headers?: Record<string, string> },
 ): Promise<Record<string, unknown>[]> {
-  const client = notificationsJmapClient();
-  try {
-    if (!client.isConnected) await client.connect();
-    const accountId = client.primaryAccountId(NOTIFICATIONS_CAPABILITY);
-    const response = await client.request(calls(accountId), USING, init);
-    return response.methodResponses.map(([name, args]) => {
-      if (name === "error") {
-        const error = args as JmapMethodErrorArgs;
-        const status = error.type === "serverFail" ? 500 : 400;
-        throw new WgwRequestError(`${what} failed (${error.type})`, status, error.type);
-      }
-      return args;
-    });
-  } catch (error) {
-    if (error instanceof JmapRequestError) {
-      throw new WgwRequestError(`${what} failed (${error.status ?? 0})`, error.status ?? 0);
-    }
-    throw error;
-  }
+  return wgwJmapRequest(notificationsClient.get(), {
+    what,
+    capability: NOTIFICATIONS_CAPABILITY,
+    using: USING,
+    calls,
+    init,
+    methodErrorStatus: (type) => (type === "serverFail" ? 500 : 400),
+  });
 }
 
 /**
