@@ -153,6 +153,26 @@ describe("useCalendarBirthdays", () => {
     expect(bookOf("Mia")).toBe("Family");
   });
 
+  it("picks up a card that moved to another address book, with the same birthday", () => {
+    const contacts = contactsOf(cards);
+    const { result } = renderHook(() =>
+      useCalendarBirthdays({
+        contacts,
+        hidden: false,
+        range,
+        online: true,
+        contactsCacheComplete: true,
+      }),
+    );
+    const moved = cards.map((entry) =>
+      entry.id === "sa" ? { ...entry, addressBookIds: { "group-design": true } } : entry,
+    ) as ContactCard[];
+    act(() => contacts.set({ cards: moved, addressBooks, cacheComplete: true }));
+    const sam = result.current.markers.find((marker) => marker.occurrence.birthday.name === "Sam");
+    expect(sam?.occurrence.birthday.addressBookId).toBe("group-design");
+    expect(sam?.occurrence.birthday.addressBookName).toBe("Design");
+  });
+
   it("paints nothing while hidden", () => {
     expect(names({ hidden: true })).toEqual([]);
   });

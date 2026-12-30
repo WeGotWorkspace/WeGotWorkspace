@@ -47,7 +47,10 @@ export type CalendarBirthdaysArgs = {
 
 const selectAddressBooks = (snapshot: CalendarContactsSnapshot) => snapshot.addressBooks;
 
-/** Same markers, titles and calendar name: the grid has nothing new to paint. */
+/**
+ * Same markers, titles, calendar name and address book (the popover shows the book's
+ * name): the grid and the popover have nothing new to show.
+ */
 export function sameBirthdayOverlay(a: BirthdayOverlayModel, b: BirthdayOverlayModel): boolean {
   if (a.markers.length !== b.markers.length) return false;
   return a.markers.every((marker, index) => {
