@@ -1,9 +1,30 @@
 /** @vitest-environment jsdom */
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { ReactElement } from "react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render as renderRaw,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMemoryMailImageSenders } from "@/lib/mail/mail-image-senders";
 import { MailHtmlFrame, type MailHtmlFrameProps } from "@/mail-core/src/mail-html-frame";
 import { defaultMailLabels as L } from "@/mail-core/src/mail-labels";
+import { TooltipProvider } from "@/ui/tooltip";
+
+/** The menu beside Load images is an icon button: its label shows as a tooltip. */
+const render = (ui: ReactElement) => renderRaw(ui, { wrapper: TooltipProvider });
+
+/** Opens the menu beside Load images (Radix opens on pointer down). */
+function openImagesMenu(): void {
+  fireEvent.pointerDown(screen.getByRole("button", { name: L.remoteImagesOptions }), {
+    button: 0,
+    ctrlKey: false,
+    pointerType: "mouse",
+  });
+}
 
 const connectivity = vi.hoisted(() => ({ online: true }));
 vi.mock("@/hooks/use-connectivity", () => ({
@@ -106,8 +127,10 @@ describe("MailHtmlFrame remote images", () => {
     const store = createMemoryMailImageSenders();
     const add = vi.spyOn(store, "add");
     const { srcDoc } = frame({ imageSenders: store });
+    openImagesMenu();
+    const always = await screen.findByRole("menuitem", { name: L.alwaysFromSender });
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: L.alwaysFromSender }));
+      fireEvent.click(always);
     });
     expect(add).toHaveBeenCalledWith("News@Shop.example");
     expect(store.getSnapshot().senders.map((sender) => sender.address)).toEqual([
@@ -120,7 +143,8 @@ describe("MailHtmlFrame remote images", () => {
   it("offline: Always from this sender is left out with the reason; Load images still works", () => {
     connectivity.online = false;
     frame({ imageSenders: createMemoryMailImageSenders() });
-    expect(screen.queryByRole("button", { name: L.alwaysFromSender })).toBeNull();
+    // No menu beside Load images: its one choice needs a connection.
+    expect(screen.queryByRole("button", { name: L.remoteImagesOptions })).toBeNull();
     expect(screen.getByRole("status").textContent).toContain(L.alwaysFromSenderOffline);
     expect(
       (screen.getByRole("button", { name: L.loadRemoteImages }) as HTMLButtonElement).disabled,

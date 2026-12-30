@@ -45,7 +45,10 @@ final class JmapBodyParts
         if ($part === null) {
             return '';
         }
-        $text = $part->type === 'text/html' ? HtmlText::toText($part->text()) : $part->text();
+        $text = $part->text();
+        if ($part->type === 'text/html' || HtmlText::looksLikeHtml($text)) {
+            $text = HtmlText::toText($text);
+        }
 
         return HtmlText::preview($text);
     }

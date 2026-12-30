@@ -69,6 +69,24 @@ final class ThreadRepository
     }
 
     /**
+     * Every entry under the subject's current key in arrival order, and the
+     * thread state for {@see changes()} (ThreadEntry/query, #3224). A thread
+     * holds at most {@see MAX_ENTRIES}.
+     *
+     * @return array{list: list<array<string, mixed>>, state: string}
+     */
+    public function listAll(ThreadSubject $subject): array
+    {
+        $pool = $this->pools->find($subject->type, $subject->poolOwner);
+        if ($pool === null) {
+            return ['list' => [], 'state' => '0'];
+        }
+        $rows = array_values($this->threadRows($pool, $subject)->orderBy('created_at')->orderBy('uid')->limit(self::MAX_ENTRIES)->get()->all());
+
+        return ['list' => $this->presenter->present($rows), 'state' => $this->state($pool, $subject)];
+    }
+
+    /**
      * @param  array{id: string, body: string, parentId?: string|null, mentions?: list<array{id: string, displayName?: string}>, scopeId?: string|null}  $payload
      * @return array{entry: array<string, mixed>, created: bool}
      */

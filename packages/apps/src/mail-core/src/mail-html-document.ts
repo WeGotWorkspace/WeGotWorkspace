@@ -111,8 +111,9 @@ export function buildMailHtmlDocument(
     html { overflow: hidden; }
     html, body { margin: 0; padding: 0; }
     /* The frame grows to the content: a sender's html/body height of 100% would pin the body to
-       the frame's own height, and the frame would never grow past its first guess. */
-    html, body { height: auto !important; min-height: 0 !important; max-height: none !important; }
+       the frame's own height, and the frame would never grow past its first guess. A sender's
+       own \`!important\` comes later and would win a tie, so this rule weighs more. */
+    :root:root, :root:root > body { height: auto !important; min-height: 0 !important; max-height: none !important; }
     body { font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color: #1c1c1c; background: #fff;
       overflow-wrap: anywhere; padding: 16px; }
     iframe, object, embed, audio, video, link { display: none !important; }

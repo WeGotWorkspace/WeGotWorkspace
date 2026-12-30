@@ -9,6 +9,7 @@ use App\Services\Jmap\JmapCapabilities;
 use App\Storage\WgwStorage;
 use Illuminate\Support\Facades\File;
 use Tests\Support\SeedsWgwIdentity;
+use Tests\Support\Threads\ThreadsOverJmap;
 use Tests\Support\WgwDatabaseTestCase;
 use Tests\Support\WgwTestDisks;
 
@@ -19,6 +20,7 @@ use Tests\Support\WgwTestDisks;
 final class DocsThreadNotebookIsolationTest extends WgwDatabaseTestCase
 {
     use SeedsWgwIdentity;
+    use ThreadsOverJmap;
 
     private string $dataDir = '';
 
@@ -85,9 +87,8 @@ final class DocsThreadNotebookIsolationTest extends WgwDatabaseTestCase
             ->deleteJson('/api/v1/notes/notebooks/docs-threads?onDestroyRemoveContents=1')
             ->assertNotFound();
 
-        $this->asUser('alice')
-            ->getJson('/api/v1/files/threads?path='.urlencode($path))
-            ->assertOk()
+        $this->threadsAs('alice')
+            ->docThreads($path)
             ->assertJsonPath('list.0.id', $rootId);
     }
 
@@ -125,12 +126,12 @@ final class DocsThreadNotebookIsolationTest extends WgwDatabaseTestCase
         $this->addPrincipalToGroup($group, $alice);
 
         app(WgwStorage::class)->files()->put('groups/team/docs/plan.md', "# Plan\n");
-        $this->asUser('alice')->postJson('/api/v1/files/threads?path='.urlencode('/groups/team/docs/plan.md'), [
+        $this->threadsAs('alice')->createDocThread('/groups/team/docs/plan.md', [
             'id' => '01J6Y6M0R2V9GKJ4W1T8Q3ZBF3',
             'kind' => 'comment',
             'body' => 'a thread',
             'anchorText' => 'Plan',
-        ])->assertCreated();
+        ])->assertSucceeded();
 
         $notebooks = $this->asUser('alice')->getJson('/api/v1/notes/notebooks')->assertOk()->json('list');
         $this->assertIsArray($notebooks);
@@ -154,16 +155,15 @@ final class DocsThreadNotebookIsolationTest extends WgwDatabaseTestCase
 
         app(WgwStorage::class)->files()->put('users/alice/docs/plan.md', "# Plan\n");
         $threadId = '01J6Y6M0R2V9GKJ4W1T8Q3ZBF4';
-        $this->asUser('alice')->postJson('/api/v1/files/threads?path='.urlencode('/users/alice/docs/plan.md'), [
+        $this->threadsAs('alice')->createDocThread('/users/alice/docs/plan.md', [
             'id' => $threadId,
             'kind' => 'comment',
             'body' => 'a thread',
             'anchorText' => 'Plan',
-        ])->assertCreated();
+        ])->assertSucceeded();
 
-        $this->asUser('alice')
-            ->getJson('/api/v1/files/threads?path='.urlencode('/users/alice/docs/plan.md'))
-            ->assertOk()
+        $this->threadsAs('alice')
+            ->docThreads('/users/alice/docs/plan.md')
             ->assertJsonPath('list.0.id', $threadId);
         $this->asUser('alice')
             ->getJson('/api/v1/notes/notebooks/notebook-docs-threads')
@@ -179,12 +179,12 @@ final class DocsThreadNotebookIsolationTest extends WgwDatabaseTestCase
     {
         $relative = ltrim($path, '/');
         app(WgwStorage::class)->files()->put($relative, "# Plan\n");
-        $this->asUser($username)->postJson('/api/v1/files/threads?path='.urlencode($path), [
+        $this->threadsAs($username)->createDocThread($path, [
             'id' => $id,
             'kind' => 'comment',
             'body' => 'a thread',
             'anchorText' => 'Plan',
-        ])->assertCreated();
+        ])->assertSucceeded();
     }
 
     private function asUser(string $username)

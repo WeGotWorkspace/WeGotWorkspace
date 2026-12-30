@@ -1,9 +1,9 @@
-// Docs comments arrive by push, with the poll as the backup (#2286).
+// Docs comments arrive by push, with the poll as the backup (#2286, #3224).
 //
 // While the push stream is connected, an open document pulls its comment
-// changes on a `DocThread` push and does not poll. With push down, the 4 s
-// poll takes over.
-import { createChatMessageUlid as ulid } from "../src/lib/offline/meet-chat/chat-ulid";
+// changes (ThreadEntry/queryChanges) on a `DocThread` or `ThreadEntry` push and
+// does not poll. With push down, the 4 s poll takes over. The comments come
+// from a second user the document is shared with, over JMAP.
 import { DOCS_THREADS_POLL_MS } from "../src/docs-core/src/collab/use-docs-threads-source";
 import { expect, test } from "./helpers/live-test";
 import {
@@ -12,22 +12,23 @@ import {
   expectCommentInPopover,
   seedDocAtPath,
 } from "./helpers/docs-live";
+import { api, TEAMMATE } from "./helpers/live-matrix";
 import { pushConnected } from "./helpers/mesh-spy";
-import { API, tokenFor } from "./helpers/notifications-live";
+import { callsThreadMethod, postThreadEntry } from "./helpers/threads-jmap";
 
 const BODY = "Plan for the push check";
 
-/** A comment from another session, straight to the API. */
-async function addComment(token: string, apiPath: string, text: string): Promise<void> {
-  const response = await fetch(`${API}/api/v1/files/threads?path=${encodeURIComponent(apiPath)}`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ id: ulid(), kind: "comment", body: text, anchorText: "push check" }),
-  });
-  expect(response.status, await response.clone().text()).toBe(201);
+/** A comment from the second user, straight to the API. */
+async function addComment(apiPath: string, text: string): Promise<void> {
+  await postThreadEntry(
+    "file",
+    apiPath,
+    { kind: "comment", body: text, anchorText: "push check" },
+    TEAMMATE,
+  );
 }
 
-test("comments reach an open document by push, and by the poll when push is down", async ({
+test("a second user's comments reach an open document by push, and by the poll when push is down", async ({
   page,
   context,
 }) => {
@@ -35,11 +36,17 @@ test("comments reach an open document by push, and by the poll when push is down
   const run = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   const apiPath = `/users/${E2E_USERNAME}/Push comments ${run}.md`;
   await seedDocAtPath(apiPath, `${BODY}\n`);
-  const token = await tokenFor(E2E_USERNAME);
+  const shared = await api(E2E_USERNAME, "POST", "/files/shares", {
+    path: apiPath,
+    kind: "member",
+    defaultAccess: "view",
+    shareWith: { [TEAMMATE]: { access: "edit" } },
+  });
+  expect(shared.status, JSON.stringify(shared.json)).toBeLessThan(300);
 
   let changesRequests = 0;
   page.on("request", (request) => {
-    if (request.url().includes("/api/v1/files/threads/changes?")) changesRequests += 1;
+    if (callsThreadMethod(request, "ThreadEntry/queryChanges", apiPath)) changesRequests += 1;
   });
 
   const connected = pushConnected(context);
@@ -52,8 +59,9 @@ test("comments reach an open document by push, and by the poll when push is down
   await page.waitForTimeout(DOCS_THREADS_POLL_MS * 2 + 1_000);
   expect(changesRequests - before).toBeLessThanOrEqual(1);
 
-  // A comment from another session arrives without a reload.
-  await addComment(token, apiPath, `By push ${run}`);
+  // The second user's comment arrives without a reload while the page does
+  // not poll: only the push can bring it.
+  await addComment(apiPath, `By push ${run}`);
   await expectCommentInPopover(page, `By push ${run}`, 15_000);
 
   // Push down: new event-stream requests fail, so the hub reports disconnected
@@ -64,6 +72,6 @@ test("comments reach an open document by push, and by the poll when push is down
     .poll(() => changesRequests, { timeout: 60_000, intervals: [1_000] })
     .toBeGreaterThan(afterPush);
 
-  await addComment(token, apiPath, `By poll ${run}`);
+  await addComment(apiPath, `By poll ${run}`);
   await expectCommentInPopover(page, `By poll ${run}`, 15_000);
 });

@@ -1,5 +1,4 @@
 import { expect, test, type BrowserContext } from "./helpers/live-test";
-import { api, chatMessageId } from "./helpers/live-matrix";
 import {
   cleanUpCase,
   createList,
@@ -11,12 +10,13 @@ import {
   showAllTasks,
   type Tab,
 } from "./helpers/tasks-matrix";
+import { postThreadEntry, threadEntries, updateThreadEntry } from "./helpers/threads-jmap";
 
 /**
  * #2173 slice E: the comments under a task stay fresh in every open tab without
- * a reload (poll `/changes` every 15 s, and on focus), survive a reload, and show
- * from the offline read cache with "Last updated" when the browser is offline.
- * A second client of the same account writes over REST.
+ * a reload (ThreadEntry/queryChanges on push, every 15 s without it, and on focus),
+ * survive a reload, and show from the offline read cache with "Last updated" when
+ * the browser is offline. A second client of the same account writes over JMAP (#3224).
  */
 
 const SEEN_MS = 25_000;
@@ -48,7 +48,6 @@ test("task comments reach another open tab, survive a reload, and read offline",
   try {
     const listId = await createList(`L ${id}`);
     const task = await createTask(listId, title);
-    const base = `/threads/task/${encodeURIComponent(task.id)}/entries`;
 
     context = await openUser(browser, OWNER);
     const tabA = await openTasksTab(context, "A", events);
@@ -68,14 +67,11 @@ test("task comments reach another open tab, survive a reload, and read offline",
     await expect(panel(tabB).getByText(typed)).toHaveCount(1, { timeout: SEEN_MS });
 
     // An edit made elsewhere reaches tab B as well.
-    const listed = await api(OWNER, "GET", base);
-    const entry = (listed.json as { list: { id: string; body: string | null }[] }).list.find(
-      (item) => item.body === typed,
-    );
-    expect(entry, JSON.stringify(listed.json)).toBeTruthy();
+    const listed = await threadEntries("task", task.id);
+    const entry = listed.find((item) => item.body === typed);
+    expect(entry, JSON.stringify(listed)).toBeTruthy();
     const edited = `edited ${id}`;
-    const patched = await api(OWNER, "PATCH", `${base}/${entry!.id}`, { body: edited });
-    expect(patched.status, JSON.stringify(patched.json)).toBe(200);
+    await updateThreadEntry(entry!.id, { body: edited });
     await expect(panel(tabB).getByText(edited)).toHaveCount(1, { timeout: SEEN_MS });
     await expect(panel(tabB).getByText(typed)).toHaveCount(0);
 
@@ -96,8 +92,7 @@ test("task comments reach another open tab, survive a reload, and read offline",
     // Back online: a comment from another client shows without a reload.
     await tabB.unroute("**/api/v1/**");
     const later = `later ${id}`;
-    const posted = await api(OWNER, "POST", base, { id: chatMessageId(), body: later });
-    expect([200, 201], JSON.stringify(posted.json)).toContain(posted.status);
+    await postThreadEntry("task", task.id, { body: later });
     await expect(panel(tabB).getByText(later)).toHaveCount(1, { timeout: SEEN_MS });
     await expect(panel(tabB).getByText(/Last updated/)).toHaveCount(0);
   } finally {
