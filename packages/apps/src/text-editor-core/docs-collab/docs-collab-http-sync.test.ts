@@ -409,6 +409,27 @@ describe("DocsCollabHttpSync with a pair that never links (#3259)", () => {
     pair.sync.stop();
   });
 
+  it("counts the quiet time afresh after a stop and a start", async () => {
+    const pair = neverLinkingPair(httpFallbackPollDelayMs);
+    pair.sync.start();
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(pair.mode()).toBe("slow");
+
+    pair.sync.stop();
+    expect(pair.mode()).toBe("off");
+    pair.sync.start();
+    // The peer was seen long ago, so it is on the HTTP path again at once.
+    expect(pair.mode()).toBe("fast");
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(pair.mode()).toBe("idle");
+    await vi.advanceTimersByTimeAsync(90_000 - 1);
+    expect(pair.mode()).toBe("idle");
+    await vi.advanceTimersByTimeAsync(1);
+    expect(pair.mode()).toBe("slow");
+
+    pair.sync.stop();
+  });
+
   it("sends a local edit at once while the poll is backed off", async () => {
     const pair = neverLinkingPair(httpFallbackPollDelayMs);
     pair.sync.start();

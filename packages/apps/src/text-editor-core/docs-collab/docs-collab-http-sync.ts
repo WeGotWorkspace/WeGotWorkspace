@@ -119,6 +119,8 @@ export class DocsCollabHttpSync {
     this.resyncTimer = null;
     this.pollModeTimer = null;
     this.pending = [];
+    // A later start counts the peers' time on the HTTP path afresh (#3259).
+    this.httpSince.clear();
     if (this.pollMode === "off") return;
     this.pollMode = "off";
     this.ports.setPollMode("off");
