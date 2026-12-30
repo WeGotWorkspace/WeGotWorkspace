@@ -157,12 +157,32 @@ export function pageCountIsStale(contentBottom: number, ends: readonly PageEnd[]
   return beforeLast != null && contentBottom < beforeLast.top - 1;
 }
 
+/**
+ * The last `count` page ends, in order: the same elements as the tail of
+ * `PAGE_END_SELECTOR`, found from the end so a long document reads two, not every page.
+ */
+export function lastPageEnds(dom: HTMLElement, count: number): Element[] {
+  const ends: Element[] = [];
+  for (const pagination of Array.from(dom.querySelectorAll("[data-rm-pagination]")).reverse()) {
+    for (let page = pagination.lastElementChild; page; page = page.previousElementSibling) {
+      if (!page.classList.contains("rm-page-break")) continue;
+      const breakers = page.querySelectorAll(":scope > .breaker");
+      for (let i = breakers.length - 1; i >= 0; i -= 1) {
+        ends.unshift(breakers[i]);
+        if (ends.length === count) return ends;
+      }
+    }
+  }
+  return ends;
+}
+
 function contentPageCountIsStale(dom: HTMLElement): boolean {
   if (!dom.classList.contains(PAGINATION_CLASS)) return false;
   const lastBlock = dom.lastElementChild;
   if (!lastBlock || lastBlock.matches("[data-rm-pagination]")) return false;
   const edges = edgesFrom(dom);
-  return pageCountIsStale(edges(lastBlock).bottom, readPageEnds(dom, edges));
+  // `pageCountIsStale` only looks at the last two page ends.
+  return pageCountIsStale(edges(lastBlock).bottom, lastPageEnds(dom, 2).map(edges));
 }
 
 function scheduleRelayout(view: EditorView, frame: { id: number | null }) {
