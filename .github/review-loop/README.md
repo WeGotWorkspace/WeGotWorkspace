@@ -4,9 +4,11 @@ Two workflows review a pull request and fix what the review finds, until the
 reviewers approve. A human then reviews. Nothing is merged automatically.
 
 - `review-loop-review.yml` runs on "ready for review", reopen, and pushes by
-  the loop bot. It runs the fast JS suite, asks the agent (and an optional
-  second reviewer) for a verdict, and posts one approve or request-changes
-  review. Approval adds the `ready-for-human` label.
+  the loop bot. It asks the agent (and an optional second reviewer) for a
+  verdict, runs the fast JS suite next to them, and posts one approve or
+  request-changes review. A suite that fails twice is a change request,
+  whatever the reviewers say. So while `main` itself fails the suite, PRs in
+  the loop end at `needs-human`. Approval adds the `ready-for-human` label.
 - `review-loop-fix.yml` runs on change requests from the loop bot. It asks the
   agent to edit files, then commits them as one signed commit. That push
   starts the next review.

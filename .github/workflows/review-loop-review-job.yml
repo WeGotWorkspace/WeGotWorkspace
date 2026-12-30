@@ -7,12 +7,16 @@ name: Review loop - review (job)
 #
 # First review of a PR, both reviewers at once:
 #
-#   gate ─▶ context ─┬─▶ review (agent/) ──────────┬─▶ post: one merged review
-#                    └─▶ second-review (optional) ─┘
+#   gate ─┬─▶ context ─┬─▶ review (agent/) ──────────┬─▶ post: one merged review
+#         │            └─▶ second-review (optional) ─┤
+#         └─▶ fast-suite ────────────────────────────┘
 #
 # Later reviews, the second one only if the first approves:
 #
-#   gate ─▶ context ─▶ review ─▶ second-review-after (optional) ─▶ post
+#   gate ─┬─▶ context ─▶ review ─▶ second-review-after (optional) ─┬─▶ post
+#         └─▶ fast-suite ──────────────────────────────────────────┘
+#
+# Post turns a failing fast JS suite into a change request.
 #
 # The two reviewers run on separate runners. Neither holds a
 # GitHub credential; only the post job does, and it trusts nothing from them
@@ -132,6 +136,52 @@ jobs:
           echo "Second reviewer: $when"
           echo "when=$when" >> "$GITHUB_OUTPUT"
 
+  # Fast side only: typecheck and Vitest unit. The PHP suite, jsdom,
+  # Storybook, and e2e stay in CI, which runs once the loop hands over. It
+  # runs PR code, so it holds no credentials. A failure is run once more, so
+  # a flaky test does not cost a fix round.
+  fast-suite:
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    outputs:
+      outcome: ${{ steps.tests.outputs.outcome }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          path: loop
+          sparse-checkout: .github/review-loop
+          persist-credentials: false
+
+      - uses: ./loop/.github/review-loop/prepare
+        with:
+          ref: ${{ env.HEAD_SHA }}
+
+      - name: Fast JS suite
+        id: tests
+        working-directory: pr
+        run: |
+          set -o pipefail
+          suite() {
+            pnpm exec turbo run typecheck test:unit --filter=@wgw/apps 2>&1 \
+              | tee "$RUNNER_TEMP/fast-suite.log"
+          }
+          outcome=success
+          if ! suite; then
+            echo "::warning::The fast suite failed; running it once more."
+            suite || outcome=failure
+          fi
+          echo "outcome=$outcome" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.tests.outputs.outcome == 'failure'
+        with:
+          name: fast-suite-log
+          path: ${{ runner.temp }}/fast-suite.log
+          retention-days: 7
+
   # Everything the reviewers get besides the code, built once for both.
   context:
     needs: gate
@@ -158,20 +208,13 @@ jobs:
             .agents/skills/clean-code
           persist-credentials: false
 
-      - uses: ./loop/.github/review-loop/prepare
+      # History only, for the merge base; nothing is installed here.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.HEAD_SHA }}
-
-      # Fast side only (typecheck + Vitest unit, ~25s locally). The PHP suite,
-      # jsdom, Storybook, and e2e stay in CI, which runs alongside this review.
-      - name: Fast JS suite
-        id: tests
-        continue-on-error: true
-        working-directory: pr
-        run: |
-          set -o pipefail
-          pnpm exec turbo run typecheck test:unit --filter=@wgw/apps 2>&1 \
-            | tee "$RUNNER_TEMP/fast-suite.log"
+          path: pr
+          fetch-depth: 0
+          persist-credentials: false
 
       # The PR body is left out on purpose; only the issues it links are
       # passed on. The diff base is computed here so the agents do not have to
@@ -182,7 +225,6 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.bot.outputs.token }}
           BOT: ${{ steps.bot.outputs.app-slug }}[bot]
-          TESTS: ${{ steps.tests.outcome }}
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
         run: |
           # shellcheck disable=SC2016 # $owner etc. are GraphQL variables
@@ -224,14 +266,6 @@ jobs:
                 || echo "(not readable from this workflow)"
               echo
             done
-            echo "### Fast JS suite: $TESTS"
-            echo
-            if [ "$TESTS" != success ]; then
-              echo '```'
-              sed 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/fast-suite.log" | tail -n 150
-              echo '```'
-            fi
-            echo
             echo "### Earlier loop reviews on this PR"
             echo
             gh api "repos/$GH_REPO/pulls/$PR/reviews" --paginate --slurp \
@@ -315,8 +349,10 @@ jobs:
           RESULT: ${{ steps.agent.outputs.result-file }}
         run: echo "verdict=$(jq -r .verdict "$RESULT")" >> "$GITHUB_OUTPUT"
 
-  # Optional: runs only when REVIEW_LOOP_SECOND_AGENT_TOKEN is set. Its
-  # failure never fails the review; the post job then goes on without it.
+  # Optional: the gate plans it only when REVIEW_LOOP_SECOND_AGENT_TOKEN is
+  # set. This job is the first review of a PR; second-review-after is the
+  # later ones. Its failure never fails the review; the post job then goes on
+  # without it.
   second-review:
     needs: [gate, context]
     if: needs.gate.outputs.second == 'parallel'
@@ -377,7 +413,8 @@ jobs:
 
   # The same reviewer on a later round. A change request from the first
   # reviewer goes to the fixer anyway, so the second one waits for a head the
-  # first approves.
+  # first approves. Keep the condition in step with the download of
+  # review-result-2 in post.
   second-review-after:
     needs: [gate, context, review]
     if: needs.gate.outputs.second == 'after' && needs.review.outputs.verdict == 'approve'
@@ -387,7 +424,7 @@ jobs:
     steps: *second-review-steps
 
   post:
-    needs: [gate, context, review, second-review, second-review-after]
+    needs: [gate, fast-suite, context, review, second-review, second-review-after]
     if: ${{ !cancelled() && needs.gate.outputs.run == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -417,6 +454,12 @@ jobs:
           name: review-result-2
           path: ${{ runner.temp }}/results/review-result-2
 
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.fast-suite.outputs.outcome == 'failure'
+        with:
+          name: fast-suite-log
+          path: ${{ runner.temp }}/suite
+
       # The first reviewer decides alone when there is no second one. With
       # two, a change request from either one is a change request, and every
       # finding says which reviewer raised it.
@@ -437,6 +480,7 @@ jobs:
           GH_TOKEN: ${{ steps.bot.outputs.token }}
           BOT: ${{ steps.bot.outputs.app-slug }}[bot]
           SECOND: ${{ needs.gate.outputs.second }}
+          SUITE: ${{ needs.fast-suite.outputs.outcome }}
           NAME_1: Reviewer 1 (${{ vars.REVIEW_LOOP_REVIEW_MODEL || 'default model' }})
           NAME_2: Reviewer 2 (${{ vars.REVIEW_LOOP_SECOND_REVIEW_MODEL || 'default model' }})
         run: |
@@ -455,6 +499,10 @@ jobs:
           second="$RUNNER_TEMP/results/review-result-2/second-agent-result.json"
           if ! jq -e "$valid" "$first" > /dev/null 2>&1; then
             echo "::error::No valid answer from the first reviewer."
+            exit 1
+          fi
+          if [ "$SUITE" != success ] && [ "$SUITE" != failure ]; then
+            echo "::error::The fast suite did not finish."
             exit 1
           fi
           note=""
@@ -508,6 +556,32 @@ jobs:
                 .for_human += [.polish[] | select(protected)
                   | .body = "Polish in a file the fixer may not edit: " + .body]
                 | .polish |= map(select(protected | not))' > "$result"
+
+          # A failing fast suite is a change request, whatever the reviewers
+          # said. The log is PR output: keep it inside the code block and never
+          # let it carry the loop's markers. Failure lines come first, because
+          # the failing test can sit far above the tail.
+          if [ "$SUITE" = failure ]; then
+            log="$RUNNER_TEMP/suite.txt"
+            sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/suite/fast-suite.log" > "$log"
+            {
+              echo "### Fast JS suite"
+              echo
+              echo "1. **Blocking:** typecheck or Vitest unit failed twice on this head. Find the cause in this change and fix it. A failure that is clearly the environment or unrelated to this change: change nothing and say why."
+              echo
+              echo '```text'
+              {
+                grep -E '(^| )FAIL( |$)|AssertionError|error TS[0-9]+|Unhandled|heap out of memory' "$log" | head -n 30 || true
+                echo '...'
+                tail -n 40 "$log"
+              } | cut -c1-200 \
+                | sed -e 's/```/'"'''"'/g' -e 's/<!-- review-loop:/<!-- review loop:/g'
+              echo '```'
+            } > "$RUNNER_TEMP/suite.md"
+            jq --rawfile suite "$RUNNER_TEMP/suite.md" \
+              '.verdict = "request_changes" | .body += "\n\n" + $suite' "$result" > "$result.tmp" \
+              && mv "$result.tmp" "$result"
+          fi
 
           # One polish round per cycle; a cycle starts at the last "ready".
           # Only the loop's own approvals carry the marker, so count those.

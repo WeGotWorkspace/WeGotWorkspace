@@ -61,6 +61,44 @@ final class JmapTaskStateService
     }
 
     /**
+     * {@see record()} for many REST-shaped tasks: one read of their rows, one
+     * insert for the new ones, a write per row that changed.
+     *
+     * @param  list<array<string, mixed>>  $restTasks  each with `id`, `taskListId` and `etag`
+     */
+    public function recordMany(string $username, array $restTasks): void
+    {
+        $known = $this->rowsFor($username, array_values(array_unique(array_map(static fn (array $t): string => (string) ($t['id'] ?? ''), $restTasks))));
+        $new = [];
+        foreach ($restTasks as $restTask) {
+            $taskId = (string) ($restTask['id'] ?? '');
+            if (isset($known[$taskId])) {
+                $this->record($username, $restTask, $known[$taskId]);
+
+                continue;
+            }
+            $new[$taskId] ??= $restTask;
+        }
+        if ($new === []) {
+            return;
+        }
+        $now = now();
+        $rows = array_map(static fn (array $restTask): array => [
+            'username' => $username,
+            'task_id' => (string) ($restTask['id'] ?? ''),
+            'task_list_id' => (string) ($restTask['taskListId'] ?? ''),
+            'object_uri' => IcsJmapTaskConverter::parseTaskId((string) ($restTask['id'] ?? ''))['objectUri'],
+            'etag' => is_string($restTask['etag'] ?? null) && $restTask['etag'] !== '' ? $restTask['etag'] : null,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ], array_values($new));
+        foreach (array_chunk($rows, 200) as $chunk) {
+            // Ignore: a concurrent read may have inserted the same (username, task_id).
+            JmapTaskState::query()->insertOrIgnore($chunk);
+        }
+    }
+
+    /**
      * Task ids ever handed out for an object uri in this list.
      *
      * @return list<string>
