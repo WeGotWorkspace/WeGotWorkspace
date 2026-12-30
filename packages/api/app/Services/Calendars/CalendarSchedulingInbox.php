@@ -24,6 +24,8 @@ final class CalendarSchedulingInbox
 {
     public const TYPE = 'CalendarSchedulingNotification';
 
+    private const READ_ATTEMPTS = 3;
+
     public function __construct(
         private readonly CalendarSchedulingNotificationService $notifications,
         private readonly CalendarRepository $calendars,
@@ -33,16 +35,26 @@ final class CalendarSchedulingInbox
      * The inbox now, in server order, and its state. Reading it drops cancelled and
      * duplicate invitations, as the REST list did. The state is read first: an
      * invitation that lands between the two reads is then in the list but not in the
-     * state, so the next push round rings for it. A state gone stale by that cleanup
-     * costs one more, correct `/changes`.
+     * state, so the next push round rings for it. The state is read again after the list;
+     * the snapshot is stored only when the two match, after a few tries. Two reads under one
+     * state that built different lists must not overwrite each other, so a state that kept
+     * moving stores nothing and a later `/changes` from it answers `cannotCalculateChanges`.
      *
      * @return array{state: string, list: list<array<string, mixed>>}
      */
     public function read(string $username): array
     {
-        $state = $this->state($username, $this->calendars->accessibleVeventInstances($username));
-        $list = array_map(self::present(...), $this->notifications->list($username)['list']);
-        JmapSnapshotChanges::remember(self::TYPE, $username, $state, $list);
+        // The first read may move the state itself (the cleanup, a calendar provisioned on
+        // first use), so a mismatch is read again before it is given up.
+        for ($attempt = 0; $attempt < self::READ_ATTEMPTS; $attempt++) {
+            $state = $this->state($username, $this->calendars->accessibleVeventInstances($username));
+            $list = array_map(self::present(...), $this->notifications->list($username)['list']);
+            if ($this->state($username, $this->calendars->accessibleVeventInstances($username)) === $state) {
+                JmapSnapshotChanges::remember(self::TYPE, $username, $state, $list);
+
+                break;
+            }
+        }
 
         return ['state' => $state, 'list' => $list];
     }

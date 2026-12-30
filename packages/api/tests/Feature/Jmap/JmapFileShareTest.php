@@ -287,6 +287,33 @@ final class JmapFileShareTest extends WgwDatabaseTestCase
         $this->assertSame($carolBefore, $this->state('carol'));
     }
 
+    public function test_a_share_granted_to_two_of_my_teams_reads_and_hashes_the_strongest_grant(): void
+    {
+        $other = $this->seedWgwGroup('principals/groups/other', 'Other');
+        $alice = \App\Models\Principal::forUsername('alice');
+        $bob = \App\Models\Principal::forUsername('bob');
+        $this->assertNotNull($alice);
+        $this->assertNotNull($bob);
+        $this->addPrincipalToGroup($other, $alice);
+        $this->addPrincipalToGroup($other, $bob);
+        $this->seedPrivateFile('bob', 'plan.md');
+        $shareId = (string) $this->fs('bob', 'FileShare/set', ['create' => ['s' => [
+            'path' => '/users/bob/plan.md', 'kind' => 'member', 'defaultAccess' => 'view',
+            'shareWith' => ['groups/team' => ['access' => 'view'], 'groups/other' => ['access' => 'edit']],
+        ]]])->json('methodResponses.0.1.created.s.id');
+
+        $before = $this->state('alice');
+        $held = $this->fs('alice', 'FileShare/get', ['ids' => [$shareId]])->json('methodResponses.0.1.list.0');
+        $this->assertSame('groups/other', $held['viaGroup']);
+
+        // Leaving the Team whose grant `get` showed changes what `get` shows, so the state moves.
+        \App\Models\GroupMember::query()->where('principal_id', $other->id)->where('member_id', $alice->id)->delete();
+        $this->assertNotSame($before, $this->state('alice'));
+        $this->assertChanges('alice', $before, updated: [$shareId]);
+        $held = $this->fs('alice', 'FileShare/get', ['ids' => [$shareId]])->json('methodResponses.0.1.list.0');
+        $this->assertSame('groups/team', $held['viaGroup']);
+    }
+
     public function test_another_users_account_is_not_found(): void
     {
         $this->shareBobsFileWithAlice();

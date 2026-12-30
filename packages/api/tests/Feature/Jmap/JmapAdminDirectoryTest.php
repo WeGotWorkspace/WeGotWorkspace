@@ -79,7 +79,26 @@ final class JmapAdminDirectoryTest extends WgwDatabaseTestCase
         }
         $this->assertFalse(User::query()->where('username', 'bob')->value('is_admin'));
         $this->assertNotNull(Principal::query()->where('uri', 'principals/groups/ops')->first());
+        // Outside a request there is no token to narrow the check.
+        request()->attributes->remove(\App\Http\Middleware\AuthenticateWgwApi::PRINCIPAL_ATTRIBUTE);
         $this->assertSame(['AdminUser', 'AdminTeam'], app(JmapPushStateResolver::class)->enabledTypes(['AdminUser', 'AdminTeam'], 'alice'));
+    }
+
+    public function test_a_native_device_token_of_an_admin_has_no_admin_capability(): void
+    {
+        $deviceId = '01ARZ3NDEKTSV4RRFFQ69G5FAV';
+        app(\App\Services\Native\NativeDeviceSessions::class)->register($deviceId, 'alice', 'client', 'Phone');
+        $tokens = app(\App\Services\Auth\AuthTokenService::class)->issueForDevice('alice', $deviceId, 0);
+        $this->assertSame('user', $tokens['role']);
+        $token = $tokens['access_token'];
+
+        $session = $this->withBearer($token)->getJson('/api/v1/jmap/session')->assertOk();
+        $this->assertArrayNotHasKey(JmapCapabilities::ADMIN, (array) $session->json('capabilities'));
+        $this->assertSame([], app(JmapPushStateResolver::class)->enabledTypes(['AdminUser', 'AdminTeam'], 'alice'));
+
+        $this->adminJmap($token, [['AdminUser/get', ['accountId' => 'alice', 'ids' => null], 'g']])
+            ->assertStatus(400)
+            ->assertJsonPath('type', 'urn:ietf:params:jmap:error:unknownCapability');
     }
 
     public function test_a_removed_admin_loses_the_capability_at_once(): void

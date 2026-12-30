@@ -128,15 +128,19 @@ final class TeamSetMethod implements JmapMethodInterface
 
         DB::connection('wgw')->transaction(function () use ($viewer, $slug, $ops, $self, $selfRemoval, $selfDismissal): void {
             foreach ($ops['add'] as $username => $path) {
+                $username = (string) $username;
                 $this->apply($path, fn () => $this->directory->setMembership($viewer, $slug, $username, true));
             }
             foreach ($ops['appoint'] as $username => $path) {
+                $username = (string) $username;
                 $this->apply($path, fn () => $this->directory->setTeamAdmin($viewer, $slug, $username, true));
             }
             foreach ($ops['dismiss'] as $username => $path) {
+                $username = (string) $username;
                 $this->apply($path, fn () => $this->directory->setTeamAdmin($viewer, $slug, $username, false));
             }
             foreach ($ops['remove'] as $username => $path) {
+                $username = (string) $username;
                 $this->apply($path, fn () => $this->directory->setMembership($viewer, $slug, $username, false));
             }
             if ($selfDismissal !== null) {

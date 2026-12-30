@@ -95,6 +95,25 @@ final class JmapCalendarExtrasTest extends WgwDatabaseTestCase
         $this->assertSame([[], [], []], [$nothing['created'], $nothing['updated'], $nothing['destroyed']]);
     }
 
+    public function test_a_read_that_keeps_racing_invitations_stores_no_snapshot_under_the_stale_state(): void
+    {
+        $this->invite('carol', 'first.ics', 'uid-first');
+
+        // An invitation lands while the list is built: the state taken before the list is stale.
+        $landed = 0;
+        DB::listen(function (QueryExecuted $query) use (&$landed): void {
+            if (str_starts_with($query->sql, 'select * from') && str_contains($query->sql, (new SchedulingObject)->getTable())) {
+                $this->invite('carol', 'raced-'.(++$landed).'.ics', 'uid-raced-'.$landed);
+            }
+        });
+        $read = app(CalendarSchedulingInbox::class)->read('carol');
+        $this->assertGreaterThan(0, $landed);
+
+        // A client holding that state gets no wrong diff: it must read afresh.
+        $this->jmap('carol', self::INBOX, [['CalendarSchedulingNotification/changes', ['accountId' => 'carol', 'sinceState' => $read['state']], 'c']])
+            ->assertJsonPath('methodResponses.0.1.type', 'cannotCalculateChanges');
+    }
+
     public function test_an_unknown_state_cannot_calculate_changes(): void
     {
         $this->jmap('carol', self::INBOX, [['CalendarSchedulingNotification/changes', ['accountId' => 'carol', 'sinceState' => 'i-never-given'], 'c']])
@@ -202,11 +221,10 @@ final class JmapCalendarExtrasTest extends WgwDatabaseTestCase
         $this->assertSame(0, CalendarSubscription::query()->count());
     }
 
-    public function test_an_inbox_read_takes_the_state_before_the_list(): void
+    public function test_an_inbox_read_that_raced_an_invitation_reads_again_until_state_and_list_agree(): void
     {
         $this->invite('carol', 'first.ics', 'uid-first');
         $inbox = app(CalendarSchedulingInbox::class);
-        $stateBefore = $inbox->state('carol', app(CalendarRepository::class)->accessibleVeventInstances('carol'));
 
         $raced = false;
         DB::listen(function (QueryExecuted $query) use (&$raced): void {
@@ -218,10 +236,9 @@ final class JmapCalendarExtrasTest extends WgwDatabaseTestCase
 
         $read = $inbox->read('carol');
 
-        $this->assertSame($stateBefore, $read['state']);
         $this->assertTrue($raced);
-        $this->assertCount(1, $read['list']);
-        $this->assertNotSame($read['state'], $inbox->state('carol', app(CalendarRepository::class)->accessibleVeventInstances('carol')));
+        $this->assertCount(2, $read['list']);
+        $this->assertSame($read['state'], $inbox->state('carol', app(CalendarRepository::class)->accessibleVeventInstances('carol')));
     }
 
     public function test_subscription_create_checks_the_body_before_fetching(): void

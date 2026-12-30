@@ -149,6 +149,16 @@ final class JmapTeamMethodsTest extends WgwDatabaseTestCase
         $this->assertSame($this->state('bob'), app(JmapPushStateResolver::class)->resolve('bob', ['Team'])['states']['Team']['state'] ?? null);
     }
 
+    public function test_an_all_digit_username_is_added_appointed_dismissed_and_removed(): void
+    {
+        $this->seedWgwUser('12345', displayName: 'Digits', email: 'digits@example.org');
+
+        $this->assertNull($this->updateTeamAs('bob', 't1', ['members/12345' => (object) []]));
+        $this->assertNull($this->updateTeamAs('bob', 't1', ['members/12345/isTeamAdmin' => true]));
+        $this->assertNull($this->updateTeamAs('bob', 't1', ['members/12345/isTeamAdmin' => false]));
+        $this->assertNull($this->updateTeamAs('bob', 't1', ['members/12345' => null]));
+    }
+
     private function state(string $username): string
     {
         return (string) $this->teamsJmap($username, [['Team/get', ['ids' => []], 'c0']])->json('methodResponses.0.1.state');

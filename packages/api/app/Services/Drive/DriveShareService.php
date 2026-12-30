@@ -456,12 +456,23 @@ final class DriveShareService
             $rows[] = ['grant' => $grant, 'share' => $share, 'viaGroup' => null];
         }
 
+        // One grant per share: the strongest of the Teams the user is in, the first on a tie, so
+        // every reader (the list, the JMAP state) picks the same row.
+        $viaGroup = [];
         foreach ($groupGrants as $grant) {
             $share = $grant->share;
             if ($share === null || ! $inForce($share) || isset($direct[(string) $share->id])) {
                 continue;
             }
-            $rows[] = ['grant' => $grant, 'share' => $share, 'viaGroup' => 'groups/'.(string) $grant->grantee_group];
+            $shareId = (string) $share->id;
+            $current = $viaGroup[$shareId]['grant'] ?? null;
+            if ($current !== null && DriveShareAccess::rank((string) $grant->access) <= DriveShareAccess::rank((string) $current->access)) {
+                continue;
+            }
+            $viaGroup[$shareId] = ['grant' => $grant, 'share' => $share, 'viaGroup' => 'groups/'.(string) $grant->grantee_group];
+        }
+        foreach ($viaGroup as $row) {
+            $rows[] = $row;
         }
 
         return $rows;
