@@ -21,7 +21,9 @@ on:
     types: [opened, labeled, synchronize, reopened]
 
 concurrency:
-  group: perf-budget-${{ github.ref }}
+  # Other label events on a run-perf PR get a group of their own, so they never cancel a
+  # measuring run that is already in progress.
+  group: perf-budget-${{ github.ref }}-${{ github.event.action == 'labeled' && github.event.label.name != 'run-perf' && github.event.label.name || 'run' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
