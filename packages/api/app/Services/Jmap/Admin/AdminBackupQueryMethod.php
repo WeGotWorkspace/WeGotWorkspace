@@ -44,6 +44,6 @@ final class AdminBackupQueryMethod implements JmapMethodInterface
         [$position, $limit] = $this->queryWindowArguments($args);
         $all = $this->backups->all();
 
-        return $this->queryResponse($username, AdminStates::digest($all), array_column($all, 'id'), $position, $limit);
+        return $this->queryResponse($username, $this->backups->state(), array_column($all, 'id'), $position, $limit);
     }
 }

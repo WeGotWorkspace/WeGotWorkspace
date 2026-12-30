@@ -72,6 +72,31 @@ final class UpdateRunnerBackupArchive
     }
 
     /**
+     * A cheap stand-in for {@see listBackups()} to tell whether the list moved: the top-level
+     * names with their mtime and size. It opens no archive and walks no directory.
+     *
+     * @return list<array{string, int|false, int|false}>
+     */
+    public function listingFingerprint(): array
+    {
+        $dir = $this->store->absolutePath($this->store->backupDir());
+        $items = is_dir($dir) ? scandir($dir) : false;
+        if (! is_array($items)) {
+            return [];
+        }
+        $rows = [];
+        foreach ($items as $item) {
+            if (str_starts_with($item, '.')) {
+                continue;
+            }
+            $path = $dir.'/'.$item;
+            $rows[] = [$item, @filemtime($path), @filesize($path)];
+        }
+
+        return $rows;
+    }
+
+    /**
      * @return array<string, string>
      */
     private function readMetadataFromName(string $name): array

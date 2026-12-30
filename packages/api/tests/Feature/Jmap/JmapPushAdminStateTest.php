@@ -71,6 +71,27 @@ final class JmapPushAdminStateTest extends WgwDatabaseTestCase
         });
     }
 
+    public function test_a_legacy_backup_directory_moves_the_backup_state_without_being_walked(): void
+    {
+        $before = $this->states();
+        mkdir($this->dataDir().'/updates/backup/backup-1.1.0-to-1.2.0');
+        $after = $this->states();
+
+        $this->assertNotSame($before['AdminBackup'], $after['AdminBackup']);
+        $this->assertSame($before['AdminSecurityPolicy'], $after['AdminSecurityPolicy']);
+    }
+
+    public function test_a_security_policy_write_moves_its_state_and_the_state_matches_get(): void
+    {
+        $token = $this->adminBearerToken();
+        $before = $this->states()['AdminSecurityPolicy'];
+        $this->assertNull($this->adminSingletonUpdate($token, 'AdminSecurityPolicy', ['graceDays' => 14]));
+
+        $after = $this->states()['AdminSecurityPolicy'];
+        $this->assertNotSame($before, $after);
+        $this->assertSame($after, app(\App\Services\Jmap\Admin\AdminSecurityPolicySource::class)->state());
+    }
+
     private function assertMoves(string $type, callable $write): void
     {
         $before = $this->states();

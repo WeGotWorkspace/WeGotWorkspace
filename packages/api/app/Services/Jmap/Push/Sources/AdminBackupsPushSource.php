@@ -35,7 +35,7 @@ final class AdminBackupsPushSource extends AbstractPushSource
 
     public function stateSource(): string
     {
-        return 'a digest of the updater\'s backup list, the same read as `AdminBackup/get`; admins only';
+        return 'a digest of the top-level entries of the backup directory: names, mtimes and sizes, the same state as `AdminBackup/get`; admins only';
     }
 
     public function note(): string

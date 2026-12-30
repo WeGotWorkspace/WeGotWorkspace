@@ -15,6 +15,11 @@ final class AdminSecurityPolicySource implements AdminSingletonSource
         return 'AdminSecurityPolicy';
     }
 
+    public function state(): string
+    {
+        return AdminStates::digest($this->policy->stateInputs());
+    }
+
     public function read(): array
     {
         return $this->policy->state();

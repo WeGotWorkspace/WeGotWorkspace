@@ -292,7 +292,7 @@ With `off`, Basic is refused before the protocol sign-in limiter and the verifie
 | Method | Arguments | Answer |
 | --- | --- | --- |
 | `AdminSecurityPolicy/get` | `ids: ["singleton"]` | `list[0]`: `{ twoFactor, protocolSignIn, graceDays, twoFactorDeadline, protocolDeadline, affected, changes }` |
-| `AdminSecurityPolicy/impact` | `twoFactor`, `protocolSignIn` (the current values when left out) | `{ twoFactorPending, davAccountPassword, davClients }`, each a list of `{ username, displayName, skips, lastSkippedAt }`; reads only |
+| `AdminSecurityPolicy/impact` | `twoFactor`, `protocolSignIn` (`off` and `account_password` when left out) | `{ twoFactorPending, davAccountPassword, davClients }`, each a list of `{ username, displayName, skips, lastSkippedAt }`; reads only |
 | `AdminSecurityPolicy/set` | `update: { singleton: { … } }` with any of `twoFactor`, `protocolSignIn`, `graceDays` | `updated.singleton`; a refusal is `notUpdated.singleton` `{ type, description, code, status }`: `forbidden` with `code: mfa_required_for_policy` when an admin without two-factor saves `admins` or `everyone`, `invalidProperties` for an unknown value |
 
 `AdminSettings/set` cannot change these keys. Every change is a row in `security_policy_changes` (actor, setting, old and new value, time) and a `security_policy_changed` log line. Switching to `app_passwords_only` sends the inbox notification `security.app_password_needed` to everyone who used the account password over DAV in the last 30 days.

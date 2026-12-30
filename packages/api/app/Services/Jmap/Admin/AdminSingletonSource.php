@@ -17,6 +17,12 @@ interface AdminSingletonSource
     public function type(): string;
 
     /**
+     * The opaque state: moves with every write that changes the object. It is read on every
+     * push check, so a source may digest cheaper inputs than {@see read()}.
+     */
+    public function state(): string;
+
+    /**
      * The object without its id.
      *
      * @return array<string, mixed>

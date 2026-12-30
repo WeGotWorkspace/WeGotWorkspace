@@ -47,7 +47,7 @@ abstract class AdminSingletonGetMethod implements JmapMethodInterface
 
         return [
             'accountId' => $username,
-            'state' => AdminStates::digest($read),
+            'state' => $this->source->state(),
             'list' => $this->projectProperties($list, $args),
             'notFound' => $notFound,
         ];

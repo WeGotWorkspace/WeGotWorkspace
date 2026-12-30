@@ -36,7 +36,7 @@ final class AdminSecurityPolicyPushSource extends AbstractPushSource
 
     public function stateSource(): string
     {
-        return 'a digest of the `AdminSecurityPolicy` object (policy, deadlines, who it affects, recent changes), the same read as its `/get`; admins only';
+        return 'a digest of the stored policy values and the newest change id, the same state as its `/get`, without the people it affects; admins only';
     }
 
     public function note(): string

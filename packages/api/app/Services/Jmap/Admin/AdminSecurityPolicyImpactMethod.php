@@ -12,8 +12,8 @@ use App\Services\Jmap\Methods\JmapMethodInterface;
 
 /**
  * AdminSecurityPolicy/impact (urn:wgw:jmap:admin, #3231): who a proposed policy would affect,
- * for the confirm that names them. Arguments `twoFactor` and `protocolSignIn` (the current
- * defaults when left out); the answer is `{ accountId, twoFactorPending, davAccountPassword,
+ * for the confirm that names them. Arguments `twoFactor` and `protocolSignIn` (`off` and `account_password`
+ * when left out); the answer is `{ accountId, twoFactorPending, davAccountPassword,
  * davClients }`. Reads only; changes nothing. Replaces `GET /admin/security-policy/impact`.
  */
 final class AdminSecurityPolicyImpactMethod implements JmapMethodInterface

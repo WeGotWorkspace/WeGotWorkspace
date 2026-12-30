@@ -61,7 +61,7 @@ final class AdminBackupGetMethod implements JmapMethodInterface
 
         return [
             'accountId' => $username,
-            'state' => AdminStates::digest($all),
+            'state' => $this->backups->state(),
             'list' => $this->projectProperties($list, $args),
             'notFound' => $notFound,
         ];

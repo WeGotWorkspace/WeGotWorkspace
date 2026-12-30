@@ -12,6 +12,7 @@
  */
 export const liveTierSpecs = [
   "account-reads-shared",
+  "admin-jobs-push",
   "auth-password-change-signs-out",
   "background-sync-shared-pace",
   "bell-slow-class",

@@ -15,6 +15,11 @@ final class AdminSettingsSource implements AdminSingletonSource
         return 'AdminSettings';
     }
 
+    public function state(): string
+    {
+        return AdminStates::digest($this->read());
+    }
+
     public function read(): array
     {
         return $this->admin->settings();

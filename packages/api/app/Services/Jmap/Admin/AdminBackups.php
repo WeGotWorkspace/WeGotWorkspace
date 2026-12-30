@@ -30,8 +30,9 @@ final class AdminBackups
         }, $this->archive->listBackups());
     }
 
+    /** Cheap on purpose: the push check runs it every few seconds; it reads no archive. */
     public function state(): string
     {
-        return AdminStates::digest($this->all());
+        return AdminStates::digest($this->archive->listingFingerprint());
     }
 }

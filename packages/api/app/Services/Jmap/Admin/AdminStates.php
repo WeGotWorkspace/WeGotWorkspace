@@ -17,6 +17,6 @@ final class AdminStates
 
     public static function ofSingleton(AdminSingletonSource $source): string
     {
-        return self::digest($source->read());
+        return $source->state();
     }
 }
