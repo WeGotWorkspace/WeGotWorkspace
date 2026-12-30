@@ -85,6 +85,31 @@ describe("useShareAtPath", () => {
     expect(result.current.error).toBe("offline");
   });
 
+  it("still shows an older success after a newer read failed", async () => {
+    let resolveFirst!: (value: DriveShareAtPath) => void;
+    const getAtPath = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise<DriveShareAtPath>((resolve) => {
+            resolveFirst = resolve;
+          }),
+      )
+      .mockRejectedValueOnce(new Error("offline"));
+    const operations = { getAtPath } as unknown as DriveShareOperations;
+    const { result } = renderHook(() => useShareAtPath({ path: PATH, operations }));
+    await waitFor(() => expect(getAtPath).toHaveBeenCalledTimes(1));
+
+    await act(async () => {
+      await result.current.refetch();
+    });
+    await act(async () => resolveFirst(answerFor(false)));
+
+    expect(result.current.data?.myRights.mayEditContent).toBe(false);
+    expect(result.current.error).toBeNull();
+    expect(result.current.loading).toBe(false);
+  });
+
   it("is idle and empty when disabled", () => {
     const { operations, getAtPath } = heldReads();
     const { result } = renderHook(() => useShareAtPath({ path: PATH, operations, enabled: false }));

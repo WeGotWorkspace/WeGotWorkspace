@@ -54,7 +54,7 @@ export function useShareAtPath({ path, operations, enabled = true }: UseShareAtP
       return result;
     } catch (cause) {
       if (fresh()) {
-        applied();
+        // Not `applied()`: a failure must not make an older read still in flight look stale.
         const message = cause instanceof Error ? cause.message : "Failed to load share data";
         // A failed re-read keeps the answer already shown for this path.
         setAnswer((shown) => ({
