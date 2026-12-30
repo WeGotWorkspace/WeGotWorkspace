@@ -6,6 +6,7 @@ namespace Tests\Feature\Jmap;
 
 use App\Events\EventDispatch;
 use App\Events\WorkspaceEvent;
+use App\Http\Middleware\AuthenticateWgwApi;
 use App\Services\Chat\ChatChannelRepository;
 use App\Services\Contacts\AddressBookProvisioner;
 use App\Services\Jmap\FileNodes\FileNodeSyncState;
@@ -187,6 +188,9 @@ final class JmapPushStateGoldenTest extends WgwDatabaseTestCase
     private function dump(string $name): void
     {
         $dump = [];
+        // The resolver runs outside a request here: drop the principal the last HTTP call left on the
+        // app's request, or the admin gate would read its token role instead of `users.is_admin`.
+        request()->attributes->remove(AuthenticateWgwApi::PRINCIPAL_ATTRIBUTE);
         foreach (['bob', 'alice', 'carol'] as $user) {
             $resolver = app()->make(JmapPushStateResolver::class);
             $types = $resolver->enabledTypes(null, $user);

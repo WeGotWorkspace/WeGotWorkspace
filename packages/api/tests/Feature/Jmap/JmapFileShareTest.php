@@ -6,6 +6,8 @@ namespace Tests\Feature\Jmap;
 
 use App\Http\RateLimiting\WgwApiRateLimiters;
 use App\Models\DriveShare;
+use App\Models\GroupMember;
+use App\Models\Principal;
 use App\Services\Jmap\JmapCapabilities;
 use App\Services\MailDelivery\MailDeliveryConfig;
 use App\Services\MailDelivery\OutboundMessageMail;
@@ -290,8 +292,8 @@ final class JmapFileShareTest extends WgwDatabaseTestCase
     public function test_a_share_granted_to_two_of_my_teams_reads_and_hashes_the_strongest_grant(): void
     {
         $other = $this->seedWgwGroup('principals/groups/other', 'Other');
-        $alice = \App\Models\Principal::forUsername('alice');
-        $bob = \App\Models\Principal::forUsername('bob');
+        $alice = Principal::forUsername('alice');
+        $bob = Principal::forUsername('bob');
         $this->assertNotNull($alice);
         $this->assertNotNull($bob);
         $this->addPrincipalToGroup($other, $alice);
@@ -307,7 +309,7 @@ final class JmapFileShareTest extends WgwDatabaseTestCase
         $this->assertSame('groups/other', $held['viaGroup']);
 
         // Leaving the Team whose grant `get` showed changes what `get` shows, so the state moves.
-        \App\Models\GroupMember::query()->where('principal_id', $other->id)->where('member_id', $alice->id)->delete();
+        GroupMember::query()->where('principal_id', $other->id)->where('member_id', $alice->id)->delete();
         $this->assertNotSame($before, $this->state('alice'));
         $this->assertChanges('alice', $before, updated: [$shareId]);
         $held = $this->fs('alice', 'FileShare/get', ['ids' => [$shareId]])->json('methodResponses.0.1.list.0');

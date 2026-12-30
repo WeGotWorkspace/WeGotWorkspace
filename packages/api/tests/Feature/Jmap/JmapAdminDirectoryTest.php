@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Jmap;
 
+use App\Http\Middleware\AuthenticateWgwApi;
 use App\Models\Principal;
 use App\Models\User;
 use App\Services\Auth\AdminRoleResolver;
+use App\Services\Auth\AuthTokenService;
 use App\Services\Jmap\JmapCapabilities;
 use App\Services\Jmap\Push\JmapPushStateResolver;
+use App\Services\Native\NativeDeviceSessions;
 use App\Services\Teams\TeamRoles;
 use Tests\Support\AdminOverJmap;
 use Tests\Support\AdminTestFixtures;
@@ -80,15 +83,15 @@ final class JmapAdminDirectoryTest extends WgwDatabaseTestCase
         $this->assertFalse(User::query()->where('username', 'bob')->value('is_admin'));
         $this->assertNotNull(Principal::query()->where('uri', 'principals/groups/ops')->first());
         // Outside a request there is no token to narrow the check.
-        request()->attributes->remove(\App\Http\Middleware\AuthenticateWgwApi::PRINCIPAL_ATTRIBUTE);
+        request()->attributes->remove(AuthenticateWgwApi::PRINCIPAL_ATTRIBUTE);
         $this->assertSame(['AdminUser', 'AdminTeam'], app(JmapPushStateResolver::class)->enabledTypes(['AdminUser', 'AdminTeam'], 'alice'));
     }
 
     public function test_a_native_device_token_of_an_admin_has_no_admin_capability(): void
     {
         $deviceId = '01ARZ3NDEKTSV4RRFFQ69G5FAV';
-        app(\App\Services\Native\NativeDeviceSessions::class)->register($deviceId, 'alice', 'client', 'Phone');
-        $tokens = app(\App\Services\Auth\AuthTokenService::class)->issueForDevice('alice', $deviceId, 0);
+        app(NativeDeviceSessions::class)->register($deviceId, 'alice', 'client', 'Phone');
+        $tokens = app(AuthTokenService::class)->issueForDevice('alice', $deviceId, 0);
         $this->assertSame('user', $tokens['role']);
         $token = $tokens['access_token'];
 
