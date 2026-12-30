@@ -78,11 +78,11 @@ final class DataDirInstallTest extends TestCase
         $outside = $this->root.'/wgw-content';
 
         $this->postAction('welcome_next')->assertOk()->assertJsonPath('ok', true);
-        $this->postAction('requirements_next', ['db_driver' => 'sqlite'])->assertOk()->assertJsonPath('ok', true);
+        $this->postAction('requirements_next', ['dbDriver' => 'sqlite'])->assertOk()->assertJsonPath('ok', true);
         $this->postAction('database_next', [
-            'db_driver' => 'sqlite',
-            'sqlite_path' => './wgw-content/db.sqlite',
-        ])->assertOk()->assertJsonPath('state.data_dir.path', $this->real($outside));
+            'dbDriver' => 'sqlite',
+            'sqlitePath' => './wgw-content/db.sqlite',
+        ])->assertOk()->assertJsonPath('state.dataDir.path', $this->real($outside));
         $this->postAction('site_next', $this->sitePayload())->assertOk()->assertJsonPath('ok', true);
         $this->postAction('install', $this->installPayload())
             ->assertOk()
@@ -109,16 +109,16 @@ final class DataDirInstallTest extends TestCase
     {
         $install = $this->installRoot();
         $this->postAction('welcome_next')->assertOk();
-        $this->postAction('requirements_next', ['db_driver' => 'sqlite'])->assertOk();
+        $this->postAction('requirements_next', ['dbDriver' => 'sqlite'])->assertOk();
 
         $rejected = $this->postAction('database_next', [
-            'db_driver' => 'sqlite',
-            'sqlite_path' => './wgw-content/db.sqlite',
-            'data_dir' => 'wgw-content',
+            'dbDriver' => 'sqlite',
+            'sqlitePath' => './wgw-content/db.sqlite',
+            'dataDir' => 'wgw-content',
         ]);
         $rejected->assertOk()
             ->assertJsonPath('ok', false)
-            ->assertJsonPath('error_code', DataDirRejected::NOT_ABSOLUTE);
+            ->assertJsonPath('errorCode', DataDirRejected::NOT_ABSOLUTE);
         $this->assertSame(
             'Enter an absolute path for the data directory.',
             $rejected->json('error'),
@@ -135,12 +135,12 @@ final class DataDirInstallTest extends TestCase
         $suffix = substr(hash('sha256', $this->real($install)), 0, 8);
         $outside = $this->root.'/wgw-content-'.$suffix;
         $this->postAction('database_next', [
-            'db_driver' => 'sqlite',
-            'sqlite_path' => './wgw-content/db.sqlite',
+            'dbDriver' => 'sqlite',
+            'sqlitePath' => './wgw-content/db.sqlite',
         ])->assertOk()
             ->assertJsonPath('ok', true)
-            ->assertJsonPath('state.data_dir.reason', DataDirChoice::REASON_OUTSIDE)
-            ->assertJsonPath('state.data_dir.path', $this->real($outside));
+            ->assertJsonPath('state.dataDir.reason', DataDirChoice::REASON_OUTSIDE)
+            ->assertJsonPath('state.dataDir.path', $this->real($outside));
 
         $this->postAction('site_next', $this->sitePayload())->assertOk()->assertJsonPath('ok', true);
         $this->postAction('install', $this->installPayload())->assertOk()->assertJsonPath('ok', true);
@@ -160,7 +160,7 @@ final class DataDirInstallTest extends TestCase
         file_put_contents($owned.'/db.sqlite', 'keep');
 
         $this->postAction('welcome_next')->assertOk();
-        $this->postAction('requirements_next', ['db_driver' => 'sqlite'])->assertOk();
+        $this->postAction('requirements_next', ['dbDriver' => 'sqlite'])->assertOk();
 
         $cases = [
             DataDirRejected::NOT_ABSOLUTE => 'wgw-content',
@@ -171,12 +171,12 @@ final class DataDirInstallTest extends TestCase
         foreach (['database_test', 'database_next'] as $action) {
             foreach ($cases as $code => $dataDir) {
                 $this->postAction($action, [
-                    'db_driver' => 'sqlite',
-                    'sqlite_path' => './wgw-content/db.sqlite',
-                    'data_dir' => $dataDir,
+                    'dbDriver' => 'sqlite',
+                    'sqlitePath' => './wgw-content/db.sqlite',
+                    'dataDir' => $dataDir,
                 ])->assertOk()
                     ->assertJsonPath('ok', false)
-                    ->assertJsonPath('error_code', $code);
+                    ->assertJsonPath('errorCode', $code);
             }
         }
     }
@@ -190,16 +190,16 @@ final class DataDirInstallTest extends TestCase
         mkdir($locked, 0555, true);
 
         $this->postAction('welcome_next')->assertOk();
-        $this->postAction('requirements_next', ['db_driver' => 'sqlite'])->assertOk();
+        $this->postAction('requirements_next', ['dbDriver' => 'sqlite'])->assertOk();
 
         try {
             $this->postAction('database_next', [
-                'db_driver' => 'sqlite',
-                'sqlite_path' => './wgw-content/db.sqlite',
-                'data_dir' => $locked.'/data',
+                'dbDriver' => 'sqlite',
+                'sqlitePath' => './wgw-content/db.sqlite',
+                'dataDir' => $locked.'/data',
             ])->assertOk()
                 ->assertJsonPath('ok', false)
-                ->assertJsonPath('error_code', DataDirRejected::NOT_WRITABLE);
+                ->assertJsonPath('errorCode', DataDirRejected::NOT_WRITABLE);
         } finally {
             chmod($locked, 0755);
         }
@@ -208,15 +208,15 @@ final class DataDirInstallTest extends TestCase
     public function test_a_database_failure_has_no_data_directory_code(): void
     {
         $this->postAction('welcome_next')->assertOk();
-        $this->postAction('requirements_next', ['db_driver' => 'mysql'])->assertOk();
+        $this->postAction('requirements_next', ['dbDriver' => 'mysql'])->assertOk();
 
         $response = $this->postAction('database_test', [
-            'db_driver' => 'mysql',
-            'mysql_host' => '127.0.0.1',
-            'mysql_port' => 1,
-            'mysql_db' => 'wgw',
-            'mysql_user' => 'wgw',
-            'mysql_password' => 'secret',
+            'dbDriver' => 'mysql',
+            'mysqlHost' => '127.0.0.1',
+            'mysqlPort' => 1,
+            'mysqlDb' => 'wgw',
+            'mysqlUser' => 'wgw',
+            'mysqlPassword' => 'secret',
         ])->assertOk()->assertJsonPath('ok', false);
 
         $this->assertArrayNotHasKey('error_code', $response->json());
@@ -233,20 +233,20 @@ final class DataDirInstallTest extends TestCase
         $shown = $this->real($install).'/wgw-content';
 
         $this->postAction('welcome_next')->assertOk();
-        $this->postAction('requirements_next', ['db_driver' => 'sqlite'])->assertOk()
-            ->assertJsonPath('state.data_dir.path', $shown)
-            ->assertJsonPath('state.data_dir.reason', DataDirChoice::REASON_FALLBACK_OWNED)
-            ->assertJsonPath('state.data_dir.inside_web_root', true);
+        $this->postAction('requirements_next', ['dbDriver' => 'sqlite'])->assertOk()
+            ->assertJsonPath('state.dataDir.path', $shown)
+            ->assertJsonPath('state.dataDir.reason', DataDirChoice::REASON_FALLBACK_OWNED)
+            ->assertJsonPath('state.dataDir.insideWebRoot', true);
 
         // Typing the shown path back is the same choice, not a rejected override.
         $this->postAction('database_next', [
-            'db_driver' => 'sqlite',
-            'sqlite_path' => './wgw-content/db.sqlite',
-            'data_dir' => $shown,
+            'dbDriver' => 'sqlite',
+            'sqlitePath' => './wgw-content/db.sqlite',
+            'dataDir' => $shown,
         ])->assertOk()
             ->assertJsonPath('ok', true)
-            ->assertJsonPath('state.data_dir.path', $shown)
-            ->assertJsonPath('state.data_dir.reason', DataDirChoice::REASON_FALLBACK_OWNED);
+            ->assertJsonPath('state.dataDir.path', $shown)
+            ->assertJsonPath('state.dataDir.reason', DataDirChoice::REASON_FALLBACK_OWNED);
 
         $this->postAction('site_next', $this->sitePayload())->assertOk()->assertJsonPath('ok', true);
         $this->postAction('install', $this->installPayload())->assertOk()->assertJsonPath('ok', true);
@@ -281,11 +281,11 @@ final class DataDirInstallTest extends TestCase
     {
         return [
             'timezone' => 'UTC',
-            'base_uri_override' => '',
-            'enable_files' => true,
-            'enable_calendars' => false,
-            'enable_contacts' => false,
-            'show_browser_ui' => false,
+            'baseUriOverride' => '',
+            'enableFiles' => true,
+            'enableCalendars' => false,
+            'enableContacts' => false,
+            'showBrowserUi' => false,
         ];
     }
 
@@ -296,13 +296,13 @@ final class DataDirInstallTest extends TestCase
     {
         return [
             'username' => 'admin',
-            'display_name' => 'Admin',
+            'displayName' => 'Admin',
             'email' => 'admin@example.test',
             'password' => 'longpassword',
-            'password_confirm' => 'longpassword',
-            'mail_enabled' => false,
-            'meet_enabled' => false,
-            'app_url' => 'https://wgw.example.test',
+            'passwordConfirm' => 'longpassword',
+            'mailEnabled' => false,
+            'meetEnabled' => false,
+            'appUrl' => 'https://wgw.example.test',
         ];
     }
 

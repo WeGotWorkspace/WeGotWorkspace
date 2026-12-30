@@ -392,7 +392,7 @@ final class NativeSignInTest extends WgwDatabaseTestCase
     {
         $signIn = $this->signInWithPassword('bob')->assertOk();
         $cookie = $this->refreshCookieValue($signIn);
-        $this->assertSame(['status', 'access_token', 'token_type', 'expires_in', 'refreshExpiresIn', 'refresh_expires_in', 'role', 'username'], array_keys($signIn->json()));
+        $this->assertSame(['status', 'access_token', 'token_type', 'expires_in', 'refreshExpiresIn', 'role', 'username'], array_keys($signIn->json()));
         $this->assertStringNotContainsString($cookie, (string) $signIn->getContent());
 
         $refreshed = $this->cookieRefresh($cookie)->assertOk();
@@ -435,7 +435,7 @@ final class NativeSignInTest extends WgwDatabaseTestCase
         $this->withBearer($other['access_token'])->getJson('/api/v1/me')->assertUnauthorized();
         $this->refresh($other['refresh_token'])->assertStatus(400)->assertJsonPath('code', 'invalid_grant');
         $this->cookieRefresh($other['refresh_token'])->assertUnauthorized();
-        $this->withBearer($mac['access_token'])->getJson('/api/v1/settings/devices')->assertOk()->assertJsonCount(1, 'list');
+        $this->withBearer($mac['access_token'])->getJson('/api/v1/settings/devices')->assertOk()->assertJsonCount(1, 'list')->assertJsonMissingPath('devices');
     }
 
     public function test_the_device_of_someone_else_looks_like_no_device(): void

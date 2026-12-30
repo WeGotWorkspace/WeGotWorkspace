@@ -91,7 +91,7 @@ final class McpConsentAndGrantsTest extends WgwDatabaseTestCase
         $this->withBearer($this->userBearerToken())
             ->getJson('/api/v1/settings/mcp-grants')
             ->assertOk()
-            ->assertJsonPath('grants', []);
+            ->assertJsonPath('list', [])->assertJsonMissingPath('grants');
     }
 
     public function test_list_grants_includes_expired_access_token_with_valid_refresh(): void
@@ -152,7 +152,7 @@ final class McpConsentAndGrantsTest extends WgwDatabaseTestCase
         $this->withBearer($token)
             ->getJson('/api/v1/settings/mcp-grants')
             ->assertOk()
-            ->assertJsonPath('grants', []);
+            ->assertJsonPath('list', [])->assertJsonMissingPath('grants');
 
         $this->assertSame(
             1,

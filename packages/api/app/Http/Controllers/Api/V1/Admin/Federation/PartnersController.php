@@ -31,7 +31,7 @@ final class PartnersController
     {
         $partners = PartnerResource::collection($this->partners->list())->resolve();
 
-        return ListResponse::json($partners, legacy: ['partners' => $partners]);
+        return ListResponse::json($partners);
     }
 
     public function store(PartnerCreateRequest $request): JsonResponse
@@ -75,7 +75,7 @@ final class PartnersController
     {
         $people = $this->people->peopleOf($this->partners->find((int) $partner));
 
-        return ListResponse::json($people, legacy: ['people' => $people]);
+        return ListResponse::json($people);
     }
 
     private function actor(Request $request): string

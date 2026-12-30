@@ -24,8 +24,9 @@ final class ReleasePresenterTest extends TestCase
         $this->assertSame('abc', $presented['checksumSha256']);
         $this->assertSame('sig', $presented['checksumSignature']);
         $this->assertSame('8.3.0', $presented['minPhp']);
-        // The old names go along for one release (#3146 removes them).
-        $this->assertSame('8.3.0', $presented['min_php']);
+        foreach (['package_url', 'checksum_sha256', 'checksum_signature', 'min_php'] as $old) {
+            $this->assertArrayNotHasKey($old, $presented);
+        }
     }
 
     public function test_no_release_stays_null(): void

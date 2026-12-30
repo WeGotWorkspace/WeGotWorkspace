@@ -11,11 +11,6 @@
       "dbDriver": {
         "$ref": "#/components/schemas/InstallerDbDriver"
       },
-      "db_driver": {
-        "$ref": "#/components/schemas/InstallerDbDriver",
-        "deprecated": true,
-        "description": "Old name, kept one release (#3139); use `dbDriver`."
-      },
       "db": {
         "$ref": "#/components/schemas/InstallerDbState"
       },
@@ -25,42 +20,17 @@
       "baseUri": {
         "type": "string"
       },
-      "base_uri": {
-        "type": "string",
-        "deprecated": true,
-        "description": "Old name, kept one release (#3139); use `baseUri`."
-      },
       "enableFiles": {
         "type": "boolean"
-      },
-      "enable_files": {
-        "type": "boolean",
-        "deprecated": true,
-        "description": "Old name, kept one release (#3139); use `enableFiles`."
       },
       "enableCalendars": {
         "type": "boolean"
       },
-      "enable_calendars": {
-        "type": "boolean",
-        "deprecated": true,
-        "description": "Old name, kept one release (#3139); use `enableCalendars`."
-      },
       "enableContacts": {
         "type": "boolean"
       },
-      "enable_contacts": {
-        "type": "boolean",
-        "deprecated": true,
-        "description": "Old name, kept one release (#3139); use `enableContacts`."
-      },
       "showBrowserUi": {
         "type": "boolean"
-      },
-      "show_browser_ui": {
-        "type": "boolean",
-        "deprecated": true,
-        "description": "Old name, kept one release (#3139); use `showBrowserUi`."
       },
       "checks": {
         "$ref": "#/components/schemas/InstallerChecks"
@@ -68,59 +38,24 @@
       "alreadyInstalled": {
         "type": "boolean"
       },
-      "already_installed": {
-        "type": "boolean",
-        "deprecated": true,
-        "description": "Old name, kept one release (#3139); use `alreadyInstalled`."
-      },
       "adminUpdatesUrl": {
         "type": "string"
-      },
-      "admin_updates_url": {
-        "type": "string",
-        "deprecated": true,
-        "description": "Old name, kept one release (#3139); use `adminUpdatesUrl`."
       },
       "adminUsername": {
         "type": "string"
       },
-      "admin_username": {
-        "type": "string",
-        "deprecated": true,
-        "description": "Old name, kept one release (#3139); use `adminUsername`."
-      },
       "adminEmail": {
         "type": "string"
-      },
-      "admin_email": {
-        "type": "string",
-        "deprecated": true,
-        "description": "Old name, kept one release (#3139); use `adminEmail`."
       },
       "adminDisplayName": {
         "type": "string"
       },
-      "admin_display_name": {
-        "type": "string",
-        "deprecated": true,
-        "description": "Old name, kept one release (#3139); use `adminDisplayName`."
-      },
       "dataDir": {
         "$ref": "#/components/schemas/InstallerDataDir"
-      },
-      "data_dir": {
-        "$ref": "#/components/schemas/InstallerDataDir",
-        "deprecated": true,
-        "description": "Old name, kept one release (#3139); use `dataDir`."
       },
       "dbFromEnv": {
         "type": "boolean",
         "description": "Whether the database settings come from the environment, so the database step is skipped."
-      },
-      "db_from_env": {
-        "type": "boolean",
-        "description": "Old name, kept one release (#3139); use `dbFromEnv`. Whether the database settings come from the environment, so the database step is skipped.",
-        "deprecated": true
       }
     },
     "required": [
@@ -188,11 +123,6 @@
       },
       "insideWebRoot": {
         "type": "boolean"
-      },
-      "inside_web_root": {
-        "type": "boolean",
-        "deprecated": true,
-        "description": "Old name, kept one release (#3139); use `insideWebRoot`."
       }
     },
     "required": ["path", "reason", "insideWebRoot"]
@@ -203,42 +133,17 @@
       "sqlitePath": {
         "type": "string"
       },
-      "sqlite_path": {
-        "type": "string",
-        "deprecated": true,
-        "description": "Old name, kept one release (#3139); use `sqlitePath`."
-      },
       "mysqlHost": {
         "type": "string"
-      },
-      "mysql_host": {
-        "type": "string",
-        "deprecated": true,
-        "description": "Old name, kept one release (#3139); use `mysqlHost`."
       },
       "mysqlPort": {
         "type": "integer"
       },
-      "mysql_port": {
-        "type": "integer",
-        "deprecated": true,
-        "description": "Old name, kept one release (#3139); use `mysqlPort`."
-      },
       "mysqlDb": {
         "type": "string"
       },
-      "mysql_db": {
-        "type": "string",
-        "deprecated": true,
-        "description": "Old name, kept one release (#3139); use `mysqlDb`."
-      },
       "mysqlUser": {
         "type": "string"
-      },
-      "mysql_user": {
-        "type": "string",
-        "deprecated": true,
-        "description": "Old name, kept one release (#3139); use `mysqlUser`."
       }
     }
   },

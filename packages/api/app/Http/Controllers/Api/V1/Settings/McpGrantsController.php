@@ -30,7 +30,7 @@ final class McpGrantsController
             $grants[] = $grant;
         }
 
-        return ListResponse::json($grants, legacy: ['grants' => $grants]);
+        return ListResponse::json($grants);
     }
 
     public function destroy(Request $request, string $clientId): JsonResponse|Response

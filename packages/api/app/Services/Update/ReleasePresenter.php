@@ -6,8 +6,7 @@ namespace App\Services\Update;
 
 /**
  * A release from the signed feed as the API shows it: camelCase names (#3139).
- * The signed manifest keeps its own snake_case names; the old names go along
- * for one release (#3146 removes them).
+ * The signed manifest and the stored update state keep their own snake_case names.
  */
 final class ReleasePresenter
 {
@@ -30,6 +29,7 @@ final class ReleasePresenter
         foreach (self::RENAMED as $old => $new) {
             if (array_key_exists($old, $release)) {
                 $release[$new] = $release[$old];
+                unset($release[$old]);
             }
         }
 

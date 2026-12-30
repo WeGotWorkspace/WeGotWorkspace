@@ -24,7 +24,7 @@ final class FederationClientsController
     {
         $clients = $this->clients->all();
 
-        return ListResponse::json($clients, legacy: ['clients' => $clients]);
+        return ListResponse::json($clients);
     }
 
     public function store(Request $request): JsonResponse

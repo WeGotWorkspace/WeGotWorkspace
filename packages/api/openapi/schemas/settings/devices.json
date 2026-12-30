@@ -8,14 +8,6 @@
         "items": {
           "$ref": "#/components/schemas/SettingsDevice"
         }
-      },
-      "devices": {
-        "type": "array",
-        "items": {
-          "$ref": "#/components/schemas/SettingsDevice"
-        },
-        "deprecated": true,
-        "description": "Deprecated: the same items as list, sent for one release so a cached older app keeps working (#3120). Read list."
       }
     }
   },

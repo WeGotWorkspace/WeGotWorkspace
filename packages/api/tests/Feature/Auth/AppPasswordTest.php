@@ -207,7 +207,7 @@ final class AppPasswordTest extends WgwDatabaseTestCase
             ->assertNotFound()
             ->assertJsonPath('code', 'not_found');
         $this->withBearer($bobToken)->postJson('/api/v1/settings/app-passwords/revocations')->assertNoContent();
-        $this->withBearer($bobToken)->getJson('/api/v1/settings/app-passwords')->assertOk()->assertJsonCount(0, 'list');
+        $this->withBearer($bobToken)->getJson('/api/v1/settings/app-passwords')->assertOk()->assertJsonCount(0, 'list')->assertJsonMissingPath('appPasswords');
 
         $this->assertNull(AppPassword::query()->whereKey($carolId)->value('revoked_at'));
         $this->dav('carol', $carolPassword)->assertStatus(207);

@@ -30,11 +30,6 @@
       "refreshExpiresIn": {
         "type": "integer"
       },
-      "refresh_expires_in": {
-        "type": "integer",
-        "deprecated": true,
-        "description": "Old name, kept one release (#3139); use `refreshExpiresIn`."
-      },
       "role": {
         "type": "string",
         "enum": [

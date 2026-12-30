@@ -90,8 +90,6 @@ final class NativeTokens
             'expires_in' => $tokens['expires_in'],
             'refresh_token' => $tokens['refresh_token'],
             'refreshExpiresIn' => $tokens['refresh_expires_in'],
-            // Old name, kept one release (#3139); #3146 removes it.
-            'refresh_expires_in' => $tokens['refresh_expires_in'],
             'username' => $tokens['username'],
             'device' => ['id' => $deviceId, 'label' => $label],
         ];

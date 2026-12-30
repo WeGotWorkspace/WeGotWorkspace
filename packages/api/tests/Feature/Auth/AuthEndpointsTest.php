@@ -46,14 +46,14 @@ final class AuthEndpointsTest extends WgwDatabaseTestCase
             'access_token',
             'token_type',
             'expires_in',
-            'refresh_expires_in',
+            'refreshExpiresIn',
             'role',
             'username',
         ]);
         $this->assertArrayNotHasKey('refresh_token', $tokenResponse->json());
         $this->assertRefreshCookieIssued($tokenResponse);
         $this->assertSame('user', $tokenResponse->json('role'));
-        $this->assertSame((int) config('wgw.jwt.refresh_ttl'), (int) $tokenResponse->json('refresh_expires_in'));
+        $this->assertSame((int) config('wgw.jwt.refresh_ttl'), (int) $tokenResponse->json('refreshExpiresIn'));
         $access = (string) $tokenResponse->json('access_token');
         $refresh = $this->refreshCookieValue($tokenResponse);
 
@@ -70,12 +70,12 @@ final class AuthEndpointsTest extends WgwDatabaseTestCase
             'access_token',
             'token_type',
             'expires_in',
-            'refresh_expires_in',
+            'refreshExpiresIn',
             'role',
             'username',
         ]);
         $this->assertArrayNotHasKey('refresh_token', $refreshed->json());
-        $this->assertSame((int) config('wgw.jwt.refresh_ttl'), (int) $refreshed->json('refresh_expires_in'));
+        $this->assertSame((int) config('wgw.jwt.refresh_ttl'), (int) $refreshed->json('refreshExpiresIn'));
         $newAccess = (string) $refreshed->json('access_token');
         $this->assertNotSame('', $newAccess);
         $newRefresh = $this->refreshCookieValue($refreshed);

@@ -88,14 +88,6 @@
         "items": {
           "$ref": "#/components/schemas/SettingsMcpGrant"
         }
-      },
-      "grants": {
-        "type": "array",
-        "items": {
-          "$ref": "#/components/schemas/SettingsMcpGrant"
-        },
-        "deprecated": true,
-        "description": "Deprecated: the same items as list, sent for one release so a cached older app keeps working (#3120). Read list."
       }
     }
   }

@@ -22,7 +22,7 @@ final class DevicesController
 
         $devices = $this->devices->listFor($principal['username'], $principal['sid'] ?? null);
 
-        return ListResponse::json($devices, legacy: ['devices' => $devices]);
+        return ListResponse::json($devices);
     }
 
     public function destroy(Request $request, string $deviceId): Response
