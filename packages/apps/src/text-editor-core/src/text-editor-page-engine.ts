@@ -1,0 +1,460 @@
+import { Extension, type Editor } from "@tiptap/core";
+import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
+import { type EditorState, Plugin, PluginKey } from "@tiptap/pm/state";
+import type { EditorView } from "@tiptap/pm/view";
+import { textEditorScreenScale } from "@/text-editor-core/src/text-editor-fit-scale";
+import {
+  type PageBreak,
+  PageFlow,
+  type PageGeometry,
+  contentHeight,
+  pageGeometry,
+} from "@/text-editor-core/src/text-editor-page-flow";
+import {
+  BlockShapeCache,
+  blockElements,
+  measureBlocks,
+} from "@/text-editor-core/src/text-editor-page-measure";
+import {
+  createPageColumnsPlugin,
+  documentTables,
+  pageColumnsKey,
+} from "@/text-editor-core/src/text-editor-page-columns";
+import { createPageRowsPlugin, pageRowsKey } from "@/text-editor-core/src/text-editor-page-rows";
+import { textEditorPageBox, type TextEditorPageSetup } from "@/lib/page-format";
+
+/**
+ * Docs page engine (#3308), behind `text-editor-page-engine-flag.ts`. Replaces
+ * `tiptap-pagination-plus`: the document is laid out without pages, measured once into
+ * atoms, and the page breaks are worked out in `text-editor-page-flow.ts`. After an edit
+ * only the changed top-level blocks are measured again, in one read pass, and placement
+ * stops as soon as later blocks start where they did.
+ *
+ * This step computes the breaks and the page count; it draws nothing yet (#3308 plan,
+ * chunk `engine-render`). With the flag on, the document shows as one long sheet at page
+ * width, with the page view's table, code and image rules. Table columns and rows taller
+ * than a page still come from `page-columns` and `page-rows` (chunk `engine-tables`
+ * replaces them); when their decorations change, the blocks holding tables are measured again.
+ */
+
+/** Space between two pages on screen, in CSS px, and the 1px border drawn on each side of it. */
+export const TEXT_EDITOR_PAGE_GAP_PX = 24;
+export const TEXT_EDITOR_PAGE_GAP_BORDERS_PX = 2;
+
+const PAGINATION_CLASS = "rm-with-pagination";
+/** Node views that change size on their own (an image loads, fails or is blocked). */
+const LATE_SIZE_SELECTOR = ".text-editor-image";
+const ENGINE_CLASS = "text-editor-page-engine";
+/** Images are capped below one page of content, as the library does (`- 10`). */
+const MAX_CHILD_SLACK_PX = 10;
+
+export const pageEngineKey = new PluginKey("textEditorPageEngine");
+
+type PageEngineConfig = { setup: TextEditorPageSetup; enabled: boolean };
+
+/** What one measuring pass cost, for the bench harness. */
+export type PageEngineStats = {
+  measureMs: number;
+  reflowMs: number;
+  measured: number;
+  visited: number;
+};
+
+/** Read-only view of the engine's current breaks. */
+export type PageEngineSnapshot = {
+  pageCount: number;
+  breaks: () => PageBreak[];
+  pagesOf: (block: number) => [number, number];
+  /** Top and bottom of a block on the pages, in layout px from the first page's content top. */
+  placementOf: (block: number) => { top: number; bottom: number };
+  blockCount: number;
+  last: PageEngineStats | null;
+};
+
+type PageEngineStorage = {
+  config: PageEngineConfig;
+  snapshot: PageEngineSnapshot | null;
+};
+
+function engineStorage(editor: Editor): PageEngineStorage | undefined {
+  return (editor.storage as unknown as Record<string, PageEngineStorage | undefined>)
+    .textEditorPageEngine;
+}
+
+export function textEditorPageGeometry(setup: TextEditorPageSetup): PageGeometry {
+  const box = textEditorPageBox(setup);
+  return pageGeometry({
+    height: box.height,
+    margin: box.margin,
+    gap: TEXT_EDITOR_PAGE_GAP_PX + TEXT_EDITOR_PAGE_GAP_BORDERS_PX,
+  });
+}
+
+/**
+ * The page box on the editor root: the same variables the library sets, which the page view's
+ * CSS reads (`text-editor.css`). The class stays only while pages are on.
+ */
+export function syncPageEngineRoot(dom: HTMLElement, config: PageEngineConfig): void {
+  dom.classList.toggle(PAGINATION_CLASS, config.enabled);
+  dom.classList.toggle(ENGINE_CLASS, config.enabled);
+  const box = textEditorPageBox(config.setup);
+  const geometry = textEditorPageGeometry(config.setup);
+  const vars: Record<string, number> = {
+    "--rm-page-width": box.width,
+    "--rm-page-height": box.height,
+    "--rm-margin-top": box.margin,
+    "--rm-margin-bottom": box.margin,
+    "--rm-margin-left": box.margin,
+    "--rm-margin-right": box.margin,
+    "--rm-max-content-child-height": contentHeight(geometry) - MAX_CHILD_SLACK_PX,
+  };
+  for (const [name, px] of Object.entries(vars)) dom.style.setProperty(name, `${px}px`);
+}
+
+/** Index of the first top-level block at or after `pos` that the content before it does not touch. */
+function blockEndIndex(doc: ProseMirrorNode, pos: number): number {
+  const $pos = doc.resolve(pos);
+  return $pos.depth === 0 ? $pos.index(0) : $pos.index(0) + 1;
+}
+
+/** Top-level blocks `[from, to)` of the new doc that replace `[from, oldTo)` of the old one. */
+export function changedBlocks(
+  before: ProseMirrorNode,
+  after: ProseMirrorNode,
+): { from: number; oldTo: number; to: number } | null {
+  const start = before.content.findDiffStart(after.content);
+  if (start == null) return null;
+  const end = before.content.findDiffEnd(after.content) ?? { a: start, b: start };
+  // `index(0)` of a position is the top-level block it is in, or the one that starts there.
+  const from = before.resolve(start).index(0);
+  // Blocks after both ends are unchanged; the counts on each side must agree.
+  const tail = Math.min(
+    before.childCount - blockEndIndex(before, Math.max(start, end.a)),
+    after.childCount - blockEndIndex(after, Math.max(start, end.b)),
+    before.childCount - from,
+    after.childCount - from,
+  );
+  return { from, oldTo: before.childCount - tail, to: after.childCount - tail };
+}
+
+/** `page-columns` or `page-rows` changed their decorations: table rows were laid out again. */
+function tableLayoutChanged(previous: EditorState, next: EditorState): boolean {
+  return (
+    pageColumnsKey.getState(previous) !== pageColumnsKey.getState(next) ||
+    pageRowsKey.getState(previous) !== pageRowsKey.getState(next)
+  );
+}
+
+/** The engine for one editor view: owns the flow, the shape cache and the late-layout hooks. */
+class PageEngineView {
+  private flow: PageFlow | null = null;
+  private readonly cache = new BlockShapeCache();
+  private range: Range | null = null;
+  private frame: number | null = null;
+  private configKey = "";
+  private last: PageEngineStats | null = null;
+  private resize: ResizeObserver | null = null;
+  private width = 0;
+  /** Top-level blocks holding an image, with the height they had when last seen. */
+  private lateSize: ResizeObserver | null = null;
+  private readonly lateHeights = new WeakMap<Element, number>();
+
+  constructor(
+    private readonly view: EditorView,
+    private readonly storage: PageEngineStorage,
+  ) {
+    // The page variables before the first frame: Tiptap's create event comes a task later.
+    syncPageEngineRoot(view.dom, storage.config);
+    view.dom.addEventListener("load", this.onLateLayout, true);
+    // A web font loads when text first uses it, often after the first measure: `ready` alone
+    // can resolve before that load has started.
+    document.fonts?.addEventListener?.("loadingdone", this.onLateLayout);
+    void document.fonts?.ready.then(this.onLateLayout);
+    // The page width can settle after the first frame (a stylesheet still loading, a pane
+    // opening): every line wraps differently then. Height changes are edits and are ignored.
+    if (typeof ResizeObserver !== "undefined") {
+      this.resize = new ResizeObserver(this.onResize);
+      this.resize.observe(view.dom);
+      this.lateSize = new ResizeObserver(this.onLateSize);
+    }
+    this.configKey = this.currentConfigKey();
+    this.schedule();
+  }
+
+  private currentConfigKey(): string {
+    const { setup, enabled } = this.storage.config;
+    return JSON.stringify([enabled, setup.format, setup.orientation]);
+  }
+
+  private readonly onResize = (entries: ResizeObserverEntry[]) => {
+    const width = entries.at(-1)?.contentRect.width ?? 0;
+    if (Math.abs(width - this.width) < 0.25) return;
+    this.width = width;
+    this.onLateLayout();
+  };
+
+  /** A block with an image changed height without an edit: measure that block again. */
+  private readonly onLateSize = (entries: ResizeObserverEntry[]) => {
+    const flow = this.flow;
+    const elements = blockElements(this.view.dom, this.view.state.doc);
+    if (!flow || !elements || this.idle()) return;
+    const changed: number[] = [];
+    for (const entry of entries) {
+      const height = entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height;
+      const seen = this.lateHeights.get(entry.target);
+      this.lateHeights.set(entry.target, height);
+      if (seen != null && Math.abs(seen - height) < 0.25) continue;
+      const index = elements.indexOf(entry.target);
+      if (index < 0) continue;
+      this.cache.delete(this.view.state.doc.child(index));
+      changed.push(index);
+    }
+    if (changed.length) this.remeasure(changed);
+  };
+
+  /**
+   * Watch the blocks in `[from, to)` that hold a node view able to change size on its own,
+   * from the height they were just measured at (layout px, as the observer reports it): the
+   * observer's first report can already carry a newer size.
+   */
+  private watchLateSize(elements: readonly Element[], from: number, to: number, scale: number) {
+    if (!this.lateSize) return;
+    for (let i = from; i < to; i++) {
+      const el = elements[i];
+      if (!el.matches(LATE_SIZE_SELECTOR) && !el.querySelector(LATE_SIZE_SELECTOR)) continue;
+      const first = !this.lateHeights.has(el);
+      this.lateHeights.set(el, el.getBoundingClientRect().height / scale);
+      if (first) this.lateSize.observe(el);
+    }
+  }
+
+  private readonly onLateLayout = () => {
+    this.cache.invalidate();
+    this.schedule();
+  };
+
+  /** A full measure in the next frame, once the browser has laid out the change. */
+  private schedule() {
+    if (this.frame != null) return;
+    if (typeof requestAnimationFrame !== "function") return;
+    this.frame = requestAnimationFrame(() => {
+      this.frame = null;
+      if (!this.view.isDestroyed) this.measureAll();
+    });
+  }
+
+  private publish() {
+    const flow = this.flow;
+    this.storage.snapshot = flow
+      ? {
+          pageCount: flow.pageCount,
+          breaks: () => flow.breaks(),
+          pagesOf: (block) => flow.pagesOf(block),
+          placementOf: (block) => {
+            const { top, bottom } = flow.placement(block);
+            return { top, bottom };
+          },
+          blockCount: flow.blockCount,
+          last: this.last,
+        }
+      : null;
+  }
+
+  /** Nothing to lay out: pages off, or a hidden pane with no width. */
+  /**
+   * Off, hidden, or not yet at page width: nothing to measure. On open the root can be laid out
+   * narrower for a moment (the sheet's width applies a frame later); a measure then would be
+   * thrown away, and on a long book it costs a second. The width observer measures once the
+   * root is at page width.
+   */
+  private idle(): boolean {
+    if (!this.storage.config.enabled) return true;
+    const width = this.view.dom.getBoundingClientRect().width;
+    if (!(width > 0)) return true;
+    const layoutWidth = width / textEditorScreenScale(this.view.dom);
+    return Math.abs(layoutWidth - textEditorPageBox(this.storage.config.setup).width) > 1;
+  }
+
+  private measureRange(from: number, to: number) {
+    const elements = blockElements(this.view.dom, this.view.state.doc);
+    if (!elements) return null;
+    this.range ??= document.createRange();
+    const target = {
+      root: this.view.dom,
+      doc: this.view.state.doc,
+      scale: textEditorScreenScale(this.view.dom),
+    };
+    const blocks = measureBlocks(target, elements, from, to, this.cache, this.range);
+    this.watchLateSize(elements, from, to, target.scale);
+    return blocks;
+  }
+
+  measureAll() {
+    if (this.idle()) {
+      this.flow = null;
+      this.publish();
+      return;
+    }
+    const t0 = performance.now();
+    const blocks = this.measureRange(0, this.view.state.doc.childCount);
+    if (!blocks) return;
+    const t1 = performance.now();
+    this.flow = new PageFlow(textEditorPageGeometry(this.storage.config.setup));
+    const result = this.flow.setBlocks(blocks);
+    this.last = {
+      measureMs: t1 - t0,
+      reflowMs: performance.now() - t1,
+      measured: blocks.length,
+      visited: result.visited,
+    };
+    this.publish();
+  }
+
+  update(previous: EditorState) {
+    const key = this.currentConfigKey();
+    if (key !== this.configKey) {
+      this.configKey = key;
+      this.cache.invalidate();
+      this.measureAll();
+      return;
+    }
+    if (!this.storage.config.enabled) return;
+    const { doc } = this.view.state;
+    if (doc === previous.doc) {
+      if (this.flow && tableLayoutChanged(previous, this.view.state)) this.measureTables();
+      return;
+    }
+    if (!this.flow || this.flow.blockCount !== previous.doc.childCount) {
+      this.measureAll();
+      return;
+    }
+    const changed = changedBlocks(previous.doc, doc);
+    if (!changed || this.idle()) return;
+    // The block after the change is read too: its gap to the block before may have changed.
+    const extra = changed.to < doc.childCount ? 1 : 0;
+    const t0 = performance.now();
+    const blocks = this.measureRange(changed.from, changed.to + extra);
+    if (!blocks) {
+      this.flow = null;
+      this.publish();
+      return;
+    }
+    const t1 = performance.now();
+    const result = this.flow.replace(changed.from, changed.oldTo - changed.from + extra, blocks);
+    this.last = {
+      measureMs: t1 - t0,
+      reflowMs: performance.now() - t1,
+      measured: blocks.length,
+      visited: result.visited,
+    };
+    this.publish();
+  }
+
+  /** Column widths or stacked rows changed: measure the blocks that hold tables again. */
+  private measureTables() {
+    const flow = this.flow;
+    if (!flow || this.idle()) return;
+    const { doc } = this.view.state;
+    this.remeasure(documentTables(doc).map(({ pos }) => doc.resolve(pos).index(0)));
+  }
+
+  /** Measure the given top-level blocks again, each with the block after it (its gap may have changed). */
+  private remeasure(indexes: readonly number[]) {
+    const flow = this.flow;
+    if (!flow) return;
+    const count = this.view.state.doc.childCount;
+    const stats: PageEngineStats = { measureMs: 0, reflowMs: 0, measured: 0, visited: 0 };
+    for (const index of [...new Set(indexes)].sort((a, b) => a - b)) {
+      const to = Math.min(index + 2, count);
+      const t0 = performance.now();
+      const blocks = this.measureRange(index, to);
+      if (!blocks) return;
+      const t1 = performance.now();
+      const result = flow.replace(index, to - index, blocks);
+      stats.measureMs += t1 - t0;
+      stats.reflowMs += performance.now() - t1;
+      stats.measured += blocks.length;
+      stats.visited += result.visited;
+    }
+    this.last = stats;
+    this.publish();
+  }
+
+  destroy() {
+    this.view.dom.removeEventListener("load", this.onLateLayout, true);
+    document.fonts?.removeEventListener?.("loadingdone", this.onLateLayout);
+    this.resize?.disconnect();
+    this.lateSize?.disconnect();
+    if (this.frame != null) cancelAnimationFrame(this.frame);
+    this.storage.snapshot = null;
+  }
+}
+
+export const TextEditorPageEngine = Extension.create<PageEngineConfig, PageEngineStorage>({
+  name: "textEditorPageEngine",
+
+  addOptions() {
+    return { setup: { format: "a4", orientation: "portrait", layout: "pages" }, enabled: false };
+  },
+
+  addStorage() {
+    return {
+      config: { setup: this.options.setup, enabled: this.options.enabled },
+      snapshot: null,
+    };
+  },
+
+  onCreate() {
+    syncPageEngineRoot(this.editor.view.dom, this.storage.config);
+  },
+
+  addProseMirrorPlugins() {
+    const storage = this.storage;
+    const isEnabled = () => storage.config.enabled;
+    return [
+      createPageColumnsPlugin({ isEnabled }),
+      createPageRowsPlugin({
+        isEnabled,
+        contentHeight: () => contentHeight(textEditorPageGeometry(storage.config.setup)),
+      }),
+      new Plugin({
+        key: pageEngineKey,
+        view: (view) => {
+          const engine = new PageEngineView(view, storage);
+          return {
+            update: (_view, previous) => engine.update(previous),
+            destroy: () => engine.destroy(),
+          };
+        },
+      }),
+    ];
+  },
+});
+
+export function createTextEditorPageEngine(setup: TextEditorPageSetup, enabled: boolean) {
+  return TextEditorPageEngine.configure({ setup, enabled });
+}
+
+/** True when `editor` runs the page engine (not the library). */
+export function hasTextEditorPageEngine(editor: Editor): boolean {
+  return engineStorage(editor) != null;
+}
+
+/** Push a new page setup or pages on/off into a live editor running the engine. */
+export function applyTextEditorPageEngineSetup(
+  editor: Editor,
+  setup: TextEditorPageSetup,
+  enabled: boolean,
+): void {
+  const storage = engineStorage(editor);
+  if (!storage || !editor.isInitialized || editor.isDestroyed) return;
+  storage.config = { setup, enabled };
+  syncPageEngineRoot(editor.view.dom, storage.config);
+  // An empty transaction lets the plugin view see the new configuration.
+  editor.view.dispatch(editor.state.tr.setMeta(pageEngineKey, true).setMeta("addToHistory", false));
+}
+
+/** The engine's current breaks, or null (library, pages off, or not measured yet). */
+export function textEditorPageEngineSnapshot(editor: Editor): PageEngineSnapshot | null {
+  return engineStorage(editor)?.snapshot ?? null;
+}

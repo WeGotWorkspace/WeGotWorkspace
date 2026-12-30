@@ -1,0 +1,297 @@
+/** @vitest-environment jsdom */
+import { Editor } from "@tiptap/core";
+import { undoDepth } from "@tiptap/pm/history";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { createTextEditorExtensions } from "@/text-editor-core/src/text-editor-extensions";
+import {
+  applyTextEditorPageEngineSetup,
+  changedBlocks,
+  textEditorPageEngineSnapshot,
+} from "@/text-editor-core/src/text-editor-page-engine";
+import { TEXT_EDITOR_PAGE_ENGINE_STORAGE_KEY } from "@/text-editor-core/src/text-editor-page-engine-flag";
+
+const A4 = { format: "a4", orientation: "portrait", layout: "pages" } as const;
+const LINE = 10;
+const CHARS_PER_LINE = 20;
+const editors: Editor[] = [];
+
+/**
+ * A fake layout for jsdom, which has none: every top-level block is a stack of 10px lines
+ * (20 characters each), blocks follow each other with no gap, and an empty paragraph is one
+ * line. Text rects of a block are its lines.
+ */
+function linesOf(el: Element): number {
+  const forced = (el as HTMLElement).dataset?.testLines;
+  if (forced) return Number(forced);
+  return Math.max(1, Math.ceil((el.textContent ?? "").length / CHARS_PER_LINE));
+}
+
+/** jsdom has no ResizeObserver: this one reports only when a test calls `report`. */
+class FakeResizeObserver {
+  static all: FakeResizeObserver[] = [];
+  readonly observed = new Set<Element>();
+  constructor(private readonly callback: ResizeObserverCallback) {
+    FakeResizeObserver.all.push(this);
+  }
+  observe(el: Element) {
+    this.observed.add(el);
+  }
+  unobserve(el: Element) {
+    this.observed.delete(el);
+  }
+  disconnect() {
+    this.observed.clear();
+  }
+  static report(el: Element) {
+    const { height, width } = el.getBoundingClientRect();
+    for (const observer of FakeResizeObserver.all) {
+      if (!observer.observed.has(el)) continue;
+      const entry = {
+        target: el,
+        contentRect: { height, width },
+        borderBoxSize: [{ blockSize: height, inlineSize: width }],
+      } as unknown as ResizeObserverEntry;
+      observer.callback([entry], observer as unknown as ResizeObserver);
+    }
+  }
+}
+
+function blockTop(el: Element): number {
+  let top = 0;
+  for (let sibling = el.previousElementSibling; sibling; sibling = sibling.previousElementSibling) {
+    top += linesOf(sibling) * LINE;
+  }
+  return top;
+}
+
+function rect(top: number, height: number, width = 600): DOMRect {
+  return {
+    top,
+    bottom: top + height,
+    left: 0,
+    right: width,
+    width,
+    height,
+    x: 0,
+    y: top,
+    toJSON: () => ({}),
+  };
+}
+
+const original = {
+  rect: Element.prototype.getBoundingClientRect,
+  rects: (Range.prototype as Partial<Range>).getClientRects,
+  resizeObserver: globalThis.ResizeObserver,
+};
+
+beforeAll(() => {
+  globalThis.ResizeObserver = FakeResizeObserver as unknown as typeof ResizeObserver;
+  Element.prototype.getBoundingClientRect = function (this: Element) {
+    if (this.classList.contains("ProseMirror")) {
+      const height = Array.from(this.children).reduce((sum, el) => sum + linesOf(el) * LINE, 0);
+      // The root is as wide as the page, as the page CSS makes it.
+      const width = parseFloat((this as HTMLElement).style.getPropertyValue("--rm-page-width"));
+      return rect(0, height, width || 600);
+    }
+    if (this.parentElement?.classList.contains("ProseMirror")) {
+      return rect(blockTop(this), linesOf(this) * LINE);
+    }
+    return rect(0, 0, 0);
+  };
+  Range.prototype.getClientRects = function (this: Range) {
+    const el = this.startContainer as Element;
+    const top = blockTop(el);
+    const rects = Array.from({ length: linesOf(el) }, (_, i) => rect(top + i * LINE, LINE));
+    return Object.assign(rects, { item: (i: number) => rects[i] ?? null }) as DOMRectList;
+  };
+});
+
+afterAll(() => {
+  globalThis.ResizeObserver = original.resizeObserver;
+  Element.prototype.getBoundingClientRect = original.rect;
+  if (original.rects) Range.prototype.getClientRects = original.rects;
+});
+
+afterEach(() => {
+  for (const editor of editors.splice(0)) editor.destroy();
+  FakeResizeObserver.all = [];
+  window.localStorage.removeItem(TEXT_EDITOR_PAGE_ENGINE_STORAGE_KEY);
+});
+
+const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+
+async function engineEditor(content: unknown): Promise<Editor> {
+  window.localStorage.setItem(TEXT_EDITOR_PAGE_ENGINE_STORAGE_KEY, "engine");
+  const element = document.createElement("div");
+  document.body.append(element);
+  const editor = new Editor({
+    element,
+    extensions: createTextEditorExtensions({
+      format: "markdown",
+      pagination: { setup: A4, enabled: true },
+    }),
+    content: content as string,
+  });
+  editors.push(editor);
+  await frame();
+  return editor;
+}
+
+/** Paragraphs of varied length: some pages break inside a paragraph. */
+function book(paragraphs: number): string {
+  let seed = 3;
+  const rnd = () => (seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31;
+  return Array.from({ length: paragraphs }, (_, i) =>
+    `Paragraph ${i} `.padEnd(10 + Math.floor(rnd() * 300), "x"),
+  ).join("\n\n");
+}
+
+function pagesOfAll(editor: Editor): [number, number][] {
+  const snapshot = textEditorPageEngineSnapshot(editor);
+  if (!snapshot) throw new Error("not measured");
+  return Array.from({ length: snapshot.blockCount }, (_, i) => snapshot.pagesOf(i));
+}
+
+describe("changedBlocks", () => {
+  it("names the top-level blocks an edit replaced", async () => {
+    const editor = await engineEditor("one\n\ntwo\n\nthree");
+    const before = editor.state.doc;
+    editor.commands.insertContentAt(6, "X");
+    expect(changedBlocks(before, editor.state.doc)).toEqual({ from: 1, oldTo: 2, to: 2 });
+  });
+
+  it("counts a block inserted between two blocks", async () => {
+    const editor = await engineEditor("one\n\ntwo\n\nthree");
+    const before = editor.state.doc;
+    const between = before.child(0).nodeSize;
+    editor.commands.insertContentAt(between, {
+      type: "paragraph",
+      content: [{ type: "text", text: "new" }],
+    });
+    expect(editor.state.doc.childCount).toBe(4);
+    // The diff may take in the unchanged neighbour; the counts must still add up.
+    const changed = changedBlocks(before, editor.state.doc);
+    expect(changed?.from).toBe(1);
+    expect(changed && changed.to - changed.oldTo).toBe(1);
+  });
+
+  it("counts a whole block deleted", async () => {
+    const editor = await engineEditor("one\n\ntwo\n\nthree");
+    const before = editor.state.doc;
+    const from = before.child(0).nodeSize;
+    editor.commands.deleteRange({ from, to: from + before.child(1).nodeSize });
+    expect(editor.state.doc.childCount).toBe(2);
+    const changed = changedBlocks(before, editor.state.doc);
+    expect(changed && changed.oldTo - changed.from - (changed.to - changed.from)).toBe(1);
+  });
+
+  it("returns null when nothing changed", async () => {
+    const editor = await engineEditor("one");
+    expect(changedBlocks(editor.state.doc, editor.state.doc)).toBeNull();
+  });
+});
+
+describe("TextEditorPageEngine", () => {
+  it("measures the document into pages after the first frame", async () => {
+    const editor = await engineEditor(book(200));
+    const snapshot = textEditorPageEngineSnapshot(editor);
+    expect(snapshot?.blockCount).toBe(200);
+    expect(snapshot?.pageCount).toBeGreaterThan(3);
+    expect(snapshot?.breaks().some(({ atom }) => atom > 0)).toBe(true);
+  });
+
+  it("an edit measures only the changed blocks and matches a full measure", async () => {
+    const editor = await engineEditor(book(200));
+    // Grow a paragraph a third of the way in by two lines, split one, delete one.
+    const at = editor.state.doc.child(0).nodeSize * 60;
+    editor.commands.insertContentAt(at, "y".repeat(40));
+    expect(textEditorPageEngineSnapshot(editor)?.last?.measured).toBeLessThanOrEqual(2);
+    editor.commands.setTextSelection(at + 5);
+    editor.commands.splitBlock();
+    const third = editor.state.doc.resolve(at).start(1);
+    editor.commands.deleteRange({ from: third - 1, to: third + 3 });
+    // A whole paragraph inserted between two, and a whole one deleted.
+    const boundary = editor.state.doc.resolve(at).before(1);
+    editor.commands.insertContentAt(boundary, {
+      type: "paragraph",
+      content: [{ type: "text", text: "z".repeat(90) }],
+    });
+    const gone = editor.state.doc.resolve(at * 2).before(1);
+    editor.commands.deleteRange({ from: gone, to: gone + editor.state.doc.nodeAt(gone)!.nodeSize });
+    const fresh = await engineEditor(editor.getJSON());
+    expect(pagesOfAll(editor)).toEqual(pagesOfAll(fresh));
+    expect(textEditorPageEngineSnapshot(editor)?.breaks()).toEqual(
+      textEditorPageEngineSnapshot(fresh)?.breaks(),
+    );
+  });
+
+  it("never changes the document or history", async () => {
+    const editor = await engineEditor(book(50));
+    editor.commands.insertContent("typed");
+    const doc = editor.state.doc;
+    const depth = undoDepth(editor.state);
+    applyTextEditorPageEngineSetup(editor, { ...A4, format: "letter" }, true);
+    applyTextEditorPageEngineSetup(editor, A4, false);
+    applyTextEditorPageEngineSetup(editor, A4, true);
+    expect(editor.state.doc).toBe(doc);
+    expect(undoDepth(editor.state)).toBe(depth);
+  });
+
+  it("drops the pages when they are switched off and measures again when on", async () => {
+    const editor = await engineEditor(book(50));
+    applyTextEditorPageEngineSetup(editor, A4, false);
+    expect(textEditorPageEngineSnapshot(editor)).toBeNull();
+    expect(editor.view.dom.classList.contains("text-editor-page-engine")).toBe(false);
+    applyTextEditorPageEngineSetup(editor, A4, true);
+    expect(textEditorPageEngineSnapshot(editor)?.blockCount).toBe(50);
+  });
+
+  it("waits until the root is at page width", async () => {
+    window.localStorage.setItem(TEXT_EDITOR_PAGE_ENGINE_STORAGE_KEY, "engine");
+    const element = document.createElement("div");
+    document.body.append(element);
+    const editor = new Editor({
+      element,
+      extensions: createTextEditorExtensions({
+        format: "markdown",
+        pagination: { setup: A4, enabled: true },
+      }),
+      content: book(50),
+    });
+    editors.push(editor);
+    // After Tiptap's create event, which sets the page variables.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const dom = editor.view.dom as HTMLElement;
+    const pageWidth = dom.style.getPropertyValue("--rm-page-width");
+    dom.style.setProperty("--rm-page-width", "125px");
+    await frame();
+    expect(textEditorPageEngineSnapshot(editor)).toBeNull();
+    dom.style.setProperty("--rm-page-width", pageWidth);
+    FakeResizeObserver.report(dom);
+    await frame();
+    expect(textEditorPageEngineSnapshot(editor)?.blockCount).toBe(50);
+  });
+
+  it("a smaller paper gives more pages", async () => {
+    const editor = await engineEditor(book(200));
+    const a4 = textEditorPageEngineSnapshot(editor)?.pageCount ?? 0;
+    applyTextEditorPageEngineSetup(editor, { ...A4, format: "a5" }, true);
+    expect(textEditorPageEngineSnapshot(editor)?.pageCount).toBeGreaterThan(a4);
+  });
+
+  it("measures a block with an image again when the image changes its height", async () => {
+    const editor = await engineEditor(`${book(40)}\n\n![figure](/img/a.png)\n\n${book(40)}`);
+    const image = editor.view.dom.querySelector(":scope > .text-editor-image") as HTMLElement;
+    expect(image).not.toBeNull();
+    const before = textEditorPageEngineSnapshot(editor)?.pageCount ?? 0;
+    // The image loads at 1,000 px: everything after it moves down a page or more.
+    image.dataset.testLines = "100";
+    FakeResizeObserver.report(image);
+    expect(textEditorPageEngineSnapshot(editor)?.last?.measured).toBeLessThanOrEqual(2);
+    const grown = pagesOfAll(editor);
+    expect(textEditorPageEngineSnapshot(editor)?.pageCount).toBeGreaterThan(before);
+    applyTextEditorPageEngineSetup(editor, A4, false);
+    applyTextEditorPageEngineSetup(editor, A4, true);
+    expect(pagesOfAll(editor)).toEqual(grown);
+  });
+});

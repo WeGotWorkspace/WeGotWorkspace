@@ -4,12 +4,23 @@ import { PaginationPlus } from "tiptap-pagination-plus";
 import { createPageBreakFillPlugin } from "@/text-editor-core/src/text-editor-page-break-fill";
 import { createPageColumnsPlugin } from "@/text-editor-core/src/text-editor-page-columns";
 import { createPageRowsPlugin } from "@/text-editor-core/src/text-editor-page-rows";
+import {
+  TEXT_EDITOR_PAGE_GAP_BORDERS_PX,
+  TEXT_EDITOR_PAGE_GAP_PX,
+  applyTextEditorPageEngineSetup,
+  createTextEditorPageEngine,
+  hasTextEditorPageEngine,
+} from "@/text-editor-core/src/text-editor-page-engine";
+import {
+  type TextEditorPageEngineMode,
+  textEditorPageEngineMode,
+} from "@/text-editor-core/src/text-editor-page-engine-flag";
 import { textEditorPageBox, type TextEditorPageSetup } from "@/lib/page-format";
 
 /** Space between two pages on screen, in CSS px. */
-const PAGE_GAP_PX = 24;
+const PAGE_GAP_PX = TEXT_EDITOR_PAGE_GAP_PX;
 /** The library's page gap draws a 1px border above and below it. */
-const PAGE_GAP_BORDERS_PX = 2;
+const PAGE_GAP_BORDERS_PX = TEXT_EDITOR_PAGE_GAP_BORDERS_PX;
 const PAGINATION_CLASS = "rm-with-pagination";
 const PAGE_CONTENT_VAR_PREFIX = "--rm-page-content-";
 const LIBRARY_STYLE_SELECTOR = "style[data-rm-pagination-style]";
@@ -149,7 +160,16 @@ export const TextEditorPagination = PaginationPlus.extend({
   },
 });
 
-export function createTextEditorPagination(setup: TextEditorPageSetup, enabled: boolean) {
+/**
+ * Pages for a Docs editor: the library, or our own page engine when the flag says so (#3308).
+ * The mode is read once, when the editor is created.
+ */
+export function createTextEditorPagination(
+  setup: TextEditorPageSetup,
+  enabled: boolean,
+  mode: TextEditorPageEngineMode = textEditorPageEngineMode(),
+) {
+  if (mode === "engine") return createTextEditorPageEngine(setup, enabled);
   return TextEditorPagination.configure(textEditorPaginationOptions(setup, enabled));
 }
 
@@ -159,6 +179,10 @@ export function applyTextEditorPageSetup(
   setup: TextEditorPageSetup,
   enabled: boolean,
 ): void {
+  if (hasTextEditorPageEngine(editor)) {
+    applyTextEditorPageEngineSetup(editor, setup, enabled);
+    return;
+  }
   // Before mount the extension options from creation already match.
   if (!editor.isInitialized || editor.isDestroyed || !paginationStorage(editor)) return;
   const options = textEditorPaginationOptions(setup, enabled);

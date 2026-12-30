@@ -14,7 +14,7 @@ import { documentTables } from "./text-editor-page-columns";
 
 export const STACKED_ROW_CLASS = "text-editor-row--stacked";
 
-const pageRowsKey = new PluginKey<DecorationSet>("textEditorPageRows");
+export const pageRowsKey = new PluginKey<DecorationSet>("textEditorPageRows");
 const PAGINATION_CLASS = "rm-with-pagination";
 
 export type PageRowsOptions = {

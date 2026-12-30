@@ -23,7 +23,7 @@ export type TableColumns = { pos: number; widths: readonly number[] };
 
 type PageColumnsState = { columns: TableColumns[]; decorations: DecorationSet };
 
-const pageColumnsKey = new PluginKey<PageColumnsState>("textEditorPageColumns");
+export const pageColumnsKey = new PluginKey<PageColumnsState>("textEditorPageColumns");
 
 export type PageColumnsOptions = {
   isEnabled: () => boolean;

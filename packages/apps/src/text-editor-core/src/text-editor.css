@@ -670,6 +670,23 @@
   }
 }
 
+/*
+ * Docs page engine (#3308, behind a flag): the document is laid out without page floats.
+ * The root keeps the page margins as padding. The library's own stylesheet shows an empty
+ * paragraph as a table and is not media-scoped; the engine keeps that layout so the page
+ * breaks stay the same.
+ */
+@media screen {
+  .text-editor-prose.rm-with-pagination.text-editor-page-engine {
+    padding-block: var(--rm-margin-top) var(--rm-margin-bottom);
+  }
+}
+
+.text-editor-prose.text-editor-page-engine *:has(> br.ProseMirror-trailingBreak:only-child) {
+  display: table;
+  width: 100%;
+}
+
 .text-editor-prose ul[data-type="taskList"] {
   /* Match Tasks `--tasks-marker-size` (size-6). Circle via `--control-radius-pill`. */
   --checkbox-size: 1.5rem;
