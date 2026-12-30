@@ -7,6 +7,23 @@ import type { DocsSuggestionWithThread } from "@/text-editor-core/docs-collab/do
 import { ReviewMarkerDot } from "@/ui/review-marker-dot";
 import "./docs-collab-review-markers.css";
 
+type Marker = {
+  key: string;
+  /** A suggestion that only takes text away is its own kind: red, not green. */
+  kind: "comment" | "suggestion" | "removal";
+  id: string;
+  top: number;
+  left: number;
+  active: boolean;
+};
+
+/** Dots closer than this (px) share a line; each one steps further out so none hide another. */
+const SAME_LINE_PX = 10;
+const DOT_STEP_PX = 18;
+const EDGE_GAP_PX = 32;
+/** The nearest a dot gets to the window's right edge. */
+const EDGE_WINDOW_PX = 14;
+
 /** The first element (in document order) carrying each comment id and change id. */
 function firstMarks(dom: HTMLElement): {
   comments: Map<string, Element>;
@@ -32,23 +49,6 @@ function sameMarkers(a: readonly Marker[], b: readonly Marker[]): boolean {
     })
   );
 }
-
-type Marker = {
-  key: string;
-  /** A suggestion that only takes text away is its own kind: red, not green. */
-  kind: "comment" | "suggestion" | "removal";
-  id: string;
-  top: number;
-  left: number;
-  active: boolean;
-};
-
-/** Dots closer than this (px) share a line; each one steps further out so none hide another. */
-const SAME_LINE_PX = 10;
-const DOT_STEP_PX = 18;
-const EDGE_GAP_PX = 32;
-/** The nearest a dot gets to the window's right edge. */
-const EDGE_WINDOW_PX = 14;
 
 export type DocsCollabReviewMarkersProps = {
   editor: Editor | null;
