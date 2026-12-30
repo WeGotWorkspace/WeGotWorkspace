@@ -1,0 +1,171 @@
+{
+  "pages": 500,
+  "pass": "timing",
+  "bodySync": false,
+  "paper": "a4",
+  "copy": "/groups/team/Book Spike/run-timing418336-500.md",
+  "cold": {
+    "textMs": 23115,
+    "editorMs": 23115,
+    "editableMs": 23115,
+    "pagesDoneMs": 24653,
+    "pages": 720,
+    "wallMs": 27668,
+    "fcp": 632,
+    "lcp": 824,
+    "longTasks": 13,
+    "longTaskMs": 24074,
+    "maxLongTaskMs": 10718,
+    "sidecarReads": [
+      {
+        "bytes": 1613377,
+        "status": 200,
+        "ms": 105
+      },
+      {
+        "bytes": 2183468,
+        "status": 200,
+        "ms": 155
+      }
+    ]
+  },
+  "heapAfterOpenMb": 45.1,
+  "serialize": {
+    "getMarkdownMs": [
+      1700,
+      1893,
+      2019
+    ],
+    "markdownChars": 1613377,
+    "markdownParseToHtmlMs": 95,
+    "getJsonMs": 17,
+    "docNodes": 1583740
+  },
+  "warm": {
+    "textMs": 18857,
+    "editorMs": 18857,
+    "editableMs": 18857,
+    "pagesDoneMs": 19836,
+    "pages": 720,
+    "wallMs": 23098,
+    "fcp": 500,
+    "lcp": 748,
+    "longTasks": 10,
+    "longTaskMs": 19429,
+    "maxLongTaskMs": 9245,
+    "sidecarReads": [
+      {
+        "bytes": 1613377,
+        "status": 200,
+        "ms": 48
+      },
+      {
+        "bytes": 2193732,
+        "status": 200,
+        "ms": 18897
+      }
+    ]
+  },
+  "typing": [
+    {
+      "where": "start",
+      "keys": 20,
+      "p50": 127.3,
+      "p75": 149.4,
+      "p95": 411,
+      "max": 411,
+      "eventTimingOver16": 60,
+      "longTasks": 22,
+      "longTaskMs": 2172,
+      "maxLongTaskMs": 251
+    },
+    {
+      "where": "middle",
+      "keys": 20,
+      "p50": 140.6,
+      "p75": 194.7,
+      "p95": 315.4,
+      "max": 315.4,
+      "eventTimingOver16": 60,
+      "longTasks": 23,
+      "longTaskMs": 2654,
+      "maxLongTaskMs": 237
+    },
+    {
+      "where": "end",
+      "keys": 20,
+      "p50": 145.5,
+      "p75": 154,
+      "p95": 459.5,
+      "max": 459.5,
+      "eventTimingOver16": 60,
+      "longTasks": 22,
+      "longTaskMs": 2293,
+      "maxLongTaskMs": 184
+    }
+  ],
+  "savesWhileTyping": {
+    "durationS": 26,
+    "saves": [
+      {
+        "at": 1798635483700,
+        "bytes": 3807235,
+        "documentLen": 1613391,
+        "yjsLen": 2193802,
+        "status": 200,
+        "ms": 190
+      },
+      {
+        "at": 1798635486785,
+        "bytes": 3807247,
+        "documentLen": 1613397,
+        "yjsLen": 2193808,
+        "status": 200,
+        "ms": 225
+      },
+      {
+        "at": 1798635490949,
+        "bytes": 3807285,
+        "documentLen": 1613411,
+        "yjsLen": 2193832,
+        "status": 200,
+        "ms": 180
+      },
+      {
+        "at": 1798635493946,
+        "bytes": 3807297,
+        "documentLen": 1613417,
+        "yjsLen": 2193838,
+        "status": 200,
+        "ms": 205
+      },
+      {
+        "at": 1798635497968,
+        "bytes": 3807333,
+        "documentLen": 1613430,
+        "yjsLen": 2193861,
+        "status": 200,
+        "ms": 210
+      },
+      {
+        "at": 1798635501093,
+        "bytes": 3807347,
+        "documentLen": 1613437,
+        "yjsLen": 2193868,
+        "status": 200,
+        "ms": 306
+      }
+    ],
+    "serverMs": [
+      39.8,
+      131.9,
+      62.8,
+      176.5,
+      70.6,
+      119.9,
+      157.9,
+      161.2,
+      257.7
+    ]
+  }
+}

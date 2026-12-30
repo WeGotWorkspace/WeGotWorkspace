@@ -1,0 +1,86 @@
+{
+  "pages": 1000,
+  "paper": "none",
+  "htmlBytes": 3351743,
+  "markdownBytes": 3200699,
+  "heapBeforeMb": 15.9,
+  "pasteHandlerMs": 2092,
+  "pasteUntilPaintMs": 2110,
+  "paste": {
+    "quietAfterMs": 4389,
+    "longTasks": 3,
+    "longTaskMs": 2563,
+    "maxLongTaskMs": 2049,
+    "timedOut": false
+  },
+  "docSizeAfterPaste": 3164852,
+  "pagesAfterPaste": 0,
+  "editableAfterPaste": true,
+  "heapAfterPasteMb": 64.2,
+  "keysAfterPaste": {
+    "keys": 5,
+    "p50": 231.6,
+    "max": 259
+  },
+  "savesAfterPaste": [
+    {
+      "bytes": 7553050,
+      "markdownBytes": 3200722,
+      "yjsBytes": 4352286,
+      "status": 413,
+      "sAfterPaste": 5
+    }
+  ],
+  "undoPresses": [
+    {
+      "toPaintMs": 299,
+      "quietAfterMs": 216,
+      "longTasks": 1,
+      "longTaskMs": 213,
+      "maxLongTaskMs": 213,
+      "timedOut": false,
+      "docSize": 3164857
+    },
+    {
+      "toPaintMs": 217,
+      "quietAfterMs": 165,
+      "longTasks": 1,
+      "longTaskMs": 162,
+      "maxLongTaskMs": 162,
+      "timedOut": false,
+      "docSize": 3164852
+    },
+    {
+      "toPaintMs": 217,
+      "quietAfterMs": 194,
+      "longTasks": 1,
+      "longTaskMs": 192,
+      "maxLongTaskMs": 192,
+      "timedOut": false,
+      "docSize": 26
+    }
+  ],
+  "undo": {
+    "toPaintMs": 217,
+    "quietAfterMs": 194,
+    "longTasks": 1,
+    "longTaskMs": 192,
+    "maxLongTaskMs": 192,
+    "timedOut": false,
+    "docSize": 26
+  },
+  "docSizeAfterUndo": 26,
+  "heapAfterUndoMb": 49.6,
+  "keysAfterUndo": {
+    "keys": 5,
+    "p50": 20.7,
+    "max": 34.6
+  },
+  "savesAfterUndoWaitS": 79,
+  "docStatusText": [
+    "Some changes could not sync. They are saved on this device. Changes the server rejected stay listed.Retry sync",
+    "NoneSource8 wordsSave failed — changes not on server",
+    "Save failed — changes not on server"
+  ],
+  "savesAfterUndo": []
+}

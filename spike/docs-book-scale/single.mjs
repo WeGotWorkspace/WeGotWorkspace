@@ -58,8 +58,9 @@ async function heapMb(cdp) {
 async function waitPagesSettled(page, timeoutMs = 600_000) {
   const t0 = Date.now();
   while (Date.now() - t0 < timeoutMs) {
-    const m = await page.evaluate(() => ({ pages: window.__m.pages, at: window.__m.pagesAt, now: performance.now() }));
-    if (m.pages > 0 && m.now - m.at > 3000) return m;
+    const m = await page.evaluate(() => ({ pages: window.__m.pages, at: window.__m.pagesAt, editable: window.__m.editable, now: performance.now() }));
+    // With paper "None" there are no pages: settled 3 s after editable.
+    if ((m.pages > 0 || process.env.SPIKE_PAPER === "none") && m.now - Math.max(m.at, m.editable) > 3000) return m;
     await sleep(500);
   }
   return null;
@@ -348,7 +349,7 @@ async function importOpen(browser, pages, profile) {
 }
 
 async function runSize(browser, pages) {
-  const out = { pages, pass: PASS, bodySync: process.env.SPIKE_BODY_SYNC !== "0" };
+  const out = { pages, pass: PASS, bodySync: process.env.SPIKE_BODY_SYNC !== "0", paper: process.env.SPIKE_PAPER ?? "default" };
   const profile = PASS === "profile";
   if (PASS !== "renders" && process.env.SPIKE_IMPORT !== "0") out.importOpen = await step("importOpen", pages, () => importOpen(browser, pages, profile), 1_800_000);
   // Cold: a fresh browser profile (no IndexedDB copy of the room).
@@ -405,7 +406,7 @@ async function main() {
   try {
     for (const pages of sizes) {
       const row = await runSize(browser, pages);
-      writeJson(`single-${PASS}-${pages}.json`, row);
+      writeJson(`single-${PASS}-${pages}${process.env.SPIKE_PAPER ? `-${process.env.SPIKE_PAPER}` : ""}.json`, row);
     }
   } finally {
     await browser.close();

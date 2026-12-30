@@ -1,0 +1,186 @@
+{
+  "pages": 1000,
+  "pass": "timing",
+  "bodySync": false,
+  "paper": "a4",
+  "copy": "/groups/team/Book Spike/run-timing505063-1000.md",
+  "cold": {
+    "textMs": 62075,
+    "editorMs": 62075,
+    "editableMs": 62075,
+    "pagesDoneMs": 62075,
+    "pages": 1441,
+    "wallMs": 70050,
+    "fcp": 608,
+    "lcp": 788,
+    "longTasks": 15,
+    "longTaskMs": 66299,
+    "maxLongTaskMs": 32950,
+    "sidecarReads": [
+      {
+        "bytes": 4395707,
+        "status": 200,
+        "ms": 143
+      },
+      {
+        "bytes": 3226430,
+        "status": 200,
+        "ms": 148
+      }
+    ]
+  },
+  "heapAfterOpenMb": 96.9,
+  "serialize": {
+    "getMarkdownMs": [
+      8103,
+      9206,
+      9011
+    ],
+    "markdownChars": 3226430,
+    "markdownParseToHtmlMs": 168,
+    "getJsonMs": 31,
+    "docNodes": 3167523
+  },
+  "warm": {
+    "textMs": 21513,
+    "editorMs": 21513,
+    "editableMs": 21513,
+    "pagesDoneMs": 60729,
+    "pages": 1441,
+    "wallMs": 63984,
+    "fcp": 560,
+    "lcp": 804,
+    "longTasks": 13,
+    "longTaskMs": 60532,
+    "maxLongTaskMs": 32581,
+    "sidecarReads": [
+      {
+        "bytes": 3226430,
+        "status": 200,
+        "ms": 59543
+      },
+      {
+        "bytes": 4416443,
+        "status": 200,
+        "ms": 59550
+      }
+    ]
+  },
+  "typing": [
+    {
+      "where": "start",
+      "keys": 20,
+      "p50": 453,
+      "p75": 501.5,
+      "p95": 1589.7,
+      "max": 1589.7,
+      "eventTimingOver16": 60,
+      "longTasks": 52,
+      "longTaskMs": 8809,
+      "maxLongTaskMs": 634
+    },
+    {
+      "where": "middle",
+      "keys": 20,
+      "p50": 459.1,
+      "p75": 805.9,
+      "p95": 1354,
+      "max": 1354,
+      "eventTimingOver16": 60,
+      "longTasks": 48,
+      "longTaskMs": 8941,
+      "maxLongTaskMs": 559
+    },
+    {
+      "where": "end",
+      "keys": 20,
+      "p50": 582.5,
+      "p75": 1301,
+      "p95": 2019.4,
+      "max": 2019.4,
+      "eventTimingOver16": 60,
+      "longTasks": 51,
+      "longTaskMs": 10093,
+      "maxLongTaskMs": 496
+    }
+  ],
+  "savesWhileTyping": {
+    "durationS": 50,
+    "saves": [
+      {
+        "at": 1798635683630,
+        "bytes": 7642987,
+        "documentLen": 3226438,
+        "yjsLen": 4416507,
+        "status": 200,
+        "ms": 543
+      },
+      {
+        "at": 1798635688993,
+        "bytes": 7643011,
+        "documentLen": 3226450,
+        "yjsLen": 4416519,
+        "status": 200,
+        "ms": 434
+      },
+      {
+        "at": 1798635696026,
+        "bytes": 7643035,
+        "documentLen": 3226457,
+        "yjsLen": 4416536,
+        "status": 200,
+        "ms": 337
+      },
+      {
+        "at": 1798635700489,
+        "bytes": 7643047,
+        "documentLen": 3226463,
+        "yjsLen": 4416542,
+        "status": 200,
+        "ms": 244
+      },
+      {
+        "at": 1798635705605,
+        "bytes": 7643061,
+        "documentLen": 3226470,
+        "yjsLen": 4416549,
+        "status": 200,
+        "ms": 564
+      },
+      {
+        "at": 1798635711353,
+        "bytes": 7643086,
+        "documentLen": 3226477,
+        "yjsLen": 4416567,
+        "status": 200,
+        "ms": 309
+      },
+      {
+        "at": 1798635717364,
+        "bytes": 7643112,
+        "documentLen": 3226490,
+        "yjsLen": 4416580,
+        "status": 429,
+        "ms": 123
+      },
+      {
+        "at": 1798635721837,
+        "bytes": 7643112,
+        "documentLen": 3226490,
+        "yjsLen": 4416580,
+        "status": 429,
+        "ms": 110
+      }
+    ],
+    "serverMs": [
+      452.4,
+      301.3,
+      189.3,
+      157.3,
+      384.4,
+      225.1,
+      26.3,
+      17.4
+    ]
+  }
+}

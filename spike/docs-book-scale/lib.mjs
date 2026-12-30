@@ -47,11 +47,11 @@ export async function dav(method, apiPath, body, type, user = "admin") {
   return res;
 }
 
-export async function jmap(access, calls) {
+export async function jmap(access, calls, using = ["urn:ietf:params:jmap:core", "urn:ietf:params:jmap:filenode"]) {
   const res = await fetch(`${API}/api/v1/jmap`, {
     method: "POST",
     headers: { Authorization: `Bearer ${access}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ using: ["urn:ietf:params:jmap:core", "urn:ietf:params:jmap:filenode"], methodCalls: calls }),
+    body: JSON.stringify({ using, methodCalls: calls }),
   });
   return (await res.json()).methodResponses;
 }
@@ -68,7 +68,7 @@ export async function newUserContext(browser, user, { renders = false, viewport 
   // storage policy a person can set in settings), so one book's numbers are not mixed with the
   // client reading the other books in the same folder. Default: on, as shipped.
   const bodySync = process.env.SPIKE_BODY_SYNC !== "0";
-  await context.addInitScript(({ a, r, sync }) => {
+  await context.addInitScript(({ a, r, sync, paper }) => {
     localStorage.setItem("wgw.api.access_token", a);
     localStorage.setItem("wgw.api.session_kind", "member");
     if (!sync && !localStorage.getItem("wgw.device.storagePolicy")) {
@@ -76,7 +76,9 @@ export async function newUserContext(browser, user, { renders = false, viewport 
       localStorage.setItem("wgw.device.storagePolicy", JSON.stringify({ version: 1, profile: null, modes: {}, budgets: { drive: off, docs: off } }));
     }
     if (r) window.__SPIKE_RENDERS = true;
-  }, { a: access, r: renders, sync: bodySync });
+    // SPIKE_PAPER=a4|none: the device's default page setup (paper "None" = one long sheet, no pages).
+    if (paper) localStorage.setItem("wgw.ui.docs.pageSetup", JSON.stringify({ format: paper, orientation: "portrait" }));
+  }, { a: access, r: renders, sync: bodySync, paper: process.env.SPIKE_PAPER ?? null });
   await context.addInitScript(PROBE);
   return context;
 }
@@ -114,7 +116,13 @@ export async function copyBook(pages, tag) {
   const src = bookPath(pages);
   const dst = `${BOOK_DIR}/run-${tag}-${pages}.md`;
   const get = async (fmt) => {
-    const res = await fetch(`${API}/api/v1/files/collaboration?path=${encodeURIComponent(src)}${fmt}`, { headers: { Authorization: `Bearer ${access}` } });
+    let res;
+    // The API rate-limits large reads (429): wait as told and try again.
+    for (let i = 0; i < 10; i++) {
+      res = await fetch(`${API}/api/v1/files/collaboration?path=${encodeURIComponent(src)}${fmt}`, { headers: { Authorization: `Bearer ${access}` } });
+      if (res.status !== 429) break;
+      await sleep(1000 * Math.min(120, Number(res.headers.get("retry-after")) || 30));
+    }
     if (!res.ok) throw new Error(`read ${src}${fmt}: ${res.status}`);
     return new Uint8Array(await res.arrayBuffer());
   };
@@ -130,19 +138,26 @@ export async function copyBook(pages, tag) {
     body: Buffer.concat([len, header, Buffer.from(md), Buffer.from(yjs)]),
   });
   if (!res.ok) throw new Error(`copy ${dst}: ${res.status} ${(await res.text()).slice(0, 300)}`);
-  // The comment threads (threads API), same ids as the marks in the copied text.
-  const list = await fetch(`${API}/api/v1/files/threads?path=${encodeURIComponent(src)}`, { headers: { Authorization: `Bearer ${access}` } }).then((r) => r.json());
+  // The comment threads (JMAP ThreadEntry since #3224; before that REST files/threads), same anchors
+  // as the marks in the copied text. Thread ids are global: the copy's threads get new ids, and the
+  // editor re-anchors them on open.
+  const THREADS = ["urn:ietf:params:jmap:core", "urn:wgw:jmap:threads"];
+  const [[, q], [, g]] = await jmap(access, [
+    ["ThreadEntry/query", { accountId: "admin", filter: { subjectType: "file", subjectId: src } }, "q"],
+    ["ThreadEntry/get", { accountId: "admin", "#ids": { resultOf: "q", name: "ThreadEntry/query", path: "/ids" } }, "g"],
+  ], THREADS);
+  if (!q?.ids) throw new Error(`threads of ${src}: ${JSON.stringify(q).slice(0, 200)}`);
   const B32 = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
   const ulid = () => "01JC" + Array.from({ length: 22 }, () => B32[Math.floor(Math.random() * 32)]).join("");
-  for (const t of list.threads ?? list.list ?? list ?? []) {
-    if (t.kind !== "comment" || t.archived) continue;
-    // Thread ids are global: the copy's threads get new ids, and the editor re-anchors them on open.
-    const r = await fetch(`${API}/api/v1/files/threads?path=${encodeURIComponent(dst)}`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${access}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ id: ulid(), kind: "comment", body: t.messages?.[0]?.body ?? "Check this.", anchorText: t.anchorText, anchorFrom: t.anchorFrom ?? undefined, anchorTo: t.anchorTo ?? undefined }),
-    });
-    if (!r.ok) throw new Error(`copy thread ${t.id}: ${r.status} ${(await r.text()).slice(0, 200)}`);
+  const create = {};
+  for (const t of g.list ?? []) {
+    if (t.kind !== "comment" || t.archived || t.deletedAt) continue;
+    create[ulid()] = { subjectType: "file", subjectId: dst, kind: "comment", body: t.body ?? "Check this.", anchorText: t.anchorText, anchorFrom: t.anchorFrom ?? null, anchorTo: t.anchorTo ?? null };
+  }
+  if (Object.keys(create).length) {
+    const [[name, set]] = await jmap(access, [["ThreadEntry/set", { accountId: "admin", create }, "s"]], THREADS);
+    const failed = Object.entries(set?.notCreated ?? {});
+    if (name !== "ThreadEntry/set" || failed.length) throw new Error(`copy threads: ${JSON.stringify(failed[0] ?? set).slice(0, 300)}`);
   }
   return dst;
 }
