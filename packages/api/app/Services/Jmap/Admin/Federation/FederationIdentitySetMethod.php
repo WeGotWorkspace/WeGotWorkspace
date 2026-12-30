@@ -7,9 +7,8 @@ namespace App\Services\Jmap\Admin\Federation;
 use App\Exceptions\ApiHttpException;
 use App\Models\FederatedIdentity;
 use App\Services\Federation\Host\FederatedIdentities;
-use App\Services\Jmap\Admin\AdminAccess;
-use App\Services\Jmap\Admin\AdminSetMethod;
-use App\Services\Jmap\Admin\AdminStates;
+use App\Services\Jmap\Admin\AdminDirectoryStates;
+use App\Services\Jmap\Admin\AdminJmapGate;
 
 /**
  * FederationIdentity/set (#3232): update `state` only.
@@ -20,15 +19,15 @@ use App\Services\Jmap\Admin\AdminStates;
  *
  * People come in by accepting an invitation, so there is no create; they are never destroyed.
  */
-final class FederationIdentitySetMethod extends AdminSetMethod
+final class FederationIdentitySetMethod extends FederationSetMethod
 {
     public function __construct(
         FederationIdentityType $type,
-        AdminStates $states,
-        AdminAccess $access,
+        AdminDirectoryStates $states,
+        AdminJmapGate $gate,
         private readonly FederatedIdentities $identities,
     ) {
-        parent::__construct($type, $states, $access);
+        parent::__construct($type, $states, $gate);
     }
 
     public static function name(): string

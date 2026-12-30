@@ -4,16 +4,16 @@ declare(strict_types=1);
 
 namespace App\Services\Jmap\Admin\Federation;
 
-use App\Services\Jmap\Admin\AdminAccess;
-use App\Services\Jmap\Admin\AdminQueryChangesMethod;
-use App\Services\Jmap\Admin\AdminStates;
+use App\Services\Jmap\Admin\AdminDirectoryQueryChangesMethod;
+use App\Services\Jmap\Admin\AdminDirectoryStates;
+use App\Services\Jmap\Admin\AdminJmapGate;
 
-/** FederationClient/queryChanges (#3232); see {@see AdminQueryChangesMethod}. */
-final class FederationClientQueryChangesMethod extends AdminQueryChangesMethod
+/** FederationClient/queryChanges (#3232); see {@see AdminDirectoryQueryChangesMethod}. */
+final class FederationClientQueryChangesMethod extends AdminDirectoryQueryChangesMethod
 {
-    public function __construct(FederationClientType $type, AdminStates $states, AdminAccess $access)
+    public function __construct(FederationClientType $type, AdminDirectoryStates $states, AdminJmapGate $gate)
     {
-        parent::__construct($type, $states, $access);
+        parent::__construct($type, $states, $gate);
     }
 
     public static function name(): string

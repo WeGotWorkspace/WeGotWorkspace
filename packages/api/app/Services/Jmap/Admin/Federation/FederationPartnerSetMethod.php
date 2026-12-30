@@ -8,9 +8,8 @@ use App\Exceptions\ApiHttpException;
 use App\Models\Partner;
 use App\Services\Federation\Host\FederationAdminLimits;
 use App\Services\Federation\Host\PartnerService;
-use App\Services\Jmap\Admin\AdminAccess;
-use App\Services\Jmap\Admin\AdminSetMethod;
-use App\Services\Jmap\Admin\AdminStates;
+use App\Services\Jmap\Admin\AdminDirectoryStates;
+use App\Services\Jmap\Admin\AdminJmapGate;
 
 /**
  * FederationPartner/set (#3232).
@@ -21,15 +20,15 @@ use App\Services\Jmap\Admin\AdminStates;
  *   nothing is trusted blind. `{status: "suspended"}`: suspend.
  * - destroy: remove, for good. Its people's access ends and open invitations are revoked.
  */
-final class FederationPartnerSetMethod extends AdminSetMethod
+final class FederationPartnerSetMethod extends FederationSetMethod
 {
     public function __construct(
         FederationPartnerType $type,
-        AdminStates $states,
-        AdminAccess $access,
+        AdminDirectoryStates $states,
+        AdminJmapGate $gate,
         private readonly PartnerService $partners,
     ) {
-        parent::__construct($type, $states, $access);
+        parent::__construct($type, $states, $gate);
     }
 
     public static function name(): string

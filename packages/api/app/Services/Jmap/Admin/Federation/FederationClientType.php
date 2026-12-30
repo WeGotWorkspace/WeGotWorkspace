@@ -5,14 +5,13 @@ declare(strict_types=1);
 namespace App\Services\Jmap\Admin\Federation;
 
 use App\Services\Federation\Provider\ManualClients;
-use App\Services\Jmap\Admin\AdminType;
 
 /**
  * FederationClient (#3232): relying parties the admin registered by hand, for services that are
  * not workspaces. The id is the client id. A confidential client's secret is in the answer of
  * its create only.
  */
-final class FederationClientType implements AdminType
+final class FederationClientType implements FederationType
 {
     public function __construct(private readonly ManualClients $clients) {}
 
@@ -27,6 +26,11 @@ final class FederationClientType implements AdminType
     }
 
     public function filterConditions(): array
+    {
+        return [];
+    }
+
+    public function idSetProperties(): array
     {
         return [];
     }

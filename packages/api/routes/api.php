@@ -3,10 +3,7 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\Api\V1\Admin\AppUrlController as AdminAppUrlController;
-use App\Http\Controllers\Api\V1\Admin\GroupMemberController as AdminGroupMemberController;
-use App\Http\Controllers\Api\V1\Admin\GroupsController as AdminGroupsController;
 use App\Http\Controllers\Api\V1\Admin\MailDeliveryTestController as AdminMailDeliveryTestController;
-use App\Http\Controllers\Api\V1\Admin\MfaResetsController as AdminMfaResetsController;
 use App\Http\Controllers\Api\V1\Admin\SearchJobController as AdminSearchJobController;
 use App\Http\Controllers\Api\V1\Admin\SecurityPolicyController as AdminSecurityPolicyController;
 use App\Http\Controllers\Api\V1\Admin\SettingsController as AdminSettingsController;
@@ -18,7 +15,6 @@ use App\Http\Controllers\Api\V1\Admin\UpdateJobController as AdminUpdateJobContr
 use App\Http\Controllers\Api\V1\Admin\UpdateLogController as AdminUpdateLogController;
 use App\Http\Controllers\Api\V1\Admin\UpdateProgressController as AdminUpdateProgressController;
 use App\Http\Controllers\Api\V1\Admin\UpdateStateController as AdminUpdateStateController;
-use App\Http\Controllers\Api\V1\Admin\UsersController as AdminUsersController;
 use App\Http\Controllers\Api\V1\Auth\ConsumePasswordResetController;
 use App\Http\Controllers\Api\V1\Auth\ForkController;
 use App\Http\Controllers\Api\V1\Auth\JwksController;
@@ -46,7 +42,6 @@ use App\Http\Controllers\Api\V1\Files\DriveShareSessionsController;
 use App\Http\Controllers\Api\V1\Files\FileNodeLocateController;
 use App\Http\Controllers\Api\V1\Files\FilesCollabLogController;
 use App\Http\Controllers\Api\V1\Files\FilesController;
-use App\Http\Controllers\Api\V1\Files\FileVersionsController;
 use App\Http\Controllers\Api\V1\Installer\ActionController as InstallerActionController;
 use App\Http\Controllers\Api\V1\Installer\BootstrapController as InstallerBootstrapController;
 use App\Http\Controllers\Api\V1\Jmap\JmapApiController;
@@ -70,24 +65,18 @@ use App\Http\Controllers\Api\V1\Rooms\RoomSessionController;
 use App\Http\Controllers\Api\V1\Search\UnifiedSearchController;
 use App\Http\Controllers\Api\V1\Search\UnifiedSearchDownloadController;
 use App\Http\Controllers\Api\V1\Security\CspReportController;
-use App\Http\Controllers\Api\V1\Settings\AppPasswordsController as SettingsAppPasswordsController;
-use App\Http\Controllers\Api\V1\Settings\DevicesController as SettingsDevicesController;
-use App\Http\Controllers\Api\V1\Settings\McpGrantsController as SettingsMcpGrantsController;
 use App\Http\Controllers\Api\V1\Settings\TotpController as SettingsTotpController;
 use App\Http\Controllers\Api\V1\System\CapabilitiesController;
 use App\Http\Controllers\Api\V1\System\HealthController;
 use App\Http\Controllers\Api\V1\Tasks\TaskImportController;
 use App\Http\Controllers\Api\V1\Tasks\TaskListMembersController;
 use App\Http\Controllers\Api\V1\Tasks\TaskTextController;
-use App\Http\Controllers\Api\V1\Teams\TeamMembersController;
 use App\Http\Controllers\Api\V1\Threads\ThreadsController;
 use App\Http\Middleware\CspReportBodyLimit;
-use App\Http\Middleware\VersionCheckpointBodyLimit;
 use App\Http\RateLimiting\GuestUploadRateLimiters;
 use App\Http\RateLimiting\JmapPushRateLimiters;
 use App\Http\RateLimiting\MailImageRateLimiters;
 use App\Http\RateLimiting\RtcRoomRateLimiters;
-use App\Http\RateLimiting\VersionRateLimiters;
 use App\Services\Jmap\Download\DownloadTicketService;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
@@ -299,16 +288,9 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:user'])->group(func
     // Remote images in mail, through the server's proxy and cache; only URLs signed in Email/get.
     Route::get('mail/images', [MailImageController::class, 'show'])
         ->middleware(['wgw.not-external', 'throttle:'.MailImageRateLimiters::NAME]);
-    // Member management by a team admin of the Team or an organization admin (#2278).
-    // The controller answers a Team the caller may not manage like an unknown Team.
-    Route::prefix('teams/{teamSlug}')->middleware('wgw.not-external')->where(['teamSlug' => '[a-z0-9_-]+', 'username' => '[a-z0-9_-]+'])
+    // Team rosters and member writes are JMAP since #3227 (Team/*, TeamCandidate/*).
+    Route::prefix('teams/{teamSlug}')->middleware('wgw.not-external')->where(['teamSlug' => '[a-z0-9_-]+'])
         ->group(function (): void {
-            Route::get('members', [TeamMembersController::class, 'index']);
-            Route::get('member-candidates', [TeamMembersController::class, 'candidates']);
-            Route::put('members/{username}', [TeamMembersController::class, 'store']);
-            Route::delete('members/{username}', [TeamMembersController::class, 'destroy']);
-            Route::put('admins/{username}', [TeamMembersController::class, 'appoint']);
-            Route::delete('admins/{username}', [TeamMembersController::class, 'dismiss']);
             // The Team's mail account (#401): Team admins only.
             Route::get('mail/account', [MailAccountController::class, 'show']);
             Route::put('mail/account', [MailAccountController::class, 'update']);
@@ -322,17 +304,8 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:user'])->group(func
     Route::delete('settings/totp', [SettingsTotpController::class, 'disable'])->middleware('wgw.not-external');
     Route::post('settings/totp/confirmation', [SettingsTotpController::class, 'confirm'])->middleware('wgw.not-external');
     Route::post('settings/totp/recovery-codes', [SettingsTotpController::class, 'recoveryCodes'])->middleware('wgw.not-external');
-    Route::get('settings/app-passwords', [SettingsAppPasswordsController::class, 'index'])->middleware('wgw.not-external');
-    Route::post('settings/app-passwords', [SettingsAppPasswordsController::class, 'store'])->middleware('wgw.not-external');
-    Route::post('settings/app-passwords/revocations', [SettingsAppPasswordsController::class, 'revokeAll'])->middleware('wgw.not-external');
-    Route::delete('settings/app-passwords/{appPasswordId}', [SettingsAppPasswordsController::class, 'destroy'])
-        ->whereNumber('appPasswordId')->middleware('wgw.not-external');
-    Route::get('settings/devices', [SettingsDevicesController::class, 'index'])->middleware('wgw.not-external');
-    Route::delete('settings/devices/{deviceId}', [SettingsDevicesController::class, 'destroy'])
-        ->where('deviceId', '[0-9A-Za-z]{26}')->middleware('wgw.not-external');
-    Route::get('settings/mcp-grants', [SettingsMcpGrantsController::class, 'index'])->middleware('wgw.not-external');
-    Route::delete('settings/mcp-grants/{clientId}', [SettingsMcpGrantsController::class, 'destroy'])
-        ->where('clientId', '[A-Za-z0-9-]+')->middleware('wgw.not-external');
+    // App passwords, devices and AI assistant grants are JMAP types (#3229):
+    // AppPassword, Device and McpGrant under urn:wgw:jmap:account-security.
 
     Route::middleware('wgw.calendars')->group(function (): void {
         Route::post('calendars/events/import', CalendarEventImportController::class)->middleware('wgw.not-external');
@@ -495,21 +468,7 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api'])->group(function () use ($fil
         // Incremental collab saves (#2446): appends and old-epoch archives.
         Route::post('files/collaboration/updates', [FilesCollabLogController::class, 'append']);
         Route::get('files/collaboration/archive', [FilesCollabLogController::class, 'archive']);
-        // Version history (Epic #2399). Same auth as files/collaboration so the
-        // controller can answer 404, not 401/403, to viewers and guest sessions.
-        Route::get('files/versions', [FileVersionsController::class, 'index']);
-        Route::get('files/versions/{versionId}/content', [FileVersionsController::class, 'content'])
-            ->where('versionId', '[0-9A-HJKMNP-TV-Z]{26}');
-        // `wgw-versions-write`, per principal: checkpoints have their own bucket (VersionRateLimiters).
-        Route::middleware('throttle:'.VersionRateLimiters::WRITE)->group(function (): void {
-            Route::post('files/versions', [FileVersionsController::class, 'store']);
-            Route::post('files/versions/checkpoints', [FileVersionsController::class, 'storeCheckpoints'])
-                ->middleware(VersionCheckpointBodyLimit::class);
-            Route::patch('files/versions/{versionId}', [FileVersionsController::class, 'update'])
-                ->where('versionId', '[0-9A-HJKMNP-TV-Z]{26}');
-            Route::post('files/versions/{versionId}/restore', [FileVersionsController::class, 'restore'])
-                ->where('versionId', '[0-9A-HJKMNP-TV-Z]{26}');
-        });
+        // Version history moved to JMAP (urn:wgw:jmap:versions, #3225).
     });
 });
 
@@ -518,18 +477,7 @@ Route::post('files/share-sessions', [DriveShareSessionsController::class, 'store
 Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:admin', 'wgw.not-external'])->prefix('admin')->group(function (): void {
     Route::get('state', AdminStateController::class);
     Route::get('storage', AdminStorageController::class);
-    Route::post('users', [AdminUsersController::class, 'store']);
-    Route::patch('users/{username}', [AdminUsersController::class, 'update'])
-        ->where('username', '[a-z0-9_-]+');
-    Route::delete('users/{username}', [AdminUsersController::class, 'destroy'])
-        ->where('username', '[a-z0-9_-]+');
-    Route::post('users/{username}/mfa-resets', AdminMfaResetsController::class)
-        ->where('username', '[a-z0-9_-]+');
-    Route::post('groups', [AdminGroupsController::class, 'store']);
-    Route::patch('groups/{groupSlug}', [AdminGroupsController::class, 'update'])
-        ->where('groupSlug', '[a-z0-9_-]+');
-    Route::delete('groups/{groupSlug}', [AdminGroupsController::class, 'destroy'])
-        ->where('groupSlug', '[a-z0-9_-]+');
+    // Users and Teams are AdminUser and AdminTeam on urn:wgw:jmap:admin (#3230).
     Route::put('settings/app-url', AdminAppUrlController::class);
     Route::put('settings', AdminSettingsController::class);
     Route::get('security-policy', [AdminSecurityPolicyController::class, 'show']);
@@ -550,6 +498,4 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:admin', 'wgw.not-ex
         ->where('jobId', '[a-z0-9_-]+');
     Route::get('backups/{name}', [AdminUpdateBackupController::class, 'show']);
     Route::delete('backups/{name}', [AdminUpdateBackupController::class, 'destroy']);
-    Route::put('groups/{groupSlug}/members/{username}', [AdminGroupMemberController::class, 'store']);
-    Route::delete('groups/{groupSlug}/members/{username}', [AdminGroupMemberController::class, 'destroy']);
 });

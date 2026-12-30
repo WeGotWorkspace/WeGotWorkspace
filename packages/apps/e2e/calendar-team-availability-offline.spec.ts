@@ -7,6 +7,7 @@ import {
 } from "./helpers/calendar-live";
 import { api, OWNER, TEAMMATE } from "./helpers/live-matrix";
 import { saveCalendarSetting } from "./helpers/calendar-settings-jmap";
+import { adminAddTeamMember, adminCreateTeam, adminDeleteTeam } from "./helpers/admin-jmap";
 
 /** A far-future week, so install seeds and the prefetch window stay out of it. */
 const WEEK = "2033-01-12";
@@ -89,9 +90,9 @@ test.describe("Calendar team availability offline (live app)", () => {
     const title = `e2e-busy-${Date.now()}`;
 
     // Setup: a shared Team, the teammate shares "Time only", and has one event that week.
-    await api(OWNER, "POST", "/admin/groups", TEAM);
+    await adminCreateTeam(OWNER, TEAM.slug, TEAM.displayName);
     for (const user of [OWNER, TEAMMATE]) {
-      await api(OWNER, "PUT", `/admin/groups/${TEAM.slug}/members/${user}`);
+      await adminAddTeamMember(OWNER, TEAM.slug, user);
     }
     await saveCalendarSetting("AvailabilitySettings", { enabled: true }, TEAMMATE);
     const eventId = await createTeammateEvent(title);
@@ -137,7 +138,7 @@ test.describe("Calendar team availability offline (live app)", () => {
     } finally {
       await destroyTeammateEvent(eventId);
       await saveCalendarSetting("AvailabilitySettings", { enabled: false }, TEAMMATE);
-      await api(OWNER, "DELETE", `/admin/groups/${TEAM.slug}`);
+      await adminDeleteTeam(OWNER, TEAM.slug);
     }
   });
 });

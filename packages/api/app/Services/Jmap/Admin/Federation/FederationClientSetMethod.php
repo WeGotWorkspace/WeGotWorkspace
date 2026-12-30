@@ -6,9 +6,8 @@ namespace App\Services\Jmap\Admin\Federation;
 
 use App\Exceptions\ApiHttpException;
 use App\Services\Federation\Provider\ManualClients;
-use App\Services\Jmap\Admin\AdminAccess;
-use App\Services\Jmap\Admin\AdminSetMethod;
-use App\Services\Jmap\Admin\AdminStates;
+use App\Services\Jmap\Admin\AdminDirectoryStates;
+use App\Services\Jmap\Admin\AdminJmapGate;
 use InvalidArgumentException;
 
 /**
@@ -21,15 +20,15 @@ use InvalidArgumentException;
  *
  * A client is not changed; register a new one instead.
  */
-final class FederationClientSetMethod extends AdminSetMethod
+final class FederationClientSetMethod extends FederationSetMethod
 {
     public function __construct(
         FederationClientType $type,
-        AdminStates $states,
-        AdminAccess $access,
+        AdminDirectoryStates $states,
+        AdminJmapGate $gate,
         private readonly ManualClients $clients,
     ) {
-        parent::__construct($type, $states, $access);
+        parent::__construct($type, $states, $gate);
     }
 
     public static function name(): string

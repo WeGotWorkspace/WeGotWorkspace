@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace App\Services\Jmap\Push\Sources;
 
-use App\Services\Jmap\Admin\AdminStates;
+use App\Services\Jmap\Admin\AdminDirectoryStates;
 use App\Services\Jmap\Admin\Federation\FederationInvitationType;
 
-/** FederationInvitation (#3232): see {@see AdminPushSource}. */
-final class FederationInvitationPushSource extends AdminPushSource
+/** FederationInvitation (#3232): see {@see FederationPushSource}. */
+final class FederationInvitationPushSource extends FederationPushSource
 {
-    public function __construct(FederationInvitationType $type, AdminStates $states)
+    public function __construct(FederationInvitationType $type, AdminDirectoryStates $states)
     {
         parent::__construct($type, $states);
     }

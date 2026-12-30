@@ -10,7 +10,9 @@ export const USING = {
   tasks: ["urn:ietf:params:jmap:core", "urn:ietf:params:jmap:tasks"],
   calendarInbox: ["urn:ietf:params:jmap:core", "urn:wgw:jmap:calendar-inbox"],
   calendarSettings: ["urn:ietf:params:jmap:core", "urn:wgw:jmap:calendar-settings"],
+  teams: ["urn:ietf:params:jmap:core", "urn:wgw:jmap:teams"],
   notifications: ["urn:ietf:params:jmap:core", "urn:wgw:jmap:notifications"],
+  admin: ["urn:ietf:params:jmap:core", "urn:wgw:jmap:admin"],
 };
 
 export async function jmap(client, using, calls) {

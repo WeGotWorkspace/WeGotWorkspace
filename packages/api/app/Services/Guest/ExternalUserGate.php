@@ -6,7 +6,6 @@ namespace App\Services\Guest;
 
 use App\Exceptions\ApiHttpException;
 use App\Models\User;
-use App\Services\Jmap\Admin\AdminAccess;
 use App\Services\Jmap\JmapCapabilities;
 
 /**
@@ -32,7 +31,10 @@ final class ExternalUserGate
         JmapCapabilities::SUBMISSION,
         JmapCapabilities::CONTACTS,
         JmapCapabilities::AVAILABILITY,
+        JmapCapabilities::TEAMS,
         JmapCapabilities::QUOTA,
+        // App passwords, devices and AI assistants are not for invited guests (#3229).
+        JmapCapabilities::ACCOUNT_SECURITY,
         // Subscriptions, working hours, availability, reply mailbox and the invitee directory
         // (#3228): the REST routes were `wgw.not-external`. The scheduling inbox stays.
         JmapCapabilities::CALENDAR_SETTINGS,
@@ -76,12 +78,6 @@ final class ExternalUserGate
     /** @return list<string> */
     public function excludedJmapCapabilities(string $username): array
     {
-        $excluded = $this->isExternal($username) ? self::EXCLUDED_JMAP_CAPABILITIES : [];
-        // urn:wgw:jmap:admin is in an organization admin's Session only (Epic #3216).
-        if (! app(AdminAccess::class)->isAdmin($username)) {
-            $excluded[] = JmapCapabilities::ADMIN;
-        }
-
-        return $excluded;
+        return $this->isExternal($username) ? self::EXCLUDED_JMAP_CAPABILITIES : [];
     }
 }

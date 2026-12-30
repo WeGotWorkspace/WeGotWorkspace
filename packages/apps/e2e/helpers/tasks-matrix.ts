@@ -7,6 +7,7 @@
 // a task keeps its id. So every comparison is per user: a tab against the
 // server as its own user sees it.
 import { test, type BrowserContext, type Page } from "@playwright/test";
+import { adminAddTeamMember, adminCreateTeam } from "./admin-jmap";
 import { api, OWNER, sleep, TEAMMATE, type Tab } from "./live-matrix";
 import { inboxRowsAs, markReadAs } from "./notifications-jmap";
 import {
@@ -175,12 +176,9 @@ export async function shareList(listId: string, who: string, rights: Rights | nu
 
 /** The group for the "share with a group" case, with both users (idempotent). */
 export async function ensureTasksTeam(): Promise<void> {
-  await api(OWNER, "POST", "/admin/groups", {
-    slug: TASKS_TEAM.slug,
-    displayName: TASKS_TEAM.name,
-  });
+  await adminCreateTeam(OWNER, TASKS_TEAM.slug, TASKS_TEAM.name);
   for (const user of [OWNER, TEAMMATE]) {
-    await api(OWNER, "PUT", `/admin/groups/${TASKS_TEAM.slug}/members/${user}`);
+    await adminAddTeamMember(OWNER, TASKS_TEAM.slug, user);
   }
 }
 

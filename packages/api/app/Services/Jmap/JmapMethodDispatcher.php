@@ -32,6 +32,21 @@ use App\Services\Jmap\Blobs\StorageFullException;
 use App\Services\Jmap\Methods\AddressBookChangesMethod;
 use App\Services\Jmap\Methods\AddressBookGetMethod;
 use App\Services\Jmap\Methods\AddressBookSetMethod;
+use App\Services\Jmap\Methods\AdminTeamChangesMethod;
+use App\Services\Jmap\Methods\AdminTeamGetMethod;
+use App\Services\Jmap\Methods\AdminTeamQueryChangesMethod;
+use App\Services\Jmap\Methods\AdminTeamQueryMethod;
+use App\Services\Jmap\Methods\AdminTeamSetMethod;
+use App\Services\Jmap\Methods\AdminUserChangesMethod;
+use App\Services\Jmap\Methods\AdminUserGetMethod;
+use App\Services\Jmap\Methods\AdminUserQueryChangesMethod;
+use App\Services\Jmap\Methods\AdminUserQueryMethod;
+use App\Services\Jmap\Methods\AdminUserSetMethod;
+use App\Services\Jmap\Methods\AppPasswordChangesMethod;
+use App\Services\Jmap\Methods\AppPasswordGetMethod;
+use App\Services\Jmap\Methods\AppPasswordQueryChangesMethod;
+use App\Services\Jmap\Methods\AppPasswordQueryMethod;
+use App\Services\Jmap\Methods\AppPasswordSetMethod;
 use App\Services\Jmap\Methods\AvailabilitySettingsChangesMethod;
 use App\Services\Jmap\Methods\AvailabilitySettingsGetMethod;
 use App\Services\Jmap\Methods\AvailabilitySettingsSetMethod;
@@ -78,6 +93,11 @@ use App\Services\Jmap\Methods\ContactCardQueryChangesMethod;
 use App\Services\Jmap\Methods\ContactCardQueryMethod;
 use App\Services\Jmap\Methods\ContactCardSetMethod;
 use App\Services\Jmap\Methods\CoreEchoMethod;
+use App\Services\Jmap\Methods\DeviceChangesMethod;
+use App\Services\Jmap\Methods\DeviceGetMethod;
+use App\Services\Jmap\Methods\DeviceQueryChangesMethod;
+use App\Services\Jmap\Methods\DeviceQueryMethod;
+use App\Services\Jmap\Methods\DeviceSetMethod;
 use App\Services\Jmap\Methods\EmailChangesMethod;
 use App\Services\Jmap\Methods\EmailGetMethod;
 use App\Services\Jmap\Methods\EmailQueryChangesMethod;
@@ -91,6 +111,13 @@ use App\Services\Jmap\Methods\FileNodeQueryChangesMethod;
 use App\Services\Jmap\Methods\FileNodeQueryMethod;
 use App\Services\Jmap\Methods\FileNodeSetMethod;
 use App\Services\Jmap\Methods\FileNodeTagsMethod;
+use App\Services\Jmap\Methods\FileVersionChangesMethod;
+use App\Services\Jmap\Methods\FileVersionGetMethod;
+use App\Services\Jmap\Methods\FileVersionImportCheckpointsMethod;
+use App\Services\Jmap\Methods\FileVersionQueryChangesMethod;
+use App\Services\Jmap\Methods\FileVersionQueryMethod;
+use App\Services\Jmap\Methods\FileVersionRestoreMethod;
+use App\Services\Jmap\Methods\FileVersionSetMethod;
 use App\Services\Jmap\Methods\IdentityGetMethod;
 use App\Services\Jmap\Methods\JmapCapabilityAliasesInterface;
 use App\Services\Jmap\Methods\JmapForeignAccountMethodInterface;
@@ -100,6 +127,11 @@ use App\Services\Jmap\Methods\MailAttachmentCopyToDriveMethod;
 use App\Services\Jmap\Methods\MailboxChangesMethod;
 use App\Services\Jmap\Methods\MailboxGetMethod;
 use App\Services\Jmap\Methods\MailboxSetMethod;
+use App\Services\Jmap\Methods\McpGrantChangesMethod;
+use App\Services\Jmap\Methods\McpGrantGetMethod;
+use App\Services\Jmap\Methods\McpGrantQueryChangesMethod;
+use App\Services\Jmap\Methods\McpGrantQueryMethod;
+use App\Services\Jmap\Methods\McpGrantSetMethod;
 use App\Services\Jmap\Methods\NotebookChangesMethod;
 use App\Services\Jmap\Methods\NotebookGetMethod;
 use App\Services\Jmap\Methods\NotebookSetMethod;
@@ -142,8 +174,14 @@ use App\Services\Jmap\Methods\TaskNotificationSetMethod;
 use App\Services\Jmap\Methods\TaskQueryChangesMethod;
 use App\Services\Jmap\Methods\TaskQueryMethod;
 use App\Services\Jmap\Methods\TaskSetMethod;
+use App\Services\Jmap\Methods\TeamCandidateGetMethod;
+use App\Services\Jmap\Methods\TeamCandidateQueryChangesMethod;
+use App\Services\Jmap\Methods\TeamCandidateQueryMethod;
+use App\Services\Jmap\Methods\TeamChangesMethod;
+use App\Services\Jmap\Methods\TeamGetMethod;
 use App\Services\Jmap\Methods\TeamMemberGetAvailabilityMethod;
 use App\Services\Jmap\Methods\TeamMemberGetMethod;
+use App\Services\Jmap\Methods\TeamSetMethod;
 use App\Services\Jmap\Methods\ThreadChangesMethod;
 use App\Services\Jmap\Methods\ThreadGetMethod;
 use App\Services\Jmap\Methods\UserSettingsChangesMethod;
@@ -228,6 +266,22 @@ final class JmapMethodDispatcher
         TaskNotificationSetMethod::class,
         TaskNotificationQueryMethod::class,
         TaskNotificationQueryChangesMethod::class,
+        // urn:wgw:jmap:account-security (#3229): the caller's own credentials.
+        AppPasswordGetMethod::class,
+        AppPasswordChangesMethod::class,
+        AppPasswordQueryMethod::class,
+        AppPasswordQueryChangesMethod::class,
+        AppPasswordSetMethod::class,
+        DeviceGetMethod::class,
+        DeviceChangesMethod::class,
+        DeviceQueryMethod::class,
+        DeviceQueryChangesMethod::class,
+        DeviceSetMethod::class,
+        McpGrantGetMethod::class,
+        McpGrantChangesMethod::class,
+        McpGrantQueryMethod::class,
+        McpGrantQueryChangesMethod::class,
+        McpGrantSetMethod::class,
         // urn:ietf:params:jmap:filenode (draft-ietf-jmap-filenode-14)
         FileNodeGetMethod::class,
         FileNodeChangesMethod::class,
@@ -236,6 +290,14 @@ final class JmapMethodDispatcher
         FileNodeQueryMethod::class,
         FileNodeQueryChangesMethod::class,
         FileNodeTagsMethod::class,
+        // urn:wgw:jmap:versions (vendor version history of text files, #3225)
+        FileVersionGetMethod::class,
+        FileVersionChangesMethod::class,
+        FileVersionSetMethod::class,
+        FileVersionQueryMethod::class,
+        FileVersionQueryChangesMethod::class,
+        FileVersionRestoreMethod::class,
+        FileVersionImportCheckpointsMethod::class,
         // urn:ietf:params:jmap:blob (RFC 9404, #1500)
         BlobUploadMethod::class,
         BlobGetMethod::class,
@@ -278,6 +340,13 @@ final class JmapMethodDispatcher
         // urn:wgw:jmap:availability (vendor Team availability, #1909)
         TeamMemberGetMethod::class,
         TeamMemberGetAvailabilityMethod::class,
+        // urn:wgw:jmap:teams (vendor Team rosters and member writes, #3227)
+        TeamGetMethod::class,
+        TeamChangesMethod::class,
+        TeamSetMethod::class,
+        TeamCandidateQueryMethod::class,
+        TeamCandidateQueryChangesMethod::class,
+        TeamCandidateGetMethod::class,
         // urn:wgw:jmap:mail (vendor; Mailboxes of the connected IMAP mailbox)
         MailboxGetMethod::class,
         // urn:ietf:params:jmap:mail (RFC 8621) on mail accounts (#401); Mailbox/get above serves both
@@ -311,6 +380,17 @@ final class JmapMethodDispatcher
         UserSettingsGetMethod::class,
         UserSettingsChangesMethod::class,
         UserSettingsSetMethod::class,
+        // urn:wgw:jmap:admin (#3230): only an admin's Session has it.
+        AdminUserGetMethod::class,
+        AdminUserChangesMethod::class,
+        AdminUserQueryMethod::class,
+        AdminUserQueryChangesMethod::class,
+        AdminUserSetMethod::class,
+        AdminTeamGetMethod::class,
+        AdminTeamChangesMethod::class,
+        AdminTeamQueryMethod::class,
+        AdminTeamQueryChangesMethod::class,
+        AdminTeamSetMethod::class,
         // urn:wgw:jmap:admin (organization admin only): federation (#3232)
         FederationProviderGetMethod::class,
         FederationProviderChangesMethod::class,

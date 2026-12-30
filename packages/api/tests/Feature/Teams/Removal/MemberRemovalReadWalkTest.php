@@ -91,7 +91,7 @@ final class MemberRemovalReadWalkTest extends WgwDatabaseTestCase
     public function test_deleting_the_team_leaves_nothing_reachable_to_former_members(): void
     {
         $this->addToTeam('fred');
-        $this->asUser('alice')->deleteJson('/api/v1/admin/groups/t1')->assertOk();
+        $this->deleteTeam();
 
         foreach (['bob', 'dave', 'fred'] as $user) {
             $this->assertAll(false, $this->allReads($user), 'team deleted, '.$user);

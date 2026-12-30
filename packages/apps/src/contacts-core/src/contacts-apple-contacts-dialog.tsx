@@ -185,7 +185,7 @@ function AppleContactsBody({
   onClose: () => void;
   onBusyChange: (busy: boolean) => void;
   startMasked: boolean;
-  ownIds: readonly number[];
+  ownIds: readonly string[];
 }) {
   const [masked, setMasked] = useState(startMasked);
   const [confirming, setConfirming] = useState(false);

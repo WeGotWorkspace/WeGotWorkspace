@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace App\Services\Jmap\Push\Sources;
 
-use App\Services\Jmap\Admin\AdminStates;
+use App\Services\Jmap\Admin\AdminDirectoryStates;
 use App\Services\Jmap\Admin\Federation\FederationProviderType;
 
-/** FederationProvider (#3232): see {@see AdminPushSource}. */
-final class FederationProviderPushSource extends AdminPushSource
+/** FederationProvider (#3232): see {@see FederationPushSource}. */
+final class FederationProviderPushSource extends FederationPushSource
 {
-    public function __construct(FederationProviderType $type, AdminStates $states)
+    public function __construct(FederationProviderType $type, AdminDirectoryStates $states)
     {
         parent::__construct($type, $states);
     }

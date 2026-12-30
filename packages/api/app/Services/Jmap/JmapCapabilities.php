@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace App\Services\Jmap;
 
+use App\Services\Jmap\Admin\AdminJmapGate;
 use App\Services\Jmap\Blobs\JmapBlobLimits;
 use App\Services\Projects\ProjectService;
+use App\Services\Teams\TeamMemberDirectory;
+use App\Services\Versions\VersionLimits;
 
 /**
  * JMAP capability URNs, advertised limits, and the session state constant
@@ -72,6 +75,13 @@ final class JmapCapabilities
     public const NATIVE_CLIENT = 'https://wegotworkspace.org/jmap/native-client';
 
     /**
+     * Vendor version history of text files (#3225): FileVersion get, query,
+     * changes, queryChanges, set, restore and importCheckpoints. There is no
+     * IETF type for it.
+     */
+    public const VERSIONS = 'urn:wgw:jmap:versions';
+
+    /**
      * Vendor Notes envelope over CalDAV VJOURNAL. There is no IETF Notes
      * datatype — do not advertise urn:ietf:params:jmap:notes.
      */
@@ -114,6 +124,13 @@ final class JmapCapabilities
     public const CALENDAR_SETTINGS = 'urn:wgw:jmap:calendar-settings';
 
     /**
+     * Vendor Teams (#3227): `Team` (name and members; get, changes, set) and
+     * `TeamCandidate` (the users a team admin may add; query, get). Admin-side
+     * Team management (create, rename, delete) is not part of it.
+     */
+    public const TEAMS = 'urn:wgw:jmap:teams';
+
+    /**
      * Vendor mail over the user's connected IMAP mailbox: Mailbox/get only, with
      * RFC 8621 Mailbox objects (a subset of their properties). Not
      * urn:ietf:params:jmap:mail until Email, Thread and the counts exist, so a
@@ -148,6 +165,14 @@ final class JmapCapabilities
     public const MAIL_ACCOUNT_URNS = [self::MAIL_IETF, self::SUBMISSION, self::MAIL_ACCOUNT];
 
     /**
+     * Vendor account security (#3229): the caller's own app passwords
+     * (AppPassword), signed-in native devices (Device) and AI assistant
+     * grants (McpGrant). Sign-in, token issue and the password check stay HTTP;
+     * these are the lists the security settings read and revoke from.
+     */
+    public const ACCOUNT_SECURITY = 'urn:wgw:jmap:account-security';
+
+    /**
      * Vendor suite-wide notification inbox (the bell): Notification/get,
      * changes, query, queryChanges and set (read, unread, dismiss), plus
      * Notification/localAck, which tells the push sweep a visible window
@@ -157,8 +182,9 @@ final class JmapCapabilities
     public const NOTIFICATIONS = 'urn:wgw:jmap:notifications';
 
     /**
-     * Vendor admin capability (Epic #3216): the organization admin's settings and lists. Only an
-     * admin's Session has it; for anyone else `using` refuses it (ExternalUserGate::excludedJmapCapabilities).
+     * Vendor admin capability: the organization admin's view of the site (#3230 users and
+     * Teams; #3231 settings; #3232 federation). Only an admin's Session has it
+     * ({@see AdminJmapGate}).
      */
     public const ADMIN = 'urn:wgw:jmap:admin';
 
@@ -402,6 +428,35 @@ final class JmapCapabilities
         return [
             'pushTypes' => ['CalendarSubscription', 'WorkingHours', 'AvailabilitySettings', 'CalendarReplyMailbox'],
             'singletonId' => 'singleton',
+        ];
+    }
+
+    /**
+     * urn:wgw:jmap:teams account-level capability object (#3227). `pushType`
+     * names the push type that rings when a Team the user is in changes.
+     *
+     * @return array{maxCandidatesPerQuery: int, minCandidateTextLength: int, pushType: string}
+     */
+    public static function teamsAccountCapability(): array
+    {
+        return [
+            'maxCandidatesPerQuery' => TeamMemberDirectory::CANDIDATE_LIMIT,
+            'minCandidateTextLength' => TeamMemberDirectory::CANDIDATE_MIN_QUERY,
+            'pushType' => 'Team',
+        ];
+    }
+
+    /**
+     * Account value of urn:wgw:jmap:versions: the bounds of one
+     * FileVersion/importCheckpoints call.
+     *
+     * @return array<string, int>
+     */
+    public static function versionsAccountCapability(): array
+    {
+        return [
+            'maxCheckpointsPerImport' => VersionLimits::CHECKPOINT_MAX_PER_REQUEST,
+            'maxImportBytes' => VersionLimits::CHECKPOINT_MAX_BODY_BYTES,
         ];
     }
 

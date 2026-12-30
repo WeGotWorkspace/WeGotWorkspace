@@ -7,23 +7,22 @@ namespace App\Services\Jmap\Admin\Federation;
 use App\Exceptions\ApiHttpException;
 use App\Services\Federation\Provider\OriginNormalizer;
 use App\Services\Federation\Provider\ProviderSettings;
-use App\Services\Jmap\Admin\AdminAccess;
-use App\Services\Jmap\Admin\AdminSetMethod;
-use App\Services\Jmap\Admin\AdminStates;
+use App\Services\Jmap\Admin\AdminDirectoryStates;
+use App\Services\Jmap\Admin\AdminJmapGate;
 
 /**
  * FederationProvider/set (#3232): update `enabled` and `allowedOrigins` of the one record.
  * Origins are normalized; the answer carries the stored list when it differs from the one sent.
  */
-final class FederationProviderSetMethod extends AdminSetMethod
+final class FederationProviderSetMethod extends FederationSetMethod
 {
     public function __construct(
         FederationProviderType $type,
-        AdminStates $states,
-        AdminAccess $access,
+        AdminDirectoryStates $states,
+        AdminJmapGate $gate,
         private readonly ProviderSettings $settings,
     ) {
-        parent::__construct($type, $states, $access);
+        parent::__construct($type, $states, $gate);
     }
 
     public static function name(): string

@@ -4,16 +4,15 @@ declare(strict_types=1);
 
 namespace App\Services\Jmap\Admin\Federation;
 
-use App\Services\Jmap\Admin\AdminAccess;
-use App\Services\Jmap\Admin\AdminQueryMethod;
-use App\Services\Jmap\Admin\AdminStates;
+use App\Services\Jmap\Admin\AdminDirectoryStates;
+use App\Services\Jmap\Admin\AdminJmapGate;
 
-/** FederationInvitation/query (#3232); see {@see AdminQueryMethod}. */
-final class FederationInvitationQueryMethod extends AdminQueryMethod
+/** FederationInvitation/query (#3232); see {@see FederationQueryMethod}. */
+final class FederationInvitationQueryMethod extends FederationQueryMethod
 {
-    public function __construct(FederationInvitationType $type, AdminStates $states, AdminAccess $access)
+    public function __construct(FederationInvitationType $type, AdminDirectoryStates $states, AdminJmapGate $gate)
     {
-        parent::__construct($type, $states, $access);
+        parent::__construct($type, $states, $gate);
     }
 
     public static function name(): string

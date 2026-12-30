@@ -8,6 +8,7 @@ use App\Models\CalendarInstance;
 use App\Services\Calendars\CalendarCollectionUris;
 use App\Services\Jmap\JmapCapabilities;
 use App\Services\Jmap\Push\JmapPushEventId;
+use App\Services\Jmap\Push\PushSourceRegistry;
 use App\Support\WgwSettings;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Cache;
@@ -54,12 +55,12 @@ final class JmapEventSourceTest extends WgwDatabaseTestCase
         $stream = $this->parseEventStream((string) $response->getContent());
         $this->assertSame('state', $stream['event']);
         $this->assertSame(3000, $stream['retry']);
-        $this->assertSame($this->memberPushTypes(), array_keys($this->changedStates($stream, 'bob')));
+        $this->assertSame($this->memberTypes(), array_keys($this->changedStates($stream, 'bob')));
 
         $this->assertIsString($stream['id']);
         $this->assertStringStartsWith('v1;', $stream['id']);
         $hashes = $this->eventIdHashes($stream['id']);
-        $this->assertSame($this->memberPushTypes(), array_keys($hashes));
+        $this->assertSame($this->memberTypes(), array_keys($hashes));
         foreach ($hashes as $type => $hash) {
             $this->assertMatchesRegularExpression('/^[0-9a-f]{32}$/', $hash, $type);
         }
@@ -198,7 +199,7 @@ final class JmapEventSourceTest extends WgwDatabaseTestCase
 
         $before = $this->eventIdHashes($first['id']);
         $after = $this->eventIdHashes($second['id']);
-        foreach ($this->memberPushTypes() as $type) {
+        foreach ($this->memberTypes() as $type) {
             if (in_array($type, $changedTypes, true)) {
                 $this->assertNotSame($before[$type], $after[$type], $type);
             } else {
@@ -242,7 +243,7 @@ final class JmapEventSourceTest extends WgwDatabaseTestCase
     {
         $stream = $this->readEventSource($this->userBearerToken(), '*', $id);
 
-        $this->assertSame($this->memberPushTypes(), array_keys($this->changedStates($stream, 'bob')));
+        $this->assertSame($this->memberTypes(), array_keys($this->changedStates($stream, 'bob')));
     }
 
     public function test_unknown_types_in_a_well_formed_id_are_ignored(): void
@@ -267,7 +268,7 @@ final class JmapEventSourceTest extends WgwDatabaseTestCase
         // With that id, `*` sends every type except the two already confirmed.
         $all = $this->readEventSource($token, '*', $some['id']);
         $this->assertSame(
-            array_values(array_diff($this->memberPushTypes(), ['Note', 'FileNode'])),
+            array_values(array_diff($this->memberTypes(), ['Note', 'FileNode'])),
             array_keys($this->changedStates($all, 'bob')),
         );
 
@@ -340,9 +341,10 @@ final class JmapEventSourceTest extends WgwDatabaseTestCase
 
         $this->assertNotSame([], $queries);
         $this->assertCount(1, preg_grep('/\bapp_settings\b/', $queries));
-        // The shared Team mates read, plus the one batched read of every visible colleague's Teams that
-        // the `TeamAvailability` source makes (#2520); never one per colleague.
-        $this->assertCount(2, preg_grep('/\bgroupmembers\b/', $queries));
+        // The shared Team mates read, the one batched read of every visible colleague's Teams that
+        // the `TeamAvailability` source makes (#2520), and the one batched member read of the user's
+        // Teams that the `Team` source digests (#3227); never one per colleague or per Team.
+        $this->assertCount(3, preg_grep('/\bgroupmembers\b/', $queries));
         foreach ($queries as $sql) {
             // Change logs and per-item rows: a state read must not touch them.
             $this->assertDoesNotMatchRegularExpression(
@@ -350,5 +352,22 @@ final class JmapEventSourceTest extends WgwDatabaseTestCase
                 $sql,
             );
         }
+    }
+
+    /**
+     * Every push type bob (a member) is sent: all but the admin-only types (urn:wgw:jmap:admin).
+     *
+     * @return list<string>
+     */
+    private function memberTypes(): array
+    {
+        $types = [];
+        foreach (app(PushSourceRegistry::class)->sources() as $source) {
+            if ($source->capability() !== JmapCapabilities::ADMIN) {
+                $types = [...$types, ...$source->types()];
+            }
+        }
+
+        return array_values(array_intersect(app(PushSourceRegistry::class)->types(), $types));
     }
 }

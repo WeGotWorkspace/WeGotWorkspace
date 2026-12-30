@@ -19,6 +19,8 @@ export const TASKS_CAPABILITY = "urn:ietf:params:jmap:tasks";
 export const CHAT_CAPABILITY = "urn:wgw:jmap:chat";
 /** WGW vendor capability (#1909): TeamMember/get and TeamMember/getAvailability. */
 export const AVAILABILITY_CAPABILITY = "urn:wgw:jmap:availability";
+/** WGW vendor capability (#3227): Team/get|changes|set and TeamCandidate/query|get. */
+export const TEAMS_CAPABILITY = "urn:wgw:jmap:teams";
 /**
  * WGW vendor capability: Mailbox/get over the IMAP mailbox connected in Settings, with
  * RFC 8621 Mailbox objects. Becomes `urn:ietf:params:jmap:mail` once Email exists.
@@ -26,6 +28,8 @@ export const AVAILABILITY_CAPABILITY = "urn:wgw:jmap:availability";
 export const MAIL_CAPABILITY = "urn:wgw:jmap:mail";
 /** Vendor suite-wide notification inbox (the bell). */
 export const NOTIFICATIONS_CAPABILITY = "urn:wgw:jmap:notifications";
+/** Vendor organization-admin capability: AdminUser and AdminTeam (#3230). Admins only. */
+export const ADMIN_CAPABILITY = "urn:wgw:jmap:admin";
 /** RFC 9404 Blob/upload and Blob/get. */
 export const BLOB_CAPABILITY = "urn:ietf:params:jmap:blob";
 /** WGW extension (#1500): assemble one blob from parts in bounded steps. */
@@ -43,6 +47,10 @@ export const FILENODE_SHARE_FLAGS_CAPABILITY =
   "https://wegotworkspace.org/jmap/filenode-share-flags";
 /** RFC 9425 Quota/get: one Drive quota per writable root (#1500). */
 export const QUOTA_CAPABILITY = "urn:ietf:params:jmap:quota";
+/** Vendor account security (#3229): AppPassword, Device and McpGrant of the caller. */
+export const ACCOUNT_SECURITY_CAPABILITY = "urn:wgw:jmap:account-security";
+/** WGW vendor capability (#3225): FileVersion/* — version history of text files. */
+export const VERSIONS_CAPABILITY = "urn:wgw:jmap:versions";
 /** Vendor (#3221): the caller's own `UserSettings` singleton (profile and account settings). */
 export const SETTINGS_CAPABILITY = "urn:wgw:jmap:settings";
 

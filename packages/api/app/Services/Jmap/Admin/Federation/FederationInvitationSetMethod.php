@@ -9,9 +9,8 @@ use App\Models\FederationInvite;
 use App\Services\Federation\Host\FederatedIdentities;
 use App\Services\Federation\Host\FederationInvites;
 use App\Services\Federation\Host\PartnerService;
-use App\Services\Jmap\Admin\AdminAccess;
-use App\Services\Jmap\Admin\AdminSetMethod;
-use App\Services\Jmap\Admin\AdminStates;
+use App\Services\Jmap\Admin\AdminDirectoryStates;
+use App\Services\Jmap\Admin\AdminJmapGate;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -23,19 +22,19 @@ use Illuminate\Support\Facades\DB;
  *   answer has `expiresAt`, `token` and `link`. An expired invitation can be reissued.
  * - destroy: revoke.
  */
-final class FederationInvitationSetMethod extends AdminSetMethod
+final class FederationInvitationSetMethod extends FederationSetMethod
 {
     private const MAX_TEAMS = 50;
 
     public function __construct(
         FederationInvitationType $type,
-        AdminStates $states,
-        AdminAccess $access,
+        AdminDirectoryStates $states,
+        AdminJmapGate $gate,
         private readonly PartnerService $partners,
         private readonly FederationInvites $invites,
         private readonly FederatedIdentities $identities,
     ) {
-        parent::__construct($type, $states, $access);
+        parent::__construct($type, $states, $gate);
     }
 
     public static function name(): string
