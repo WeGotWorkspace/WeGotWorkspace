@@ -157,13 +157,6 @@ abstract class WgwMcpTool extends Tool
         return McpScopes::tokenAllows($this->user(), $scope);
     }
 
-    protected function assertMarkdownPath(string $path): void
-    {
-        if (! str_ends_with(strtolower($path), '.md')) {
-            throw new \InvalidArgumentException('path must be a Markdown (.md) Docs file.');
-        }
-    }
-
     /**
      * @param  array<string, mixed>  $row
      * @param  list<string>  $keys

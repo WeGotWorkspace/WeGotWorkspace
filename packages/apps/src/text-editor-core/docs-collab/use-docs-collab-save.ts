@@ -159,7 +159,7 @@ export function useDocsCollabSave({
         landedSignature(body.textFields, { markdown, signature }, savedMarkdown, ydoc),
       );
       // Typed while this save was on its way: still dirty, saved by the next round.
-      if (baseCandidate) await baseCandidate.landed(savedMarkdown);
+      await baseCandidate.landed(savedMarkdown);
       const editedSince = body.editedSince(savedMarkdown, refs.getMarkdownRef.current);
       noteSaveLanded(refs, editedSince, markdown);
       refs.lastSuccessfulSaveSignatureRef.current = success.lastSuccessfulSaveSignature ?? null;

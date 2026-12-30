@@ -92,6 +92,7 @@ export function TaskTextSession({
   L,
   onLiveText,
   onPresence,
+  readOnly = false,
   children,
 }: {
   collab: TaskTextCollabConfig;
@@ -104,6 +105,8 @@ export function TaskTextSession({
   onLiveText?: (taskId: string, text: TextFieldsText, unsaved: boolean) => void;
   /** Who is in the room, for the detail header; null when the room is left. */
   onPresence?: (taskId: string, presence: CollabSessionPresenceSource | null) => void;
+  /** A view-only task joins the room but saves nothing. */
+  readOnly?: boolean;
   children: ReactNode;
 }) {
   const ydocRef = useRef<Y.Doc | null>(null);
@@ -128,6 +131,7 @@ export function TaskTextSession({
     urls: request.urls,
     wire: collab.wire,
     seedContent: task.description ?? "",
+    readOnly,
   });
   const ydoc = session.session?.ydoc ?? null;
   ydocRef.current = ydoc;

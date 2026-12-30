@@ -36,13 +36,11 @@ import type {
   DriveEntryType,
   DriveGetDirRequest,
   DriveListingResponse,
-  DriveSearchResponse,
   DriveMutationResponse,
   DriveMutationResult,
   DriveRenameRequest,
   DriveRootPath,
   DriveSearchRequest,
-  DriveContextDataResponse,
 } from "@wgw/openapi-types/drive-types";
 import type { components } from "@wgw/openapi-types/openapi-types";
 import type {
@@ -226,7 +224,7 @@ export type WgwDriveDirectoryEntry = Omit<DriveDirectoryEntry, "time" | "modifie
   tags?: string[];
   upload?: WgwDriveUploadPlaceholder;
 };
-/** A REST listing row (`GET /files`, `/files/children`) as the server sends it. */
+/** A REST listing row (`/files/children`, guests only) as the server sends it. */
 export type WgwDriveRestEntry = DriveDirectoryEntry;
 /** Listing rows may carry the UI-only FileNode id. The OpenAPI schema does not. */
 export type WgwDriveDirectoryData = Omit<DriveDirectoryData, "files"> & {
@@ -239,21 +237,17 @@ export type WgwDriveCreateRequest = DriveCreateRequest;
 export type WgwDriveRenameRequest = DriveRenameRequest;
 export type WgwDriveDeleteItem = DriveDeleteItem;
 export type WgwDriveDeleteItemsRequest = DriveDeleteItemsRequest;
-export type WgwDriveUserData = Omit<DriveContextDataResponse, "data">;
-export type WgwDriveUserResponse = DriveContextDataResponse;
+/** The signed-in user's Drive context: the Session's drive-context account capability (#3222). */
+export type WgwDriveUserData = {
+  username: string;
+  name: string;
+  role: "user" | "guest" | "admin";
+  roots: string[];
+};
 export type WgwDriveListingResponse = DriveListingResponse;
-export type WgwDriveSearchResponse = DriveSearchResponse;
 export type WgwDriveCwdResponse = DriveCwdResponse;
 export type WgwDriveMutationResult = DriveMutationResult;
 export type WgwDriveMutationResponse = DriveMutationResponse;
-/** `GET /files/starred`: the starred paths under `list` (#3138). */
-export type WgwDriveStarsResponse = {
-  list: string[];
-};
-export type WgwDriveStarUpdateRequest = {
-  path: string;
-  starred: boolean;
-};
 export type WgwMeetPeer = MeetPeer;
 export type WgwMeetSignalEnvelope = MeetSignalEnvelope;
 export type WgwMeetRoomStatusRequest = {

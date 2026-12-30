@@ -236,14 +236,17 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:user'])->group(func
     Route::get('files/shared-with-me', [DriveSharesController::class, 'sharedWithMe']);
 
     // FileNode id <-> current path for a readable file; Docs opens by id (#1751).
+    // Deprecated (#3222): stays until #1751 resolves path to id inside JMAP.
     Route::get('files/node', FileNodeLocateController::class);
 
     // Comment threads (Docs files and shared subjects such as tasks) are JMAP only since #3224:
     // ThreadEntry/* on POST /jmap, docs/architecture/threads.md.
 
+    // Drive context and search moved to JMAP (#3222): the drive-context account capability
+    // and FileNode/query `nameMatch`. Stars are the FileNode `isStarred` extension; the
+    // star routes stay, deprecated, for the `wegot` CLI, which sends only each method's
+    // own capability in `using` and so cannot set `isStarred` yet.
     Route::middleware($filesSession)->group(function (): void {
-        Route::get('files/context', [FilesController::class, 'context']);
-        Route::get('files', [FilesController::class, 'index']);
         Route::post('files/star', [FilesController::class, 'star']);
         Route::delete('files/star', [FilesController::class, 'unstar']);
         Route::get('files/starred', [FilesController::class, 'starred']);
@@ -480,6 +483,9 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api'])->group(function () use ($fil
     // Download tickets by path (#1622), reachable by share-link guests.
     Route::post('files/download-tickets', [DriveDownloadTicketController::class, 'store']);
     Route::middleware($filesSession)->group(function (): void {
+        // Deprecated (#3222): signed-in members read over FileNode/query and the JMAP blob
+        // download. A guest share session without an upload grant has no JMAP account yet,
+        // so these two stay for guests and the e2e seeds until it has one.
         Route::get('files/children', [FilesController::class, 'children']);
         Route::match(['GET', 'HEAD'], 'files/content', [FilesController::class, 'content']);
         Route::get('files/collaboration', [FilesController::class, 'showCollaboration']);

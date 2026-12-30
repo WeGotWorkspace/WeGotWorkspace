@@ -251,6 +251,7 @@ function DocsCollabWorkspaceInner({
     autoJoin: true,
     urls: externalWriteRequest.urls,
     wire,
+    readOnly: !permissions.editable,
   });
   const showFailedSync = useDocsCollabFailedSync(urls?.room);
   const docPath = docsThreadsPathFromRoom(urls?.room);

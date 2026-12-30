@@ -51,8 +51,6 @@ final class ExternalRouteInventoryTest extends TestCase
         'DELETE notifications/push/subscriptions' => 'push for own account',
         // Drive: what a guest opens comes from share grants (DriveShareAuthorizer); the personal
         // root and the drive roots are refused in StoragePaths / DriveShareAuthorizer.
-        'GET files' => 'grant-checked; personal root refused in StoragePaths',
-        'GET files/context' => 'grant-checked',
         'GET files/node' => 'grant-checked; Docs opens by id',
         'POST files/rooms' => 'collab room of a readable file',
         'GET files/shared-with-me' => 'the guest landing lists this',
@@ -83,9 +81,9 @@ final class ExternalRouteInventoryTest extends TestCase
         'POST files/shares/{shareId}/invites' => 'owner only',
         'POST files/shares/{shareId}/invites/{inviteId}/resend' => 'owner only',
         'DELETE files/shares/{shareId}/invites/{inviteId}' => 'owner only',
-        'POST files/star' => 'own stars on readable files',
-        'DELETE files/star' => 'own stars',
-        'GET files/starred' => 'own stars',
+        'POST files/star' => 'own stars on readable files (deprecated, #3222)',
+        'DELETE files/star' => 'own stars (deprecated, #3222)',
+        'GET files/starred' => 'own stars (deprecated, #3222)',
         'GET link-previews/images/{imageId}' => 'images inside documents the guest reads',
         'POST link-previews' => 'paste a link while editing a shared document',
         // JMAP: one route for every method. The Session and `using` leave out Mail, Contacts,

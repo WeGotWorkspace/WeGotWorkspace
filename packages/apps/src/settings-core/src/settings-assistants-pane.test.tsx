@@ -187,7 +187,7 @@ describe("SettingsAssistantsPane", () => {
     expect(revokeAll).not.toHaveBeenCalled();
   });
 
-  it("keeps a grant with only retired mail scopes revocable", () => {
+  it("keeps a grant with only mail scopes revocable", () => {
     renderAssistantsPane({
       grants: [
         grant({
