@@ -28,7 +28,7 @@
         <!-- Full suite accumulates past low CLI defaults (128M) before the late storage-heavy tests.
              Under pcov the clover run also holds coverage data for every test, and the
              oversized Yjs PATCH test (a 5M-element JSON array, ~250M on its own) then
-             crosses 512M. Writing a shard's --coverage-php file then needs one
+             crosses 512M. Writing a shard's coverage-php file then needs one
              ~800M allocation on top of that, which 2G no longer covers. -->
         <ini name="memory_limit" value="4G"/>
         <!-- Fixed key for PHPUnit/CI only (packages/api/.env is gitignored). -->
