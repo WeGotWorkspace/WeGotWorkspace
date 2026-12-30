@@ -405,6 +405,15 @@ describe("RequestGovernor aborts and waits", () => {
 });
 
 describe("RequestGovernor brake", () => {
+  it("reports the brake while it holds, so the worker's background fill waits too", async () => {
+    const { governor, advance } = harness({ status: 503 });
+    expect(governor.isBraked()).toBe(false);
+    await governor.handle(get("/rooms/a/events"), "background");
+    expect(governor.isBraked()).toBe(true);
+    advance(60_000);
+    expect(governor.isBraked()).toBe(false);
+  });
+
   it("brakes background requests after a 503 and lets writes and reads through", async () => {
     const { governor, now } = harness({ status: 503 });
     await governor.handle(get("/rooms/a/events"), "background");

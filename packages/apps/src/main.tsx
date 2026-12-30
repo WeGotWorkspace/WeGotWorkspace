@@ -6,6 +6,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { shouldRegisterServiceWorker } from "@/lib/offline/core/should-register-service-worker";
 import { rememberLaunchPath } from "@/lib/notifications/push-scope";
+import { loadedAssetUrls, startShellFillNudges } from "@/lib/offline/core/sw-shell-fill-message";
 import { wgwRestoreInstalledAppSession } from "@/lib/api/wgw/installed-app-session";
 import { syncDocumentTheme } from "@/lib/theme-preference";
 import { WeGotWorkspaceApp } from "@/wegotworkspace/src/wegotworkspace-app";
@@ -69,6 +70,11 @@ if (
         void updateSW(true);
       },
     });
+    // Shell first (#3275): once the page has settled, the worker fetches every
+    // other app's code in the background, so each app opens offline later.
+    startShellFillNudges(navigator.serviceWorker, window, () =>
+      loadedAssetUrls(performance.getEntriesByType("resource"), location.origin),
+    );
   });
 }
 
