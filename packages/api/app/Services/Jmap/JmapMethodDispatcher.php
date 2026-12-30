@@ -106,6 +106,11 @@ use App\Services\Jmap\Methods\TaskSetMethod;
 use App\Services\Jmap\Methods\TeamMemberGetAvailabilityMethod;
 use App\Services\Jmap\Methods\TeamMemberGetMethod;
 use App\Services\Jmap\Methods\ThreadChangesMethod;
+use App\Services\Jmap\Methods\ThreadEntryChangesMethod;
+use App\Services\Jmap\Methods\ThreadEntryGetMethod;
+use App\Services\Jmap\Methods\ThreadEntryQueryChangesMethod;
+use App\Services\Jmap\Methods\ThreadEntryQueryMethod;
+use App\Services\Jmap\Methods\ThreadEntrySetMethod;
 use App\Services\Jmap\Methods\ThreadGetMethod;
 use App\Services\Jmap\Methods\UserSettingsChangesMethod;
 use App\Services\Jmap\Methods\UserSettingsGetMethod;
@@ -200,6 +205,12 @@ final class JmapMethodDispatcher
         ChatMessageSetMethod::class,
         ChatMessageQueryMethod::class,
         ChatMessageQueryChangesMethod::class,
+        // urn:wgw:jmap:threads (vendor comment threads on any subject, #3224)
+        ThreadEntryGetMethod::class,
+        ThreadEntryChangesMethod::class,
+        ThreadEntrySetMethod::class,
+        ThreadEntryQueryMethod::class,
+        ThreadEntryQueryChangesMethod::class,
         // urn:wgw:jmap:projects (vendor Projects and their collaborators, #3226)
         ProjectGetMethod::class,
         ProjectChangesMethod::class,

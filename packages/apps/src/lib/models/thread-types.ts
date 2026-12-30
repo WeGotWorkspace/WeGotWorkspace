@@ -1,8 +1,32 @@
-import type { components } from "@wgw/openapi-types/openapi-types";
+import { ApiError } from "@/lib/api/api-error";
 
-/** One entry as the server returns it (#2173, `GET /threads/{type}/{id}/entries`). */
-export type ThreadEntry = components["schemas"]["ThreadEntry"];
-export type ThreadEntryMention = components["schemas"]["ThreadEntryMention"];
+/** Mentioned principal: username and display name. */
+export type ThreadEntryMention = { id: string; displayName: string };
+
+/**
+ * One entry of a shared thread (#2173): a comment, a reply or a server-written activity entry.
+ * The JMAP `ThreadEntry` (#3224) without its subject and Docs-only properties.
+ */
+export type ThreadEntry = {
+  /** ULID: the client's id, or a fresh one when that id was taken. */
+  id: string;
+  kind: "comment" | "reply" | "activity";
+  /** The root comment of a reply. */
+  parentId: string | null;
+  /** `displayName` is the current one; the username when the account is gone. */
+  author: { username: string; displayName: string };
+  /** Null for activity entries and deleted entries. */
+  body: string | null;
+  mentions: ThreadEntryMention[];
+  /** `authors`: usernames that added this emoji. */
+  reactions: { emoji: string; authors: string[] }[];
+  /** Server arrival time, UTC. */
+  createdAt: string;
+  editedAt: string | null;
+  deletedAt: string | null;
+  /** For activity entries: {field, from, to} or {field, added, removed}. Rendered by the client. */
+  activity: { [key: string]: unknown } | null;
+};
 
 export type ThreadPage = {
   list: ThreadEntry[];
@@ -11,7 +35,14 @@ export type ThreadPage = {
   canPost: boolean;
 };
 
-export type ThreadChanges = components["schemas"]["ThreadChangesResponse"];
+/** What changed in a thread since `oldState`: entry ids created or changed, and removed. */
+export type ThreadChanges = {
+  oldState: string;
+  newState: string;
+  changed: string[];
+  removed: string[];
+  hasMoreChanges: boolean;
+};
 
 export type ThreadPost = {
   /** Client ULID: retrying the same id is a no-op on the server. */
@@ -47,13 +78,10 @@ export type ThreadClient = {
   ) => Promise<ThreadChanges>;
 };
 
-export class ThreadRequestError extends Error {
-  constructor(
-    message: string,
-    readonly status: number,
-    readonly code?: string,
-  ) {
-    super(message);
+/** A failed thread request: the HTTP status and API `code` the REST thread routes answered. */
+export class ThreadRequestError extends ApiError {
+  constructor(message: string, status: number, code?: string, detail?: string) {
+    super(message, status, code, detail);
     this.name = "ThreadRequestError";
   }
 }

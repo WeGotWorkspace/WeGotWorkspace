@@ -14,6 +14,8 @@ use App\Services\Notify\NotificationInboxMarkers;
 use App\Services\Notify\NotificationReferencesRewrite;
 use Tests\Support\DocsTestFixtures;
 use Tests\Support\GuestTestFixtures;
+use Tests\Support\Threads\ThreadsJmapClient;
+use Tests\Support\Threads\ThreadsOverJmap;
 use Tests\Support\WgwDatabaseTestCase;
 
 /**
@@ -25,6 +27,7 @@ final class GuestBellTest extends WgwDatabaseTestCase
 {
     use DocsTestFixtures;
     use GuestTestFixtures;
+    use ThreadsOverJmap;
 
     private const ULID_PREFIX = '01J6Y6M0R2V9GKJ4W1T8Q3ZC';
 
@@ -48,7 +51,7 @@ final class GuestBellTest extends WgwDatabaseTestCase
     {
         $shareId = $this->shareWithAliceComment();
         $rootId = $this->ulid('BA');
-        $this->commentAs($this->issueBearerTokenFor('alice'), $rootId, 'from alice');
+        $this->commentAs('alice', $this->issueBearerTokenFor('alice'), $rootId, 'from alice');
         $this->replyAsBob($rootId, 'BB', 'first answer');
         $this->assertSame(1, $this->rowsFor('alice'));
         $marker = app(NotificationInboxMarkers::class)->markerFor('alice');
@@ -68,12 +71,12 @@ final class GuestBellTest extends WgwDatabaseTestCase
     public function test_a_removed_reader_loses_the_mention_row(): void
     {
         $shareId = $this->shareWithAliceComment();
-        $this->asBob()->postJson($this->threadUrl(null), [
+        $this->bobThreads()->createDocThread(self::PATH, [
             'id' => $this->ulid('FA'),
             'kind' => 'comment',
             'body' => 'hey @alice look',
             'anchorText' => 'Plan',
-        ])->assertCreated();
+        ])->assertSucceeded();
         $mentions = fn (): int => Notification::query()
             ->where('principal', 'alice')->where('action', 'mentioned')->count();
         $this->assertSame(1, $mentions());
@@ -91,7 +94,7 @@ final class GuestBellTest extends WgwDatabaseTestCase
     {
         $shareId = $this->shareWithAliceComment();
         $rootId = $this->ulid('CA');
-        $this->commentAs($this->issueBearerTokenFor('alice'), $rootId, 'from alice');
+        $this->commentAs('alice', $this->issueBearerTokenFor('alice'), $rootId, 'from alice');
         $this->replyAsBob($rootId, 'CB', 'answer');
         $this->assertSame(1, $this->rowsFor('alice'));
 
@@ -109,7 +112,7 @@ final class GuestBellTest extends WgwDatabaseTestCase
             'shareWith' => ['alice' => ['access' => 'comment']],
         ])->assertCreated()->json('data.id');
         $rootId = $this->ulid('GA');
-        $this->commentAs($this->issueBearerTokenFor('alice'), $rootId, 'from alice');
+        $this->commentAs('alice', $this->issueBearerTokenFor('alice'), $rootId, 'from alice');
         $this->replyAsBob($rootId, 'GB', 'answer');
         $this->assertSame(1, $this->rowsFor('alice'));
         $this->assertSame(1, Notification::query()->where('principal', 'alice')->where('action', 'shared')->count());
@@ -125,7 +128,7 @@ final class GuestBellTest extends WgwDatabaseTestCase
     {
         $shareId = $this->shareWithAliceComment();
         $rootId = $this->ulid('HA');
-        $this->commentAs($this->issueBearerTokenFor('alice'), $rootId, 'from alice');
+        $this->commentAs('alice', $this->issueBearerTokenFor('alice'), $rootId, 'from alice');
         $this->replyAsBob($rootId, 'HB', 'answer');
         // A row as it was stored before #3034: the path and the text, no node. The
         // migration of #3034 rewrites it to point at the node, which the sweep follows.
@@ -146,7 +149,7 @@ final class GuestBellTest extends WgwDatabaseTestCase
         $guest = $this->guestOnShare();
         $token = $this->guestBearerToken($guest);
         $rootId = $this->ulid('DA');
-        $this->commentAs($token, $rootId, 'from outside');
+        $this->commentAs($guest->username, $token, $rootId, 'from outside');
         $this->replyAsBob($rootId, 'DB', 'thanks');
 
         $rows = $this->withBearer($token)->getJson('/api/v1/notifications')->assertOk()->json('list');
@@ -171,7 +174,7 @@ final class GuestBellTest extends WgwDatabaseTestCase
     {
         $this->shareWithAliceComment();
         $rootId = $this->ulid('EA');
-        $this->commentAs($this->issueBearerTokenFor('alice'), $rootId, 'from alice');
+        $this->commentAs('alice', $this->issueBearerTokenFor('alice'), $rootId, 'from alice');
         $this->replyAsBob($rootId, 'EB', 'answer');
 
         $rows = $this->withBearer($this->issueBearerTokenFor('alice'))
@@ -217,22 +220,22 @@ final class GuestBellTest extends WgwDatabaseTestCase
         ])->assertCreated()->json('data.id');
     }
 
-    private function commentAs(string $token, string $rootId, string $body): void
+    private function commentAs(string $account, string $token, string $rootId, string $body): void
     {
-        $this->withBearer($token)->postJson($this->threadUrl(null), [
+        $this->threadsAs($account, $token)->createDocThread(self::PATH, [
             'id' => $rootId,
             'kind' => 'comment',
             'body' => $body,
             'anchorText' => 'Plan',
-        ])->assertCreated();
+        ])->assertSucceeded();
     }
 
     private function replyAsBob(string $rootId, string $suffix, string $body): void
     {
-        $this->asBob()->postJson($this->threadUrl($rootId.'/replies'), [
+        $this->bobThreads()->replyDocThread(self::PATH, $rootId, [
             'id' => $this->ulid($suffix),
             'body' => $body,
-        ])->assertOk();
+        ])->assertSucceeded();
     }
 
     private function rowsFor(string $principal): int
@@ -243,13 +246,6 @@ final class GuestBellTest extends WgwDatabaseTestCase
             ->count();
     }
 
-    private function threadUrl(?string $suffix): string
-    {
-        $base = '/api/v1/files/threads'.($suffix !== null && $suffix !== '' ? '/'.$suffix : '');
-
-        return $base.'?path='.urlencode(self::PATH);
-    }
-
     private function ulid(string $suffix): string
     {
         return self::ULID_PREFIX.$suffix;
@@ -258,5 +254,10 @@ final class GuestBellTest extends WgwDatabaseTestCase
     private function asBob(): static
     {
         return $this->withBearer($this->userBearerToken());
+    }
+
+    private function bobThreads(): ThreadsJmapClient
+    {
+        return $this->threadsAs('bob', $this->userBearerToken());
     }
 }

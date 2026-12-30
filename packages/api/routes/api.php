@@ -44,7 +44,6 @@ use App\Http\Controllers\Api\V1\Chat\ChatMessagesController;
 use App\Http\Controllers\Api\V1\Contacts\ContactArchiveImportController;
 use App\Http\Controllers\Api\V1\Contacts\ContactCardImportController;
 use App\Http\Controllers\Api\V1\Dav\CapabilitiesController as DavCapabilitiesController;
-use App\Http\Controllers\Api\V1\Files\DocsThreadsController;
 use App\Http\Controllers\Api\V1\Files\DriveDownloadTicketController;
 use App\Http\Controllers\Api\V1\Files\DriveSharesController;
 use App\Http\Controllers\Api\V1\Files\DriveShareSessionsController;
@@ -85,7 +84,6 @@ use App\Http\Controllers\Api\V1\Tasks\TaskImportController;
 use App\Http\Controllers\Api\V1\Tasks\TaskListMembersController;
 use App\Http\Controllers\Api\V1\Tasks\TaskTextController;
 use App\Http\Controllers\Api\V1\Teams\TeamMembersController;
-use App\Http\Controllers\Api\V1\Threads\ThreadsController;
 use App\Http\Middleware\CspReportBodyLimit;
 use App\Http\Middleware\VersionCheckpointBodyLimit;
 use App\Http\RateLimiting\GuestUploadRateLimiters;
@@ -252,30 +250,8 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:user'])->group(func
     // FileNode id <-> current path for a readable file; Docs opens by id (#1751).
     Route::get('files/node', FileNodeLocateController::class);
 
-    // Docs comment/suggestion threads (Task #749): VJOURNAL in a DAV-hidden
-    // owner pool, keyed by ?path=, ACL via DriveShareAuthorizer only.
-    Route::get('files/threads/changes', [DocsThreadsController::class, 'changes']);
-    Route::get('files/threads', [DocsThreadsController::class, 'index']);
-    Route::post('files/threads', [DocsThreadsController::class, 'store']);
-    Route::post('files/threads/{threadId}/replies', [DocsThreadsController::class, 'reply'])
-        ->where('threadId', '[^/]+');
-    Route::post('files/threads/{threadId}/reactions', [DocsThreadsController::class, 'toggleReaction'])
-        ->where('threadId', '[^/]+');
-    Route::patch('files/threads/{threadId}', [DocsThreadsController::class, 'patch'])
-        ->where('threadId', '[^/]+');
-
-    // Shared threads (#2173): any registered subject type, such as `task`.
-    // The subject type checks access; docs/architecture/threads.md.
-    Route::prefix('threads/{subjectType}/{subjectId}')
-        ->where(['subjectType' => '[^/]+', 'subjectId' => '[A-Za-z0-9_.#-]+', 'entryId' => '[^/]+'])
-        ->group(function (): void {
-            Route::get('entries', [ThreadsController::class, 'index']);
-            Route::post('entries', [ThreadsController::class, 'store']);
-            Route::patch('entries/{entryId}', [ThreadsController::class, 'update']);
-            Route::delete('entries/{entryId}', [ThreadsController::class, 'destroy']);
-            Route::post('entries/{entryId}/reactions', [ThreadsController::class, 'toggleReaction']);
-            Route::get('changes', [ThreadsController::class, 'changes']);
-        });
+    // Comment threads (Docs files and shared subjects such as tasks) are JMAP only since #3224:
+    // ThreadEntry/* on POST /jmap, docs/architecture/threads.md.
 
     Route::middleware($filesSession)->group(function (): void {
         Route::get('files/context', [FilesController::class, 'context']);

@@ -1,4 +1,4 @@
-import { USING, getTask, jmap, jmap1, setOk, tasksOnList } from "../../client/jmap.mjs";
+import { USING, getTask, jmap, jmap1, setOk, tasksOnList, threadEntries } from "../../client/jmap.mjs";
 import { roomCode } from "../../client/ids.mjs";
 import { need } from "../api/collab.mjs";
 import { HarnessDoubt } from "../doubt.mjs";
@@ -194,8 +194,8 @@ export const uiActions = {
     const { page } = b;
     const c = ctx.client(a.persona);
     const suggestions = async () => {
-      const res = await c.request("GET", `/api/v1/files/threads?path=${encodeURIComponent(doc.ids.path)}`);
-      return res.ok ? (res.json.list ?? []).filter((t) => t.kind === "suggestion" && !t.resolved && !t.archived) : null;
+      const entries = await threadEntries(c, a.persona, "file", doc.ids.path);
+      return entries ? entries.filter((t) => t.parentId === null && t.kind === "suggestion" && !t.resolved && !t.archived) : null;
     };
     const before = new Set(((await suggestions()) ?? []).map((t) => t.id));
     const readFile = () => c.request("GET", `/api/v1/files/content?path=${encodeURIComponent(doc.ids.path)}`, { headers: { accept: "*/*" } });

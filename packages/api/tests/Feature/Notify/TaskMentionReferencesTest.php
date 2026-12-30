@@ -82,7 +82,7 @@ final class TaskMentionReferencesTest extends WgwDatabaseTestCase
     public function test_an_edited_comment_and_a_renamed_task_show_as_they_are_now(): void
     {
         $entryId = $this->mention('carol, oat?');
-        $this->asUser('alice')->patchJson($this->threadUrl($this->taskId, 'entries/'.$entryId), ['body' => 'carol, soy?'])->assertOk();
+        $this->taskThread('alice')->edit($entryId, 'carol, soy?')->assertSucceeded();
         $etag = (string) $this->tasksAs('bob')->task($this->taskId)->assertSucceeded()->json('etag');
         $this->tasksAs('bob')->patch($this->taskId, ['title' => 'Soy milk'], $etag)->assertSucceeded();
 
@@ -94,7 +94,7 @@ final class TaskMentionReferencesTest extends WgwDatabaseTestCase
     public function test_a_deleted_comment_keeps_the_line_without_its_text(): void
     {
         $entryId = $this->mention('carol, oat?');
-        $this->asUser('alice')->deleteJson($this->threadUrl($this->taskId, 'entries/'.$entryId))->assertSuccessful();
+        $this->taskThread('alice')->delete($entryId)->assertSucceeded();
 
         $item = $this->inbox('carol')[0];
         $this->assertSame('Alice mentioned you on Milk', $item['title']);
@@ -155,7 +155,7 @@ final class TaskMentionReferencesTest extends WgwDatabaseTestCase
     private function mention(string $body): string
     {
         return (string) $this->comment('alice', $this->taskId, $body, ['mentions' => [['id' => 'carol']]])
-            ->assertCreated()
+            ->assertSucceeded()
             ->json('id');
     }
 
