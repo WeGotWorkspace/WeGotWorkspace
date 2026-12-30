@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Jmap\Admin;
 
+use App\Services\Jmap\Snapshots\DigestMapChanges;
 use Illuminate\Support\Facades\Cache;
 
 /**
@@ -31,7 +32,7 @@ final class AdminDirectoryStates
      */
     public function stateOf(array $records): string
     {
-        return $this->digestOfMap($this->objectDigests($records));
+        return DigestMapChanges::stateOf($this->objectDigests($records));
     }
 
     /**
@@ -62,48 +63,14 @@ final class AdminDirectoryStates
         if (! is_array($old)) {
             return null;
         }
+
         /** @var array<string, string> $old */
-        $new = $this->objectDigests($records);
-
-        $created = [];
-        $updated = [];
-        foreach ($new as $id => $digest) {
-            if (! array_key_exists($id, $old)) {
-                $created[] = (string) $id;
-            } elseif ($old[$id] !== $digest) {
-                $updated[] = (string) $id;
-            }
-        }
-        $destroyed = array_map(strval(...), array_keys(array_diff_key($old, $new)));
-
-        if ($maxChanges === null || count($created) + count($updated) + count($destroyed) <= $maxChanges) {
-            return [
-                'created' => $created,
-                'updated' => $updated,
-                'destroyed' => $destroyed,
-                'newState' => $this->store($type, $new),
-                'hasMoreChanges' => false,
-            ];
-        }
-
-        $created = array_slice($created, 0, $maxChanges);
-        $updated = array_slice($updated, 0, $maxChanges - count($created));
-        $destroyed = array_slice($destroyed, 0, $maxChanges - count($created) - count($updated));
-        $between = $old;
-        foreach ([...$created, ...$updated] as $id) {
-            $between[$id] = $new[$id];
-        }
-        foreach ($destroyed as $id) {
-            unset($between[$id]);
-        }
-
-        return [
-            'created' => $created,
-            'updated' => $updated,
-            'destroyed' => $destroyed,
-            'newState' => $this->store($type, $between),
-            'hasMoreChanges' => true,
-        ];
+        return DigestMapChanges::between(
+            $old,
+            $this->objectDigests($records),
+            $maxChanges,
+            fn (array $objects): string => $this->store($type, $objects),
+        );
     }
 
     /**
@@ -112,7 +79,7 @@ final class AdminDirectoryStates
     private function store(AdminDirectoryType $type, array $objects): string
     {
         ksort($objects, SORT_STRING);
-        $state = $this->digestOfMap($objects);
+        $state = DigestMapChanges::stateOf($objects);
         $key = $this->key($type, $state);
         // Re-put an existing state too: a state in use keeps its map.
         Cache::put($key, $objects, self::RETENTION_SECONDS);
@@ -139,11 +106,5 @@ final class AdminDirectoryStates
         ksort($objects, SORT_STRING);
 
         return $objects;
-    }
-
-    /** @param  array<string, string>  $objects */
-    private function digestOfMap(array $objects): string
-    {
-        return substr(hash('sha256', json_encode((object) $objects, JSON_THROW_ON_ERROR)), 0, 16);
     }
 }
