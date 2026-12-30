@@ -93,7 +93,7 @@ final class DocsCollabDriveTest extends WgwDatabaseTestCase
         $this->withBearer($carolToken)
             ->get('/api/v1/files/collaboration?path='.urlencode(self::GROUP_PLAN))
             ->assertNotFound()
-            ->assertJsonPath('error', 'not_found');
+            ->assertJsonPath('detail', 'not_found');
 
         $this->withBearer($carolToken)
             ->putCollaboration(
@@ -101,7 +101,7 @@ final class DocsCollabDriveTest extends WgwDatabaseTestCase
                 'blocked',
             )
             ->assertNotFound()
-            ->assertJsonPath('error', 'not_found');
+            ->assertJsonPath('detail', 'not_found');
     }
 
     public function test_admin_with_group_membership_can_collaborate_on_team_drive(): void
@@ -132,7 +132,7 @@ final class DocsCollabDriveTest extends WgwDatabaseTestCase
                 $oversized,
             )
             ->assertStatus(413)
-            ->assertJsonPath('error', 'markdown_too_large');
+            ->assertJsonPath('detail', 'markdown_too_large');
     }
 
     public function test_collaboration_save_indexes_mixed_unicode_tokens_without_duplicate_error(): void

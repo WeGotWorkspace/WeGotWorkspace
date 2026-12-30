@@ -197,12 +197,12 @@ describe("large Yjs state over a capped data channel", () => {
     const header = { type: "sync", bin: 1 };
     const payload = Uint8Array.of(1, 2, 3);
 
-    registry.rememberCaps("peer-b", ["yjs-http"]);
+    registry.rememberCaps("peer-b", ["yjs_http"]);
     registry.add("peer-b", peerEntry(pc, attached));
     registry.sendJsonTo("peer-b", header, payload);
 
     expect(channel.frames[0]).toBeInstanceOf(Uint8Array);
-    expect(registry.get("peer-b")?.caps).toEqual(["yjs-http"]);
+    expect(registry.get("peer-b")?.caps).toEqual(["yjs_http"]);
     expect(received).toEqual([{ json: JSON.stringify(header), payload }]);
   });
 

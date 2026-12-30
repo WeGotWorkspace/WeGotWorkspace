@@ -21,7 +21,6 @@ describe("noteFromVjournal", () => {
         title: "Hello",
         body: "Body",
         categories: ["ideas"],
-        status: null,
         etag: '"1"',
         updatedAt: "2026-08-10T12:00:00.000Z",
       },
@@ -40,7 +39,6 @@ describe("noteFromVjournal", () => {
         title: "Hello",
         body: "Body",
         categories: [],
-        status: null,
         etag: '"1"',
         updatedAt: "2024-01-01T00:00:00.000Z",
         contentUpdatedAt: "2026-06-01T12:00:00.000Z",
@@ -52,49 +50,18 @@ describe("noteFromVjournal", () => {
     expect(mapped.updatedAt).toBe("2024-01-01T00:00:00.000Z");
   });
 
-  it("maps STATUS CANCELLED to archived and FINAL/null to not archived", () => {
-    const cancelled = noteFromVjournal(
-      {
-        id: "n-3",
-        notebookId: "notes-general",
-        title: "Done",
-        body: "Body",
-        categories: [],
-        status: "CANCELLED",
-        etag: '"2"',
-      },
-      notebooks,
-    );
-    const restored = noteFromVjournal(
-      {
-        id: "n-4",
-        notebookId: "notes-general",
-        title: "Open",
-        body: "Body",
-        categories: [],
-        status: "FINAL",
-        etag: '"3"',
-      },
-      notebooks,
-    );
-    expect(cancelled.archived).toBe(true);
-    expect(restored.archived).toBe(false);
-  });
-
-  it("reads archived from the server and trusts it over a stale status", () => {
+  it("reads archived from the server; a row without it is not archived", () => {
     const row = {
       id: "n-5",
       notebookId: "notes-general",
       title: "Kept",
       body: "Body",
       categories: [],
-      status: null,
       etag: '"4"',
     };
     expect(noteFromVjournal({ ...row, archived: true }, notebooks).archived).toBe(true);
-    expect(
-      noteFromVjournal({ ...row, status: "CANCELLED", archived: false }, notebooks).archived,
-    ).toBe(false);
+    expect(noteFromVjournal({ ...row, archived: false }, notebooks).archived).toBe(false);
+    expect(noteFromVjournal(row, notebooks).archived).toBe(false);
   });
 
   it("lists the stored SUMMARY instead of a heading in the body", () => {
@@ -105,7 +72,6 @@ describe("noteFromVjournal", () => {
         title: "Event",
         body: "# Other\n\nNotes",
         categories: [],
-        status: null,
         etag: '"1"',
       },
       notebooks,
@@ -123,7 +89,6 @@ describe("noteFromVjournal", () => {
         title: null,
         body: "# Meeting\n\nNotes",
         categories: [],
-        status: null,
         etag: '"1"',
       },
       notebooks,

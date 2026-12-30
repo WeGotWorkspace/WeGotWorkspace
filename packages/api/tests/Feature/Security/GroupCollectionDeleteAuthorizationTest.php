@@ -284,7 +284,7 @@ final class GroupCollectionDeleteAuthorizationTest extends WgwDatabaseTestCase
         $this->asUser($username)->deleteJson($path)
             ->assertForbidden()
             ->assertJsonPath('code', 'team_admin_only')
-            ->assertJsonPath('error', self::ADMIN_ONLY);
+            ->assertJsonPath('detail', self::ADMIN_ONLY);
     }
 
     private function assertProtectedRest(string $username, string $path, string $message): void
@@ -292,7 +292,7 @@ final class GroupCollectionDeleteAuthorizationTest extends WgwDatabaseTestCase
         $this->asUser($username)->deleteJson($path)
             ->assertForbidden()
             ->assertJsonPath('code', 'forbidden')
-            ->assertJsonPath('error', $message);
+            ->assertJsonPath('detail', $message);
     }
 
     /** The REST 403 `forbidden` is the `forbidden` SetError, with the same text. */

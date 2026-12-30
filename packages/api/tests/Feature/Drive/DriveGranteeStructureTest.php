@@ -246,12 +246,12 @@ final class DriveGranteeStructureTest extends WgwDatabaseTestCase
 
         $this->download($trashedPlan, 'editor')
             ->assertNotFound()
-            ->assertJsonPath('error', 'Path not found.');
+            ->assertJsonPath('detail', 'Path not found.');
 
         $this->withBearer($guestToken)
             ->get('/api/v1/files/content?path='.urlencode($trashedPlan))
             ->assertNotFound()
-            ->assertJsonPath('error', 'Path not found.');
+            ->assertJsonPath('detail', 'Path not found.');
 
         $this->moveNode('owner', $workspaceId, $homeId)->assertOk()
             ->assertJsonPath('methodResponses.0.1.updated.'.$workspaceId, null);

@@ -63,7 +63,7 @@ final class NotesFileMigratorTest extends WgwDatabaseTestCase
         $this->assertContains('focus', $welcome['categories']);
         $this->assertTrue($welcome['starred']);
 
-        $archived = collect($this->asBob()->getJson('/api/v1/notes/items?notebookId='.$draftsId.'&status=CANCELLED')->assertOk()->json('list'));
+        $archived = collect($this->asBob()->getJson('/api/v1/notes/items?notebookId='.$draftsId.'&archived=true')->assertOk()->json('list'));
         $this->assertNotNull($archived->firstWhere('title', 'Old'));
 
         $this->assertGreaterThan(0, NoteStar::query()->where('username', 'bob')->count());

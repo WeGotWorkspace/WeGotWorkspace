@@ -1,5 +1,4 @@
-import { hasCap } from "@/lib/rtc/signal-names";
-import type { RtcPeerCapOnWire } from "@/lib/rtc/types";
+import type { RtcPeerCap } from "@/lib/rtc/types";
 
 /** How long trickle candidates wait before one ice message leaves. */
 export const ICE_BATCH_MS = 150;
@@ -23,8 +22,8 @@ export function icePayloadCandidates(payload: unknown): RTCIceCandidateInit[] {
   return isIceCandidate(payload) ? [payload] : [];
 }
 
-export function peerAcceptsIceBatch(caps: readonly RtcPeerCapOnWire[] | undefined): boolean {
-  return hasCap(caps, "ice_batch");
+export function peerAcceptsIceBatch(caps: readonly RtcPeerCap[] | undefined): boolean {
+  return caps?.includes("ice_batch") === true;
 }
 
 type Batch = {

@@ -46,7 +46,7 @@ final class LoginBehaviorTest extends WgwDatabaseTestCase
         $this->postCredentials('nobody', self::PASSWORD)
             ->assertUnauthorized()
             ->assertJson([
-                'error' => 'Invalid credentials.',
+                'detail' => 'Invalid credentials.',
                 'code' => 'unauthorized',
             ]);
     }
@@ -58,7 +58,7 @@ final class LoginBehaviorTest extends WgwDatabaseTestCase
         $this->postCredentials(self::USERNAME, self::PASSWORD)
             ->assertUnauthorized()
             ->assertJson([
-                'error' => 'Invalid credentials.',
+                'detail' => 'Invalid credentials.',
                 'code' => 'unauthorized',
             ]);
     }
@@ -72,7 +72,7 @@ final class LoginBehaviorTest extends WgwDatabaseTestCase
         $this->postCredentials(self::USERNAME, self::PASSWORD)
             ->assertStatus(429)
             ->assertJson([
-                'error' => 'Too many login attempts. Please try again later.',
+                'detail' => 'Too many login attempts. Please try again later.',
                 'code' => 'throttled',
             ]);
     }
@@ -122,7 +122,7 @@ final class LoginBehaviorTest extends WgwDatabaseTestCase
         $this->postCredentials('fresh-user', self::PASSWORD)
             ->assertStatus(429)
             ->assertJson([
-                'error' => 'Too many login attempts. Please try again later.',
+                'detail' => 'Too many login attempts. Please try again later.',
                 'code' => 'throttled',
             ]);
     }
@@ -139,7 +139,7 @@ final class LoginBehaviorTest extends WgwDatabaseTestCase
             ->postCredentials(self::USERNAME, 'wrong');
         $locked->assertStatus(429)
             ->assertJson([
-                'error' => 'Too many login attempts. Please try again later.',
+                'detail' => 'Too many login attempts. Please try again later.',
                 'code' => 'throttled',
             ]);
         $this->assertStringNotContainsString(self::USERNAME, (string) $locked->getContent());

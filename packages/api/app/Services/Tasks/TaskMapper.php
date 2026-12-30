@@ -8,7 +8,6 @@ use App\Http\Support\OptimisticConcurrency;
 use App\Models\CalendarObject;
 use App\Services\Tasks\Conversion\ConversionSupport;
 use App\Services\Tasks\Conversion\IcsJmapTaskConverter;
-use App\Services\Tasks\Conversion\IcsToJmapTaskConverter;
 use Illuminate\Support\Str;
 
 final class TaskMapper
@@ -43,7 +42,7 @@ final class TaskMapper
         '@type', 'id', 'taskListId', 'uid', 'title', 'start', 'due', 'completed',
         'showWithoutTime', 'timeZone', 'workflowStatus', 'progress', 'priority',
         'isDraft', 'sortOrder', 'categories', 'privacy', 'created', 'updated', 'etag',
-        'recurrenceRules', IcsToJmapTaskConverter::LEGACY_RECURRENCE_RULES, 'excludedRecurrenceDates', 'relatedTo',
+        'recurrenceRules', 'excludedRecurrenceDates', 'relatedTo',
     ];
 
     /**

@@ -514,7 +514,7 @@
     "description": "REST response for POST /contacts/cards/import. Per-card payload or property-cap failures appear in errors[] with code; siblings may still be in list."
   },
   "ContactCardImportFailed": {
-    "description": "Nothing was imported: the shared error body (code nothing_imported, error names the first reason) with each per-item reason under errors. A missing id or unreadable body is a plain Error with code bad_request.",
+    "description": "Nothing was imported: the shared error body (code nothing_imported, detail names the first reason) with each per-item reason under errors. A missing id or unreadable body is a plain Error with code bad_request.",
     "allOf": [
       {
         "$ref": "#/components/schemas/ProblemDetails"

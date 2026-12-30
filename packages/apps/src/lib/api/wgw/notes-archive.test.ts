@@ -38,21 +38,18 @@ const activeRow: NotesVjournalNote = {
   title: "Hello",
   body: "Body",
   categories: ["ideas"],
-  status: null,
   archived: false,
   etag: '"etag-1"',
 };
 
 const cancelledRow: NotesVjournalNote = {
   ...activeRow,
-  status: "CANCELLED",
   archived: true,
   etag: '"etag-2"',
 };
 
 const restoredRow: NotesVjournalNote = {
   ...activeRow,
-  status: "FINAL",
   archived: false,
   etag: '"etag-3"',
 };

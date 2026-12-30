@@ -313,7 +313,7 @@ final class DriveShareManagementTest extends WgwDatabaseTestCase
 
         $duplicate->assertStatus(409)
             ->assertJsonPath('code', 'share_conflict')
-            ->assertJsonPath('error', 'Guest already has access.');
+            ->assertJsonPath('detail', 'Guest already has access.');
     }
 
     public function test_renaming_folder_rewrites_share_path_prefix(): void

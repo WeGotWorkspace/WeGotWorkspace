@@ -221,9 +221,9 @@ describe("useNotesLiveInbound", () => {
     expect(mocks.options?.bodyInRoom?.("n-open")).toBe(false);
   });
 
-  it("maps a pushed note with archived and no status to archived", () => {
+  it("maps a pushed note with archived to archived", () => {
     const row = jmapNoteToVjournal({ id: "n1", notebookId: "nb", archived: true } as JmapNote);
     expect(row.archived).toBe(true);
-    expect(row.status).toBeNull();
+    expect(row).not.toHaveProperty("status");
   });
 });

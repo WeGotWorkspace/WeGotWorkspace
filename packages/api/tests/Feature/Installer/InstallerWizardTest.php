@@ -644,7 +644,7 @@ final class InstallerWizardTest extends TestCase
             $locked->assertStatus(423)
                 ->assertJsonPath('code', 'installer_locked')
                 ->assertJsonPath(
-                    'error',
+                    'detail',
                     $this->lockedWindowMessage(),
                 );
         }
@@ -653,7 +653,7 @@ final class InstallerWizardTest extends TestCase
             ->assertStatus(423)
             ->assertJsonPath('code', 'installer_locked')
             ->assertJsonPath(
-                'error',
+                'detail',
                 $this->lockedWindowMessage(),
             );
 

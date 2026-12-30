@@ -87,13 +87,12 @@ Every REST error under `/api/v1` is `application/problem+json` (RFC 9457, #3142)
 | `detail` | A sentence for a person about this occurrence. |
 | `code` | Extension: the stable machine code (`not_found`, `rate_limited`). Clients classify on the status and `code`. |
 | `errors` | Extension, optional: every field error of invalid input (a `400`, as today), `{ "field": ["message"] }`. Today only the first message is sent. |
-| `error` | Deprecated, one release: the old body's field (the same sentence as `detail`; the code on the realtime routes). |
 
 The migration happens in phases, so no client breaks:
 
 1. Done (#3142): every error body is problem details with `code`, and keeps `error` as a deprecated extension member; the realtime family has the same shape. A contract check fails a test whose `/api/v1` error is JSON on another content type.
 2. Done (#3142): the web app reads `detail` (`apiErrorText`) and classifies on the status and `code`. The realtime callers read the code first.
-3. `error` (and the realtime `message`) are dropped (#3146).
+3. Done (#3146): `error` (and the realtime `message`) are dropped.
 
 ### Preconditions
 
@@ -110,7 +109,7 @@ Every API error is an exception that implements `App\Exceptions\RendersApiError`
 The body is problem details (above), built by `ApiProblem::body`. Two families send it:
 
 - **`ApiHttpException`** (most routes). `detail` is a sentence and `code` names the case (status-derived when the thrower names none): `{ "type": "about:blank", "title": "Not Found", "status": 404, "detail": "File not found.", "code": "not_found", "error": "File not found." }`. Throw `new ApiHttpException($status, $sentence, $code)`; pass response headers such as `Retry-After` in its last argument. Laravel does not report it.
-- **`RealtimeApiException`** (realtime routes: `/meetings/rooms*`, `/rooms/{roomId}/*` on the meet, collab and principal channels, and the collaborative document endpoints). `detail` is the sentence (the code when there is none) and `code` the machine code. For one release `error` keeps the code and `message` the sentence, because older realtime clients classify on `error`. Throw `new RealtimeApiException($status, $code, $sentence)`; rewrap a signaling failure with `RealtimeApiException::fromSignaling($e)`. Laravel still reports these (logging decision in `.agents/specs/1646-error-shape/plan.md`).
+- **`RealtimeApiException`** (realtime routes: `/meetings/rooms*`, `/rooms/{roomId}/*` on the meet, collab and principal channels, and the collaborative document endpoints). `detail` is the sentence (the code when there is none) and `code` the machine code. Throw `new RealtimeApiException($status, $code, $sentence)`; rewrap a signaling failure with `RealtimeApiException::fromSignaling($e)`. Laravel still reports these (logging decision in `.agents/specs/1646-error-shape/plan.md`).
 
 The catch-all hook gives any other exception on `api/*` the same body with a status-derived `code` (`server_error` for a 500, with a generic sentence unless `APP_DEBUG`).
 

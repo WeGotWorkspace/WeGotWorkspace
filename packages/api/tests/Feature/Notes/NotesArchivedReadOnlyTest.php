@@ -50,7 +50,7 @@ final class NotesArchivedReadOnlyTest extends WgwDatabaseTestCase
         yield 'tag added' => [['categoriesAdd' => ['changed']]];
         yield 'tag removed' => [['categoriesRemove' => ['kept']]];
         yield 'yjs state' => [['yjs' => [0, 1, 2]]];
-        yield 'restore with a title' => [['status' => 'FINAL', 'title' => 'Changed']];
+        yield 'restore with a title' => [['archived' => false, 'title' => 'Changed']];
     }
 
     /**
@@ -63,7 +63,7 @@ final class NotesArchivedReadOnlyTest extends WgwDatabaseTestCase
 
         $this->patchNote($id, $etag, $patch)
             ->assertStatus(409)
-            ->assertJsonPath('error', 'note_archived')
+            ->assertJsonPath('detail', 'note_archived')
             ->assertJsonPath('code', 'note_archived');
 
         $this->readNote($id)
@@ -71,7 +71,7 @@ final class NotesArchivedReadOnlyTest extends WgwDatabaseTestCase
             ->assertJsonPath('title', 'Kept')
             ->assertJsonPath('body', 'Kept body')
             ->assertJsonPath('categories', ['kept'])
-            ->assertJsonPath('status', 'CANCELLED')
+            ->assertJsonPath('archived', true)
             ->assertJsonPath('etag', $etag);
     }
 
@@ -94,9 +94,9 @@ final class NotesArchivedReadOnlyTest extends WgwDatabaseTestCase
     {
         ['id' => $id, 'etag' => $etag] = $this->archivedNote();
 
-        $restored = $this->patchNote($id, $etag, ['status' => 'FINAL'])
+        $restored = $this->patchNote($id, $etag, ['archived' => false])
             ->assertOk()
-            ->assertJsonPath('status', 'FINAL');
+            ->assertJsonPath('archived', false);
 
         $this->patchNote($id, (string) $restored->json('etag'), ['title' => 'Changed'])
             ->assertOk()
@@ -107,9 +107,9 @@ final class NotesArchivedReadOnlyTest extends WgwDatabaseTestCase
     {
         ['id' => $id, 'etag' => $etag] = $this->archivedNote();
 
-        $this->patchNote($id, $etag, ['status' => 'CANCELLED'])
+        $this->patchNote($id, $etag, ['archived' => true])
             ->assertOk()
-            ->assertJsonPath('status', 'CANCELLED');
+            ->assertJsonPath('archived', true);
     }
 
     public function test_delete_and_star_are_accepted(): void
@@ -134,7 +134,7 @@ final class NotesArchivedReadOnlyTest extends WgwDatabaseTestCase
         $this->withBearer($this->issueBearerTokenFor('bob'))
             ->putCollaboration('/api/v1/notes/items/'.$id, 'Changed', "\x00\x01", ['If-None-Match' => '*'])
             ->assertStatus(409)
-            ->assertJsonPath('error', 'note_archived')
+            ->assertJsonPath('detail', 'note_archived')
             ->assertJsonPath('code', 'note_archived');
 
         $this->readNote($id)->assertOk()->assertJsonPath('body', 'Kept body');
@@ -199,9 +199,9 @@ final class NotesArchivedReadOnlyTest extends WgwDatabaseTestCase
     private function archivedNote(): array
     {
         ['id' => $id, 'etag' => $etag] = $this->createNote();
-        $archived = $this->patchNote($id, $etag, ['status' => 'CANCELLED'])
+        $archived = $this->patchNote($id, $etag, ['archived' => true])
             ->assertOk()
-            ->assertJsonPath('status', 'CANCELLED');
+            ->assertJsonPath('archived', true);
 
         return ['id' => $id, 'etag' => (string) $archived->json('etag')];
     }

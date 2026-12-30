@@ -74,7 +74,7 @@ final class PrincipalRoomTest extends WgwDatabaseTestCase
         $this->withBearer($this->issueBearerTokenFor('alice'))
             ->postJson('/api/v1/rooms/p_workspace/participants', ['name' => 'Alice'])
             ->assertForbidden()
-            ->assertJson(['error' => 'forbidden']);
+            ->assertJson(['code' => 'forbidden']);
         $this->assertSame(0, PrincipalPeer::query()->count());
     }
 

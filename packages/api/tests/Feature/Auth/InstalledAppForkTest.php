@@ -78,7 +78,7 @@ final class InstalledAppForkTest extends WgwDatabaseTestCase
 
         $this->fork($copy)
             ->assertUnauthorized()
-            ->assertJson(['error' => 'Invalid refresh token.', 'code' => 'unauthorized'])
+            ->assertJson(['detail' => 'Invalid refresh token.', 'code' => 'unauthorized'])
             ->assertCookieExpired(RefreshCookie::NAME);
 
         $this->assertSame(0, (int) $this->row($browserNext)->revoked);
@@ -159,7 +159,7 @@ final class InstalledAppForkTest extends WgwDatabaseTestCase
         $this->fork(bin2hex(random_bytes(32)))->assertUnauthorized();
         $this->flushCookies()->postJson('/api/v1/auth/fork')
             ->assertUnauthorized()
-            ->assertJson(['error' => 'Missing refresh token.', 'code' => 'unauthorized']);
+            ->assertJson(['detail' => 'Missing refresh token.', 'code' => 'unauthorized']);
     }
 
     public function test_a_body_supplied_token_is_ignored(): void
@@ -168,7 +168,7 @@ final class InstalledAppForkTest extends WgwDatabaseTestCase
 
         $this->flushCookies()->postJson('/api/v1/auth/fork', ['refresh_token' => $browser])
             ->assertUnauthorized()
-            ->assertJson(['error' => 'Missing refresh token.']);
+            ->assertJson(['detail' => 'Missing refresh token.']);
         $this->assertSame(0, ApiRefreshToken::query()->whereNotNull('parent_family_id')->count());
     }
 

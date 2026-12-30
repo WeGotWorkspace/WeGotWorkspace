@@ -141,7 +141,7 @@ final class DriveShareSessionTest extends WgwDatabaseTestCase
             'token' => $publicToken,
         ])->assertStatus(410)
             ->assertJsonPath('code', 'share_unavailable')
-            ->assertJsonPath('error', 'This share link is no longer available.');
+            ->assertJsonPath('detail', 'This share link is no longer available.');
     }
 
     public function test_public_token_is_hashed_and_column_dump_is_not_a_link(): void

@@ -58,8 +58,6 @@ describe("list response readers", () => {
       list: [result],
       query: "a",
       limit: 20,
-      offset: 40,
-      hasMore: true,
       nextCursor: "next-page",
       sources: ["files"],
       filters,

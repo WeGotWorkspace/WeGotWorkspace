@@ -28,7 +28,7 @@ describe("parseRtcSignalEnvelope", () => {
   });
 
   it("drops bye, chat and control types", () => {
-    for (const type of ["bye", "chat", "control", "relay-hint", "yjs"]) {
+    for (const type of ["bye", "chat", "control", "relay_hint", "yjs"]) {
       expect(parseRtcSignalEnvelope(raw({ type }))).toBeNull();
     }
   });

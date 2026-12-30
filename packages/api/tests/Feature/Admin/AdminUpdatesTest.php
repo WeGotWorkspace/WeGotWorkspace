@@ -169,7 +169,7 @@ final class AdminUpdatesTest extends WgwDatabaseTestCase
         $this->withBearer($this->adminBearerToken())
             ->postJson('/api/v1/admin/update-jobs', ['type' => 'unknown'])
             ->assertBadRequest()
-            ->assertJsonPath('error', 'Invalid update job type.');
+            ->assertJsonPath('detail', 'Invalid update job type.');
     }
 
     public function test_update_check_job_can_be_triggered(): void

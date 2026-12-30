@@ -137,7 +137,7 @@ final class ProjectCollaboratorsTest extends WgwDatabaseTestCase
             $this->addCollaborator('bob', $project['id'], $payload)
                 ->assertStatus(409)
                 ->assertJsonPath('code', 'local_user')
-                ->assertJsonPath('error', fn (string $message): bool => str_contains($message, 'Team'));
+                ->assertJsonPath('detail', fn (string $message): bool => str_contains($message, 'Team'));
         }
         $this->assertSame(0, ProjectCollaborator::query()->count());
         $this->assertSame(0, GuestIdentity::query()->count());

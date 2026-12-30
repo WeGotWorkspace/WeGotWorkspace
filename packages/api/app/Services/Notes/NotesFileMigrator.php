@@ -158,7 +158,7 @@ final class NotesFileMigrator
             'title' => $title !== '' ? $title : null,
             'body' => $body,
             'categories' => $tags,
-            'status' => $parsed['archived'] ? 'CANCELLED' : null,
+            'archived' => $parsed['archived'],
         ], allowStoredTags: true);
         $noteUid = is_string($note['id'] ?? null) ? (string) $note['id'] : $uid;
         $result['starred'] += $this->copyStars($virtualPath, $noteUid, $stars);

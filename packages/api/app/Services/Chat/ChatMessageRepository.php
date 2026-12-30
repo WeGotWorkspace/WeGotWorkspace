@@ -68,7 +68,7 @@ final class ChatMessageRepository
      * the latest window is returned. nextCursor is the message id that continues
      * the walk in the direction being paged (the oldest id of the window going
      * back, the newest going forward) and null at the end; hasMore says the same
-     * as a bool and is deprecated.
+     * as a bool (the MCP list tool reads it).
      *
      * @return array{list: list<array<string, mixed>>, hasMore: bool, nextCursor: string|null}
      */
@@ -76,7 +76,7 @@ final class ChatMessageRepository
     {
         $instance = $this->requireChannel($username, $channelId);
         if ($since !== null && $before !== null) {
-            throw new ApiHttpException(400, 'Use either since or before, not both.', 'bad_request');
+            throw new ApiHttpException(400, 'Use either since or cursor, not both.', 'bad_request');
         }
         $pageSize = min(max($limit ?? self::DEFAULT_PAGE_SIZE, 1), self::MAX_PAGE_SIZE);
 

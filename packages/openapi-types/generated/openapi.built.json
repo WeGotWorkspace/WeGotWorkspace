@@ -6475,14 +6475,6 @@
                         },
                         "description": "RRULE-only; clients expand instances per JMAP Tasks draft. RFC 8984 form, the same as calendar events: byDay as NDay objects, byMonth as strings, with byHour/byMinute/bySecond (#3145)."
                     },
-                    "recurrenceRulesLegacy": {
-                        "type": "array",
-                        "items": {
-                            "$ref": "#/components/schemas/TaskRecurrenceRule"
-                        },
-                        "deprecated": true,
-                        "description": "Old form, kept one release (#3145); use `recurrenceRules`. The same rules with byDay as iCalendar strings and byMonth as numbers. Sent whenever recurrenceRules is; ignored on writes."
-                    },
                     "excludedRecurrenceDates": {
                         "type": "array",
                         "items": {
@@ -6648,16 +6640,9 @@
                     "recurrenceRules": {
                         "type": "array",
                         "items": {
-                            "anyOf": [
-                                {
-                                    "$ref": "#/components/schemas/CalendarRecurrenceRule"
-                                },
-                                {
-                                    "$ref": "#/components/schemas/TaskRecurrenceRule"
-                                }
-                            ]
+                            "$ref": "#/components/schemas/CalendarRecurrenceRule"
                         },
-                        "description": "RFC 8984 form (CalendarRecurrenceRule). For one release the old TaskRecurrenceRule form is also accepted, per rule (#3145): iCalendar byDay strings and numeric byMonth values are read as the old form."
+                        "description": "RFC 8984 form, the same as calendar events."
                     },
                     "excludedRecurrenceDates": {
                         "type": "array",
@@ -6806,16 +6791,9 @@
                     "recurrenceRules": {
                         "type": "array",
                         "items": {
-                            "anyOf": [
-                                {
-                                    "$ref": "#/components/schemas/CalendarRecurrenceRule"
-                                },
-                                {
-                                    "$ref": "#/components/schemas/TaskRecurrenceRule"
-                                }
-                            ]
+                            "$ref": "#/components/schemas/CalendarRecurrenceRule"
                         },
-                        "description": "RFC 8984 form (CalendarRecurrenceRule). For one release the old TaskRecurrenceRule form is also accepted, per rule (#3145): iCalendar byDay strings and numeric byMonth values are read as the old form."
+                        "description": "RFC 8984 form, the same as calendar events."
                     },
                     "excludedRecurrenceDates": {
                         "type": "array",
@@ -7314,7 +7292,6 @@
                     "title",
                     "size",
                     "modifiedAt",
-                    "modifiedTime",
                     "tokenScore",
                     "metadata"
                 ],
@@ -7366,11 +7343,6 @@
                         "format": "date-time",
                         "description": "When the source last changed, UTC; null when unknown."
                     },
-                    "modifiedTime": {
-                        "type": "integer",
-                        "deprecated": true,
-                        "description": "Deprecated: read `modifiedAt`. The same time in Unix seconds, 0 when unknown; removed in #3146."
-                    },
                     "snippet": {
                         "type": [
                             "string",
@@ -7421,14 +7393,6 @@
                         ],
                         "format": "date-time"
                     },
-                    "modified_from": {
-                        "type": [
-                            "integer",
-                            "null"
-                        ],
-                        "deprecated": true,
-                        "description": "Old name, kept one release (#3139); use `modifiedFrom`."
-                    },
                     "modifiedTo": {
                         "type": [
                             "string",
@@ -7436,27 +7400,11 @@
                         ],
                         "format": "date-time"
                     },
-                    "modified_to": {
-                        "type": [
-                            "integer",
-                            "null"
-                        ],
-                        "deprecated": true,
-                        "description": "Old name, kept one release (#3139); use `modifiedTo`."
-                    },
                     "pathPrefix": {
                         "type": [
                             "string",
                             "null"
                         ]
-                    },
-                    "path_prefix": {
-                        "type": [
-                            "string",
-                            "null"
-                        ],
-                        "deprecated": true,
-                        "description": "Old name, kept one release (#3139); use `pathPrefix`."
                     }
                 },
                 "additionalProperties": false,
@@ -7469,8 +7417,6 @@
                     "list",
                     "query",
                     "limit",
-                    "offset",
-                    "hasMore",
                     "sources",
                     "filters",
                     "nextCursor"
@@ -7488,16 +7434,6 @@
                     "limit": {
                         "type": "integer"
                     },
-                    "offset": {
-                        "type": "integer",
-                        "deprecated": true,
-                        "description": "Old paging, kept one release (#3141); use `nextCursor`."
-                    },
-                    "hasMore": {
-                        "type": "boolean",
-                        "deprecated": true,
-                        "description": "Old paging, kept one release (#3141); use `nextCursor`."
-                    },
                     "sources": {
                         "type": "array",
                         "items": {
@@ -7506,50 +7442,6 @@
                     },
                     "filters": {
                         "$ref": "#/components/schemas/UnifiedSearchFilters"
-                    },
-                    "data": {
-                        "type": "object",
-                        "required": [
-                            "query",
-                            "limit",
-                            "offset",
-                            "hasMore",
-                            "sources",
-                            "filters",
-                            "results"
-                        ],
-                        "properties": {
-                            "query": {
-                                "type": "string"
-                            },
-                            "limit": {
-                                "type": "integer"
-                            },
-                            "offset": {
-                                "type": "integer"
-                            },
-                            "hasMore": {
-                                "type": "boolean"
-                            },
-                            "sources": {
-                                "type": "array",
-                                "items": {
-                                    "type": "string"
-                                }
-                            },
-                            "filters": {
-                                "$ref": "#/components/schemas/UnifiedSearchFilters"
-                            },
-                            "results": {
-                                "type": "array",
-                                "items": {
-                                    "$ref": "#/components/schemas/UnifiedSearchResult"
-                                }
-                            }
-                        },
-                        "additionalProperties": false,
-                        "deprecated": true,
-                        "description": "Deprecated: the same fields with the list as results, sent for one release (#3120). Read the top-level fields."
                     },
                     "nextCursor": {
                         "type": [
@@ -10146,7 +10038,6 @@
                     "body",
                     "categories",
                     "archived",
-                    "status",
                     "etag"
                 ],
                 "additionalProperties": false,
@@ -10176,19 +10067,6 @@
                     "archived": {
                         "type": "boolean",
                         "description": "An archived note is read-only until it is restored."
-                    },
-                    "status": {
-                        "type": [
-                            "string",
-                            "null"
-                        ],
-                        "enum": [
-                            "FINAL",
-                            "CANCELLED",
-                            null
-                        ],
-                        "deprecated": true,
-                        "description": "Deprecated: read `archived`. The stored VJOURNAL STATUS; removed in #3146."
                     },
                     "etag": {
                         "type": "string"
@@ -10249,20 +10127,7 @@
                     },
                     "archived": {
                         "type": "boolean",
-                        "description": "True archives the note, false restores it. Wins over `status` when both are sent."
-                    },
-                    "status": {
-                        "type": [
-                            "string",
-                            "null"
-                        ],
-                        "enum": [
-                            "FINAL",
-                            "CANCELLED",
-                            null
-                        ],
-                        "deprecated": true,
-                        "description": "Deprecated: send `archived`. CANCELLED archives, FINAL restores; removed in #3146."
+                        "description": "True archives the note, false restores it."
                     },
                     "uid": {
                         "type": "string",
@@ -10311,20 +10176,7 @@
                     },
                     "archived": {
                         "type": "boolean",
-                        "description": "True archives the note, false restores it. Wins over `status` when both are sent."
-                    },
-                    "status": {
-                        "type": [
-                            "string",
-                            "null"
-                        ],
-                        "enum": [
-                            "FINAL",
-                            "CANCELLED",
-                            null
-                        ],
-                        "deprecated": true,
-                        "description": "Deprecated: send `archived`. CANCELLED archives, FINAL restores; removed in #3146."
+                        "description": "True archives the note, false restores it."
                     },
                     "yjs": {
                         "type": "array",
@@ -10988,11 +10840,6 @@
                             "$ref": "#/components/schemas/ChatMessage"
                         }
                     },
-                    "hasMore": {
-                        "type": "boolean",
-                        "deprecated": true,
-                        "description": "Old paging, kept one release (#3141); use `nextCursor`."
-                    },
                     "nextCursor": {
                         "type": [
                             "string",
@@ -11469,53 +11316,25 @@
                 }
             },
             "RtcNetClass": {
-                "anyOf": [
-                    {
-                        "type": "string",
-                        "enum": [
-                            "open",
-                            "symmetric",
-                            "udp_blocked",
-                            "unknown"
-                        ]
-                    },
-                    {
-                        "type": "string",
-                        "enum": [
-                            "udp-blocked"
-                        ],
-                        "deprecated": true,
-                        "description": "Name from before #3144. Accepted, and what rosters show, until the removal release."
-                    }
+                "type": "string",
+                "enum": [
+                    "open",
+                    "symmetric",
+                    "udp_blocked",
+                    "unknown"
                 ],
                 "description": "Network class the peer measured for itself before joining."
             },
             "RtcPeerCapability": {
-                "anyOf": [
-                    {
-                        "type": "string",
-                        "enum": [
-                            "bin",
-                            "ice_batch",
-                            "ticket",
-                            "meet_dc",
-                            "yjs_http",
-                            "relay_jit",
-                            "since_ack"
-                        ]
-                    },
-                    {
-                        "type": "string",
-                        "enum": [
-                            "ice-batch",
-                            "meet-dc",
-                            "yjs-http",
-                            "relay-jit",
-                            "since-ack"
-                        ],
-                        "deprecated": true,
-                        "description": "Names from before #3144. Accepted, and listed on rosters next to the new name, until the removal release."
-                    }
+                "type": "string",
+                "enum": [
+                    "bin",
+                    "ice_batch",
+                    "ticket",
+                    "meet_dc",
+                    "yjs_http",
+                    "relay_jit",
+                    "since_ack"
                 ],
                 "description": "Wire capability a peer advertises at join. Stored on the peer row and mirrored on rosters."
             },
@@ -11817,29 +11636,16 @@
                         "type": "string"
                     },
                     "type": {
-                        "anyOf": [
-                            {
-                                "type": "string",
-                                "enum": [
-                                    "offer",
-                                    "answer",
-                                    "ice",
-                                    "bye",
-                                    "chat",
-                                    "yjs",
-                                    "yjs_sv",
-                                    "relay_hint"
-                                ]
-                            },
-                            {
-                                "type": "string",
-                                "enum": [
-                                    "yjs-sv",
-                                    "relay-hint"
-                                ],
-                                "deprecated": true,
-                                "description": "Names from before #3144. Mailboxes still deliver these until the removal release."
-                            }
+                        "type": "string",
+                        "enum": [
+                            "offer",
+                            "answer",
+                            "ice",
+                            "bye",
+                            "chat",
+                            "yjs",
+                            "yjs_sv",
+                            "relay_hint"
                         ],
                         "description": "`relay_hint` is server-inserted only: a client that sends it is answered with `bad_type`."
                     },
@@ -11900,26 +11706,14 @@
                         "type": "string"
                     },
                     "type": {
-                        "anyOf": [
-                            {
-                                "type": "string",
-                                "enum": [
-                                    "offer",
-                                    "answer",
-                                    "ice",
-                                    "bye",
-                                    "yjs",
-                                    "yjs_sv"
-                                ]
-                            },
-                            {
-                                "type": "string",
-                                "enum": [
-                                    "yjs-sv"
-                                ],
-                                "deprecated": true,
-                                "description": "Name from before #3144. Accepted until the removal release."
-                            }
+                        "type": "string",
+                        "enum": [
+                            "offer",
+                            "answer",
+                            "ice",
+                            "bye",
+                            "yjs",
+                            "yjs_sv"
                         ]
                     },
                     "payload": {}
@@ -16279,16 +16073,6 @@
                     "code": {
                         "type": "string",
                         "description": "Stable machine code (not_found, rate_limited). Clients classify on the HTTP status and this field."
-                    },
-                    "error": {
-                        "type": "string",
-                        "deprecated": true,
-                        "description": "Old error body, kept one release (#3142): the same sentence as `detail`; on the realtime routes the machine code. Read `detail` and `code`."
-                    },
-                    "message": {
-                        "type": "string",
-                        "deprecated": true,
-                        "description": "Old realtime error body, kept one release (#3142): the sentence now in `detail`."
                     }
                 }
             },
@@ -16707,7 +16491,7 @@
                 }
             },
             "CalendarEventImportFailed": {
-                "description": "Nothing was imported: the shared error body (code nothing_imported, error names the first reason) with each per-item reason under errors. A missing id or unreadable body is a plain Error with code bad_request.",
+                "description": "Nothing was imported: the shared error body (code nothing_imported, detail names the first reason) with each per-item reason under errors. A missing id or unreadable body is a plain Error with code bad_request.",
                 "allOf": [
                     {
                         "$ref": "#/components/schemas/ProblemDetails"
@@ -16744,7 +16528,7 @@
                 ]
             },
             "ContactCardImportFailed": {
-                "description": "Nothing was imported: the shared error body (code nothing_imported, error names the first reason) with each per-item reason under errors. A missing id or unreadable body is a plain Error with code bad_request.",
+                "description": "Nothing was imported: the shared error body (code nothing_imported, detail names the first reason) with each per-item reason under errors. A missing id or unreadable body is a plain Error with code bad_request.",
                 "allOf": [
                     {
                         "$ref": "#/components/schemas/ProblemDetails"
@@ -16849,7 +16633,7 @@
                 "description": "Deprecated (#3145): the pre-RFC-8984 form tasks used before, with byDay as iCalendar weekday strings (\"MO\", \"1MO\", \"-1FR\") and byMonth as numbers, no byHour/byMinute/bySecond. Tasks now use CalendarRecurrenceRule, like calendar events. For one release responses also carry this form under recurrenceRulesLegacy and writes accept it; removed in #3146."
             },
             "TaskImportFailed": {
-                "description": "Nothing was imported: the shared error body (code nothing_imported, error names the first reason) with each per-item reason under errors. A missing id or unreadable body is a plain Error with code bad_request.",
+                "description": "Nothing was imported: the shared error body (code nothing_imported, detail names the first reason) with each per-item reason under errors. A missing id or unreadable body is a plain Error with code bad_request.",
                 "allOf": [
                     {
                         "$ref": "#/components/schemas/ProblemDetails"
@@ -16924,7 +16708,7 @@
                 ]
             },
             "CollabLogProblem": {
-                "description": "A refusal of the collab log routes (#2446): RFC 9457 problem details, sent as application/problem+json. `code` is the stable machine code; `error` repeats it for the shared collab client (#3085 phase 1). `epoch_changed` adds `epoch` (the document's current epoch) and `archived` (whether the client's own epoch can still be fetched from the archive route).",
+                "description": "A refusal of the collab log routes (#2446): RFC 9457 problem details, sent as application/problem+json. `code` is the stable machine code. `epoch_changed` adds `epoch` (the document's current epoch) and `archived` (whether the client's own epoch can still be fetched from the archive route).",
                 "allOf": [
                     {
                         "$ref": "#/components/schemas/ProblemDetails"
@@ -16932,18 +16716,12 @@
                     {
                         "type": "object",
                         "required": [
-                            "code",
-                            "error"
+                            "code"
                         ],
                         "properties": {
                             "code": {
                                 "type": "string",
                                 "description": "`epoch_changed`, `epochs_disabled`, `client_outdated`, `epoch_archive_gone`, `collab_update_too_large`, `collab_log_full`, `collab_base_too_large`, `markdown_too_large`, `precondition_failed`, `precondition_required`, `external_write`, `invalid_body`, `invalid_fold`, `invalid_epoch`, `not_found`, `forbidden`, `title_required`, or another code of the shared collab save."
-                            },
-                            "error": {
-                                "type": "string",
-                                "description": "Deprecated: the same value as `code`.",
-                                "deprecated": true
                             },
                             "epoch": {
                                 "type": "string",
@@ -18119,22 +17897,9 @@
                     {
                         "name": "archived",
                         "in": "query",
-                        "description": "True lists only archived notes, false only the rest. Wins over `status`.",
+                        "description": "True lists only archived notes, false only the rest.",
                         "schema": {
                             "type": "boolean"
-                        }
-                    },
-                    {
-                        "name": "status",
-                        "in": "query",
-                        "deprecated": true,
-                        "description": "Deprecated: use `archived`. `active` or `CANCELLED`; removed in #3146.",
-                        "schema": {
-                            "type": "string",
-                            "enum": [
-                                "active",
-                                "CANCELLED"
-                            ]
                         }
                     }
                 ],
@@ -20660,16 +20425,6 @@
                         }
                     },
                     {
-                        "name": "offset",
-                        "in": "query",
-                        "deprecated": true,
-                        "description": "Old paging, accepted one release (#3141); use `cursor`. Results to skip.",
-                        "schema": {
-                            "type": "integer",
-                            "minimum": 0
-                        }
-                    },
-                    {
                         "name": "sources[]",
                         "in": "query",
                         "description": "Where to look; all sources when left out.",
@@ -20732,33 +20487,6 @@
                         "schema": {
                             "type": "string",
                             "maxLength": 512
-                        }
-                    },
-                    {
-                        "name": "modified_from",
-                        "in": "query",
-                        "deprecated": true,
-                        "description": "Old name, kept one release (#3139); use `modifiedFrom`.",
-                        "schema": {
-                            "type": "string"
-                        }
-                    },
-                    {
-                        "name": "modified_to",
-                        "in": "query",
-                        "deprecated": true,
-                        "description": "Old name, kept one release (#3139); use `modifiedTo`.",
-                        "schema": {
-                            "type": "string"
-                        }
-                    },
-                    {
-                        "name": "path_prefix",
-                        "in": "query",
-                        "deprecated": true,
-                        "description": "Old name, kept one release (#3139); use `pathPrefix`.",
-                        "schema": {
-                            "type": "string"
                         }
                     }
                 ],
@@ -23673,7 +23401,7 @@
                         }
                     },
                     "409": {
-                        "description": "`external_write` — SUMMARY or DESCRIPTION changed outside the app since the state was written, and the request did not name that content in `X-Wgw-External-Write`. Nothing is written. A tag, move, or archive alone does not refuse. `note_archived` — the note is archived (STATUS:CANCELLED). Nothing is written; restore the note first. Both codes are in `error` and `code`. `epoch_changed` (with `epoch` and `archived`), `epochs_disabled` (phase setting off, or a compaction), `external_write`, or `client_outdated` for an old client on a document with a log.",
+                        "description": "`external_write` — SUMMARY or DESCRIPTION changed outside the app since the state was written, and the request did not name that content in `X-Wgw-External-Write`. Nothing is written. A tag, move, or archive alone does not refuse. `note_archived` — the note is archived (STATUS:CANCELLED). Nothing is written; restore the note first. Both codes are in `code`. `epoch_changed` (with `epoch` and `archived`), `epochs_disabled` (phase setting off, or a compaction), `external_write`, or `client_outdated` for an old client on a document with a log.",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -23798,7 +23526,7 @@
                         "$ref": "#/components/responses/JmapNotFound"
                     },
                     "409": {
-                        "description": "`alreadyExists` — a move would put the note in a notebook that already holds its UID. `note_archived` — the note is archived (STATUS:CANCELLED) and the patch carries `title`, `body`, `categories`, `categoriesAdd`, `categoriesRemove`, `notebookId`, or `yjs`. Nothing is written. A patch with only `status` (restore, or archive again) is accepted. The code is in `error` and `code`. Phase 2 (#2446): `client_outdated` for a `yjs` state on a note with a log.",
+                        "description": "`alreadyExists` — a move would put the note in a notebook that already holds its UID. `note_archived` — the note is archived (STATUS:CANCELLED) and the patch carries `title`, `body`, `categories`, `categoriesAdd`, `categoriesRemove`, `notebookId`, or `yjs`. Nothing is written. A patch with only `archived` (restore, or archive again) is accepted. The code is in `code`. Phase 2 (#2446): `client_outdated` for a `yjs` state on a note with a log.",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -24299,15 +24027,6 @@
                             "type": "string"
                         },
                         "description": "Return messages before this ULID cursor (exclusive), for history backfill. Send the `nextCursor` of the last page."
-                    },
-                    {
-                        "name": "before",
-                        "in": "query",
-                        "deprecated": true,
-                        "schema": {
-                            "type": "string"
-                        },
-                        "description": "Old name of `cursor`, kept one release (#3141)."
                     },
                     {
                         "name": "limit",

@@ -96,7 +96,7 @@ final class FilesNotFoundAnswersTest extends WgwDatabaseTestCase
         $this->withBearer($bob)->getJson('/api/v1/files/children?path=/users/bob/no-such-folder')
             ->assertNotFound()
             ->assertJsonPath('code', 'not_found')
-            ->assertJsonPath('error', 'Directory not found.');
+            ->assertJsonPath('detail', 'Directory not found.');
 
         $this->withBearer($bob)->getJson('/api/v1/files/children?path=/users/bob')
             ->assertOk()
@@ -111,7 +111,7 @@ final class FilesNotFoundAnswersTest extends WgwDatabaseTestCase
         $this->withBearer($this->userBearerToken())->get('/api/v1/files/content?path=/users/bob/missing.md')
             ->assertNotFound()
             ->assertJsonPath('code', 'not_found')
-            ->assertJsonPath('error', 'File not found.');
+            ->assertJsonPath('detail', 'File not found.');
     }
 
     public function test_starring_a_path_out_of_reach_is_not_found(): void
@@ -152,6 +152,6 @@ final class FilesNotFoundAnswersTest extends WgwDatabaseTestCase
     {
         $response->assertNotFound()
             ->assertJsonPath('code', 'not_found')
-            ->assertJsonPath('error', 'Path not found.');
+            ->assertJsonPath('detail', 'Path not found.');
     }
 }

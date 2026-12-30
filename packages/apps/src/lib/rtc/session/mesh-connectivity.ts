@@ -1,5 +1,5 @@
 import { addRelaySlot, relaySlotOf, withRelaySlotStream } from "@/lib/rtc/session/media-send-slots";
-import { canonicalNetClass, resetNetClass, type NetClass } from "@/lib/rtc/net-probe";
+import { resetNetClass, type NetClass } from "@/lib/rtc/net-probe";
 import { netClassForJoin } from "@/lib/rtc/net-probe-session";
 import { IceOutbound, peerAcceptsIceBatch } from "@/lib/rtc/session/ice-batch";
 import {
@@ -191,8 +191,7 @@ export function buildMeshConnectivity(host: MeshConnectivityHost): MeshConnectiv
   });
   const recovery = new IceRecovery({
     isInitiator: (remoteId) => host.isInitiator(remoteId),
-    remoteNet: (remoteId) =>
-      canonicalNetClass(host.roomPeers().find((peer) => peer.id === remoteId)?.net),
+    remoteNet: (remoteId) => host.roomPeers().find((peer) => peer.id === remoteId)?.net,
     localNet: () => host.localNet(),
     alreadyRequested: (remoteId) => relayBox.current?.hasRequested(remoteId) ?? false,
     markRequested: () => undefined,

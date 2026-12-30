@@ -9,10 +9,7 @@ use Sabre\VObject\Property;
 /**
  * RRULE / EXRULE ↔ JSCalendar RecurrenceRule.
  *
- * Parsing uses Sabre Recur::getParts(). $legacyWireTypes gives the pre-RFC-8984
- * shapes (byMonth Int[], byDay iCal strings, no byHour/byMinute/bySecond) that
- * tasks sent before #3145; they still send it for one release under the
- * deprecated `recurrenceRulesLegacy` (removed in #3146).
+ * Parsing uses Sabre Recur::getParts().
  */
 final class ICalendarRecurrence
 {
@@ -41,7 +38,7 @@ final class ICalendarRecurrence
     /**
      * @return array<string, mixed>
      */
-    public static function ruleFromProperty(Property $property, bool $legacyWireTypes = false): array
+    public static function ruleFromProperty(Property $property): array
     {
         $parts = $property->getParts();
         $frequency = strtoupper((string) ($parts['FREQ'] ?? ''));
@@ -66,18 +63,14 @@ final class ICalendarRecurrence
         }
         if (isset($parts['BYDAY'])) {
             $days = self::rulePartValues($parts['BYDAY']);
-            $rule['byDay'] = $legacyWireTypes
-                ? $days
-                : array_values(array_filter(
-                    array_map(self::nDayFromIcs(...), $days),
-                    static fn (?array $nDay): bool => $nDay !== null,
-                ));
+            $rule['byDay'] = array_values(array_filter(
+                array_map(self::nDayFromIcs(...), $days),
+                static fn (?array $nDay): bool => $nDay !== null,
+            ));
         }
         if (isset($parts['BYMONTH'])) {
             $months = self::rulePartValues($parts['BYMONTH']);
-            $rule['byMonth'] = $legacyWireTypes
-                ? array_map('intval', $months)
-                : array_map(self::normalizeByMonthValue(...), $months);
+            $rule['byMonth'] = array_map(self::normalizeByMonthValue(...), $months);
         }
         if (isset($parts['BYMONTHDAY'])) {
             $rule['byMonthDay'] = array_map('intval', self::rulePartValues($parts['BYMONTHDAY']));
@@ -91,42 +84,13 @@ final class ICalendarRecurrence
         if (isset($parts['BYSETPOS'])) {
             $rule['bySetPosition'] = array_map('intval', self::rulePartValues($parts['BYSETPOS']));
         }
-        if (! $legacyWireTypes) {
-            foreach (['BYHOUR' => 'byHour', 'BYMINUTE' => 'byMinute', 'BYSECOND' => 'bySecond'] as $icsPart => $jmapKey) {
-                if (isset($parts[$icsPart])) {
-                    $rule[$jmapKey] = array_map('intval', self::rulePartValues($parts[$icsPart]));
-                }
+        foreach (['BYHOUR' => 'byHour', 'BYMINUTE' => 'byMinute', 'BYSECOND' => 'bySecond'] as $icsPart => $jmapKey) {
+            if (isset($parts[$icsPart])) {
+                $rule[$jmapKey] = array_map('intval', self::rulePartValues($parts[$icsPart]));
             }
         }
         if (isset($parts['WKST'])) {
             $rule['firstDayOfWeek'] = strtolower((string) $parts['WKST']);
-        }
-
-        return $rule;
-    }
-
-    /**
-     * A rule in the RFC 8984 form, whichever form it came in (#3145): an
-     * iCalendar byDay string ("MO", "-1FR") becomes an NDay object and a byMonth
-     * number becomes a string. Values already in the RFC 8984 form, and values
-     * that are neither, are kept as they are.
-     *
-     * @param  array<string, mixed>  $rule
-     * @return array<string, mixed>
-     */
-    public static function toRfc8984Rule(array $rule): array
-    {
-        if (isset($rule['byDay']) && is_array($rule['byDay'])) {
-            $rule['byDay'] = array_map(
-                static fn (mixed $day): mixed => is_string($day) ? (self::nDayFromIcs($day) ?? $day) : $day,
-                $rule['byDay'],
-            );
-        }
-        if (isset($rule['byMonth']) && is_array($rule['byMonth'])) {
-            $rule['byMonth'] = array_map(
-                static fn (mixed $month): mixed => is_int($month) ? (string) $month : $month,
-                $rule['byMonth'],
-            );
         }
 
         return $rule;

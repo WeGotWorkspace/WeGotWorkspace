@@ -64,7 +64,7 @@ final class FilesSearchIndexTest extends WgwDatabaseTestCase
             'sources' => ['file'],
             'limit' => 20,
         ]));
-        $search->assertOk()->assertJsonPath('data.results', []);
+        $search->assertOk()->assertJsonPath('list', []);
     }
 
     public function test_group_drive_mutations_sync_search_index(): void

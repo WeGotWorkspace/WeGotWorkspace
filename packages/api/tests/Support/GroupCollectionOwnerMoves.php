@@ -57,7 +57,7 @@ trait GroupCollectionOwnerMoves
             $this->asMover('bob')->patchJson($path.'/'.$id, ['groupSlug' => $target])
                 ->assertForbidden()
                 ->assertJsonPath('code', 'team_admin_only')
-                ->assertJsonPath('error', self::MOVE_ADMIN_ONLY);
+                ->assertJsonPath('detail', self::MOVE_ADMIN_ONLY);
         }
         $this->asMover('bob')->patchJson($path.'/'.$id, ['name' => 'Crew renamed', 'groupSlug' => self::MOVE_GROUP])
             ->assertOk()
@@ -85,7 +85,7 @@ trait GroupCollectionOwnerMoves
         $this->asMover('bob')->patchJson($path.'/'.$id, ['groupSlug' => self::MOVE_GROUP])
             ->assertForbidden()
             ->assertJsonPath('code', 'team_admin_only')
-            ->assertJsonPath('error', 'Only a team admin can add a collection to a team.');
+            ->assertJsonPath('detail', 'Only a team admin can add a collection to a team.');
         $this->asMover('bob')->getJson($path.'/'.$id)->assertOk()->assertJsonPath('scope', 'personal');
 
         $id = (string) $this->asMover('alice')->postJson($path, ['name' => 'Hers', ...$extra])

@@ -163,28 +163,18 @@ final class IcsJmapTaskConverterTest extends TestCase
             'byMonth' => ['3'],
             'byHour' => [9],
         ]], $task['recurrenceRules']);
-        $this->assertSame([[
-            '@type' => 'RecurrenceRule',
-            'frequency' => 'yearly',
-            'byDay' => ['MO', '-1FR'],
-            'byMonth' => [3],
-        ]], $task['recurrenceRulesLegacy']);
+        $this->assertArrayNotHasKey('recurrenceRulesLegacy', $task);
     }
 
-    /** #3145: a rule written in either form is stored the same way. */
-    public function test_recurrence_rules_in_either_form_write_the_same_rrule(): void
+    public function test_recurrence_rules_in_the_rfc_8984_form_write_the_rrule(): void
     {
         $base = ['@type' => 'Task', 'uid' => 'r2', 'title' => 'Review', 'due' => '2026-06-02T10:00:00'];
-        $legacy = $this->converter->icsFromTask($base + ['recurrenceRules' => [[
-            '@type' => 'RecurrenceRule', 'frequency' => 'yearly', 'byDay' => ['MO', '-1FR'], 'byMonth' => [3],
-        ]]]);
         $rfc = $this->converter->icsFromTask($base + ['recurrenceRules' => [[
             '@type' => 'RecurrenceRule', 'frequency' => 'yearly',
             'byDay' => [['@type' => 'NDay', 'day' => 'mo'], ['@type' => 'NDay', 'day' => 'fr', 'nthOfPeriod' => -1]],
             'byMonth' => ['3'],
         ]]]);
 
-        $this->assertStringContainsString("RRULE:FREQ=YEARLY;BYDAY=MO,-1FR;BYMONTH=3\r\n", $legacy);
         $this->assertStringContainsString("RRULE:FREQ=YEARLY;BYDAY=MO,-1FR;BYMONTH=3\r\n", $rfc);
     }
 

@@ -10,8 +10,9 @@ use PHPUnit\Framework\Assert;
 
 /**
  * `$response->assertProblem($error, $code, $message)`: the exact problem details body
- * (#3142) a route sends, named by the fields it had before (`error`, `code` and the
- * realtime `message`). The status comes from the response, the content type must be
+ * (#3142) a route sends. `$error` is the `detail` (on the realtime routes the code, the
+ * detail when there is no sentence), `$message` the realtime sentence that becomes the
+ * `detail`. The status comes from the response, the content type must be
  * application/problem+json.
  */
 final class ProblemAssertions
@@ -34,18 +35,12 @@ final class ProblemAssertions
     }
 
     /**
-     * The body ApiProblem builds; a realtime refusal keeps its code in `error` and its sentence in `message`.
+     * The body ApiProblem builds.
      *
      * @return array<string, mixed>
      */
     public static function expected(int $status, string $error, ?string $code = null, ?string $message = null): array
     {
-        $body = ApiProblem::body($status, $message ?? $error, $code);
-        $body['error'] = $error;
-        if ($message !== null) {
-            $body['message'] = $message;
-        }
-
-        return $body;
+        return ApiProblem::body($status, $message ?? $error, $code);
     }
 }

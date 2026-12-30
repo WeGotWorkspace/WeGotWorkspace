@@ -45,7 +45,7 @@ final class AdminUsersEmailUniqueTest extends WgwDatabaseTestCase
             ->postJson('/api/v1/admin/users', $this->newUser('dave', 'bob@example.test'))
             ->assertBadRequest()
             ->assertJsonPath('code', 'bad_request')
-            ->assertJsonPath('error', 'That email address is already in use by another account.');
+            ->assertJsonPath('detail', 'That email address is already in use by another account.');
 
         $this->assertNull(Principal::forUsername('dave'));
     }
@@ -98,7 +98,7 @@ final class AdminUsersEmailUniqueTest extends WgwDatabaseTestCase
             ->patchJson('/api/v1/admin/users/bob', ['email' => 'Alice@example.test'])
             ->assertBadRequest()
             ->assertJsonPath('code', 'bad_request')
-            ->assertJsonPath('error', 'That email address is already in use by another account.');
+            ->assertJsonPath('detail', 'That email address is already in use by another account.');
 
         $this->assertSame('bob@example.test', Principal::forUsername('bob')?->email);
     }

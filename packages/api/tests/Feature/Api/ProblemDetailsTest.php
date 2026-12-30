@@ -70,6 +70,6 @@ final class ProblemDetailsTest extends WgwDatabaseTestCase
         $this->assertIsString($body['detail'] ?? null);
         $this->assertNotSame('', $body['detail']);
         $this->assertSame($code, $body['code'] ?? null);
-        $this->assertSame($body['detail'], $body['error'] ?? null, 'error keeps the sentence for one release');
+        $this->assertArrayNotHasKey('error', $body, 'the old error field is gone (#3146)');
     }
 }

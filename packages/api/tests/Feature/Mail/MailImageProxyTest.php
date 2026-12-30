@@ -78,7 +78,7 @@ final class MailImageProxyTest extends WgwDatabaseTestCase
         $url = 'https://news.example.test/logo.png';
         $this->image('alice', $url, 'nope')->assertStatus(404)
             ->assertJsonPath('code', 'not_found')
-            ->assertJsonPath('error', 'The image could not be loaded.');
+            ->assertJsonPath('detail', 'The image could not be loaded.');
     }
 
     public function test_serves_the_image_with_private_long_caching_and_no_sniffing(): void

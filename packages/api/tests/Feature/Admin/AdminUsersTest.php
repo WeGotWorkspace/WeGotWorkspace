@@ -142,7 +142,7 @@ final class AdminUsersTest extends WgwDatabaseTestCase
                 'displayName' => 'Duplicate Bob',
             ])
             ->assertBadRequest()
-            ->assertJsonPath('error', 'That username is already taken.');
+            ->assertJsonPath('detail', 'That username is already taken.');
     }
 
     public function test_short_password_returns_bad_request(): void
@@ -216,7 +216,7 @@ final class AdminUsersTest extends WgwDatabaseTestCase
         ])
             ->assertUnauthorized()
             ->assertJson([
-                'error' => 'Invalid credentials.',
+                'detail' => 'Invalid credentials.',
                 'code' => 'unauthorized',
             ]);
 
@@ -249,7 +249,7 @@ final class AdminUsersTest extends WgwDatabaseTestCase
                 'enabled' => false,
             ])
             ->assertBadRequest()
-            ->assertJsonPath('error', 'You cannot disable your own account.');
+            ->assertJsonPath('detail', 'You cannot disable your own account.');
 
         $alice = collect(
             $this->withBearer($this->adminBearerToken())->getJson('/api/v1/admin/state')->json('users'),
@@ -272,7 +272,7 @@ final class AdminUsersTest extends WgwDatabaseTestCase
                 'enabled' => false,
             ])
             ->assertBadRequest()
-            ->assertJsonPath('error', 'You cannot disable your own account.');
+            ->assertJsonPath('detail', 'You cannot disable your own account.');
 
         $after = collect(
             $this->withBearer($this->adminBearerToken())->getJson('/api/v1/admin/state')->json('users'),

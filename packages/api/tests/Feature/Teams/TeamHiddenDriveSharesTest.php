@@ -288,7 +288,7 @@ final class TeamHiddenDriveSharesTest extends WgwDatabaseTestCase
 
         $this->asUser('carol')->getJson($room.'/events?peerId='.$peerId)
             ->assertStatus(403)
-            ->assertJson(['error' => 'forbidden']);
+            ->assertJson(['code' => 'forbidden']);
         $this->asUser('carol')->postJson($room.'/participants', ['name' => 'Carol'])->assertStatus(403);
     }
 

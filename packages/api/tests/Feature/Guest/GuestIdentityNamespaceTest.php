@@ -104,7 +104,7 @@ final class GuestIdentityNamespaceTest extends WgwDatabaseTestCase
 
         $this->postJson('/api/v1/auth/token', ['username' => $name, 'password' => 'guess'])
             ->assertUnauthorized()
-            ->assertJson(['error' => 'Invalid credentials.']);
+            ->assertJson(['detail' => 'Invalid credentials.']);
         $this->postJson('/api/v1/auth/token', ['username' => 'gina@outside.example', 'password' => 'guess'])
             ->assertUnauthorized();
     }

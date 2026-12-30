@@ -1,17 +1,16 @@
 {
   "CollabLogProblem": {
-    "description": "A refusal of the collab log routes (#2446): RFC 9457 problem details, sent as application/problem+json. `code` is the stable machine code; `error` repeats it for the shared collab client (#3085 phase 1). `epoch_changed` adds `epoch` (the document's current epoch) and `archived` (whether the client's own epoch can still be fetched from the archive route).",
+    "description": "A refusal of the collab log routes (#2446): RFC 9457 problem details, sent as application/problem+json. `code` is the stable machine code. `epoch_changed` adds `epoch` (the document's current epoch) and `archived` (whether the client's own epoch can still be fetched from the archive route).",
     "allOf": [
       { "$ref": "#/components/schemas/ProblemDetails" },
       {
         "type": "object",
-        "required": ["code", "error"],
+        "required": ["code"],
         "properties": {
           "code": {
             "type": "string",
             "description": "`epoch_changed`, `epochs_disabled`, `client_outdated`, `epoch_archive_gone`, `collab_update_too_large`, `collab_log_full`, `collab_base_too_large`, `markdown_too_large`, `precondition_failed`, `precondition_required`, `external_write`, `invalid_body`, `invalid_fold`, `invalid_epoch`, `not_found`, `forbidden`, `title_required`, or another code of the shared collab save."
           },
-          "error": { "type": "string", "description": "Deprecated: the same value as `code`.", "deprecated": true },
           "epoch": { "type": "string", "pattern": "^e(0|[0-9a-f]{16})$" },
           "archived": { "type": "boolean" }
         }

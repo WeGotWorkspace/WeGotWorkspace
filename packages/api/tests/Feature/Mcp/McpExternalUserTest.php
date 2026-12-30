@@ -36,7 +36,7 @@ final class McpExternalUserTest extends WgwDatabaseTestCase
 
         $this->initialize($jwt)->assertForbidden()
             ->assertJsonPath('code', 'forbidden')
-            ->assertJsonPath('error', 'Invited guests cannot use AI connectors.');
+            ->assertJsonPath('detail', 'Invited guests cannot use AI connectors.');
 
         $this->assertSame(0, McpSession::query()->where('user_id', $user->getAuthIdentifier())->count());
     }

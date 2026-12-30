@@ -296,7 +296,7 @@ final class SearchAccessEndsTest extends WgwDatabaseTestCase
     {
         $results = (array) $this->as($username, 'GET', '/search/results?'.http_build_query(['q' => $marker, 'limit' => 100]))
             ->assertOk()
-            ->json('data.results');
+            ->json('list');
 
         return array_values(array_filter($results, static fn (array $row): bool => str_contains(
             strtolower(((string) ($row['title'] ?? '')).' '.((string) ($row['snippet'] ?? ''))),

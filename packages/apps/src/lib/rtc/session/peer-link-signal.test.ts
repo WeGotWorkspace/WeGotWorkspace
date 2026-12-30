@@ -160,7 +160,7 @@ describe("PeerLinkSignal send", () => {
   it("keeps bye, chat, control and mailbox sends on PHP", () => {
     const h = setup();
     h.roster.push({ id: "meet-bob", name: "Bob", user: "bob" });
-    for (const type of ["bye", "chat", "control", "yjs", "yjs-sv"]) {
+    for (const type of ["bye", "chat", "control", "yjs", "yjs_sv"]) {
       expect(h.signal.trySend("meet-bob", type, {})).toBe(false);
     }
     expect(h.linkSends.get("prin-bob")).toHaveLength(0);

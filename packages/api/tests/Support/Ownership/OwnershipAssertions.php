@@ -217,8 +217,7 @@ trait OwnershipAssertions
     {
         $this->assertSame($status, $response->getStatusCode(), $context);
         if ($code !== null) {
-            // Some routes (collaboration, meetings, RTC) put the code under `error`.
-            $this->assertSame($code, $response->json('code') ?? $response->json('error'), $context);
+            $this->assertSame($code, $response->json('code'), $context);
         }
     }
 
