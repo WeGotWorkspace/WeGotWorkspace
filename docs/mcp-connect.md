@@ -33,7 +33,9 @@ Content the assistant reads may leave this instance for the vendor’s model. Un
 
 Consent is grouped by app. Each suite app has a **read** scope and a **write** scope. **Read does not include write.** Search and list tools use `*.read`. Create, update, and delete tools use `*.write`.
 
-Drive and Docs sharing is a separate opt-in scope, `drive.share`. It stays unchecked on the consent page until you enable it. The Share toggle sits in the Drive group: a Doc is a Drive file, so `docs_share` asks for `drive.share` as well.
+Drive, Docs, and Sheets sharing is a separate opt-in scope, `drive.share`. It stays unchecked on the consent page until you enable it. The Share toggle sits in the Drive group: a Doc or a spreadsheet is a Drive file, so `docs_share` and `sheets_share` ask for `drive.share` as well.
+
+Mail has `mail.read` (list folders, search, read) and `mail.send` (send as you). Sending cannot be taken back, so the Mail row starts at **Read** on the consent page; pick **Read & write** to allow sending.
 
 Calendar, Notes, Contacts, and Tasks keep sharing on their `*.write` scope. Those share tools only accept workspace principals the server already knows, so they cannot invite someone outside the workspace. Drive is different because public links and guest email invites exist there. `drive.share` may create **member** shares only. Public links and guest invites stay in the WeGotWorkspace UI. A legacy `drive` or `docs` grant does not include `drive.share`.
 
@@ -44,8 +46,10 @@ Calendar, Notes, Contacts, and Tasks keep sharing on their `*.write` scope. Thos
 | Contacts | `contacts.read` | `contacts.write` |
 | Tasks | `tasks.read` | `tasks.write` |
 | Docs | `docs.read` | `docs.write` |
+| Sheets | `sheets.read` | `sheets.write` |
 | Drive | `drive.read` | `drive.write` |
-| Drive and Docs sharing | — | `drive.share` |
+| Drive, Docs, and Sheets sharing | — | `drive.share` |
+| Mail | `mail.read` | `mail.send` |
 | Meet | `meet.read` | `meet.write` |
 
 Unchanged:
@@ -70,9 +74,9 @@ Existing assistants that already hold a **bare** scope keep working. Bare ids ar
 
 ## Tools
 
-The `capabilities` tool lists **MCP names** (not PHP class names). Tools for a domain appear only when that app is enabled (Admin kill-switches: Files, Calendar, Contacts, Tasks, Notes; Mail via mail enabled). Meet has no separate Admin kill-switch; its tools stay in the catalog when AI assistants is on.
+The `capabilities` tool lists **MCP names** (not PHP class names). Tools for a domain appear only when that app is enabled (Admin kill-switches: Files, which also covers Docs and Sheets, Calendar, Contacts, Tasks, Notes). Meet and Mail have no separate Admin kill-switch; their tools stay in the catalog when AI assistants is on. A user without a connected mail account gets no accounts from the mail tools.
 
-Search is `*.read`. Share is `*.write`, except `drive_share` and `docs_share`, which require `drive.share` and can only create member shares.
+Search is `*.read`. Share is `*.write`, except `drive_share`, `docs_share`, and `sheets_share`, which require `drive.share` and can only create member shares.
 
 | App | Read | Write / share |
 |-----|------|----------------|
@@ -81,14 +85,18 @@ Search is `*.read`. Share is `*.write`, except `drive_share` and `docs_share`, w
 | Contacts | `contacts_search`, `addressbook_list`, `contact_query` | `addressbook_write` (description / sharee dismiss only — **no** owner create/rename/delete), `contact_write`, `addressbook_share` |
 | Tasks | `tasks_list` | `tasklist_write`, `task_write`, `tasklist_share` |
 | Docs | `docs_search`, `docs_read` | `docs_write` (Drive `**.md` text, not collaborative Yjs). `docs_share` needs `drive.share` |
+| Sheets | `sheets_search`, `sheets_read` | `sheets_write` (the whole YCSV text of a Drive `**.ycsv` file; no cell-range edits). `sheets_share` needs `drive.share` |
 | Drive | `drive_search`, `drive_list`, `drive_read` | `drive_write` (mkdir / write_text / move / delete). `drive_share` needs `drive.share` |
+| Mail | `mailbox_list`, `mail_search`, `mail_read` | `mail_send` needs `mail.send` |
 | Meet | `meet_channel_list`, `meet_message_list` | `meet_channel_write`, `meet_message_write`, `meet_create_scheduled` |
 
 Always available when MCP is on: `whoami`, `capabilities`.
 
 `meet_create_scheduled` needs `meet.write`. Creating the calendar event half also needs `calendar.write`; without it the tool still creates the meeting-kind channel and returns the href.
 
-**Not MCP apps:** Admin and Settings are not exposed as suite apps on MCP. There is no mail client and no mail tool. `whoami` (scope `settings`) reports `mailClient: false`. The retired `mail.read` and `mail.send` scopes are no longer advertised or offered on consent; Passport still recognizes them so tokens that already have them keep refreshing, and Settings → AI assistants lists them under Other so an old grant can be revoked. There are no Admin tools and no Settings CRUD tools. See [packages/api/docs/mail/README.md](../packages/api/docs/mail/README.md).
+**Mail** runs on the JMAP mail layer, on the personal and Team mail accounts the user may use (`accountId` defaults to the personal account). `mail_search` uses the server index plus the mail server's own search, never a text index on this server; when the mail server's search did not finish the answer carries `searchIncomplete: true` and lists what the index found. `mail_read` returns headers, plain text capped like `drive_read` (`truncated: true` when cut), and attachment names and sizes, never attachment content. `mail_send` sends plain text from the account's own address and files the message in Sent; recipients are capped and sends are rate limited per account like the Mail app.
+
+**Not MCP apps:** Admin and Settings are not exposed as suite apps on MCP. There are no Admin tools and no Settings CRUD tools.
 
 **Meet** has no join, call, or RTC/signaling tools. Channel and message CRUD only.
 
