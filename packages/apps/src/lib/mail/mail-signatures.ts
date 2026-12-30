@@ -1,4 +1,5 @@
 import { useEffect, useSyncExternalStore } from "react";
+import { useJmapPushConnected, useJmapStateChange } from "@/lib/api/wgw/use-jmap-state-change";
 
 /** A signature you wrote, and the mailboxes compose may offer it for. */
 export type MailSignature = {
@@ -15,6 +16,8 @@ export type MailSignaturesState = {
   signatures: readonly MailSignature[];
   /** False until the list was read (from the device or the server) once. */
   loaded: boolean;
+  /** False until the server answered once: changes wait for it. */
+  synced: boolean;
 };
 
 /**
@@ -27,6 +30,8 @@ export type MailSignatures = {
   subscribe: (listener: () => void) => () => void;
   /** Reads the list once per session; later calls do nothing. */
   ensureLoaded: () => void;
+  /** Reads the list again (another tab or device saved, or the connection came back). */
+  refresh: () => Promise<boolean>;
   /** Saves the whole list in this order: new, changed, moved and removed signatures. */
   save: (next: readonly MailSignature[]) => Promise<void>;
 };
@@ -125,15 +130,15 @@ const isEmptyWrite = (write: MailSignaturesWrite) =>
   write.destroy.length === 0;
 
 /**
- * The list as a small store: read once (device copy first, then the server). The first read
- * also moves signatures this device kept in its prefs: up to the server when the account has
- * none yet, and in every case forgotten on the device after.
+ * The list as a small store: read once (device copy first, then the server), again on a push.
+ * The first read also moves signatures this device kept in its prefs up to the account, the ones
+ * it lacks; each is forgotten on the device once it is there.
  */
 export function createMailSignaturesStore(
   transport: MailSignaturesTransport,
   onDevice?: MailSignaturesOnDevice,
 ): MailSignatures {
-  let state: MailSignaturesState = { signatures: [], loaded: false };
+  let state: MailSignaturesState = { signatures: [], loaded: false, synced: false };
   // The list as the server has it, and its JMAP state: what the next write starts from.
   let server: { signatures: readonly MailSignature[]; state: string | null } = {
     signatures: [],
@@ -142,13 +147,13 @@ export function createMailSignaturesStore(
   let started = false;
   const listeners = new Set<() => void>();
 
-  const set = (signatures: readonly MailSignature[], loaded = true) => {
-    state = { signatures, loaded };
+  const set = (signatures: readonly MailSignature[], loaded = true, synced = state.synced) => {
+    state = { signatures, loaded, synced };
     for (const listener of listeners) listener();
   };
   const fromServer = (signatures: readonly MailSignature[], serverState: string) => {
     server = { signatures, state: serverState };
-    set(signatures);
+    set(signatures, true, true);
     void transport.writeCached?.(signatures).catch(() => {});
   };
   const reread = async () => {
@@ -156,14 +161,30 @@ export function createMailSignaturesStore(
     fromServer(read.signatures, read.state);
   };
 
+  // What the server accepts: a name up to 100, a text up to 10000, 50 signatures in all.
   const moveFromDevice = async () => {
     const local = onDevice?.read() ?? [];
     if (local.length === 0) return;
-    if (server.signatures.length === 0) {
-      await transport.write(mailSignaturesWrite([], local, server.state));
+    const onServer = (signature: MailSignature) =>
+      server.signatures.some(
+        (kept) => kept.text === signature.text && sameIds(kept.accountIds, signature.accountIds),
+      );
+    const missing = local.filter((signature) => !onServer(signature));
+    const room = Math.max(0, 50 - server.signatures.length);
+    const moving = missing.slice(0, room).map((signature, index) => ({
+      ...signature,
+      id: `device-${index}`,
+      name: signature.name.slice(0, 100),
+      text: signature.text.slice(0, 10000),
+    }));
+    if (moving.length > 0) {
+      await transport.write(
+        mailSignaturesWrite(server.signatures, [...server.signatures, ...moving], server.state),
+      );
       await reread();
     }
-    onDevice?.forget();
+    // Only what is now in the account is forgotten; the rest is tried again next load.
+    if (moving.length === missing.length) onDevice?.forget();
   };
 
   const ensureLoaded = () => {
@@ -185,10 +206,25 @@ export function createMailSignaturesStore(
     })();
   };
 
+  const refresh = async () => {
+    if (!started) {
+      ensureLoaded();
+      return true;
+    }
+    try {
+      await reread();
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
   const save = async (next: readonly MailSignature[]) => {
+    // Nothing to diff against before the server answered: read it first, or refuse.
+    if (server.state === null) await reread();
     const write = mailSignaturesWrite(server.signatures, next, server.state);
     if (isEmptyWrite(write)) return;
-    set([...next], state.loaded);
+    set([...next]);
     try {
       const { created } = await transport.write(write);
       // New signatures take the server's ids; a reread gives the state and what the server kept.
@@ -209,6 +245,7 @@ export function createMailSignaturesStore(
       return () => listeners.delete(listener);
     },
     ensureLoaded,
+    refresh,
     save,
   };
 }
@@ -250,12 +287,19 @@ export function createMemoryMailSignatures(
   );
 }
 
-const EMPTY: MailSignaturesState = { signatures: [], loaded: false };
+const EMPTY: MailSignaturesState = { signatures: [], loaded: false, synced: false };
+const MAIL_SIGNATURE_TYPES = ["MailSignature"];
 const NO_SUBSCRIPTION = () => () => {};
 
 /** The list, read once per session when first used. Without a store: empty. */
 export function useMailSignatures(store: MailSignatures | undefined): MailSignaturesState {
   useEffect(() => store?.ensureLoaded(), [store]);
+  // Another tab or device saved: read the list again.
+  useJmapStateChange(MAIL_SIGNATURE_TYPES, async () => (await store?.refresh()) ?? true);
+  const connected = useJmapPushConnected();
+  useEffect(() => {
+    if (connected) void store?.refresh();
+  }, [connected, store]);
   return useSyncExternalStore(
     store?.subscribe ?? NO_SUBSCRIPTION,
     store?.getSnapshot ?? (() => EMPTY),

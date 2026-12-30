@@ -73,12 +73,41 @@ describe("mail signatures store", () => {
     expect(store.getSnapshot().signatures[0].id).not.toBe("local");
   });
 
-  it("keeps the account's list and drops the device's copy when the account has signatures", async () => {
-    const onDevice = device([sig("local")]);
-    const store = createMemoryMailSignatures([sig("server")], onDevice);
+  it("moves a device signature the account lacks, and forgets only what is there", async () => {
+    const onDevice = device([sig("local-a", "A"), sig("local-b", "B")]);
+    const store = createMemoryMailSignatures([sig("server", "A")], onDevice);
 
-    expect((await loaded(store)).map((s) => s.id)).toEqual(["server"]);
+    await vi.waitFor(async () =>
+      expect((await loaded(store)).map((s) => s.text)).toEqual(["A", "B"]),
+    );
     expect(onDevice.forget).toHaveBeenCalledOnce();
+  });
+
+  it("does not write before the server list is known", async () => {
+    const write = vi.fn(async () => ({ created: {}, state: "2" }));
+    const store = createMailSignaturesStore({
+      read: async () => {
+        throw new Error("offline");
+      },
+      write,
+      readCached: async () => [sig("cached")],
+    });
+    await loaded(store);
+    expect(store.getSnapshot().synced).toBe(false);
+    await expect(store.save([{ ...sig("cached"), text: "edited" }])).rejects.toThrow("offline");
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it("reads the list again on refresh", async () => {
+    let rows = [sig("a")];
+    const store = createMailSignaturesStore({
+      read: async () => ({ signatures: rows, state: "1" }),
+      write: async () => ({ created: {}, state: "2" }),
+    });
+    await loaded(store);
+    rows = [sig("a"), sig("b")];
+    expect(await store.refresh()).toBe(true);
+    expect(store.getSnapshot().signatures.map((s) => s.id)).toEqual(["a", "b"]);
   });
 
   it("keeps the device's copy when the upload fails, for the next load", async () => {

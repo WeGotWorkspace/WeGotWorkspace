@@ -65,7 +65,7 @@ export function SettingsMailPane({
   const accounts = useSettingsMailAccounts(givenAccounts) ?? [];
   const [senders] = useState(() => imageSenders ?? defaultMailImageSenders());
   const [signatureStore] = useState(() => signatures ?? defaultMailSignatures());
-  const { signatures: signatureList } = useMailSignatures(signatureStore);
+  const { signatures: signatureList, synced } = useMailSignatures(signatureStore);
   const { online } = useConnectivity();
   const { showError } = useAppToast();
   const saveSignatures = (next: MailSignature[]) => {
@@ -180,7 +180,7 @@ export function SettingsMailPane({
             variant="outline"
             size="sm"
             label={T.signatureNew}
-            disabled={!online}
+            disabled={!online || !synced}
             onClick={() =>
               setEditing({ signature: newMailSignature(signatureList, accounts), isNew: true })
             }
@@ -193,7 +193,7 @@ export function SettingsMailPane({
           accounts={accounts}
           editing={editing}
           onEditingChange={setEditing}
-          readOnly={!online}
+          readOnly={!online || !synced}
         />
         <FormField
           control={control}
