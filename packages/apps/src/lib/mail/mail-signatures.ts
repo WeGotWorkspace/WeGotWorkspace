@@ -78,6 +78,10 @@ export type MailSignaturesOnDeviceCopy = {
   server: StoredMailSignature[];
   pending: MailSignatureOp[];
   failed: MailSignatureOp[];
+  /** Changes to a create whose answer was lost, held until the next answer. */
+  held?: MailSignatureOp[];
+  /** Device ids of creates sent whose answer never came. */
+  sentCreates?: string[];
 };
 
 /** Where the list lives: the server, plus an optional copy on the device. */
@@ -331,6 +335,9 @@ export function createMailSignaturesStore(
       if (disk && !state.synced) server = disk.server;
       pending = disk ? [...disk.pending] : [];
       failed = disk ? [...disk.failed] : [];
+      held = disk?.held ? [...disk.held] : [];
+      sentCreates.clear();
+      for (const id of disk?.sentCreates ?? []) sentCreates.add(id);
     }
     const mine = local;
     local = [];
@@ -338,7 +345,13 @@ export function createMailSignaturesStore(
   };
   const store = async () => {
     try {
-      await transport.writeCached?.({ server, pending, failed });
+      await transport.writeCached?.({
+        server,
+        pending,
+        failed,
+        held,
+        sentCreates: [...sentCreates],
+      });
       storeFailed = false;
     } catch {
       // Not on the device yet: `adopt` keeps memory over the device copy until a write succeeds.

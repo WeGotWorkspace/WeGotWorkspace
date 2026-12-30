@@ -60,6 +60,10 @@ function readCopy(value: unknown): MailSignaturesOnDeviceCopy | null {
     server: sanitise(copy.server) ?? [],
     pending: sanitiseOps(copy.pending),
     failed: sanitiseOps(copy.failed),
+    held: sanitiseOps(copy.held),
+    sentCreates: Array.isArray(copy.sentCreates)
+      ? copy.sentCreates.filter((id): id is string => typeof id === "string")
+      : [],
   };
 }
 

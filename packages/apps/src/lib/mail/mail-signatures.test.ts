@@ -198,6 +198,42 @@ describe("mail signatures store", () => {
       expect(server.rows()).toEqual([]);
       expect(store.getSnapshot().signatures).toEqual([]);
     });
+
+    const lostOffline = async () => {
+      const server = createMemoryMailSignaturesServer();
+      const cache = { copy: null as MailSignaturesOnDeviceCopy | null };
+      const inner = server.transport(cache);
+      const store = createMailSignaturesStore({
+        ...inner,
+        write: async (change) => {
+          await inner.write(change);
+          server.online = false;
+          throw new Error("connection dropped");
+        },
+      });
+      await loaded(store);
+      await store.save([sig("device-1", "First")]);
+      return { server, cache, store };
+    };
+
+    it("keeps a later edit through a reload", async () => {
+      const { server, cache, store } = await lostOffline();
+      await store.save([{ ...sig("device-1", "First"), name: "Renamed" }]);
+      const second = createMailSignaturesStore(server.transport(cache));
+      server.online = true;
+      await second.refresh();
+      expect(server.rows()).toHaveLength(1);
+      expect(server.rows()[0].name).toBe("Renamed");
+    });
+
+    it("keeps a later delete through a reload", async () => {
+      const { server, cache, store } = await lostOffline();
+      await store.save([]);
+      const second = createMailSignaturesStore(server.transport(cache));
+      server.online = true;
+      await second.refresh();
+      expect(server.rows()).toEqual([]);
+    });
   });
 
   it("names the server's id for a device id, so a view that held the device id can still reach it", async () => {
