@@ -6,7 +6,6 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { shouldRegisterServiceWorker } from "@/lib/offline/core/should-register-service-worker";
 import { rememberLaunchPath } from "@/lib/notifications/push-scope";
-import { loadedAssetUrls, startShellFillNudges } from "@/lib/offline/core/sw-shell-fill-message";
 import { wgwRestoreInstalledAppSession } from "@/lib/api/wgw/installed-app-session";
 import { syncDocumentTheme } from "@/lib/theme-preference";
 import { WeGotWorkspaceApp } from "@/wegotworkspace/src/wegotworkspace-app";
@@ -26,14 +25,18 @@ if (
   })
 ) {
   // Never reloads a page in a call; see sw-update.ts.
-  void import("@/lib/offline/core/sw-update-register").then(({ registerServiceWorkerUpdates }) => {
-    registerServiceWorkerUpdates();
-    // Shell first (#3275): once the page has settled, the worker fetches every
-    // other app's code in the background, so each app opens offline later.
-    startShellFillNudges(navigator.serviceWorker, window, () =>
-      loadedAssetUrls(performance.getEntriesByType("resource"), location.origin),
-    );
-  });
+  void import("@/lib/offline/core/sw-update-register").then(({ registerServiceWorkerUpdates }) =>
+    registerServiceWorkerUpdates(),
+  );
+  // Shell first (#3275): once the page has settled, the worker fetches every other
+  // app's code in the background, so each app opens offline later. Loaded on demand,
+  // like the update logic, to keep it out of the entry chunk.
+  void import("@/lib/offline/core/sw-shell-fill-message").then(
+    ({ loadedAssetUrls, startShellFillNudges }) =>
+      startShellFillNudges(navigator.serviceWorker, window, () =>
+        loadedAssetUrls(performance.getEntriesByType("resource"), location.origin),
+      ),
+  );
 }
 
 const rootElement = document.getElementById("root");
