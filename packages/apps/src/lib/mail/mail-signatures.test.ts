@@ -212,4 +212,87 @@ describe("mail signatures store", () => {
     expect(texts(store.getSnapshot().signatures)).toEqual(["changed", "new"]);
     expect(store.getSnapshot().signatures[1].id).not.toBe("tmp");
   });
+
+  describe("a change made while the create is being sent", () => {
+    function gated() {
+      const server = createMemoryMailSignaturesServer();
+      const base = server.transport();
+      let release: () => void = () => {};
+      let waiting = false;
+      let gate: Promise<void> | null = null;
+      const transport = {
+        ...base,
+        write: async (change: Parameters<typeof base.write>[0]) => {
+          if (Object.keys(change.create).length > 0 && !gate) {
+            waiting = true;
+            gate = new Promise<void>((resolve) => (release = resolve));
+            await gate;
+          }
+          return base.write(change);
+        },
+      };
+      return { server, transport, release: () => release(), isWaiting: () => waiting };
+    }
+
+    it("renames the one signature, not a second copy", async () => {
+      const { server, transport, release, isWaiting } = gated();
+      const store = createMailSignaturesStore(transport);
+      await loaded(store);
+      const first = store.save([sig("new", "Fresh")]);
+      await vi.waitFor(() => expect(isWaiting()).toBe(true));
+      const second = store.save([{ ...sig("new", "Fresh"), name: "Renamed" }]);
+      release();
+      await Promise.all([first, second]);
+      await vi.waitFor(() => expect(server.rows().map((r) => r.name)).toEqual(["Renamed"]));
+      expect(store.getSnapshot().signatures.map((s) => s.name)).toEqual(["Renamed"]);
+    });
+
+    it("deletes the one signature: nothing comes back", async () => {
+      const { server, transport, release, isWaiting } = gated();
+      const store = createMailSignaturesStore(transport);
+      await loaded(store);
+      const first = store.save([sig("new", "Fresh")]);
+      await vi.waitFor(() => expect(isWaiting()).toBe(true));
+      const second = store.save([]);
+      release();
+      await Promise.all([first, second]);
+      await vi.waitFor(() => expect(server.rows()).toEqual([]));
+      expect(store.getSnapshot().signatures).toEqual([]);
+    });
+  });
+
+  describe("two tabs of one user", () => {
+    it("send a queued create once", async () => {
+      const server = createMemoryMailSignaturesServer();
+      const cache: { copy: MailSignaturesOnDeviceCopy | null } = { copy: null };
+      const one = createMailSignaturesStore(server.transport(cache));
+      await loaded(one);
+      server.online = false;
+      await one.save([sig("new", "Fresh")]);
+      const two = createMailSignaturesStore(server.transport(cache));
+      await loaded(two);
+      expect(texts(two.getSnapshot().signatures)).toEqual(["Fresh"]);
+      server.online = true;
+      await Promise.all([one.refresh(), two.refresh()]);
+      await settle();
+      expect(texts(server.rows())).toEqual(["Fresh"]);
+    });
+
+    it("do not lose a change one queued when the other refreshes", async () => {
+      const server = createMemoryMailSignaturesServer([sig("m-a")]);
+      const cache: { copy: MailSignaturesOnDeviceCopy | null } = { copy: null };
+      const one = createMailSignaturesStore(server.transport(cache));
+      const two = createMailSignaturesStore(server.transport(cache));
+      const [a] = await loaded(one);
+      await loaded(two);
+      server.online = false;
+      await one.save([{ ...a, text: "Edited" }]);
+      server.online = true;
+      await two.refresh();
+      const three = createMailSignaturesStore(server.transport(cache));
+      await loaded(three);
+      expect(texts(server.rows())).toEqual(["Edited"]);
+      expect(texts(three.getSnapshot().signatures)).toEqual(["Edited"]);
+    });
+  });
 });

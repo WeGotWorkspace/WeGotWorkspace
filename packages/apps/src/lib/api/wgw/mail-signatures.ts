@@ -108,6 +108,7 @@ function setErrors(answer: Record<string, unknown>): Record<string, string> {
 /** `MailSignature/get` and `/set` (urn:wgw:jmap:mail-signatures); a copy in the mail store. */
 export function createWgwMailSignaturesTransport(): MailSignaturesTransport {
   return {
+    lockName: () => `mail:signatures:${wgwSignedInUsername() ?? ""}`,
     read: async () => {
       const answer = await jmap("MailSignature/get", { ids: null });
       return { signatures: sanitise(answer.list) ?? [], state: String(answer.state ?? "") };

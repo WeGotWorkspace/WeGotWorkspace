@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { useLivePull } from "@/lib/live/use-live-pull";
 import { useJmapPushConnected } from "@/lib/api/wgw/use-jmap-state-change";
+import { withCrossTabLock } from "@/lib/offline/core/cross-tab-lock";
 
 /** A signature you wrote, and the mailboxes compose may offer it for. */
 export type MailSignature = {
@@ -79,6 +80,8 @@ export type MailSignaturesOnDeviceCopy = {
 
 /** Where the list lives: the server, plus an optional copy on the device. */
 export type MailSignaturesTransport = {
+  /** Names the lock that tabs of one user share while they read or change the device copy. */
+  lockName?: () => string;
   read: () => Promise<{ signatures: StoredMailSignature[]; state: string }>;
   /** Throws only when the request failed as a whole (offline); per-signature results otherwise. */
   write: (change: MailSignaturesWrite) => Promise<MailSignaturesWriteResult>;
@@ -218,6 +221,9 @@ function writeOf(ops: readonly MailSignatureOp[]): MailSignaturesWrite {
 const withId = (op: MailSignatureOp, ids: Record<string, string>): MailSignatureOp =>
   ids[op.id] ? { ...op, id: ids[op.id] } : op;
 
+/** One turn at a time per lock name inside this page; the Web Lock covers the other tabs. */
+const chains = new Map<string, Promise<void>>();
+
 /**
  * The list as a small store, offline-first. It shows the device copy first and reads the server
  * once per session (again on a push or when the connection is back). A save changes the list on
@@ -233,6 +239,10 @@ export function createMailSignaturesStore(
   let server: StoredMailSignature[] = [];
   let pending: MailSignatureOp[] = [];
   let failed: MailSignatureOp[] = [];
+  /** What a request in flight carries: later changes never merge into it. */
+  let inflight: MailSignatureOp[] = [];
+  /** Changes made in this tab that the device copy does not have yet. */
+  let local: MailSignatureOp[] = [];
   let state: MailSignaturesState = {
     signatures: [],
     loaded: false,
@@ -243,20 +253,78 @@ export function createMailSignaturesStore(
   let started = false;
   let flushing: Promise<void> | null = null;
   const listeners = new Set<() => void>();
+  const privateLock = `mail:signatures:tab-${Math.random().toString(36).slice(2)}`;
 
   const publish = (loaded = true, synced = state.synced) => {
     state = {
-      signatures: rebase(server, [...failed, ...pending]),
+      signatures: rebase(server, [...failed, ...inflight, ...pending]),
       loaded,
       synced,
-      pendingIds: pending.map((op) => op.id),
+      pendingIds: [...inflight, ...pending].map((op) => op.id),
       failedIds: failed.map((op) => op.id),
     };
     for (const listener of listeners) listener();
   };
-  const persist = () => {
-    void transport.writeCached?.({ server, pending, failed }).catch(() => {});
+
+  const queue = (ops: readonly MailSignatureOp[], record = true) => {
+    for (const op of ops) {
+      if (record) local.push(op);
+      // A refused change that is changed again goes back to the queue with the new change.
+      const waiting =
+        pending.find((item) => item.id === op.id) ?? failed.find((item) => item.id === op.id);
+      pending = pending.filter((item) => item.id !== op.id);
+      failed = failed.filter((item) => item.id !== op.id);
+      const merged = mergeOp(waiting, op);
+      if (merged) pending.push(merged);
+    }
   };
+
+  /**
+   * Every read-modify-write of the device copy, and every flush, runs one at a time across the
+   * tabs of this user (and across the stores of this page).
+   */
+  const locked = <T>(task: () => Promise<T>): Promise<T> => {
+    const name = transport.lockName?.() ?? privateLock;
+    const turn: Promise<void> = chains.get(name) ?? Promise.resolve();
+    const run = turn.then(() => withCrossTabLock(name, task));
+    const tail: Promise<void> = run.then(
+      () => {},
+      () => {},
+    );
+    chains.set(name, tail);
+    void tail.then(() => {
+      if (chains.get(name) === tail) chains.delete(name);
+    });
+    return run;
+  };
+
+  /** In the lock: takes the device copy (other tabs may have changed it), then this tab's changes. */
+  const adopt = async () => {
+    let disk: MailSignaturesOnDeviceCopy | null | undefined;
+    try {
+      disk = transport.readCached ? await transport.readCached() : undefined;
+    } catch {
+      disk = undefined;
+    }
+    if (disk !== undefined) {
+      if (disk && !state.synced) server = disk.server;
+      pending = disk ? [...disk.pending] : [];
+      failed = disk ? [...disk.failed] : [];
+    }
+    const mine = local;
+    local = [];
+    queue(mine, false);
+  };
+  const store = async () => {
+    await transport.writeCached?.({ server, pending, failed }).catch(() => {});
+  };
+  /** Keeps this tab's changes in the device copy without dropping another tab's. */
+  const persist = () =>
+    locked(async () => {
+      await adopt();
+      await store();
+      publish(state.loaded);
+    }).catch(() => {});
 
   const reread = async () => {
     const read = await transport.read();
@@ -264,18 +332,30 @@ export function createMailSignaturesStore(
     // A refused change whose signature is gone has nothing left to show.
     failed = failed.filter((op) => op.kind === "create" || server.some((row) => row.id === op.id));
     publish(true, true);
-    persist();
+    await persist();
   };
 
-  /** Sends what waits, one request; again while more arrived meanwhile. Throws when offline. */
+  /** Sends what waits, one request. Throws when offline. In the lock. */
   const flushOnce = async () => {
     const sent = pending;
-    if (sent.length === 0) return;
-    const result = await transport.write(writeOf(sent));
+    pending = [];
+    inflight = sent;
+    let result: MailSignaturesWriteResult;
+    try {
+      result = await transport.write(writeOf(sent));
+    } catch (error) {
+      inflight = [];
+      pending = sent;
+      const mine = local;
+      local = [];
+      queue(mine, false);
+      publish();
+      await store();
+      throw error;
+    }
+    inflight = [];
     const dropped = new Set(result.notFound);
     const refusedIds = new Set(Object.keys(result.refused));
-    // What arrived while the request ran stays queued, under the server's ids.
-    pending = pending.filter((op) => !sent.includes(op)).map((op) => withId(op, result.created));
     failed = [
       ...failed.filter((op) => !refusedIds.has(op.id)),
       ...sent.filter((op) => refusedIds.has(op.id) && !dropped.has(op.id)),
@@ -293,16 +373,24 @@ export function createMailSignaturesStore(
         server = server.filter((row) => row.id !== op.id);
       }
     }
+    // What arrived while the request ran goes next, under the server's ids.
+    const later = local.map((op) => withId(op, result.created));
+    local = [];
+    pending = [];
+    queue(later, false);
     publish();
-    persist();
+    await store();
   };
 
   const flush = (): Promise<void> => {
     if (!flushing) {
-      const run = (async () => {
+      const run = locked(async () => {
+        await adopt();
         // Each round takes every waiting change off the queue; edits made meanwhile go next.
         while (pending.length > 0) await flushOnce();
-      })();
+        await store();
+        publish(state.loaded);
+      });
       // Cleared after the assignment: a run with nothing to send ends before it is assigned.
       const tracked = run.finally(() => {
         if (flushing === tracked) flushing = null;
@@ -323,24 +411,12 @@ export function createMailSignaturesStore(
     }
   };
 
-  const queue = (ops: readonly MailSignatureOp[]) => {
-    for (const op of ops) {
-      // A refused change that is changed again goes back to the queue with the new change.
-      const waiting =
-        pending.find((item) => item.id === op.id) ?? failed.find((item) => item.id === op.id);
-      pending = pending.filter((item) => item.id !== op.id);
-      failed = failed.filter((item) => item.id !== op.id);
-      const merged = mergeOp(waiting, op);
-      if (merged) pending.push(merged);
-    }
-  };
-
   // Signatures in the old prefs that the account lacks are queued like any new signature.
-  const moveFromDevice = () => {
-    const local = onDevice?.read() ?? [];
-    if (local.length === 0) return;
+  const moveFromDevice = async () => {
+    const old = onDevice?.read() ?? [];
+    if (old.length === 0) return;
     const shown = state.signatures;
-    const missing = local.filter(
+    const missing = old.filter(
       (signature) =>
         !shown.some(
           (kept) => kept.text === signature.text && sameIds(kept.accountIds, signature.accountIds),
@@ -360,21 +436,22 @@ export function createMailSignaturesStore(
       })),
     );
     publish();
-    persist();
+    await persist();
     onDevice?.forget();
   };
 
+  let loading: Promise<void> = Promise.resolve();
   const ensureLoaded = () => {
     if (started) return;
     started = true;
-    void (async () => {
+    loading = (async () => {
       const cached = await transport.readCached?.().catch(() => null);
       if (cached && !state.synced) {
-        server = cached.server;
         // Changes made on this device meanwhile go after the ones it kept.
-        const keptIds = new Set([...cached.pending, ...cached.failed].map((op) => op.id));
-        pending = [...cached.pending, ...pending.filter((op) => !keptIds.has(op.id))];
-        failed = cached.failed;
+        await locked(async () => {
+          await adopt();
+          await store();
+        }).catch(() => {});
         publish(true, false);
       }
       try {
@@ -393,7 +470,7 @@ export function createMailSignaturesStore(
         started = false;
         return;
       }
-      moveFromDevice();
+      await moveFromDevice();
       await sync();
     })();
   };
@@ -401,6 +478,7 @@ export function createMailSignaturesStore(
   const refresh = async () => {
     if (!started) {
       ensureLoaded();
+      await loading;
       return true;
     }
     return sync();
@@ -411,12 +489,11 @@ export function createMailSignaturesStore(
     // Saved again unchanged: a refused change is tried again.
     const retried = failed.filter((op) => next.some((signature) => signature.id === op.id));
     if (ops.length === 0 && retried.length === 0) return;
-    failed = failed.filter((op) => !retried.includes(op));
-    pending = [...pending, ...retried];
-    queue(ops);
+    queue([...retried, ...ops]);
     publish(state.loaded);
-    persist();
+    const saved = persist();
     if (state.synced) await sync();
+    else await saved;
   };
 
   return {
