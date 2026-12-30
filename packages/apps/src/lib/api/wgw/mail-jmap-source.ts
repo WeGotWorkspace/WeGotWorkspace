@@ -26,7 +26,8 @@ import {
   addMailContacts,
   looksOffline,
   mailboxOrder,
-  paced,
+  pacedByRequests,
+  prefetchAllMailBodies,
   MAIL_USING,
   layOver,
   mailJmapClient,
@@ -79,10 +80,8 @@ import { pendingMailSendsNoted } from "@/lib/offline/mail/mail-pending-sends";
 import { MAIL_DOMAIN } from "@/lib/offline/mail/mail-schema";
 import {
   dropLostMailboxes,
-  prefetchMailBodies,
   refreshMailEmails,
   syncMailAccount,
-  type MailBodyBatch,
   type MailJmapCall,
 } from "@/lib/offline/mail/mail-sync";
 import type { WorkspaceSession } from "@/lib/workspace/workspace-session";
@@ -102,6 +101,9 @@ const FIRST_LOAD_PAGES = 1;
  * so showing every page made a big first fill grow with the square of its size.
  */
 const FILL_SHOW_EVERY_MS = 10_000;
+
+/** A paced fill page: its counted `call`. */
+type MailFill = { call?: MailJmapCall };
 
 type AccountState = {
   account: MailSessionAccount;
@@ -308,12 +310,13 @@ export function createMailJmapSource(
     for (const listener of listeners) listener(data);
   };
 
-  const syncAccount = (account: MailSessionAccount, maxPages: number) => {
+  const syncAccount = (account: MailSessionAccount, maxPages: number, fill: MailFill = {}) => {
     const name = user();
     const previous = syncing.get(account.id) ?? Promise.resolve();
+    const options = { windows: windowsOf(account), maxPages };
     const next = previous
       .catch(() => {})
-      .then(() => syncMailAccount(name, account, call, { windows: windowsOf(account), maxPages }));
+      .then(() => syncMailAccount(name, account, fill.call ?? call, options));
     syncing.set(account.id, next);
     return next;
   };
@@ -402,8 +405,12 @@ export function createMailJmapSource(
       };
       try {
         for (const state of [...accounts.values()]) {
+          // Every request pays the pacer, not every page (#3263).
+          const page = pacedByRequests(call, "first");
           for (let done = false; !done;) {
-            const result = await paced("first", () => syncAccount(state.account, 1));
+            const result = await page((counted) =>
+              syncAccount(state.account, 1, { call: counted }),
+            );
             done = result.done;
             unshown ||= result.changed;
             if (unshown && (done || Date.now() - shownAt >= fillShowEveryMs)) await show();
@@ -415,17 +422,7 @@ export function createMailJmapSource(
       }
       if (storagePolicy("mail").mode !== "full") return;
       for (const state of [...accounts.values()]) {
-        // One batch per paced turn, each going on below the one before, until the window holds
-        // every body.
-        let before: string | null = null;
-        for (;;) {
-          const from = before;
-          const batch: MailBodyBatch = await paced("bulk", () =>
-            prefetchMailBodies(name, state.account.id, call, windowsOf(state.account), from),
-          );
-          if (batch.fetched === 0) break;
-          before = batch.next;
-        }
+        await prefetchAllMailBodies(name, state.account.id, call, windowsOf(state.account));
       }
     })()
       .catch(() => {

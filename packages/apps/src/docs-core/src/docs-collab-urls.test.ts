@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
-import { decodeFramedPayload } from "@/lib/wire/framed-payload";
+import { decodeFramedPayload } from "@/lib/wire/framed-payload-decode";
 import { saveDocument } from "@/lib/collab/docs-collab-server-io";
 import { buildDocsCollabUrls, buildDocsEditorUrls } from "./docs-collab-urls";
 

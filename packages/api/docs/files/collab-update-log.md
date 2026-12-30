@@ -35,7 +35,11 @@ Every body is `uint16 BE header length | JSON header | parts`.
   (a list of entry lengths). Parts: the base, then each entry. ETag (load):
   `"<sha1 of base | ->.<epoch>.<lastSeq>"`. `If-None-Match` with it gives 304,
   unless the document is flagged as written outside (then 200 with
-  `X-Wgw-External-Write: 1`).
+  `X-Wgw-External-Write: 1`). A Notes or Tasks load also sends
+  `X-Wgw-Content-Tag`, the tag of the text the stored state was written from,
+  as the legacy `format=yjs` read does: the header's `contentTag` names the
+  stored text instead. A client checks the state against the text only when
+  `X-Wgw-Content-Tag` equals the text tag it read (#2208).
 - **Append and fold (request).** Header: `epoch`, `yjsLen`, and with text
   `textLen`, `textMatch` (required with text) and, for Notes and Tasks,
   `title`. Fold adds `foldsThrough`; a compaction adds `compactFrom` and
