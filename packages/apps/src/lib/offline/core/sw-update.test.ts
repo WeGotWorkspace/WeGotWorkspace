@@ -8,7 +8,11 @@ import {
   startServiceWorkerUpdates,
 } from "@/lib/offline/core/sw-update";
 
-type Options = { onNeedRefresh?: () => void; onNeedReload?: () => void };
+type Options = {
+  onNeedRefresh?: () => void;
+  onNeedReload?: () => void;
+  onRegisteredSW?: (url: string, registration: ServiceWorkerRegistration | undefined) => void;
+};
 
 function fakePage() {
   const target = new EventTarget();
@@ -59,7 +63,6 @@ function start(page: ReturnType<typeof fakePage>, isLocalPreview = false) {
   startServiceWorkerUpdates({
     win: page.win,
     isLocalPreview,
-    now: () => Date.now(),
     registerSW: (registered) => {
       options = registered;
       return updateSW;
@@ -150,14 +153,19 @@ describe("service worker updates", () => {
     expect(window.sessionStorage.getItem(SW_REFRESHING_KEY)).toBe("1");
   });
 
-  it("still activates a later waiting worker while a reload waits for the call to end", () => {
+  it("activates a worker that starts waiting while a reload waits for the call to end", () => {
     const page = fakePage();
     const { options, updateSW } = start(page);
+    const registration = { waiting: null as ServiceWorker | null };
+    options.onRegisteredSW!("sw.js", registration as unknown as ServiceWorkerRegistration);
     page.setGuarded(true);
     options.onNeedRefresh!();
     options.onNeedReload!();
     expect(updateSW).toHaveBeenCalledTimes(1);
-    options.onNeedRefresh!();
+    vi.advanceTimersByTime(SW_RELOAD_CHECK_MS);
+    expect(updateSW).toHaveBeenCalledTimes(1);
+    registration.waiting = {} as ServiceWorker;
+    vi.advanceTimersByTime(SW_RELOAD_CHECK_MS);
     expect(updateSW).toHaveBeenCalledTimes(2);
     expect(page.reload).not.toHaveBeenCalled();
   });

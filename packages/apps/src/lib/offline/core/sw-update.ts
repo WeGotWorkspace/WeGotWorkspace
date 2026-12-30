@@ -24,6 +24,7 @@ type RegisterSwOptions = {
   immediate?: boolean;
   onNeedRefresh?: () => void;
   onNeedReload?: () => void;
+  onRegisteredSW?: (swUrl: string, registration: ServiceWorkerRegistration | undefined) => void;
 };
 
 export type ServiceWorkerUpdateEnv = {
@@ -80,6 +81,7 @@ export function startServiceWorkerUpdates(env: ServiceWorkerUpdateEnv): void {
   const now = env.now ?? (() => Date.now());
   let reloaded = false;
   let waitingTimer: number | null = null;
+  let registration: ServiceWorkerRegistration | undefined;
   let lastInputAt = now();
 
   // Clear the anti-loop flag after the load settles so a later deploy can activate again.
@@ -109,6 +111,9 @@ export function startServiceWorkerUpdates(env: ServiceWorkerUpdateEnv): void {
 
   /** A reload that had to wait goes ahead once the page is idle and nothing guards it. */
   const retryReload = () => {
+    // workbox-window stops listening once it sees an external update, so later deploys
+    // raise no event: look for the waiting worker here and activate it.
+    if (!isLocalPreview && registration?.waiting) void updateSW(true);
     if (reloaded || !pageIsIdle() || pageGuardsExit(win)) return;
     reloadNow();
   };
@@ -138,14 +143,16 @@ export function startServiceWorkerUpdates(env: ServiceWorkerUpdateEnv): void {
   const updateSW = env.registerSW({
     immediate: true,
     onNeedReload: requestReload,
+    onRegisteredSW: (_url, registered) => {
+      registration = registered;
+    },
     /**
      * Activate the waiting worker once. Reloading alone never skipWaiting()s, so
      * production used to loop. sessionStorage blocks DevTools "Update on reload" spins.
      */
     onNeedRefresh() {
       if (isLocalPreview) return;
-      // While a reload waits, the flag is stale: a later deploy must still activate.
-      if (waitingTimer === null && readStorage(win, SW_REFRESHING_KEY) === "1") return;
+      if (readStorage(win, SW_REFRESHING_KEY) === "1") return;
       writeStorage(win, SW_REFRESHING_KEY, "1");
       void updateSW(true);
     },
