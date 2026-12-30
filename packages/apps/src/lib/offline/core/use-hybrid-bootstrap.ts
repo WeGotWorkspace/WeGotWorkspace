@@ -77,6 +77,11 @@ export function useHybridBootstrap<T>({
         setComplete(true);
       })
       .catch((e: unknown) => {
+        if (painted) {
+          // The list the user is working in stays; the poll or a refresh recovers the rest.
+          setComplete(true);
+          return;
+        }
         setData(null);
         setError(e instanceof Error ? e : new Error(String(e)));
         setPhase("error");

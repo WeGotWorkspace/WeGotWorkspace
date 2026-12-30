@@ -28,6 +28,7 @@ import {
 import {
   createHybridTasksOperations,
   loadTasksBootstrapHybrid,
+  type TasksBootstrapLoadOptions,
 } from "@/lib/offline/tasks/tasks-hybrid-operations";
 import { resolveTasksOfflineUsername } from "@/lib/offline/core/offline-session";
 
@@ -43,7 +44,8 @@ function taskListAfterSharePatch(list: TaskList, patch: TaskListPatch): TaskList
 }
 
 export type TasksApiSource = {
-  loadBootstrap: () => Promise<TasksAppBootstrap>;
+  /** With options on a cold load: the list on screen first, painted as it arrives (#3271). */
+  loadBootstrap: (options?: TasksBootstrapLoadOptions) => Promise<TasksAppBootstrap>;
   createOperations: (bootstrap?: TasksAppBootstrap) => TasksAPIOperations | undefined;
 };
 
