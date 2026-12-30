@@ -103,68 +103,6 @@ final class TaskInPlaceUpdateTest extends WgwDatabaseTestCase
     }
 
     /**
-     * #3145: an older app sends the rule it read in the legacy form. The same
-     * rule in the other form is no change, so SEQUENCE and the RRULE stay.
-     */
-    public function test_the_same_rule_in_the_legacy_form_is_no_change(): void
-    {
-        $ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//jtx//EN\r\nBEGIN:VTODO\r\nUID:seq-2\r\nDTSTAMP:20260101T000000Z\r\n"
-            ."SUMMARY:Seq\r\nDUE;VALUE=DATE:20260620\r\nSEQUENCE:3\r\nRRULE:FREQ=YEARLY;BYDAY=-1FR;BYMONTH=3\r\nEND:VTODO\r\nEND:VCALENDAR\r\n";
-        $taskId = $this->seedTaskViaPdo('bob', 'seq-2.ics', $ics);
-
-        $this->patchTask($taskId, ['title' => 'Renamed', 'recurrenceRules' => [
-            ['@type' => 'RecurrenceRule', 'frequency' => 'yearly', 'byDay' => ['-1FR'], 'byMonth' => [3]],
-        ]]);
-
-        $stored = $this->storedTodo('seq-2.ics');
-        $this->assertStringContainsString("SEQUENCE:3\r\n", $stored);
-        $this->assertStringContainsString("RRULE:FREQ=YEARLY;BYDAY=-1FR;BYMONTH=3\r\n", $stored);
-    }
-
-    /**
-     * The legacy form never carries byHour, so echoing it back must not drop BYHOUR.
-     */
-    public function test_the_legacy_form_keeps_byhour_on_patch_and_put(): void
-    {
-        $ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//jtx//EN\r\nBEGIN:VTODO\r\nUID:seq-3\r\nDTSTAMP:20260101T000000Z\r\n"
-            ."SUMMARY:Seq\r\nDUE;VALUE=DATE:20260620\r\nSEQUENCE:3\r\nRRULE:FREQ=WEEKLY;BYDAY=MO;BYHOUR=9\r\nEND:VTODO\r\nEND:VCALENDAR\r\n";
-        $taskId = $this->seedTaskViaPdo('bob', 'seq-3.ics', $ics);
-        $rules = [['@type' => 'RecurrenceRule', 'frequency' => 'weekly', 'byDay' => ['MO']]];
-
-        $this->patchTask($taskId, ['title' => 'Renamed', 'recurrenceRules' => $rules]);
-        $stored = $this->storedTodo('seq-3.ics');
-        $this->assertStringContainsString("SEQUENCE:3\r\n", $stored);
-        $this->assertStringContainsString("RRULE:FREQ=WEEKLY;BYDAY=MO;BYHOUR=9\r\n", $stored);
-
-        $task = (array) $this->tasksAs('bob')->task($taskId)->assertSucceeded()->json();
-        $etag = (string) $task['etag'];
-        unset($task['etag'], $task['@type'], $task['taskListId'], $task['isDraft'], $task['sortOrder']);
-        $task['title'] = 'Renamed again';
-        $task['recurrenceRules'] = $rules;
-        $this->tasksAs('bob')->replace($taskId, $task, $etag)->assertSucceeded();
-        $stored = $this->storedTodo('seq-3.ics');
-        $this->assertStringContainsString("SEQUENCE:3\r\n", $stored);
-        $this->assertStringContainsString("RRULE:FREQ=WEEKLY;BYDAY=MO;BYHOUR=9\r\n", $stored);
-
-        // The web app converts a pre-#3145 cached rule to the RFC 8984 form, still without byHour.
-        $converted = [['@type' => 'RecurrenceRule', 'frequency' => 'weekly', 'byDay' => [['@type' => 'NDay', 'day' => 'mo']]]];
-        $this->patchTask($taskId, ['title' => 'Renamed 3', 'recurrenceRules' => $converted]);
-        $stored = $this->storedTodo('seq-3.ics');
-        $this->assertStringContainsString("SEQUENCE:3\r\n", $stored);
-        $this->assertStringContainsString("RRULE:FREQ=WEEKLY;BYDAY=MO;BYHOUR=9\r\n", $stored);
-
-        $task = (array) $this->tasksAs('bob')->task($taskId)->assertSucceeded()->json();
-        $etag = (string) $task['etag'];
-        unset($task['etag'], $task['@type'], $task['taskListId'], $task['isDraft'], $task['sortOrder']);
-        $task['title'] = 'Renamed 4';
-        $task['recurrenceRules'] = $converted;
-        $this->tasksAs('bob')->replace($taskId, $task, $etag)->assertSucceeded();
-        $stored = $this->storedTodo('seq-3.ics');
-        $this->assertStringContainsString("SEQUENCE:3\r\n", $stored);
-        $this->assertStringContainsString("RRULE:FREQ=WEEKLY;BYDAY=MO;BYHOUR=9\r\n", $stored);
-    }
-
-    /**
      * @param  array<string, mixed>  $patch
      */
     private function patchTask(string $taskId, array $patch): void

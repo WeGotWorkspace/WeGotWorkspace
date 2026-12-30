@@ -24,7 +24,6 @@ const NOT_REQUESTED: Record<string, string> = {
   created: "nothing reads it",
   sequence: "server-kept iCalendar counter; nothing reads it",
   icsProps: "REST only: JMAP never sends it",
-  recurrenceRulesLegacy: "REST only, read-only old-form copy (#3145)",
 };
 
 const requested = new Set<string>(TASK_PROPERTIES);

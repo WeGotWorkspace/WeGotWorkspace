@@ -250,12 +250,11 @@ final class TasksTasksTest extends WgwDatabaseTestCase
                 [
                     '@type' => 'RecurrenceRule',
                     'frequency' => 'weekly',
-                    'byDay' => ['MO'],
+                    'byDay' => [['@type' => 'NDay', 'day' => 'mo']],
                 ],
             ],
         ]);
 
-        // #3145: sent in the legacy form, read back in the RFC 8984 form.
         $response->assertJsonCount(1, 'recurrenceRules')
             ->assertJsonPath('recurrenceRules.0.frequency', 'weekly')
             ->assertJsonPath('recurrenceRules.0.byDay.0', ['@type' => 'NDay', 'day' => 'mo']);

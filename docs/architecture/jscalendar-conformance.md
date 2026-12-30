@@ -108,7 +108,7 @@ Code locations (all under `packages/api/app/Services/`):
 | `sequence` | 4.1.7 | ❌ | ❌ | SEQUENCE | Dropped (RT-T2) |
 | `relatedTo` | 4.1.3 | ✅ | ✅ | RELATED-TO | One `Relation` per UID, RELTYPE lower-cased into `relation` (none = `parent`). Subtasks in the web app and MCP ([#1415](https://github.com/WeGotWorkspace/WeGotWorkspace/issues/1415), [spec](../../.agents/specs/1415-task-subtasks/spec.md)). |
 | `locations`, `links` | 4.2.5/7 | ❌ | ❌ | LOCATION, GEO, URL | icsProps |
-| `recurrenceRules` | 4.3.3 | ✅ | ✅ | RRULE | RFC 8984 wire types since #3145. REST also sends the old form (`byDay` strings, `byMonth` ints) under the deprecated `recurrenceRulesLegacy` and accepts it on writes, for one release (#3146 removes it). |
+| `recurrenceRules` | 4.3.3 | ✅ | ✅ | RRULE | RFC 8984 wire types since #3145; the old form (`byDay` strings, `byMonth` ints) is gone since #3146. |
 | `excludedRecurrenceRules`, RDATE | 4.3.4/5 | ❌ | ❌ | EXRULE, RDATE | icsProps. Not expanded. Copied into overrides (RT-T4). |
 | `recurrenceOverrides` | 4.3.5 | ⚠️ | ⚠️ | override VTODOs, EXDATE | Fixed field subset. All-day RECURRENCE-ID is invalid on write (RT-T3). |
 | `alerts` | 4.5.2 | ✅ | ⚠️ | VALARM | Conformant trigger shapes, including `acknowledged`. DESCRIPTION/UID lost (RT-T6). |
