@@ -243,6 +243,8 @@ export function createMailSignaturesStore(
   let inflight: MailSignatureOp[] = [];
   /** Changes made in this tab that the device copy does not have yet. */
   let local: MailSignatureOp[] = [];
+  /** Changes moved out of `local` into `pending` that the device copy does not hold yet. */
+  let unsaved: MailSignatureOp[] = [];
   let state: MailSignaturesState = {
     signatures: [],
     loaded: false,
@@ -313,10 +315,18 @@ export function createMailSignaturesStore(
     }
     const mine = local;
     local = [];
+    unsaved = mine;
     queue(mine, false);
   };
   const store = async () => {
-    await transport.writeCached?.({ server, pending, failed }).catch(() => {});
+    try {
+      await transport.writeCached?.({ server, pending, failed });
+      unsaved = [];
+    } catch {
+      // Not on the device yet: the next step replays these over the device copy.
+      local = [...unsaved, ...local];
+      unsaved = [];
+    }
   };
   /** Keeps this tab's changes in the device copy without dropping another tab's. */
   const persist = () =>
@@ -348,6 +358,7 @@ export function createMailSignaturesStore(
       pending = sent;
       const mine = local;
       local = [];
+      unsaved = [...unsaved, ...mine];
       queue(mine, false);
       publish();
       await store();
@@ -377,6 +388,7 @@ export function createMailSignaturesStore(
     const later = local.map((op) => withId(op, result.created));
     local = [];
     pending = [];
+    unsaved = later;
     queue(later, false);
     publish();
     await store();

@@ -133,6 +133,25 @@ describe("mail signatures store", () => {
     ]);
   });
 
+  it("keeps a save when writing the device copy fails", async () => {
+    const server = createMemoryMailSignaturesServer([sig("m-a", "old")]);
+    const cache = { copy: null as MailSignaturesOnDeviceCopy | null };
+    const base = server.transport(cache);
+    let broken = false;
+    const store = createMailSignaturesStore({
+      ...base,
+      writeCached: async (copy) => {
+        if (broken) throw new Error("quota");
+        await base.writeCached?.(copy);
+      },
+    });
+    const [a] = await loaded(store);
+    broken = true;
+    await store.save([{ ...a, text: "new" }]);
+    await store.refresh();
+    expect(texts(server.rows())).toEqual(["new"]);
+  });
+
   it("drops a change to a signature another device deleted, quietly", async () => {
     const server = createMemoryMailSignaturesServer([sig("m-a", "A"), sig("m-b", "B")]);
     const store = createMailSignaturesStore(server.transport());
