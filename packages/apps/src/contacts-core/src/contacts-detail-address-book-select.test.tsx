@@ -58,9 +58,10 @@ describe("ContactsDetailAddressBookSelect", () => {
     expect(trigger.className).toContain("collection-ghost-select");
     expect(trigger.className).toContain("contacts-address-book-select--ghost");
     expect(trigger.textContent).toBe(defaultContactsLabels.personalAddressBook);
-    expect(trigger.querySelector(".collection-color-dot")).toBeTruthy();
+    // Address books have no colour: the book's name only.
+    expect(trigger.querySelector(".collection-color-dot")).toBeNull();
     expect(trigger.querySelector(".collection-ghost-select__chevron")).toBeTruthy();
-    expect(trigger.style.getPropertyValue("--collection-row-color")).toBeTruthy();
+    expect(trigger.style.getPropertyValue("--collection-row-color")).toBe("");
 
     fireEvent.click(trigger);
     const options = screen.getAllByRole("option");

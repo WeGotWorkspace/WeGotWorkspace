@@ -3,8 +3,6 @@ import {
   CollectionSidebarMark,
   CollectionSidebarRow,
 } from "@/collection-sidebar/src/collection-sidebar-row";
-import { addressBookDotColor } from "@/contacts-core/src/contacts-addressbook-color";
-import { useAddressBookColorOverrides } from "@/contacts-core/src/use-contacts-addressbook-colors";
 import {
   canOpenAddressBookSettings,
   contactsAddressBookDisplayName,
@@ -26,8 +24,9 @@ export type ContactsSidebarBookRowsProps = {
 };
 
 /**
- * The address books of one sidebar section, each with its colour dot. Groups have
- * their own section ({@link ContactsSidebarGroupRows}), each icon in its book's colour.
+ * The address books of one sidebar section, by name only: "Personal" or the Team's
+ * name. Address books have no colour. Groups have their own section
+ * ({@link ContactsSidebarGroupRows}).
  */
 export function ContactsSidebarBookRows({
   books,
@@ -40,14 +39,12 @@ export function ContactsSidebarBookRows({
   onSelect,
   onEdit,
 }: ContactsSidebarBookRowsProps) {
-  const colorOverrides = useAddressBookColorOverrides();
   return (
     <>
       {books.map((book) => (
         <CollectionSidebarRow
           key={book.id}
           name={contactsAddressBookDisplayName(book, personalLabel)}
-          color={addressBookDotColor(book, colorOverrides)}
           selected={view === contactsBookViewKey(book.id)}
           visible={!hiddenAddressBookIds.has(book.id)}
           onToggleVisibility={() => onToggleVisibility(book.id)}

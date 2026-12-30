@@ -18,7 +18,7 @@ function ContactsAddressBookSelectHarness({
   onValueChange,
 }: {
   variant?: "field" | "toolbar";
-  triggerVariant?: "labeled" | "swatch" | "ghost";
+  triggerVariant?: "labeled" | "ghost";
   disabled?: boolean;
   onValueChange: (bookId: string) => void;
 }) {
@@ -77,28 +77,10 @@ export const Toolbar: Story = {
       "Bob",
     ]);
     await expect(document.querySelector(".collection-select__separator")).toBeNull();
-    await expect(document.querySelectorAll(".collection-color-dot").length).toBeGreaterThan(0);
+    // Address books have no colour: options are names only.
+    await expect(document.querySelector(".collection-color-dot")).toBeNull();
     await expect(document.querySelector(".contacts-group-icon")).toBeNull();
 
-    await userEvent.click(screen.getByRole("option", { name: "Engineering" }));
-    await expect(args.onValueChange).toHaveBeenCalledWith("group-eng");
-  },
-};
-
-export const Swatch: Story = {
-  tags: ["vitest-ci"],
-  args: { variant: "toolbar", triggerVariant: "swatch" },
-  play: async ({ args, canvasElement }) => {
-    const canvas = within(canvasElement);
-    const trigger = canvas.getByRole("combobox", {
-      name: defaultContactsLabels.personalAddressBook,
-    });
-    await expect(trigger.className).toContain("color-swatch-trigger");
-    await expect(trigger.className).toContain("contacts-address-book-select--swatch");
-    await expect(trigger.querySelector(".color-swatch-trigger__chevron")).toBeTruthy();
-    await expect(trigger.querySelector(".collection-select__name")).toBeNull();
-
-    await userEvent.click(trigger);
     await userEvent.click(screen.getByRole("option", { name: "Engineering" }));
     await expect(args.onValueChange).toHaveBeenCalledWith("group-eng");
   },
@@ -122,7 +104,7 @@ export const Ghost: Story = {
       name: defaultContactsLabels.personalAddressBook,
     });
     await expect(trigger).toHaveClass("collection-ghost-select");
-    await expect(trigger.querySelector(".collection-color-dot")).toBeTruthy();
+    await expect(trigger.querySelector(".collection-color-dot")).toBeNull();
     await expect(getComputedStyle(trigger).backgroundColor).toBe("rgba(0, 0, 0, 0)");
     await userEvent.click(trigger);
     await userEvent.click(await screen.findByRole("option", { name: "Engineering" }));
