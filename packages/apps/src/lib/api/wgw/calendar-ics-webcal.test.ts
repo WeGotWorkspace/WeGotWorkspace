@@ -8,6 +8,7 @@ const { wgwFetch, wgwReadJson } = vi.hoisted(() => ({
 vi.mock("@/lib/api/wgw/http", () => ({
   wgwFetch,
   wgwReadJson,
+  wgwSignedInUsername: () => "alice",
   wgwErrorMessageFromBody: (body: string, status: number) => body || `HTTP ${status}`,
 }));
 

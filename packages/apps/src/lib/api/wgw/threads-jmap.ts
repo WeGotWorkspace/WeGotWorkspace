@@ -1,5 +1,5 @@
-import { wgwApiBaseUrl, wgwFetch } from "@/lib/api/wgw/http";
-import { JmapClient, type JmapSetError } from "@/lib/jmap-client";
+import { createWgwJmapClient } from "@/lib/api/wgw/wgw-jmap-client";
+import type { JmapClient, JmapSetError } from "@/lib/jmap-client";
 import type { JmapThreadsClient } from "@/lib/jmap-client/threads/JmapThreadsClient";
 import { threadFailure, threadSetErrorStatus } from "@/lib/jmap-client/threads/thread-errors";
 
@@ -11,23 +11,11 @@ export type ThreadsErrorFactory = (
   detail?: string,
 ) => Error;
 
-function toApiRelativePath(input: string): string {
-  const base = wgwApiBaseUrl();
-  const url = new URL(input, globalThis.location?.origin ?? "http://localhost");
-  const path = url.pathname + url.search;
-  return path.startsWith(base) ? path.slice(base.length) : path;
-}
-
 let cachedClient: JmapClient | null = null;
 
-/** The comment threads JMAP client (#3224); the session is fetched once per page. */
+/** The comment threads JMAP client (#3224), on the tab's shared session and reads. */
 export function threadsJmapClient(): JmapClient {
-  if (!cachedClient) {
-    cachedClient = new JmapClient({
-      sessionUrl: "/jmap/session",
-      fetch: (input, init) => wgwFetch(toApiRelativePath(input), init ?? {}),
-    });
-  }
+  cachedClient ??= createWgwJmapClient();
   return cachedClient;
 }
 

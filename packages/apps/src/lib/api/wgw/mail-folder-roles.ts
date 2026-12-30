@@ -1,4 +1,4 @@
-import { toApiRelativePath } from "@/lib/api/wgw/drive-jmap";
+import { toApiRelativePath } from "@/lib/api/wgw/wgw-jmap-client";
 import { wgwFetch } from "@/lib/api/wgw/http";
 import { JmapClient } from "@/lib/jmap-client/core/JmapClient";
 import { CORE_CAPABILITY } from "@/lib/jmap-client/core/types";

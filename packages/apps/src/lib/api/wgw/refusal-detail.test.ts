@@ -14,6 +14,9 @@ vi.mock("@/lib/api/wgw/http", () => ({
   wgwFetchPrincipal: vi.fn(),
   wgwReadJson: vi.fn(),
   wgwSettingsStateRead: { read: vi.fn() },
+  wgwIsGuestSession: () => false,
+  wgwGuestSharePath: () => null,
+  wgwSignedInUsername: () => "alice",
 }));
 vi.mock("@/lib/offline/core/collection-check-now", () => ({
   cachedCollectionAudience: vi.fn(() => null),

@@ -11,6 +11,9 @@ vi.mock("@/lib/api/wgw/http", () => ({
   wgwApiBaseUrl: () => "/api/v1",
   wgwFetch: (path: string, init: RequestInit) =>
     server.fetch(path === "/jmap/session" ? server.sessionUrl : server.apiUrl, init),
+  wgwIsGuestSession: () => false,
+  wgwGuestSharePath: () => null,
+  wgwSignedInUsername: () => "ada",
 }));
 
 import {

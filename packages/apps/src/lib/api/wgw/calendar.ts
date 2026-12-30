@@ -1,12 +1,7 @@
+import { createWgwJmapClient } from "@/lib/api/wgw/wgw-jmap-client";
 import { apiErrorText } from "@/lib/api/wgw/error-text";
 import { ApiError, UnexpectedApiResponseError } from "@/lib/api/api-error";
-import {
-  wgwApiBaseUrl,
-  wgwFetch,
-  wgwFetchPrincipal,
-  wgwReadJson,
-  wgwSettingsStateRead,
-} from "@/lib/api/wgw/http";
+import { wgwFetch, wgwFetchPrincipal, wgwReadJson, wgwSettingsStateRead } from "@/lib/api/wgw/http";
 import {
   JmapCalendarsClient,
   JmapClient,
@@ -47,18 +42,6 @@ import {
  * packages/api/docs/calendars/jmap-envelope.md).
  */
 
-/**
- * JmapClient fetches sessionUrl and the session's absolute apiUrl verbatim;
- * this bridge routes both through wgwFetch (bearer + refresh) by reducing the
- * URL back to an API-relative path.
- */
-function toApiRelativePath(input: string): string {
-  const base = wgwApiBaseUrl();
-  const url = new URL(input, window.location.origin);
-  const path = url.pathname + url.search;
-  return path.startsWith(base) ? path.slice(base.length) : path;
-}
-
 let cachedClient: JmapClient | null = null;
 
 /**
@@ -68,13 +51,10 @@ let cachedClient: JmapClient | null = null;
  * next /changes would then see an empty delta and miss them.
  */
 export function createCalendarJmapClient(): JmapClient {
-  return new JmapClient({
-    sessionUrl: "/jmap/session",
-    fetch: (input, init) => wgwFetch(toApiRelativePath(input), init ?? {}),
-  });
+  return createWgwJmapClient();
 }
 
-/** Shared client for the set/bootstrap transport (session cached per page). */
+/** Shared client for the set/bootstrap transport (the session is read once per tab). */
 export function calendarJmapClient(): JmapClient {
   if (!cachedClient) {
     cachedClient = createCalendarJmapClient();

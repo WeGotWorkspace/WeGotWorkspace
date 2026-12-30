@@ -1,6 +1,7 @@
 import { isExternalAccount } from "@/lib/api/wgw/external-account";
 import { WgwRequestError } from "@/lib/api/wgw/request-error";
-import { wgwFetch, wgwInviteesRead, wgwReadJson } from "@/lib/api/wgw/http";
+import { wgwFetch, wgwInviteesRead, wgwReadJson, wgwSignedInUsername } from "@/lib/api/wgw/http";
+import { createTabSharedRead, TAB_READ_KEEP_MS } from "@/lib/api/wgw/tab-shared-read";
 import type { CalendarInvitee, CalendarParticipationStatus } from "@/lib/models/calendar-attendees";
 
 export type CalendarSchedulingNotification = {
@@ -34,13 +35,23 @@ export type CalendarSchedulingRespondOptions = {
   scope?: CalendarSchedulingRespondScope;
 };
 
+/** The invitations inbox: the Calendar view, its bell and the Overview ask together on open. */
+const notificationsRead = createTabSharedRead<CalendarSchedulingNotification[]>({
+  load: async () => {
+    const response = await wgwFetch("/calendars/scheduling/notifications");
+    if (!response.ok) throw new WgwRequestError("Could not load invitations", response.status);
+    const body = (await wgwReadJson(response)) as { list?: CalendarSchedulingNotification[] };
+    return Array.isArray(body.list) ? body.list : [];
+  },
+  identity: () => wgwSignedInUsername() ?? "",
+  keepMs: TAB_READ_KEEP_MS,
+  dropOnPush: true,
+});
+
 export async function fetchCalendarSchedulingNotifications(): Promise<
   CalendarSchedulingNotification[]
 > {
-  const response = await wgwFetch("/calendars/scheduling/notifications");
-  if (!response.ok) throw new WgwRequestError("Could not load invitations", response.status);
-  const body = (await wgwReadJson(response)) as { list?: CalendarSchedulingNotification[] };
-  return Array.isArray(body.list) ? body.list : [];
+  return structuredClone(await notificationsRead.read());
 }
 
 export type CalendarInviteesResponse = {
@@ -110,22 +121,22 @@ export async function respondCalendarSchedulingNotification(
   }
   if (options?.recurrenceId) body.recurrenceId = options.recurrenceId;
   if (options?.scope) body.scope = options.scope;
-  const response = await wgwFetch(
-    `/calendars/scheduling/notifications/${encodeURIComponent(notificationId)}/respond`,
-    {
+  const response = await notificationsRead.afterWrite(() =>
+    wgwFetch(`/calendars/scheduling/notifications/${encodeURIComponent(notificationId)}/respond`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
-    },
+    }),
   );
   throwUnlessSchedulingOk(response, notificationId, "Could not send RSVP");
   return (await wgwReadJson(response)) as CalendarSchedulingNotification;
 }
 
 export async function dismissCalendarSchedulingNotification(notificationId: string): Promise<void> {
-  const response = await wgwFetch(
-    `/calendars/scheduling/notifications/${encodeURIComponent(notificationId)}`,
-    { method: "DELETE" },
+  const response = await notificationsRead.afterWrite(() =>
+    wgwFetch(`/calendars/scheduling/notifications/${encodeURIComponent(notificationId)}`, {
+      method: "DELETE",
+    }),
   );
   throwUnlessSchedulingOk(response, notificationId, "Could not dismiss invitation");
 }

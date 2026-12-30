@@ -1,6 +1,6 @@
+import { createWgwJmapClient } from "@/lib/api/wgw/wgw-jmap-client";
 import { ApiError } from "@/lib/api/api-error";
 import { apiErrorText } from "@/lib/api/wgw/error-text";
-import { wgwApiBaseUrl, wgwFetch } from "@/lib/api/wgw/http";
 import { JmapClient, JmapMethodError, JmapRequestError } from "@/lib/jmap-client";
 import type { JmapSetError } from "@/lib/jmap-client";
 import {
@@ -16,22 +16,12 @@ import type { Task, TaskCreate, TaskPatch } from "@/lib/models/tasks-types";
 /** `code` is the API error code (REST) or the SetError / method error type (JMAP). */
 export class TasksRequestError extends ApiError {}
 
-function toApiRelativePath(input: string): string {
-  const base = wgwApiBaseUrl();
-  const url = new URL(input, globalThis.location?.origin ?? "http://localhost");
-  const path = url.pathname + url.search;
-  return path.startsWith(base) ? path.slice(base.length) : path;
-}
-
 let cachedClient: JmapClient | null = null;
 
 /** The Tasks JMAP client (#3170 chunk D); the session is fetched once per page. */
 export function tasksJmapClient(): JmapClient {
   if (!cachedClient) {
-    cachedClient = new JmapClient({
-      sessionUrl: "/jmap/session",
-      fetch: (input, init) => wgwFetch(toApiRelativePath(input), init ?? {}),
-    });
+    cachedClient = createWgwJmapClient();
   }
   return cachedClient;
 }
