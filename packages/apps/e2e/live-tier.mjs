@@ -44,6 +44,7 @@ export const liveTierSpecs = [
   "dashboard-live",
   "dashboard-notification-scope",
   "docs-collab-access-revoked",
+  "docs-collab-concurrent-typing",
   "docs-collab-doorbell",
   "docs-collab-external-write",
   "docs-collab-invited-guest",
