@@ -10,7 +10,9 @@ import {
   useCalendarBirthdays,
   useCalendarBirthdaysHidden,
 } from "@/calendar-core/src/use-calendar-birthdays";
-import type { AddressBook, ContactCard, ContactsUIData } from "@/lib/models/contacts-types";
+import type { CalendarContactsStore } from "@/calendar-core/src/calendar-contact-cards-context";
+import type { ContactsUIData } from "@/lib/models/contacts-types";
+import { createSharedStore } from "@/lib/offline/core/shared-store";
 import type { TasksUIData } from "@/lib/models/tasks-types";
 
 type RemindersProps = Omit<ComponentProps<typeof CalendarRemindersSidebar>, "labels">;
@@ -22,8 +24,7 @@ export type CalendarWorkspaceOverlaysArgs = {
   contactsBootstrap?: ContactsUIData;
   /** The cached contacts the invitee search already reads. */
   contacts: {
-    cards: ContactCard[];
-    addressBooks: AddressBook[];
+    store: CalendarContactsStore;
     cacheComplete: boolean;
     startDownload: () => void;
   };
@@ -67,9 +68,19 @@ export function useCalendarWorkspaceOverlays({
   };
 
   const { birthdaysHidden, toggleBirthdaysHidden } = useCalendarBirthdaysHidden();
+  const fixtureContacts = useMemo(
+    () =>
+      contactsBootstrap
+        ? createSharedStore({
+            cards: contactsBootstrap.cards,
+            addressBooks: contactsBootstrap.addressBooks,
+            cacheComplete: true,
+          })
+        : null,
+    [contactsBootstrap],
+  );
   const birthdayOverlay = useCalendarBirthdays({
-    cards: contactsBootstrap?.cards ?? contacts.cards,
-    addressBooks: contactsBootstrap?.addressBooks ?? contacts.addressBooks,
+    contacts: fixtureContacts ?? contacts.store,
     hidden: birthdaysHidden,
     range: dateRange,
     calendarName: birthdaysName,
