@@ -6,12 +6,15 @@ import {
   calendarExtrasRequest,
   setErrorToRequestError,
 } from "@/lib/api/wgw/calendar-extras-jmap";
+import { CalendarSchedulingGoneError } from "@/lib/api/wgw/calendar-scheduling-gone-error";
 import { isExternalAccount } from "@/lib/api/wgw/external-account";
 import { WgwRequestError } from "@/lib/api/wgw/request-error";
 import { wgwInviteesRead } from "@/lib/api/wgw/http";
 import type { AccountRead } from "@/lib/api/wgw/shared-account-read";
 import type { JmapSetError } from "@/lib/jmap-client/core/types";
 import type { CalendarInvitee, CalendarParticipationStatus } from "@/lib/models/calendar-attendees";
+
+export { CalendarSchedulingGoneError };
 
 export type CalendarSchedulingNotification = {
   id: string;
@@ -125,17 +128,6 @@ export async function readInviteesOverJmap(): Promise<AccountRead> {
   } catch (error) {
     if (isApiError(error)) return { ok: false, status: error.status };
     throw error;
-  }
-}
-
-/** Invite was cancelled or deleted before the queued RSVP could land. */
-export class CalendarSchedulingGoneError extends Error {
-  readonly notificationId: string;
-
-  constructor(notificationId: string, message = "This invitation was cancelled") {
-    super(message);
-    this.name = "CalendarSchedulingGoneError";
-    this.notificationId = notificationId;
   }
 }
 

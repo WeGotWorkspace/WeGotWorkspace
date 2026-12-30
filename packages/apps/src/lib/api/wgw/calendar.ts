@@ -29,7 +29,6 @@ import {
   mapCalendarDirectoryGroups,
   type CalendarSharePrincipal,
 } from "@/lib/calendar/calendar-share";
-import { fetchCalendarSchedulingInvitees } from "@/lib/api/wgw/calendar-scheduling";
 import { draftToJmapEvent, patchToJmapPartial } from "@/lib/calendar/calendar-wire";
 import { calendarBootstrapWindow, type CalendarUtcRange } from "@/lib/calendar-load-window";
 import {
@@ -315,7 +314,9 @@ export async function searchCalendarSharePrincipalsLive(
   excludeUsername?: string | null,
 ): Promise<CalendarSharePrincipal[]> {
   const [invitees, groups] = await Promise.all([
-    fetchCalendarSchedulingInvitees({ fresh: true }),
+    import("@/lib/api/wgw/calendar-scheduling").then((api) =>
+      api.fetchCalendarSchedulingInvitees({ fresh: true }),
+    ),
     loadCalendarDirectoryGroups(),
   ]);
   return filterCalendarSharePrincipals(
