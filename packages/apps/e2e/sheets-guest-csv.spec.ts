@@ -46,7 +46,7 @@ test("a guest opens a shared .csv without a refused collab request", async ({ pa
     }),
   });
   expect(created.status).toBeLessThan(300);
-  const share = ((await created.json()) as { data: { id: string; publicToken: string } }).data;
+  const share = (await created.json()) as { id: string; publicToken: string };
   try {
     const refused: string[] = [];
     page.on("response", (response) => {

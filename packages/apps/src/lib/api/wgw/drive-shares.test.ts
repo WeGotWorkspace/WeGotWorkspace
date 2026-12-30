@@ -35,22 +35,24 @@ describe("drive-shares client", () => {
   });
 
   it("GET shared-with-me sends no query and reads list", async () => {
-    const entry = { path: "/a", time: 1_791_201_600, modifiedAt: "2026-10-05T12:00:00Z" };
+    const entry = { path: "/a", modifiedAt: "2026-10-05T12:00:00Z" };
     const row = { share: { path: "/users/alice/a" }, fileNodeId: "n1", entry };
     mockOkJson({ list: [row] });
-    await expect(fetchDriveSharedWithMe()).resolves.toEqual([row]);
+    await expect(fetchDriveSharedWithMe()).resolves.toEqual([
+      { ...row, entry: { path: "/a", time: 1_791_201_600 } },
+    ]);
     expect(wgwFetch).toHaveBeenCalledWith("/files/shared-with-me", { signal: undefined });
   });
 
   it("GET shared-with-me takes an entry's time from the ISO modifiedAt", async () => {
-    const entry = { path: "/a", time: 1, modifiedAt: "2026-10-05T12:00:00Z" };
+    const entry = { path: "/a", modifiedAt: "2026-10-05T12:00:00Z" };
     mockOkJson({ list: [{ share: { path: "/users/alice/a" }, fileNodeId: "n1", entry }] });
     const [row] = await fetchDriveSharedWithMe();
     expect(row?.entry?.time).toBe(1_791_201_600);
   });
 
   it("GET at-path encodes the normalized virtual path", async () => {
-    mockOkJson({ data: { path: "/users/demo.user/report.md" } });
+    mockOkJson({ path: "/users/demo.user/report.md" });
 
     await fetchDriveShareAtPath("users/demo.user/report.md/");
 
@@ -87,20 +89,18 @@ describe("drive-shares client", () => {
 
   it("POST create share sends JSON body", async () => {
     mockOkJson({
-      data: {
-        id: "share-1",
-        path: "/users/demo.user/report.md",
-        kind: "member",
-        defaultAccess: "edit",
-        hasPassword: false,
-        myRights: {
-          mayView: true,
-          mayComment: true,
-          mayReview: true,
-          mayEditContent: true,
-          mayManageStructure: true,
-          mayShare: true,
-        },
+      id: "share-1",
+      path: "/users/demo.user/report.md",
+      kind: "member",
+      defaultAccess: "edit",
+      hasPassword: false,
+      myRights: {
+        mayView: true,
+        mayComment: true,
+        mayReview: true,
+        mayEditContent: true,
+        mayManageStructure: true,
+        mayShare: true,
       },
     });
 
@@ -124,20 +124,18 @@ describe("drive-shares client", () => {
 
   it("PATCH share targets the share id path", async () => {
     mockOkJson({
-      data: {
-        id: "share-1",
-        path: "/users/demo.user/report.md",
-        kind: "member",
-        defaultAccess: "view",
-        hasPassword: false,
-        myRights: {
-          mayView: true,
-          mayComment: true,
-          mayReview: true,
-          mayEditContent: true,
-          mayManageStructure: true,
-          mayShare: true,
-        },
+      id: "share-1",
+      path: "/users/demo.user/report.md",
+      kind: "member",
+      defaultAccess: "view",
+      hasPassword: false,
+      myRights: {
+        mayView: true,
+        mayComment: true,
+        mayReview: true,
+        mayEditContent: true,
+        mayManageStructure: true,
+        mayShare: true,
       },
     });
 
@@ -174,7 +172,7 @@ describe("drive-shares client", () => {
   });
 
   it("POST revoke-all public shares encodes the scope path", async () => {
-    mockOkJson({ data: { revokedCount: 2, shareIds: ["a", "b"] } });
+    mockOkJson({ revokedCount: 2, shareIds: ["a", "b"] });
 
     await revokeAllDrivePublicShares("/users/demo.user/Projects");
 
@@ -191,15 +189,13 @@ describe("drive-shares client", () => {
 
   it("POST invite sends email and access in the body", async () => {
     mockOkJson({
-      data: {
-        id: "invite-1",
-        email: "guest@example.com",
-        access: "view",
-        expiresAt: "2026-12-27T00:00:00.000Z",
-        mailed: true,
-        inviteLink: null,
-        existingAccount: false,
-      },
+      id: "invite-1",
+      email: "guest@example.com",
+      access: "view",
+      expiresAt: "2026-12-27T00:00:00.000Z",
+      mailed: true,
+      inviteLink: null,
+      existingAccount: false,
     });
 
     await createDriveShareInvite("share-1", {

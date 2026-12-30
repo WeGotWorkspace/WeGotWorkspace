@@ -7,8 +7,8 @@ import type {
   DriveSharePrincipalEntry,
   DriveShareRevokeAllPublicResult,
   DriveShareUpdateRequest,
-  DriveSharedWithMeEntry,
 } from "@wgw/openapi-types/drive-types";
+import type { WgwDriveSharedWithMeEntry } from "@/lib/api/wgw/types";
 import type { DriveShareOperations } from "@/lib/files/drive-types";
 import { fullDriveMyRights } from "@/lib/api/mock/drive-mock-my-rights";
 import {
@@ -19,7 +19,7 @@ import {
 
 const SHARED_FIXTURE_PATH = mockDriveShareAtPath.path;
 
-const mockSharedWithMe: DriveSharedWithMeEntry[] = [
+const mockSharedWithMe: WgwDriveSharedWithMeEntry[] = [
   {
     share: {
       id: "c3333333-3333-4333-8333-333333333333",
@@ -39,7 +39,6 @@ const mockSharedWithMe: DriveSharedWithMeEntry[] = [
       name: "Shared Notes.md",
       size: 2048,
       time: 1_720_000_000,
-      modifiedAt: "2024-07-03T09:46:40Z",
       permissions: 0,
       myRights: fullDriveMyRights,
     },
@@ -63,7 +62,6 @@ const mockSharedWithMe: DriveSharedWithMeEntry[] = [
       name: "Bindery-Walkthrough.mov",
       size: 1024,
       time: 1_720_000_000,
-      modifiedAt: "2024-07-03T09:46:40Z",
       permissions: 0,
       myRights: fullDriveMyRights,
     },
@@ -87,7 +85,6 @@ const mockSharedWithMe: DriveSharedWithMeEntry[] = [
       name: "Client Deck",
       size: 0,
       time: 1_720_000_000,
-      modifiedAt: "2024-07-03T09:46:40Z",
       permissions: 0,
       myRights: fullDriveMyRights,
     },

@@ -54,14 +54,14 @@ export type FileVersionsState = {
 type Loaded = Pick<
   FileVersionsState,
   "versions" | "source" | "offlineContentIds" | "hasMore" | "status" | "error"
-> & { nextBefore: string | null };
+> & { nextCursor: string | null };
 
 const EMPTY: Loaded = {
   versions: [],
   source: null,
   offlineContentIds: new Set(),
   hasMore: false,
-  nextBefore: null,
+  nextCursor: null,
   status: "idle",
   error: null,
 };
@@ -84,7 +84,7 @@ export function useFileVersions(
     try {
       const page = await loadFileHistoryPage({
         file: { nodeId, path },
-        before: null,
+        cursor: null,
         online,
         source,
       });
@@ -93,8 +93,8 @@ export function useFileVersions(
         versions: page.versions,
         source: page.source,
         offlineContentIds: page.offlineContentIds,
-        hasMore: page.nextBefore !== null,
-        nextBefore: page.nextBefore,
+        hasMore: page.nextCursor !== null,
+        nextCursor: page.nextCursor,
         status: "ready",
         error: null,
       });
@@ -129,11 +129,11 @@ export function useFileVersions(
   );
 
   const loadMore = useCallback(async () => {
-    if (!nodeId || !loaded.nextBefore || loaded.source !== "server") return;
+    if (!nodeId || !loaded.nextCursor || loaded.source !== "server") return;
     const run = generation.current;
     const page = await loadFileHistoryPage({
       file: { nodeId, path },
-      before: loaded.nextBefore,
+      cursor: loaded.nextCursor,
       online,
       source,
     });
@@ -141,10 +141,10 @@ export function useFileVersions(
     setLoaded((prev) => ({
       ...prev,
       versions: [...prev.versions, ...page.versions],
-      hasMore: page.nextBefore !== null,
-      nextBefore: page.nextBefore,
+      hasMore: page.nextCursor !== null,
+      nextCursor: page.nextCursor,
     }));
-  }, [loaded.nextBefore, loaded.source, nodeId, online, path, source]);
+  }, [loaded.nextCursor, loaded.source, nodeId, online, path, source]);
 
   const refresh = useCallback(async () => {
     await Promise.all([loadFirstPage(), loadLocal()]);

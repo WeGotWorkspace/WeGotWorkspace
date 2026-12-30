@@ -2,6 +2,7 @@ import type { WorkspaceSession } from "@/lib/workspace/workspace-session";
 import type {
   WgwDriveDirectoryData,
   WgwDriveDirectoryEntry,
+  WgwDriveSharedWithMeEntry,
   WgwDriveUserData,
 } from "@/lib/api/wgw/types";
 import type {
@@ -14,7 +15,6 @@ import type {
   DriveSharePrincipalEntry,
   DriveShareRevokeAllPublicResult,
   DriveShareUpdateRequest,
-  DriveSharedWithMeEntry,
 } from "@wgw/openapi-types/drive-types";
 import type { DriveUploadQueueSnapshot } from "@/lib/offline/drive/upload/drive-upload-subscription";
 import type { DriveUploadBatchConflicts } from "@/lib/offline/drive/upload/drive-upload-conflicts";
@@ -59,7 +59,7 @@ export type DriveShareOperations = {
     opts?: { signal?: AbortSignal },
   ) => Promise<DriveSharePrincipalEntry[]>;
   /** Paths shared with the current user via active member grants. */
-  listSharedWithMe: (opts?: { signal?: AbortSignal }) => Promise<DriveSharedWithMeEntry[]>;
+  listSharedWithMe: (opts?: { signal?: AbortSignal }) => Promise<WgwDriveSharedWithMeEntry[]>;
   createShare: (
     body: DriveShareCreateRequest,
     opts?: DriveShareMutationOpts,

@@ -35,14 +35,13 @@ test.describe("Invite a guest to a Doc by email (live app)", () => {
         data: { path: shared, kind: "member", defaultAccess: "view" },
       });
       expect(created.ok(), await created.text()).toBeTruthy();
-      const shareId = ((await created.json()) as { data: { id: string } }).data.id;
+      const shareId = ((await created.json()) as { id: string }).id;
       const invited = await owner.request.post(`${API}/api/v1/files/shares/${shareId}/invites`, {
         headers,
         data: { email: `guest-${stamp}@outside.example`, access: "view" },
       });
       expect(invited.ok(), await invited.text()).toBeTruthy();
-      const link = ((await invited.json()) as { data: { inviteLink: string | null } }).data
-        .inviteLink;
+      const link = ((await invited.json()) as { inviteLink: string | null }).inviteLink;
       const inviteToken = /#token=([a-f0-9]{64})/.exec(link ?? "")?.[1];
       if (!inviteToken) throw new Error(`No invite link: ${link}`);
 

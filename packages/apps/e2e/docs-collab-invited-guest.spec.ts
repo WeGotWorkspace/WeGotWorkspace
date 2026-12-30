@@ -61,7 +61,7 @@ async function inviteAndAccept(
     data: { email, access: "edit" },
   });
   expect(invited.ok(), await invited.text()).toBeTruthy();
-  const link = ((await invited.json()) as { data: { inviteLink: string | null } }).data.inviteLink;
+  const link = ((await invited.json()) as { inviteLink: string | null }).inviteLink;
   const token = /#token=([a-f0-9]{64})/.exec(link ?? "")?.[1];
   if (!token) throw new Error(`No invite link in the response: ${link}`);
 
@@ -105,7 +105,7 @@ test.describe("Docs collab for an invited guest (live app)", () => {
           data: { path: apiPath, kind: "member", defaultAccess: "view" },
         });
         expect(created.ok(), await created.text()).toBeTruthy();
-        const shareId = ((await created.json()) as { data: { id: string } }).data.id;
+        const shareId = ((await created.json()) as { id: string }).id;
 
         const invited = await inviteAndAccept(
           owner,
@@ -149,8 +149,7 @@ test.describe("Docs collab for an invited guest (live app)", () => {
           const share = await owner.page.request.get(`${API}/api/v1/files/shares/${shareId}`, {
             headers,
           });
-          const updatedAt = ((await share.json()) as { data: { updatedAt: string } }).data
-            .updatedAt;
+          const updatedAt = ((await share.json()) as { updatedAt: string }).updatedAt;
           const removed = await owner.page.request.patch(`${API}/api/v1/files/shares/${shareId}`, {
             headers,
             data: { shareWith: { [invited.username]: null }, updatedAt },
@@ -220,7 +219,7 @@ test.describe("Docs collab for an invited guest (live app)", () => {
         data: { path: apiPath, kind: "member", defaultAccess: "view" },
       });
       expect(created.ok(), await created.text()).toBeTruthy();
-      const shareId = ((await created.json()) as { data: { id: string } }).data.id;
+      const shareId = ((await created.json()) as { id: string }).id;
       const invited = await inviteAndAccept(
         owner,
         shareId,

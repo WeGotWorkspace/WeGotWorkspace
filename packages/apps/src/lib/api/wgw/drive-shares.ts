@@ -1,4 +1,5 @@
-import { secondsFromModifiedAt } from "@/lib/api/wgw/drive";
+import { driveEntryFromRest } from "@/lib/api/wgw/drive";
+import type { WgwDriveSharedWithMeEntry } from "@/lib/api/wgw/types";
 import { WgwRequestError } from "@/lib/api/wgw/request-error";
 import { wgwErrorMessageFromBody, wgwFetch, wgwReadJson } from "@/lib/api/wgw/http";
 import { normalizeApiVirtualPath as normalizePath } from "@/lib/files/api-path";
@@ -19,10 +20,8 @@ import type {
   DriveShareRevokeAllPublicResult,
   DriveShareUpdateRequest,
   DriveSharedWithMeDataResponse,
-  DriveSharedWithMeEntry,
 } from "@wgw/openapi-types/drive-types";
 import type { DriveShareMutationOpts, DriveShareOperations } from "@/lib/files/drive-types";
-import { withoutLegacyData } from "@/lib/api/wgw/legacy-data";
 
 function pathQuery(path: string): string {
   return `path=${encodeURIComponent(normalizePath(path))}`;
@@ -72,7 +71,7 @@ async function patchShareJson(
     throw new WgwRequestError(`PATCH ${path} failed (${res.status}): ${detail}`, res.status);
   }
   const payload = (await wgwReadJson(res)) as DriveShareDataResponse;
-  return withoutLegacyData(payload);
+  return payload;
 }
 
 async function deleteShareRequest(path: string, opts?: DriveShareMutationOpts): Promise<void> {
@@ -91,7 +90,7 @@ export async function fetchDriveShareAtPath(
     `/files/shares/at-path?${pathQuery(path)}`,
     opts,
   );
-  return withoutLegacyData(payload);
+  return payload;
 }
 
 export async function fetchDriveShareByPrincipal(
@@ -134,19 +133,11 @@ export async function searchDriveSharePrincipals(
 
 export async function fetchDriveSharedWithMe(opts?: {
   signal?: AbortSignal;
-}): Promise<DriveSharedWithMeEntry[]> {
+}): Promise<WgwDriveSharedWithMeEntry[]> {
   const payload = await getShareJson<DriveSharedWithMeDataResponse>("/files/shared-with-me", opts);
   // Each entry's time comes from the ISO `modifiedAt`, like /files listings (#3137).
-  return payload.list.map((item) =>
-    item.entry
-      ? {
-          ...item,
-          entry: {
-            ...item.entry,
-            time: secondsFromModifiedAt(item.entry.modifiedAt, item.entry.time),
-          },
-        }
-      : item,
+  return payload.list.map(({ entry, ...item }) =>
+    entry ? { ...item, entry: driveEntryFromRest(entry) } : item,
   );
 }
 
@@ -155,7 +146,7 @@ export async function createDriveShare(
   opts?: DriveShareMutationOpts,
 ): Promise<DriveShare> {
   const payload = await postShareJson<DriveShareDataResponse>("/files/shares", body, opts);
-  return withoutLegacyData(payload);
+  return payload;
 }
 
 export async function patchDriveShare(
@@ -183,7 +174,7 @@ export async function createDriveShareInvite(
     body,
     opts,
   );
-  return withoutLegacyData(payload);
+  return payload;
 }
 
 export async function deleteDriveShareInvite(
@@ -207,7 +198,7 @@ export async function resendDriveShareInvite(
     {},
     opts,
   );
-  return withoutLegacyData(payload);
+  return payload;
 }
 
 export async function revokeAllDrivePublicShares(
@@ -219,7 +210,7 @@ export async function revokeAllDrivePublicShares(
     {},
     opts,
   );
-  return withoutLegacyData(payload);
+  return payload;
 }
 
 export function createWgwDriveShareOperations(): DriveShareOperations {

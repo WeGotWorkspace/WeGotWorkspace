@@ -91,15 +91,15 @@ async function inviteGuest(
 ): Promise<{ username: string; accessToken: string }> {
   const share = (await ok(
     api(owner, "POST", "/files/shares", { path: apiPath, kind: "member", defaultAccess: "view" }),
-  )) as { data: { id: string } };
+  )) as { id: string };
   const invited = (await ok(
-    api(owner, "POST", `/files/shares/${share.data.id}/invites`, {
+    api(owner, "POST", `/files/shares/${share.id}/invites`, {
       email: `guest-${run}@outside.example`,
       access: "edit",
     }),
-  )) as { data: { inviteLink: string | null } };
-  const token = /#token=([a-f0-9]{64})/.exec(invited.data.inviteLink ?? "")?.[1];
-  if (!token) throw new Error(`no invite link: ${invited.data.inviteLink}`);
+  )) as { inviteLink: string | null };
+  const token = /#token=([a-f0-9]{64})/.exec(invited.inviteLink ?? "")?.[1];
+  if (!token) throw new Error(`no invite link: ${invited.inviteLink}`);
   const accepting = await browser.newContext();
   try {
     const accepted = await accepting.request.post(`${API}/api/v1/auth/guest-invitations/accept`, {

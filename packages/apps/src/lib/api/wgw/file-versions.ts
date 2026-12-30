@@ -13,7 +13,6 @@ import type {
   FileVersionRestoreResult,
   VersionErrorCode,
 } from "@/lib/versions/types";
-import { withoutLegacyData } from "@/lib/api/wgw/legacy-data";
 
 /**
  * Version history routes (Epic #2399, spec § API): list, content, the
@@ -57,10 +56,10 @@ async function failure(res: Response, what: string): Promise<FileVersionsRequest
 /** One page of `GET files/versions`, newest `effectiveTime` first. */
 export async function fetchFileVersions(
   nodeId: string,
-  options: { before?: string | null; limit?: number; signal?: AbortSignal } = {},
+  options: { cursor?: string | null; limit?: number; signal?: AbortSignal } = {},
 ): Promise<FileVersionList> {
   const query = new URLSearchParams({ nodeId });
-  if (options.before) query.set("cursor", options.before);
+  if (options.cursor) query.set("cursor", options.cursor);
   if (options.limit) query.set("limit", String(options.limit));
   const res = await wgwFetch(`/files/versions?${query.toString()}`, { signal: options.signal });
   if (!res.ok) throw await failure(res, "GET /files/versions");
@@ -68,8 +67,7 @@ export async function fetchFileVersions(
   if (!Array.isArray(body.list)) {
     throw new UnexpectedApiResponseError("GET /files/versions returned no versions");
   }
-  // nextBefore is the app's name for the server's nextCursor (#3141).
-  return { versions: body.list, nextBefore: body.nextCursor ?? null };
+  return { versions: body.list, nextCursor: body.nextCursor ?? null };
 }
 
 /**
@@ -122,7 +120,7 @@ async function readVersion(res: Response, what: string): Promise<FileVersion> {
   if (!res.ok) throw await failure(res, what);
   const body = (await wgwReadJson(res)) as Partial<FileVersionDataResponse>;
   if (!body.versionId) throw new UnexpectedApiResponseError(`${what} returned no version`);
-  return withoutLegacyData(body as FileVersionDataResponse);
+  return body as FileVersionDataResponse;
 }
 
 /** `POST files/versions`: seals the head under this name ("Name version" on Current). */
@@ -161,7 +159,7 @@ export async function restoreFileVersionOnServer(
   if (!body.restored) {
     throw new UnexpectedApiResponseError("POST /files/versions/{id}/restore returned no version");
   }
-  return withoutLegacyData(body as FileVersionRestoreResponse);
+  return body as FileVersionRestoreResponse;
 }
 
 export type { FileVersion };

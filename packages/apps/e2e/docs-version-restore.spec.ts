@@ -45,7 +45,7 @@ async function nameVersion(apiPath: string, name: string): Promise<string> {
     .poll(
       async () => {
         const res = await api(OWNER, "POST", "/files/versions", { nodeId, name });
-        versionId = (res.json as { data?: { versionId?: string } })?.data?.versionId ?? "";
+        versionId = (res.json as { versionId?: string } | null)?.versionId ?? "";
         return res.status;
       },
       { timeout: 30_000 },

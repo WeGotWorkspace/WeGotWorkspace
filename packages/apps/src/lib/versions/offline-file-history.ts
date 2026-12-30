@@ -33,7 +33,7 @@ export type LocalCheckpoint = {
 
 export type FileHistoryPage = {
   versions: FileVersion[];
-  nextBefore: string | null;
+  nextCursor: string | null;
   /** `cache`: the list stored for offline use; older versions may be missing. */
   source: "server" | "cache";
   cachedAt: number | null;
@@ -45,17 +45,17 @@ export type FileRef = { nodeId: string; path?: string | null };
 
 export async function loadFileHistoryPage(input: {
   file: FileRef;
-  before: string | null;
+  cursor: string | null;
   online: boolean;
   source: FileVersionsSource;
   signal?: AbortSignal;
 }): Promise<FileHistoryPage> {
-  const { file, before, online, source } = input;
+  const { file, cursor, online, source } = input;
   const db = versionsDb();
   if (online) {
     try {
-      const page = await source.list(file.nodeId, before, input.signal);
-      if (before === null) {
+      const page = await source.list(file.nodeId, cursor, input.signal);
+      if (cursor === null) {
         // Fill the offline cache from the list just read; contents come after.
         void fillOfflineVersionCache(
           file,
@@ -75,8 +75,8 @@ export async function loadFileHistoryPage(input: {
   }
   const cached = db ? await readCachedHistory(db, file.nodeId) : null;
   return {
-    versions: before === null ? (cached?.versions ?? []) : [],
-    nextBefore: null,
+    versions: cursor === null ? (cached?.versions ?? []) : [],
+    nextCursor: null,
     source: "cache",
     cachedAt: cached?.cachedAt ?? null,
     offlineContentIds: db ? await cachedContentIds(db, file.nodeId) : new Set(),

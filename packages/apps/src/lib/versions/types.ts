@@ -19,7 +19,6 @@ export type {
   FileVersionEditOp,
   FileVersionEditScript,
   FileVersionLabel,
-  FileVersionList,
   FileVersionListResponse,
   FileVersionRebaseError,
   FileVersionRestoreResponse,
@@ -27,6 +26,14 @@ export type {
   FileVersionScriptCheckpoint,
   FileVersionUpdateRequest,
 } from "@wgw/openapi-types/versions-types";
+
+import type { FileVersion } from "@wgw/openapi-types/versions-types";
+
+/** One page of the history list in the app's shape: `nextCursor` is null on the last page. */
+export type FileVersionList = {
+  versions: FileVersion[];
+  nextCursor: string | null;
+};
 
 /** Optional request headers of `PUT /files/collaboration`. */
 export const VERSION_HEADERS = {

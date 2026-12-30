@@ -13,7 +13,7 @@ import type { FileVersion, FileVersionList, FileVersionRestoreResult } from "@/l
  * tests (Epic #2399).
  */
 export type FileVersionsSource = {
-  list: (nodeId: string, before: string | null, signal?: AbortSignal) => Promise<FileVersionList>;
+  list: (nodeId: string, cursor: string | null, signal?: AbortSignal) => Promise<FileVersionList>;
   content: (versionId: string, signal?: AbortSignal) => Promise<string>;
   /** Seals the head under a name. */
   name: (nodeId: string, name: string) => Promise<FileVersion>;
@@ -24,7 +24,7 @@ export type FileVersionsSource = {
 };
 
 export const liveFileVersionsSource: FileVersionsSource = {
-  list: (nodeId, before, signal) => fetchFileVersions(nodeId, { before, signal }),
+  list: (nodeId, cursor, signal) => fetchFileVersions(nodeId, { cursor, signal }),
   content: (versionId, signal) => fetchFileVersionContent(versionId, signal),
   name: createNamedFileVersion,
   rename: renameFileVersion,

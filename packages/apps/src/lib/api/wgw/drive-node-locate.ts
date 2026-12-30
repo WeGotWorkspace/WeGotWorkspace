@@ -5,7 +5,6 @@ import type {
   DriveFileNodeLocation,
   DriveFileNodeLocationDataResponse,
 } from "@wgw/openapi-types/drive-types";
-import { withoutLegacyData } from "@/lib/api/wgw/legacy-data";
 
 export type { DriveFileNodeLocation };
 
@@ -31,5 +30,5 @@ export async function fetchDriveFileNodeLocation(
     throw new WgwRequestError(`GET ${path} failed (${res.status}): ${detail}`, res.status);
   }
   const payload = (await wgwReadJson(res)) as DriveFileNodeLocationDataResponse;
-  return withoutLegacyData(payload);
+  return payload;
 }

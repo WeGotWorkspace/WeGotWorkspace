@@ -44,6 +44,7 @@ import type {
   DriveRenameRequest,
   DriveRootPath,
   DriveSearchRequest,
+  DriveSharedWithMeEntry,
 } from "@wgw/openapi-types/drive-types";
 import type { components } from "@wgw/openapi-types/openapi-types";
 import type {
@@ -232,6 +233,10 @@ export type WgwDriveDirectoryEntry = Omit<DriveDirectoryEntry, "time" | "modifie
 };
 /** A REST listing row (`/files/children`, guests only) as the server sends it. */
 export type WgwDriveRestEntry = DriveDirectoryEntry;
+/** A Shared with me row in the app's shape: its entry carries `time` like a listing row. */
+export type WgwDriveSharedWithMeEntry = Omit<DriveSharedWithMeEntry, "entry"> & {
+  entry?: WgwDriveDirectoryEntry;
+};
 /** Listing rows may carry the UI-only FileNode id. The OpenAPI schema does not. */
 export type WgwDriveDirectoryData = Omit<DriveDirectoryData, "files"> & {
   files: WgwDriveDirectoryEntry[];

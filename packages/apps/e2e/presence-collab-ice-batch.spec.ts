@@ -292,14 +292,14 @@ async function setUp(kind: Kind, stamp: string): Promise<{ url: string; people: 
     defaultAccess: "view",
   });
   if (share.status >= 300) throw new Error(`share ${share.status} ${JSON.stringify(share.json)}`);
-  const shareId = (share.json as { data: { id: string } }).data.id;
+  const shareId = (share.json as { id: string }).id;
   const people: Person[] = [{ user: owner! }];
   for (let i = 1; i < PEOPLE; i += 1) {
     const invited = await api(owner!, "POST", `/files/shares/${shareId}/invites`, {
       email: `iceb-${stamp}-${i}@outside.example`,
       access: "edit",
     });
-    const link = (invited.json as { data?: { inviteLink?: string | null } }).data?.inviteLink;
+    const link = (invited.json as { inviteLink?: string | null }).inviteLink;
     const token = /#token=([a-f0-9]{64})/.exec(link ?? "")?.[1];
     if (!token) throw new Error(`invite ${invited.status} ${JSON.stringify(invited.json)}`);
     const accepted = await fetch(`${API}/api/v1/auth/guest-invitations/accept`, {

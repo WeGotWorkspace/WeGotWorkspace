@@ -93,7 +93,7 @@ test.describe("Docs collab access revoked (live app)", () => {
         },
       });
       expect(created.ok(), await created.text()).toBeTruthy();
-      const shareId = ((await created.json()) as { data: { id: string } }).data.id;
+      const shareId = ((await created.json()) as { id: string }).id;
 
       await watchForAccessLost(member.context);
       await member.page.goto(docsUrlForFile(apiPath));

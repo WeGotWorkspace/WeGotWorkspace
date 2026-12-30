@@ -33,8 +33,7 @@ async function createPublicShare(token: string, path: string) {
     body: JSON.stringify({ path, kind: "public", defaultAccess: "view" }),
   });
   expect(response.status).toBeLessThan(300);
-  const { data } = (await response.json()) as { data: { id: string; publicToken: string } };
-  return data;
+  return (await response.json()) as { id: string; publicToken: string };
 }
 
 /** Removes the seeded file over WebDAV, as the e2e user. */

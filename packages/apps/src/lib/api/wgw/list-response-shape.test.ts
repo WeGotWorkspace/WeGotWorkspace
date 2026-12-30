@@ -6,8 +6,7 @@ import { listSettingsMcpGrants } from "@/lib/api/wgw/settings";
 
 /**
  * List responses carry their items in `list` (#3120). The fakes send only `list`, so a
- * reader that still reads an old key (`grants`, `appPasswords`, `data.versions`,
- * `data.results`) fails here.
+ * reader that still reads an old key (`grants`, `appPasswords`, `data.results`) fails here.
  */
 const { wgwFetch, wgwReadJson } = vi.hoisted(() => ({
   wgwFetch: vi.fn(),
@@ -32,11 +31,11 @@ describe("list response readers", () => {
 
   it("GET /files/versions pages with cursor and nextCursor", async () => {
     const version = { id: "v1", label: "edit" };
-    mockOkJson({ list: [version], nextCursor: "cursor-2", nextBefore: "cursor-2" });
+    mockOkJson({ list: [version], nextCursor: "cursor-2" });
 
-    await expect(fetchFileVersions("node-1", { before: "cursor-1", limit: 20 })).resolves.toEqual({
+    await expect(fetchFileVersions("node-1", { cursor: "cursor-1", limit: 20 })).resolves.toEqual({
       versions: [version],
-      nextBefore: "cursor-2",
+      nextCursor: "cursor-2",
     });
     expect(wgwFetch).toHaveBeenCalledWith(
       "/files/versions?nodeId=node-1&cursor=cursor-1&limit=20",
@@ -47,7 +46,7 @@ describe("list response readers", () => {
   });
 
   it("GET /files/versions without a list is an unexpected response", async () => {
-    mockOkJson({ nextBefore: null });
+    mockOkJson({ nextCursor: null });
 
     await expect(fetchFileVersions("node-1")).rejects.toThrow("returned no versions");
   });

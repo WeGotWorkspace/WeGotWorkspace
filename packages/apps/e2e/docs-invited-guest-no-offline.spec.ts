@@ -67,7 +67,7 @@ async function inviteGuest(
     data: { path: apiPath, kind: "member", defaultAccess: "view" },
   });
   expect(created.ok(), await created.text()).toBeTruthy();
-  const shareId = ((await created.json()) as { data: { id: string } }).data.id;
+  const shareId = ((await created.json()) as { id: string }).id;
   const invited = await owner.context.request.post(
     `${API}/api/v1/files/shares/${shareId}/invites`,
     {
@@ -76,7 +76,7 @@ async function inviteGuest(
     },
   );
   expect(invited.ok(), await invited.text()).toBeTruthy();
-  const link = ((await invited.json()) as { data: { inviteLink: string | null } }).data.inviteLink;
+  const link = ((await invited.json()) as { inviteLink: string | null }).inviteLink;
   const token = /#token=([a-f0-9]{64})/.exec(link ?? "")?.[1];
   if (!token) throw new Error(`No invite link: ${link}`);
   const acceptContext = await browser.newContext();
@@ -112,7 +112,7 @@ test.describe("Invited guest keeps no offline copy (live app, cold browser)", ()
         data: { path: apiPath, kind: "member", defaultAccess: "view" },
       });
       expect(created.ok(), await created.text()).toBeTruthy();
-      const shareId = ((await created.json()) as { data: { id: string } }).data.id;
+      const shareId = ((await created.json()) as { id: string }).id;
       const invited = await ownerRequest.request.post(
         `${API}/api/v1/files/shares/${shareId}/invites`,
         {
@@ -121,8 +121,7 @@ test.describe("Invited guest keeps no offline copy (live app, cold browser)", ()
         },
       );
       expect(invited.ok(), await invited.text()).toBeTruthy();
-      const link = ((await invited.json()) as { data: { inviteLink: string | null } }).data
-        .inviteLink;
+      const link = ((await invited.json()) as { inviteLink: string | null }).inviteLink;
       const token = /#token=([a-f0-9]{64})/.exec(link ?? "")?.[1];
       if (!token) throw new Error(`No invite link: ${link}`);
 
@@ -204,7 +203,7 @@ test.describe("Invited guest keeps no offline copy (live app, cold browser)", ()
       const share = await ownerRequest.request.get(`${API}/api/v1/files/shares/${shareId}`, {
         headers,
       });
-      const updatedAt = ((await share.json()) as { data: { updatedAt: string } }).data.updatedAt;
+      const updatedAt = ((await share.json()) as { updatedAt: string }).updatedAt;
       const removed = await ownerRequest.request.patch(`${API}/api/v1/files/shares/${shareId}`, {
         headers,
         data: { shareWith: { [guestBody.username]: null }, updatedAt },
