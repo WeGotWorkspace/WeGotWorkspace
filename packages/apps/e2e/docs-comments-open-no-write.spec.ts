@@ -5,10 +5,10 @@
 // removed, and added back once the list arrived: two edits, saved on every
 // open, with "Saving…" and a "Changes synced" toast although nobody typed.
 import * as Y from "yjs";
-import { createChatMessageUlid as ulid } from "../src/lib/offline/meet-chat/chat-ulid";
 import { expect, test, type BrowserContext, type Page } from "./helpers/live-test";
 import { docsUrlForFile, E2E_USERNAME, seedDocAtPath } from "./helpers/docs-live";
 import { API, tokenFor } from "./helpers/notifications-live";
+import { listsThread, postThreadEntry, writesThreads } from "./helpers/threads-jmap";
 
 const BODY = "Plan for the quiet open check";
 const ANCHOR = "quiet open";
@@ -50,17 +50,12 @@ async function seedCommentedDoc(context: BrowserContext): Promise<CommentedDoc> 
   const apiPath = `/users/${E2E_USERNAME}/Quiet open ${run}.md`;
   await seedDocAtPath(apiPath, `${BODY}\n`);
   const token = await tokenFor(E2E_USERNAME);
-  const created = await fetch(`${API}/api/v1/files/threads?path=${encodeURIComponent(apiPath)}`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      id: ulid(),
-      kind: "comment",
-      body: `Keep this anchored ${run}`,
-      anchorText: ANCHOR,
-    }),
-  });
-  expect(created.status, await created.clone().text()).toBe(201);
+  await postThreadEntry(
+    "file",
+    apiPath,
+    { kind: "comment", body: `Keep this anchored ${run}`, anchorText: ANCHOR },
+    E2E_USERNAME,
+  );
 
   const first = await context.newPage();
   await first.goto(docsUrlForFile(apiPath));
@@ -108,10 +103,7 @@ test("opening a Doc with an open comment saves nothing", async ({ context }) => 
   const writes = watchCollabWrites(page);
   let threadsListed = false;
   page.on("response", (response) => {
-    const url = new URL(response.url());
-    if (url.pathname === "/api/v1/files/threads" && response.request().method() === "GET") {
-      threadsListed = true;
-    }
+    if (response.ok() && listsThread(response.request(), doc.apiPath)) threadsListed = true;
   });
 
   await page.goto(docsUrlForFile(doc.apiPath));
@@ -127,13 +119,17 @@ test("a failed comment list keeps the marks and saves nothing", async ({ context
 
   const page = await context.newPage();
   const writes = watchCollabWrites(page);
-  // Only the thread list fails (a server error); the document itself loads.
+  // Only the thread list (ThreadEntry/query) fails (a server error); the document itself loads.
   let failedLists = 0;
-  await page.route("**/api/v1/files/threads?*", async (route) => {
-    if (route.request().method() !== "GET") return route.continue();
-    failedLists += 1;
-    await route.fulfill({ status: 503, body: "" });
-  });
+  await page.route(
+    (url) => url.pathname === "/api/v1/jmap",
+    async (route) => {
+      const request = route.request();
+      if (!listsThread(request, doc.apiPath) || writesThreads(request)) return route.fallback();
+      failedLists += 1;
+      await route.fulfill({ status: 503, body: "" });
+    },
+  );
 
   await page.goto(docsUrlForFile(doc.apiPath));
   await expect(page.locator(".ProseMirror")).toContainText(BODY, { timeout: 30_000 });

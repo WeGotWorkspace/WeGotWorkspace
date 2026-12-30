@@ -11,12 +11,15 @@ use App\Services\Docs\DocsThreadRepository;
 use App\Services\Notify\DocsThreadActivityNotify;
 use PHPUnit\Framework\Attributes\Group;
 use Tests\Support\DocsTestFixtures;
+use Tests\Support\Threads\ThreadsJmapClient;
+use Tests\Support\Threads\ThreadsOverJmap;
 use Tests\Support\WgwDatabaseTestCase;
 
 #[Group('MySQLParity')]
 final class DocsThreadsTest extends WgwDatabaseTestCase
 {
     use DocsTestFixtures;
+    use ThreadsOverJmap;
 
     private const ULID_PREFIX = '01J6Y6M0R2V9GKJ4W1T8Q3ZB';
 
@@ -40,7 +43,7 @@ final class DocsThreadsTest extends WgwDatabaseTestCase
     public function test_owner_create_list_reply_and_reload(): void
     {
         $rootId = $this->ulid('AA');
-        $created = $this->asBob()->postJson($this->threadsPath(), [
+        $created = $this->bob()->createDocThread(self::PATH, [
             'id' => $rootId,
             'kind' => 'comment',
             'body' => 'please clarify',
@@ -48,7 +51,7 @@ final class DocsThreadsTest extends WgwDatabaseTestCase
             'anchorFrom' => 0,
             'anchorTo' => 4,
             'anchorOccurrence' => 0,
-        ])->assertCreated()->json();
+        ])->assertSucceeded()->json();
 
         $this->assertSame($rootId, $created['id']);
         $this->assertSame('comment', $created['kind']);
@@ -59,19 +62,19 @@ final class DocsThreadsTest extends WgwDatabaseTestCase
         $this->assertFalse($created['archived']);
 
         $replyId = $this->ulid('AB');
-        $this->asBob()->postJson($this->threadUrl($rootId.'/replies'), [
+        $this->bob()->replyDocThread(self::PATH, $rootId, [
             'id' => $replyId,
             'body' => 'working on it',
-        ])->assertOk();
+        ])->assertSucceeded();
 
-        $list = $this->asBob()->getJson($this->threadsPath())->assertOk()->json('list');
+        $list = $this->bob()->docThreads(self::PATH)->json('list');
         $this->assertCount(1, $list);
         $this->assertCount(2, $list[0]['messages']);
         $this->assertSame($replyId, $list[0]['messages'][1]['id']);
         $this->assertSame('working on it', $list[0]['messages'][1]['body']);
 
         $this->assertGreaterThan(0, CalendarObject::query()->where('uid', $rootId)->count());
-        $reloaded = $this->asBob()->getJson($this->threadsPath())->assertOk()->json('list');
+        $reloaded = $this->bob()->docThreads(self::PATH)->json('list');
         $this->assertSame($rootId, $reloaded[0]['id']);
         $this->assertCount(2, $reloaded[0]['messages']);
     }
@@ -89,12 +92,12 @@ final class DocsThreadsTest extends WgwDatabaseTestCase
         ])->assertCreated();
 
         $rootId = $this->ulid('AC');
-        $this->asAlice()->postJson($this->threadsPath(), [
+        $this->alice()->createDocThread(self::PATH, [
             'id' => $rootId,
             'kind' => 'comment',
             'body' => 'from comment grant',
             'anchorText' => 'Plan',
-        ])->assertCreated();
+        ])->assertSucceeded();
 
         $this->assertSame(1, Notification::query()
             ->where('principal', 'bob')
@@ -125,45 +128,45 @@ final class DocsThreadsTest extends WgwDatabaseTestCase
                 ->count(),
         );
 
-        $this->asCarol()->postJson($this->threadsPath(), [
+        $this->carol()->createDocThread(self::PATH, [
             'id' => $this->ulid('AD'),
             'kind' => 'comment',
             'body' => 'should fail',
             'anchorText' => 'Plan',
-        ])->assertForbidden();
+        ])->assertSetError('forbidden');
 
-        $this->asCarol()->getJson($this->threadsPath())->assertOk()
+        $this->carol()->docThreads(self::PATH)
             ->assertJsonPath('list.0.id', $rootId);
     }
 
     public function test_suggestion_posted_event_and_archive_stays_in_list(): void
     {
         $rootId = $this->ulid('AE');
-        $this->asBob()->postJson($this->threadsPath(), [
+        $this->bob()->createDocThread(self::PATH, [
             'id' => $rootId,
             'kind' => 'suggestion',
             'changeId' => 'change-1',
             'body' => 'why this edit?',
-        ])->assertCreated();
+        ])->assertSucceeded();
 
         // Owner is the actor — no self-notify for root suggestion.
         $this->assertSame(0, Notification::query()
             ->where('action', DocsThreadActivityNotify::ACTION)
             ->count());
 
-        $this->asBob()->patchJson($this->threadUrl($rootId), [
+        $this->bob()->patchDocThread(self::PATH, $rootId, [
             'archived' => true,
             'changeId' => 'change-1',
             'anchorText' => 'Insert hello',
             'anchorFrom' => 4,
             'anchorTo' => 9,
-        ])->assertOk()->assertJsonPath('archived', true)
+        ])->assertJsonPath('archived', true)
             ->assertJsonPath('anchorText', 'Insert hello')
             ->assertJsonPath('anchorFrom', 4)
             ->assertJsonPath('anchorTo', 9);
 
         $this->assertTrue(CalendarObject::query()->where('uid', $rootId)->exists());
-        $list = $this->asBob()->getJson($this->threadsPath())->assertOk()->json('list');
+        $list = $this->bob()->docThreads(self::PATH)->json('list');
         $this->assertCount(1, $list);
         $this->assertSame($rootId, $list[0]['id']);
         $this->assertTrue($list[0]['archived']);
@@ -172,93 +175,86 @@ final class DocsThreadsTest extends WgwDatabaseTestCase
 
     public function test_idempotent_create_and_changes_feed(): void
     {
+        $since = (string) $this->bob()->thread(ThreadsJmapClient::FILE, self::PATH)->json('state');
         $rootId = $this->ulid('AF');
-        $this->asBob()->postJson($this->threadsPath(), [
+        $this->bob()->createDocThread(self::PATH, [
             'id' => $rootId,
             'kind' => 'comment',
             'body' => 'first',
             'anchorText' => 'Plan',
-        ])->assertCreated();
-        $this->asBob()->postJson($this->threadsPath(), [
+        ])->assertSucceeded();
+        $this->bob()->createDocThread(self::PATH, [
             'id' => $rootId,
             'kind' => 'comment',
             'body' => 'retry must not win',
             'anchorText' => 'Plan',
-        ])->assertCreated()->assertJsonPath('messages.0.body', 'first');
+        ])->assertJsonPath('messages.0.body', 'first');
 
-        $changes = $this->asBob()->getJson($this->threadUrl('changes'))->assertOk()->json();
-        $this->assertContains($rootId, $changes['created']);
-        $this->assertNotSame('', $changes['newState']);
+        $changes = $this->bob()->changes(ThreadsJmapClient::FILE, self::PATH, $since)->assertSucceeded()->json();
+        $this->assertSame([$rootId], $changes['changed']);
+        $this->assertNotSame($since, $changes['newQueryState']);
     }
 
     public function test_changes_walk_lists_a_new_thread_after_a_repeated_uri_in_the_first_page(): void
     {
         $oldId = $this->ulid('AH');
-        $this->asBob()->postJson($this->threadsPath(), [
+        $this->bob()->createDocThread(self::PATH, [
             'id' => $oldId,
             'kind' => 'comment',
             'body' => 'old',
             'anchorText' => 'Plan',
-        ])->assertCreated();
-        $since = (string) $this->asBob()->getJson($this->threadUrl('changes'))->assertOk()->json('newState');
+        ])->assertSucceeded();
+        $since = (string) $this->bob()->thread(ThreadsJmapClient::FILE, self::PATH)->json('state');
 
         // More than one page of change rows, all on the same thread: Sabre dedupes by uri and would
         // report no more changes with a token just past the page.
         for ($i = 0; $i < DocsThreadRepository::CHANGES_PAGE_SIZE + 5; $i++) {
-            $this->asBob()->postJson($this->threadUrl($oldId.'/reactions'), ['emoji' => '👍'])->assertOk();
+            $this->bob()->reactDocThread(self::PATH, $oldId, '👍')->assertSucceeded();
         }
         $newId = $this->ulid('AJ');
-        $this->asBob()->postJson($this->threadsPath(), [
+        $this->bob()->createDocThread(self::PATH, [
             'id' => $newId,
             'kind' => 'comment',
             'body' => 'new',
             'anchorText' => 'Plan',
-        ])->assertCreated();
+        ])->assertSucceeded();
 
-        $seen = [];
-        $pages = 0;
-        do {
-            $page = $this->asBob()->getJson($this->threadUrl('changes').'&since='.urlencode($since))->assertOk()->json();
-            $seen = array_merge($seen, $page['created'], $page['updated']);
-            $since = (string) $page['newState'];
-            $pages++;
-        } while (($page['hasMoreChanges'] ?? false) === true && $pages < 20);
+        // ThreadEntry/queryChanges walks every page of the repository's changes itself.
+        $changed = $this->bob()->changes(ThreadsJmapClient::FILE, self::PATH, $since)->assertSucceeded()->json('changed');
 
-        $this->assertGreaterThan(1, $pages);
-        $this->assertContains($newId, $seen);
+        $this->assertContains($newId, $changed);
+        $this->assertContains($oldId, $changed);
     }
 
     public function test_reactions_and_resolve(): void
     {
         $rootId = $this->ulid('AG');
-        $this->asBob()->postJson($this->threadsPath(), [
+        $this->bob()->createDocThread(self::PATH, [
             'id' => $rootId,
             'kind' => 'comment',
             'body' => 'root',
             'anchorText' => 'Plan',
-        ])->assertCreated();
+        ])->assertSucceeded();
 
-        $this->asBob()->postJson($this->threadUrl($rootId.'/reactions'), [
-            'emoji' => '👍',
-        ])->assertOk()->assertJsonPath('reactions.0.emoji', '👍')
+        $this->bob()->reactDocThread(self::PATH, $rootId, '👍')
+            ->assertJsonPath('reactions.0.emoji', '👍')
             ->assertJsonPath('reactions.0.userIds.0', 'bob');
 
-        $this->asBob()->patchJson($this->threadUrl($rootId), [
+        $this->bob()->patchDocThread(self::PATH, $rootId, [
             'resolved' => true,
-        ])->assertOk()->assertJsonPath('resolved', true);
+        ])->assertJsonPath('resolved', true);
     }
 
     public function test_suggestion_root_can_be_created_with_empty_body(): void
     {
         $rootId = $this->ulid('AK');
-        $this->asBob()->postJson($this->threadsPath(), [
+        $this->bob()->createDocThread(self::PATH, [
             'id' => $rootId,
             'kind' => 'suggestion',
             'changeId' => 'change-empty',
             'body' => '',
             'anchorText' => 'Replace draft',
-        ])->assertCreated()
-            ->assertJsonPath('id', $rootId)
+        ])->assertJsonPath('id', $rootId)
             ->assertJsonPath('archived', false)
             ->assertJsonPath('anchorText', 'Replace draft')
             ->assertJsonPath('messages.0.body', '');
@@ -266,32 +262,30 @@ final class DocsThreadsTest extends WgwDatabaseTestCase
 
     public function test_comment_root_with_empty_body_fails(): void
     {
-        $this->asBob()->postJson($this->threadsPath(), [
+        $this->bob()->createDocThread(self::PATH, [
             'id' => $this->ulid('AM'),
             'kind' => 'comment',
             'body' => '',
             'anchorText' => 'Plan',
-        ])->assertStatus(400)
-            ->assertJsonPath('error', 'body is required.')
-            ->assertJsonPath('code', 'bad_request');
+        ])->assertSetError('invalidProperties', 'body is required.');
     }
 
     public function test_orphan_suggestions_are_archived_not_deleted(): void
     {
         $keep = $this->ulid('AH');
         $orphan = $this->ulid('AJ');
-        $this->asBob()->postJson($this->threadsPath(), [
+        $this->bob()->createDocThread(self::PATH, [
             'id' => $keep,
             'kind' => 'suggestion',
             'changeId' => 'keep',
             'body' => 'keep this',
-        ])->assertCreated();
-        $this->asBob()->postJson($this->threadsPath(), [
+        ])->assertSucceeded();
+        $this->bob()->createDocThread(self::PATH, [
             'id' => $orphan,
             'kind' => 'suggestion',
             'changeId' => 'gone',
             'body' => 'orphan',
-        ])->assertCreated();
+        ])->assertSucceeded();
 
         $repo = $this->app->make(DocsThreadRepository::class);
         $repo->archiveOrphanSuggestions(
@@ -301,7 +295,7 @@ final class DocsThreadsTest extends WgwDatabaseTestCase
         );
 
         $this->assertTrue(CalendarObject::query()->where('uid', $orphan)->exists());
-        $list = $this->asBob()->getJson($this->threadsPath())->assertOk()->json('list');
+        $list = $this->bob()->docThreads(self::PATH)->json('list');
         $this->assertCount(2, $list);
         $byChangeId = [];
         foreach ($list as $thread) {
@@ -317,43 +311,43 @@ final class DocsThreadsTest extends WgwDatabaseTestCase
     {
         $this->shareCommentAndEdit();
         $rootId = $this->ulid('AN');
-        $this->asAlice()->postJson($this->threadsPath(), [
+        $this->alice()->createDocThread(self::PATH, [
             'id' => $rootId,
             'kind' => 'comment',
             'body' => 'mine',
             'anchorText' => 'Plan',
-        ])->assertCreated();
+        ])->assertSucceeded();
 
-        $this->asAlice()->patchJson($this->threadUrl($rootId), [
+        $this->alice()->patchDocThread(self::PATH, $rootId, [
             'resolved' => true,
-        ])->assertOk()->assertJsonPath('resolved', true);
+        ])->assertJsonPath('resolved', true);
     }
 
     public function test_commenter_cannot_resolve_someone_elses_thread(): void
     {
         $this->shareCommentAndEdit();
         $rootId = $this->ulid('AP');
-        $this->asBob()->postJson($this->threadsPath(), [
+        $this->bob()->createDocThread(self::PATH, [
             'id' => $rootId,
             'kind' => 'suggestion',
             'changeId' => 'bob-change',
             'body' => 'bob wrote this',
             'anchorText' => 'Plan',
-        ])->assertCreated();
+        ])->assertSucceeded();
 
-        $this->asAlice()->patchJson($this->threadUrl($rootId), [
+        $this->alice()->patchDocThread(self::PATH, $rootId, [
             'resolved' => true,
-        ])->assertForbidden()->assertJsonPath('code', 'forbidden');
-        $this->asAlice()->patchJson($this->threadUrl($rootId), [
+        ])->assertSetError('forbidden');
+        $this->alice()->patchDocThread(self::PATH, $rootId, [
             'archived' => true,
-        ])->assertForbidden()->assertJsonPath('code', 'forbidden');
-        $this->asAlice()->patchJson($this->threadUrl($rootId), [
+        ])->assertSetError('forbidden');
+        $this->alice()->patchDocThread(self::PATH, $rootId, [
             'anchorText' => 'hijacked',
             'anchorFrom' => 1,
             'anchorTo' => 2,
-        ])->assertForbidden()->assertJsonPath('code', 'forbidden');
+        ])->assertSetError('forbidden');
 
-        $thread = $this->asBob()->getJson($this->threadsPath())->assertOk()->json('list.0');
+        $thread = $this->bob()->docThreads(self::PATH)->json('list.0');
         $this->assertFalse($thread['resolved']);
         $this->assertFalse($thread['archived']);
         $this->assertSame('Plan', $thread['anchorText']);
@@ -363,32 +357,32 @@ final class DocsThreadsTest extends WgwDatabaseTestCase
     {
         $this->shareCommentAndEdit();
         $rootId = $this->ulid('AQ');
-        $this->asAlice()->postJson($this->threadsPath(), [
+        $this->alice()->createDocThread(self::PATH, [
             'id' => $rootId,
             'kind' => 'comment',
             'body' => 'from alice',
             'anchorText' => 'Plan',
-        ])->assertCreated();
+        ])->assertSucceeded();
 
-        $this->asCarol()->patchJson($this->threadUrl($rootId), [
+        $this->carol()->patchDocThread(self::PATH, $rootId, [
             'resolved' => true,
-        ])->assertOk()->assertJsonPath('resolved', true);
+        ])->assertJsonPath('resolved', true);
     }
 
     public function test_owner_resolves_someone_elses_thread(): void
     {
         $this->shareCommentAndEdit();
         $rootId = $this->ulid('AT');
-        $this->asAlice()->postJson($this->threadsPath(), [
+        $this->alice()->createDocThread(self::PATH, [
             'id' => $rootId,
             'kind' => 'comment',
             'body' => 'from alice',
             'anchorText' => 'Plan',
-        ])->assertCreated();
+        ])->assertSucceeded();
 
-        $this->asBob()->patchJson($this->threadUrl($rootId), [
+        $this->bob()->patchDocThread(self::PATH, $rootId, [
             'resolved' => true,
-        ])->assertOk()->assertJsonPath('resolved', true);
+        ])->assertJsonPath('resolved', true);
     }
 
     /**
@@ -407,28 +401,28 @@ final class DocsThreadsTest extends WgwDatabaseTestCase
             ],
         ])->assertCreated();
         $rootId = $this->ulid('AW');
-        $this->asAlice()->postJson($this->threadsPath(), [
+        $this->alice()->createDocThread(self::PATH, [
             'id' => $rootId,
             'kind' => 'comment',
             'body' => 'from alice',
             'anchorText' => 'Plan',
-        ])->assertCreated();
+        ])->assertSucceeded();
 
-        $this->asCarol()->patchJson($this->threadUrl($rootId), [
+        $this->carol()->patchDocThread(self::PATH, $rootId, [
             'resolved' => true,
-        ])->assertOk()->assertJsonPath('resolved', true);
+        ])->assertJsonPath('resolved', true);
     }
 
     public function test_author_match_ignores_username_case_and_space(): void
     {
         $this->shareCommentAndEdit();
         $rootId = $this->ulid('AV');
-        $this->asAlice()->postJson($this->threadsPath(), [
+        $this->alice()->createDocThread(self::PATH, [
             'id' => $rootId,
             'kind' => 'comment',
             'body' => 'from alice',
             'anchorText' => 'Plan',
-        ])->assertCreated();
+        ])->assertSucceeded();
 
         $repo = $this->app->make(DocsThreadRepository::class);
         $patched = $repo->patch(
@@ -446,18 +440,18 @@ final class DocsThreadsTest extends WgwDatabaseTestCase
         $this->shareCommentAndEdit();
         $keep = $this->ulid('AR');
         $orphan = $this->ulid('AS');
-        $this->asAlice()->postJson($this->threadsPath(), [
+        $this->alice()->createDocThread(self::PATH, [
             'id' => $keep,
             'kind' => 'suggestion',
             'changeId' => 'keep',
             'body' => 'keep this',
-        ])->assertCreated();
-        $this->asAlice()->postJson($this->threadsPath(), [
+        ])->assertSucceeded();
+        $this->alice()->createDocThread(self::PATH, [
             'id' => $orphan,
             'kind' => 'suggestion',
             'changeId' => 'gone',
             'body' => 'orphan',
-        ])->assertCreated();
+        ])->assertSucceeded();
 
         $repo = $this->app->make(DocsThreadRepository::class);
         $repo->archiveOrphanSuggestions(
@@ -466,7 +460,7 @@ final class DocsThreadsTest extends WgwDatabaseTestCase
             ['keep'],
         );
 
-        $list = $this->asBob()->getJson($this->threadsPath())->assertOk()->json('list');
+        $list = $this->bob()->docThreads(self::PATH)->json('list');
         $byChangeId = [];
         foreach ($list as $thread) {
             $byChangeId[$thread['changeId']] = $thread;
@@ -488,35 +482,28 @@ final class DocsThreadsTest extends WgwDatabaseTestCase
         ])->assertCreated();
     }
 
-    private function threadsPath(): string
-    {
-        return $this->threadUrl(null);
-    }
-
-    private function threadUrl(?string $suffix): string
-    {
-        $base = '/api/v1/files/threads'.($suffix !== null && $suffix !== '' ? '/'.$suffix : '');
-
-        return $base.'?path='.urlencode(self::PATH);
-    }
-
     private function ulid(string $suffix): string
     {
         return self::ULID_PREFIX.strtoupper($suffix);
     }
 
-    private function asBob()
+    private function asBob(): static
     {
         return $this->withBearer($this->userBearerToken());
     }
 
-    private function asAlice()
+    private function bob(): ThreadsJmapClient
     {
-        return $this->withBearer($this->adminBearerToken());
+        return $this->threadsAs('bob', $this->userBearerToken());
     }
 
-    private function asCarol()
+    private function alice(): ThreadsJmapClient
     {
-        return $this->withBearer($this->carolBearerToken());
+        return $this->threadsAs('alice', $this->adminBearerToken());
+    }
+
+    private function carol(): ThreadsJmapClient
+    {
+        return $this->threadsAs('carol', $this->carolBearerToken());
     }
 }

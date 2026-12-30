@@ -104,7 +104,7 @@ final class SpecConventions
         'createAuthGuestSignInLink', 'createAuthPasswordReset', // the same 204 for every address, so nothing leaks
         'createCspReport', // a report sink
         'createNotesItemStar', // starring twice is the same star, like createFilesStar
-        'createThreadEntryReaction', 'createFilesThreadReaction', 'createChatMessageReaction', 'createFilesThreadReply', // answer the parent with the reaction or reply in it
+        'createChatMessageReaction', // answers the message with the reaction in it
     ];
 
     private const METHODS = ['get', 'post', 'put', 'patch', 'delete'];

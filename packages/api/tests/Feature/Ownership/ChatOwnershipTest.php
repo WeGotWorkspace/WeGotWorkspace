@@ -55,6 +55,7 @@ final class ChatOwnershipTest extends WgwDatabaseTestCase implements OwnershipSu
         'PUT /chat/channels/{channelId}/read-marker',
         'JMAP ChatChannel/get',
         'JMAP ChatChannel/changes',
+        'JMAP ChatChannel/query',
         'JMAP ChatMessage/get',
         'JMAP ChatMessage/changes',
         'JMAP ChatMessage/query',
@@ -77,6 +78,8 @@ final class ChatOwnershipTest extends WgwDatabaseTestCase implements OwnershipSu
     private const JMAP_OPS = [
         'JMAP ChatChannel/get',
         'JMAP ChatChannel/changes',
+        'JMAP ChatChannel/query',
+        'JMAP ChatChannel/queryChanges',
         'JMAP ChatMessage/get',
         'JMAP ChatMessage/changes',
         'JMAP ChatMessage/query',
@@ -166,11 +169,14 @@ final class ChatOwnershipTest extends WgwDatabaseTestCase implements OwnershipSu
             'DELETE /chat/channels/{channelId}',
             'JMAP ChatChannel/get',
             'JMAP ChatChannel/changes',
+            'JMAP ChatChannel/query',
             'JMAP ChatMessage/get',
             'JMAP ChatMessage/changes',
             'JMAP ChatMessage/query',
             'JMAP ChatChannel/get | foreign-account',
             'JMAP ChatChannel/changes | foreign-account',
+            'JMAP ChatChannel/query | foreign-account',
+            'JMAP ChatChannel/queryChanges | foreign-account',
             'JMAP ChatMessage/get | foreign-account',
             'JMAP ChatMessage/changes | foreign-account',
             'JMAP ChatMessage/query | foreign-account',
@@ -395,6 +401,7 @@ final class ChatOwnershipTest extends WgwDatabaseTestCase implements OwnershipSu
 
             // ChatMessage/queryChanges has no per-object answer: it refuses every query the same way.
             OwnershipCase::of('JMAP ChatMessage/queryChanges', $actor, Scope::OtherUser, Outcome::NotFound)->variant('cannot-calculate'),
+            OwnershipCase::of('JMAP ChatChannel/queryChanges', $actor, Scope::OtherUser, Outcome::NotFound)->variant('cannot-calculate'),
 
             // /chat/dms principal: another user, the actor itself, a group, and nobody.
             OwnershipCase::of($dms, $actor, Scope::OtherUser, Outcome::Allowed),
@@ -481,6 +488,8 @@ final class ChatOwnershipTest extends WgwDatabaseTestCase implements OwnershipSu
             'PATCH /chat/messages/{messageId}', 'DELETE /chat/messages/{messageId}' => $this->runAuthorWrite($case, $target),
             OwnershipRegistry::jmapKey('ChatChannel/get') => $this->runJmapChannelGet($case, $target),
             OwnershipRegistry::jmapKey('ChatChannel/changes') => $this->runJmapChannelChanges($case, $target),
+            OwnershipRegistry::jmapKey('ChatChannel/query') => $this->runJmapChannelQuery($case, $target),
+            OwnershipRegistry::jmapKey('ChatChannel/queryChanges') => $this->runJmapChannelQueryChanges($case, $target),
             OwnershipRegistry::jmapKey('ChatMessage/get') => $this->runJmapMessageGet($case, $target),
             OwnershipRegistry::jmapKey('ChatMessage/changes') => $this->runJmapMessageChanges($case, $target),
             OwnershipRegistry::jmapKey('ChatMessage/query') => $this->runJmapMessageQuery($case, $target),
@@ -1285,6 +1294,68 @@ final class ChatOwnershipTest extends WgwDatabaseTestCase implements OwnershipSu
     {
         $response = $this->jmapCall($case, 'ChatChannel/get', ['ids' => [$target['channelId']]]);
         $this->assertJmapGetOutcome($response, $target['channelId'], $case);
+    }
+
+    /**
+     * ChatChannel/query pages, without a filter and with the `room` filter on
+     * the target id, answer as ChatChannel/get: a hidden channel is in no page
+     * and counts in no total, and the `room` filter on it answers exactly like
+     * a channel id that never existed.
+     *
+     * @param  array{owner: string, channelId: string, messageId: string}  $target
+     */
+    private function runJmapChannelQuery(OwnershipCase $case, array $target): void
+    {
+        $query = fn (array $args): TestResponse => $this->jmapCall($case, 'ChatChannel/query', $args);
+        if ($case->outcome === Outcome::AccountNotFound) {
+            $response = $this->assertUnchanged(fn () => $this->ownerSnapshot($target), fn (): TestResponse => $query(['filter' => ['room' => $target['channelId']]]), $case->key());
+            $this->assertJmapMethodError($response, 'accountNotFound', $case);
+            $this->assertNoTargetContent($response, $target, $case);
+
+            return;
+        }
+        $page = function (TestResponse $response) use ($case): array {
+            $response->assertOk();
+            $this->assertSame('ChatChannel/query', $response->json('methodResponses.0.0'), $case->key().': '.json_encode($response->json('methodResponses.0')));
+
+            return (array) $response->json('methodResponses.0.1');
+        };
+
+        // One id per page: the whole listing, walked the way the app pages it.
+        $all = [];
+        $first = $page($query(['position' => 0, 'limit' => 1]));
+        for ($position = 0; $position < (int) $first['total']; $position++) {
+            array_push($all, ...array_map('strval', (array) $page($query(['position' => $position, 'limit' => 1]))['ids']));
+        }
+        $this->assertCount((int) $first['total'], $all, $case->key().': total and listed ids differ.');
+        $inRoom = $query(['filter' => ['room' => $target['channelId']]]);
+        if ($case->outcome === Outcome::Allowed) {
+            $this->assertContains($target['channelId'], $all, $case->key().': channel missing from the pages.');
+            $this->assertSame([$target['channelId']], $page($inRoom)['ids'], $case->key().': room filter missed the channel.');
+
+            return;
+        }
+
+        $this->assertIdsAbsent([$target['channelId']], $all, $case->key());
+        $this->assertSame(0, $page($inRoom)['total'], $case->key().': hidden channel counted.');
+        $missing = $query(['filter' => ['room' => 'chat-'.Str::ulid()]])->json('methodResponses.0');
+        $this->assertSame($missing, $inRoom->json('methodResponses.0'), $case->key().': hidden and missing channels differ.');
+    }
+
+    /**
+     * ChatChannel/queryChanges refuses every query, a hidden channel's included.
+     *
+     * @param  array{owner: string, channelId: string, messageId: string}  $target
+     */
+    private function runJmapChannelQueryChanges(OwnershipCase $case, array $target): void
+    {
+        $response = $this->assertUnchanged(
+            fn () => $this->ownerSnapshot($target),
+            fn (): TestResponse => $this->jmapCall($case, 'ChatChannel/queryChanges', ['sinceQueryState' => 'q0', 'filter' => ['room' => $target['channelId']]]),
+            $case->key(),
+        );
+        $this->assertJmapMethodError($response, $case->outcome === Outcome::AccountNotFound ? 'accountNotFound' : 'cannotCalculateChanges', $case);
+        $this->assertNoTargetContent($response, $target, $case);
     }
 
     /**

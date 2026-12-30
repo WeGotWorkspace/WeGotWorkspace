@@ -13,9 +13,11 @@ use App\Services\Docs\DocsThreadRepository;
 use App\Storage\WgwStorage;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Exceptions;
-use Illuminate\Testing\TestResponse;
 use PDOException;
 use Tests\Support\DocsTestFixtures;
+use Tests\Support\Tasks\TasksJmapResult;
+use Tests\Support\Threads\ThreadsJmapClient;
+use Tests\Support\Threads\ThreadsOverJmap;
 use Tests\Support\WgwDatabaseTestCase;
 
 /**
@@ -28,6 +30,7 @@ use Tests\Support\WgwDatabaseTestCase;
 final class DocsThreadCreateAtomicityTest extends WgwDatabaseTestCase
 {
     use DocsTestFixtures;
+    use ThreadsOverJmap;
 
     private const PATH = '/users/bob/docs/plan.md';
 
@@ -51,25 +54,25 @@ final class DocsThreadCreateAtomicityTest extends WgwDatabaseTestCase
         parent::tearDown();
     }
 
-    public function test_failed_index_insert_rolls_back_the_thread_and_returns_409(): void
+    public function test_failed_index_insert_rolls_back_the_thread_and_refuses_the_id(): void
     {
         // Another pool already indexed this UID; its VJOURNAL is not visible yet.
         $this->indexElsewhere(self::THREAD);
 
-        $this->createThread(self::PATH, self::THREAD)->assertStatus(409)->assertJsonPath('code', 'alreadyExists');
+        $this->assertIdTaken($this->createThread(self::PATH, self::THREAD));
         $this->assertNoVJournalInBobsPool(self::THREAD);
 
-        // A retry gets the same answer, never a 404 for a half-saved thread.
-        $this->createThread(self::PATH, self::THREAD)->assertStatus(409);
+        // A retry gets the same answer, never a notFound for a half-saved thread.
+        $this->assertIdTaken($this->createThread(self::PATH, self::THREAD));
         $this->assertNoVJournalInBobsPool(self::THREAD);
     }
 
-    public function test_failed_index_insert_rolls_back_the_reply_and_returns_409(): void
+    public function test_failed_index_insert_rolls_back_the_reply_and_refuses_the_id(): void
     {
-        $this->createThread(self::PATH, self::THREAD)->assertCreated();
+        $this->createThread(self::PATH, self::THREAD)->assertSucceeded();
         $this->indexElsewhere(self::REPLY);
 
-        $this->replyTo(self::PATH, self::THREAD, self::REPLY)->assertStatus(409)->assertJsonPath('code', 'alreadyExists');
+        $this->assertIdTaken($this->replyTo(self::PATH, self::THREAD, self::REPLY));
         $this->assertNoVJournalInBobsPool(self::REPLY);
         $this->assertCount(1, $this->threadsAt(self::PATH)[0]['messages']);
     }
@@ -82,40 +85,40 @@ final class DocsThreadCreateAtomicityTest extends WgwDatabaseTestCase
         $this->assertTrue($first['created']);
         $this->assertFalse($again['created']);
         $this->assertSame(self::THREAD, $again['thread']['id']);
-        $this->createThread(self::PATH, self::THREAD)->assertCreated()->assertJsonPath('id', self::THREAD);
+        $this->createThread(self::PATH, self::THREAD)->assertJsonPath('id', self::THREAD);
         $this->assertSame(1, CalendarObject::query()->where('uid', self::THREAD)->count());
         $this->assertSame(1, DocsThreadIndex::query()->where('uid', self::THREAD)->count());
     }
 
     public function test_repeated_reply_returns_the_thread_without_a_second_message(): void
     {
-        $this->createThread(self::PATH, self::THREAD)->assertCreated();
+        $this->createThread(self::PATH, self::THREAD)->assertSucceeded();
 
-        $this->replyTo(self::PATH, self::THREAD, self::REPLY)->assertOk();
-        $this->replyTo(self::PATH, self::THREAD, self::REPLY)->assertOk()->assertJsonCount(2, 'messages');
+        $this->replyTo(self::PATH, self::THREAD, self::REPLY)->assertSucceeded();
+        $this->replyTo(self::PATH, self::THREAD, self::REPLY)->assertJsonCount(2, 'messages');
 
         $this->assertSame(1, CalendarObject::query()->where('uid', self::REPLY)->count());
         $this->assertSame(1, DocsThreadIndex::query()->where('uid', self::REPLY)->count());
     }
 
-    public function test_same_thread_id_on_a_document_of_another_owner_is_409(): void
+    public function test_same_thread_id_on_a_document_of_another_owner_is_refused(): void
     {
-        $this->createThread(self::PATH, self::THREAD)->assertCreated();
+        $this->createThread(self::PATH, self::THREAD)->assertSucceeded();
 
-        $this->createThread(self::GROUP_PATH, self::THREAD)->assertStatus(409)->assertJsonPath('code', 'alreadyExists');
+        $this->assertIdTaken($this->createThread(self::GROUP_PATH, self::THREAD));
 
         $this->assertSame([], $this->threadsAt(self::GROUP_PATH));
         $this->assertSame(1, CalendarObject::query()->where('uid', self::THREAD)->count());
     }
 
-    public function test_same_reply_id_on_a_document_of_another_owner_is_409(): void
+    public function test_same_reply_id_on_a_document_of_another_owner_is_refused(): void
     {
-        $this->createThread(self::PATH, self::THREAD)->assertCreated();
-        $this->replyTo(self::PATH, self::THREAD, self::REPLY)->assertOk();
+        $this->createThread(self::PATH, self::THREAD)->assertSucceeded();
+        $this->replyTo(self::PATH, self::THREAD, self::REPLY)->assertSucceeded();
         $groupThread = '01J6Y6M0R2V9GKJ4W1T8Q3ZBAC';
-        $this->createThread(self::GROUP_PATH, $groupThread)->assertCreated();
+        $this->createThread(self::GROUP_PATH, $groupThread)->assertSucceeded();
 
-        $this->replyTo(self::GROUP_PATH, $groupThread, self::REPLY)->assertStatus(409)->assertJsonPath('code', 'alreadyExists');
+        $this->assertIdTaken($this->replyTo(self::GROUP_PATH, $groupThread, self::REPLY));
 
         $this->assertCount(1, $this->threadsAt(self::GROUP_PATH)[0]['messages']);
         $this->assertSame(1, CalendarObject::query()->where('uid', self::REPLY)->count());
@@ -133,7 +136,7 @@ final class DocsThreadCreateAtomicityTest extends WgwDatabaseTestCase
             ));
         });
 
-        $this->createThread(self::PATH, self::THREAD)->assertStatus(500);
+        $this->createThread(self::PATH, self::THREAD)->assertSetError('serverFail');
 
         Exceptions::assertReported(QueryException::class);
         $this->assertNoVJournalInBobsPool(self::THREAD);
@@ -165,24 +168,30 @@ final class DocsThreadCreateAtomicityTest extends WgwDatabaseTestCase
         return app(DocsThreadPoolProvisioner::class)->ensureForOwner(DocsThreadCollectionUris::ownerPrincipalUri(self::PATH));
     }
 
-    private function createThread(string $path, string $id): TestResponse
+    private function createThread(string $path, string $id): TasksJmapResult
     {
-        return $this->asBob()->postJson('/api/v1/files/threads?path='.urlencode($path), $this->threadPayload($id));
+        return $this->asBob()->createDocThread($path, $this->threadPayload($id));
     }
 
-    private function replyTo(string $path, string $threadId, string $id): TestResponse
+    private function replyTo(string $path, string $threadId, string $id): TasksJmapResult
     {
-        return $this->asBob()->postJson('/api/v1/files/threads/'.$threadId.'/replies?path='.urlencode($path), [
+        return $this->asBob()->replyDocThread($path, $threadId, [
             'id' => $id,
             'body' => 'working on it',
         ]);
+    }
+
+    /** An id another pool holds is refused as a duplicate id (REST answered 409 alreadyExists). */
+    private function assertIdTaken(TasksJmapResult $result): void
+    {
+        $result->assertSetError('invalidProperties');
     }
 
     /** @return list<array<string, mixed>> */
     private function threadsAt(string $path): array
     {
         /** @var list<array<string, mixed>> $list */
-        $list = $this->asBob()->getJson('/api/v1/files/threads?path='.urlencode($path))->assertOk()->json('list');
+        $list = $this->asBob()->docThreads($path)->assertSucceeded()->json('list');
 
         return $list;
     }
@@ -212,8 +221,8 @@ final class DocsThreadCreateAtomicityTest extends WgwDatabaseTestCase
         return ['username' => 'bob', 'role' => 'user'];
     }
 
-    private function asBob(): self
+    private function asBob(): ThreadsJmapClient
     {
-        return $this->withBearer($this->userBearerToken());
+        return $this->threadsAs('bob', $this->userBearerToken());
     }
 }

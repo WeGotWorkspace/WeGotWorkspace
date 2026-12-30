@@ -53,6 +53,7 @@ final class JmapCliHints
         'FederationIdentity' => ['name' => 'admin federation people', 'columns' => ['homeAddress', 'state', 'id']],
         'FederationInvitation' => ['name' => 'admin federation invitations', 'columns' => ['homeAddress', 'expiresAt', 'id']],
         'FederationClient' => ['name' => 'admin federation clients', 'columns' => ['name', 'origin', 'id']],
+        'ThreadEntry' => ['name' => 'threads entries', 'columns' => ['createdAt', 'kind', 'body', 'id']],
         // Read mirrors for sync; REST owns these (wgw notes, wgw chat).
         'Note' => ['hidden' => true],
         'Notebook' => ['hidden' => true],

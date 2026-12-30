@@ -4,7 +4,7 @@ export type { JmapNotesAdapterOptions } from "./adapter/JmapNotesAdapter.js";
 export { JmapNotesAdapter } from "./adapter/JmapNotesAdapter.js";
 export type { JmapChatAdapterOptions } from "./adapter/JmapChatAdapter.js";
 export { JmapChatAdapter } from "./adapter/JmapChatAdapter.js";
-export { CHAT_USING, JmapChatClient } from "./chat/JmapChatClient.js";
+export { CHAT_CHANNEL_PAGE_SIZE, CHAT_USING, JmapChatClient } from "./chat/JmapChatClient.js";
 export type { JmapChatChannel, JmapChatMessage } from "./chat/types.js";
 export type { JmapContactsAdapterOptions } from "./adapter/JmapContactsAdapter.js";
 export { JmapContactsAdapter } from "./adapter/JmapContactsAdapter.js";

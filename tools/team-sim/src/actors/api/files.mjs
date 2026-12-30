@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { ulid } from "../../client/ids.mjs";
-import { USING, jmap1, setOk } from "../../client/jmap.mjs";
+import { USING, jmap1, postThreadEntry, setOk, updateThreadEntry } from "../../client/jmap.mjs";
 import { createShare } from "../../client/file-shares.mjs";
 import { need } from "./collab.mjs";
 import { baseName, davUrl, parentOf, projectFolder } from "./paths.mjs";
@@ -133,13 +133,13 @@ export const fileExecutors = {
     const line = cur.text.split("\n").find((l) => l.trim() && !l.startsWith("#")) ?? cur.text;
     const anchorText = line.trim().split(/\s+/).slice(0, 4).join(" ");
     const id = ulid();
-    const thread = await c.post(`/api/v1/files/threads?path=${encodeURIComponent(doc.ids.path)}`, { id, kind: "comment", body: a.params.text, anchorText });
-    return { ids: { threadId: thread?.id ?? id, path: doc.ids.path }, extra: { status: "open" } };
+    const threadId = await postThreadEntry(c, a.persona, "file", doc.ids.path, { kind: "comment", body: a.params.text, anchorText }, id);
+    return { ids: { threadId, path: doc.ids.path }, extra: { status: "open" } };
   },
 
   async "doc.resolve"(a, ctx) {
     const t = need(ctx, a.params.comment);
-    await ctx.client(a.persona).patch(`/api/v1/files/threads/${t.ids.threadId}?path=${encodeURIComponent(t.ids.path)}`, { resolved: true });
+    await updateThreadEntry(ctx.client(a.persona), a.persona, t.ids.threadId, { resolved: true });
     return { patch: { key: a.params.comment, status: "resolved" } };
   },
 

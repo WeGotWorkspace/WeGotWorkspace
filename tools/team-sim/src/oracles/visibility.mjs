@@ -1,4 +1,4 @@
-import { USING, getTask, jmap1 } from "../client/jmap.mjs";
+import { USING, getTask, jmap1, threadEntries } from "../client/jmap.mjs";
 import { searchPrincipals } from "../client/file-shares.mjs";
 import { oracleResult } from "./result.mjs";
 
@@ -121,7 +121,8 @@ export function createVisibilityProbes({ client }) {
         case "message":
           return (await cp.request("GET", `/api/v1/chat/channels/${encodeURIComponent(o.ids.channelId)}/messages?limit=1`)).status;
         case "comment":
-          return (await cp.request("GET", `/api/v1/files/threads?path=${encodeURIComponent(o.ids.path)}`)).status;
+          // ThreadEntry/query answers `forbidden` for a document the persona cannot read.
+          return (await threadEntries(cp, p, "file", o.ids.path)) ? 200 : 403;
         default:
           return 404;
       }

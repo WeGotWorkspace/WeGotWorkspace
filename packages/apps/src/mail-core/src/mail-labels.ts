@@ -151,9 +151,13 @@ export type MailUILabels = WorkspaceDestructiveDialogLabels & {
   attachments: (count: number) => string;
   htmlBodyTitle: string;
   remoteImagesBlocked: string;
+  /** The menu beside Load images (its other choice: Always from this sender). */
+  remoteImagesOptions: string;
   loadRemoteImages: string;
   alwaysFromSender: string;
   alwaysFromSenderOffline: string;
+  /** Above the preview of a message whose body is not on this device, while offline. */
+  bodyNeedsConnection: string;
   alwaysFromSenderFailed: string;
   download: string;
   downloadAll: string;
@@ -409,10 +413,13 @@ export const defaultMailLabels: MailUILabels = {
   saveToDrivePickConfirm: "Save here",
   saveToDrivePersonal: "Personal",
   htmlBodyTitle: "Message content",
-  remoteImagesBlocked: "Images from the web are hidden to protect your privacy.",
+  remoteImagesBlocked: "Images are hidden",
+  remoteImagesOptions: "More ways to load images",
   loadRemoteImages: "Load images",
   alwaysFromSender: "Always from this sender",
   alwaysFromSenderOffline: "Always from this sender needs a connection.",
+  bodyNeedsConnection:
+    "Only the start of this message is on this device. The rest loads when you're back online.",
   alwaysFromSenderFailed: "Could not save this sender. Images load for this message only.",
   composeTitle: "New email",
   composeReplyTitle: "Reply",

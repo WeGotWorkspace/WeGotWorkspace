@@ -19,6 +19,8 @@ export const TASKS_CAPABILITY = "urn:ietf:params:jmap:tasks";
 export const CHAT_CAPABILITY = "urn:wgw:jmap:chat";
 /** Vendor Drive shares and invitations (#3223): FileShare, FileShareInvite, FileSharePath. */
 export const FILESHARE_CAPABILITY = "urn:wgw:jmap:fileshare";
+/** WGW vendor capability (#3224): ThreadEntry/* — comment threads on Docs files, tasks and other subjects. */
+export const THREADS_CAPABILITY = "urn:wgw:jmap:threads";
 /** WGW vendor capability (#1909): TeamMember/get and TeamMember/getAvailability. */
 export const AVAILABILITY_CAPABILITY = "urn:wgw:jmap:availability";
 /** WGW vendor capability (#3227): Team/get|changes|set and TeamCandidate/query|get. */

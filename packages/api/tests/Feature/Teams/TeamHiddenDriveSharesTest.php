@@ -10,10 +10,11 @@ use App\Models\Principal;
 use App\Services\Jmap\FileNodes\FileNodeIndexService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Testing\TestResponse;
 use Tests\Support\DocsTestFixtures;
 use Tests\Support\InteractsWithJmapEventSource;
 use Tests\Support\RoomTestHelper;
+use Tests\Support\Threads\ThreadsJmapClient;
+use Tests\Support\Threads\ThreadsOverJmap;
 use Tests\Support\WgwDatabaseTestCase;
 
 /**
@@ -29,6 +30,7 @@ final class TeamHiddenDriveSharesTest extends WgwDatabaseTestCase
 {
     use DocsTestFixtures;
     use InteractsWithJmapEventSource;
+    use ThreadsOverJmap;
 
     private const FOLDER = '/users/bob/Projects';
 
@@ -238,35 +240,40 @@ final class TeamHiddenDriveSharesTest extends WgwDatabaseTestCase
         $this->assertCannotCalculateChanges('carol', (string) app(FileNodeIndexService::class)->currentSeq());
     }
 
-    public function test_thread_routes_on_a_hidden_doc_answer_like_an_unknown_doc(): void
+    public function test_thread_methods_on_a_hidden_doc_answer_like_an_unknown_doc(): void
     {
         $this->seedDocFile('bob', 'plan.md', "# Plan\n\nInitial");
         $this->share('bob', self::DOC, ['carol' => 'comment']);
-        $this->asUser('bob')->postJson($this->threadsUrl(self::DOC), [
+        $bob = $this->threadsAs('bob', $this->token('bob'));
+        $carol = $this->threadsAs('carol', $this->token('carol'));
+        $bob->createDocThread(self::DOC, [
             'id' => self::THREAD,
             'kind' => 'comment',
             'body' => 'owner note',
             'anchorText' => 'Plan',
-        ])->assertCreated();
-        $this->asUser('carol')->getJson($this->threadsUrl(self::DOC))->assertOk();
+        ])->assertSucceeded();
+        $since = (string) $carol->thread(ThreadsJmapClient::FILE, self::DOC)->assertSucceeded()->json('state');
 
         $this->leave('carol', 't1');
 
         foreach ([self::DOC, '/users/bob/docs/missing.md'] as $path) {
-            $this->assertDocNotFound($this->asUser('carol')->getJson($this->threadsUrl($path)));
-            $this->assertDocNotFound($this->asUser('carol')->getJson($this->threadsUrl($path, 'changes')));
-            $this->assertDocNotFound($this->asUser('carol')->postJson($this->threadsUrl($path), [
+            // A query of a Doc the caller cannot read is refused alike whether or not it is there.
+            $carol->thread(ThreadsJmapClient::FILE, $path)->assertSetError('forbidden');
+            $carol->changes(ThreadsJmapClient::FILE, $path, $since)->assertSetError('forbidden');
+            $carol->post(ThreadsJmapClient::FILE, $path, [
                 'id' => '01J6Y6M0R2V9GKJ4W1T8Q3ZBAB',
                 'kind' => 'comment',
                 'body' => 'not allowed',
                 'anchorText' => 'Plan',
-            ]));
-            $this->assertDocNotFound($this->asUser('carol')->postJson($this->threadsUrl($path, self::THREAD.'/replies'), [
+            ])->assertSetError('notFound', 'Document not found.');
+            $carol->post(ThreadsJmapClient::FILE, $path, [
                 'id' => '01J6Y6M0R2V9GKJ4W1T8Q3ZBAC',
+                'parentId' => self::THREAD,
                 'body' => 'not allowed',
-            ]));
+            ])->assertSetError('notFound', 'Document not found.');
         }
-        $this->assertCount(1, (array) $this->asUser('bob')->getJson($this->threadsUrl(self::DOC))->assertOk()->json('list'));
+        $carol->get([self::THREAD])->assertSetError('notFound');
+        $this->assertCount(1, (array) $bob->docThreads(self::DOC)->assertSucceeded()->json('list'));
     }
 
     public function test_a_live_collab_session_is_dropped_on_the_next_signaling_check(): void
@@ -433,18 +440,6 @@ final class TeamHiddenDriveSharesTest extends WgwDatabaseTestCase
     private function grantRowSnapshot(): array
     {
         return DriveShareGrant::query()->orderBy('id')->get()->map->getAttributes()->all();
-    }
-
-    private function assertDocNotFound(TestResponse $response): void
-    {
-        $response->assertNotFound()
-            ->assertJsonPath('code', 'not_found')
-            ->assertJsonPath('error', 'Document not found.');
-    }
-
-    private function threadsUrl(string $path, ?string $suffix = null): string
-    {
-        return '/api/v1/files/threads'.($suffix !== null ? '/'.$suffix : '').'?path='.urlencode($path);
     }
 
     private function leave(string $username, string $team): void

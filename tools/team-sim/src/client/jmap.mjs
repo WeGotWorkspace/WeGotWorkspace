@@ -12,6 +12,7 @@ export const USING = {
   calendarInbox: ["urn:ietf:params:jmap:core", "urn:wgw:jmap:calendar-inbox"],
   calendarSettings: ["urn:ietf:params:jmap:core", "urn:wgw:jmap:calendar-settings"],
   teams: ["urn:ietf:params:jmap:core", "urn:wgw:jmap:teams"],
+  threads: ["urn:ietf:params:jmap:core", "urn:wgw:jmap:threads"],
   notifications: ["urn:ietf:params:jmap:core", "urn:wgw:jmap:notifications"],
   admin: ["urn:ietf:params:jmap:core", "urn:wgw:jmap:admin"],
 };
@@ -70,6 +71,35 @@ export async function tasksOnList(client, accountId, taskListId, properties) {
 /** Applies a JMAP patch to one task; throws when the server refuses it. */
 export async function updateTask(client, accountId, taskId, patch) {
   return setOk(await jmap1(client, USING.tasks, "Task/set", { accountId, update: { [taskId]: patch } }), "update task");
+}
+
+// --- Comments and threads (ThreadEntry, urn:wgw:jmap:threads, #3224) ---------------------------
+// One model for every subject: a Docs file (`subjectType: "file"`, the Drive path) or a task
+// (`subjectType: "task"`, the task id).
+
+/** Posts one entry (a Docs comment, a reply with `parentId`, a task comment) under the creation id `id`; returns the stored id. */
+export async function postThreadEntry(client, accountId, subjectType, subjectId, fields, id) {
+  const result = setOk(await jmap1(client, USING.threads, "ThreadEntry/set", { accountId, create: { [id]: { subjectType, subjectId, ...fields } } }), "post comment");
+  return result.created?.[id]?.id ?? id;
+}
+
+/** Applies a patch to one entry (`body`, `toggleReaction`, a Docs root's `resolved`/`archived`); throws when refused. */
+export async function updateThreadEntry(client, accountId, entryId, patch) {
+  return setOk(await jmap1(client, USING.threads, "ThreadEntry/set", { accountId, update: { [entryId]: patch } }), "update comment");
+}
+
+/** Every entry of one subject's thread in thread order, or null when `accountId` cannot read the subject (or it is gone). */
+export async function threadEntries(client, accountId, subjectType, subjectId) {
+  try {
+    const responses = await jmap(client, USING.threads, [
+      ["ThreadEntry/query", { accountId, filter: { subjectType, subjectId } }, "q"],
+      ["ThreadEntry/get", { accountId, "#ids": { resultOf: "q", name: "ThreadEntry/query", path: "/ids" } }, "g"],
+    ]);
+    return responses.find(([, , id]) => id === "g")?.[1]?.list ?? [];
+  } catch (e) {
+    if (e.jmap?.type === "forbidden") return null;
+    throw e;
+  }
 }
 
 /** The newest 100 rows of a persona's notification inbox, newest first (what the bell and Home read). */

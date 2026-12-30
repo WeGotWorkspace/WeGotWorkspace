@@ -10,12 +10,15 @@ use App\Services\Notify\DocsThreadActivityNotify;
 use App\Services\Versions\WriteKind;
 use PHPUnit\Framework\Attributes\Group;
 use Tests\Support\DocsTestFixtures;
+use Tests\Support\Threads\ThreadsJmapClient;
+use Tests\Support\Threads\ThreadsOverJmap;
 use Tests\Support\WgwDatabaseTestCase;
 
 #[Group('MySQLParity')]
 final class DocsThreadActivityNotifyTest extends WgwDatabaseTestCase
 {
     use DocsTestFixtures;
+    use ThreadsOverJmap;
 
     private const ULID_PREFIX = '01J6Y6M0R2V9GKJ4W1T8Q3ZB';
 
@@ -41,12 +44,12 @@ final class DocsThreadActivityNotifyTest extends WgwDatabaseTestCase
         $this->shareWithAliceComment();
 
         $rootId = $this->ulid('AA');
-        $this->asAlice()->postJson($this->threadsPath(), [
+        $this->aliceThreads()->createDocThread(self::PATH, [
             'id' => $rootId,
             'kind' => 'comment',
             'body' => 'please clarify',
             'anchorText' => 'Plan',
-        ])->assertCreated();
+        ])->assertSucceeded();
 
         $this->assertSame(1, Notification::query()
             ->where('principal', 'bob')
@@ -75,12 +78,12 @@ final class DocsThreadActivityNotifyTest extends WgwDatabaseTestCase
         $this->assertNotNull($node);
         $this->shareWithAliceComment();
 
-        $this->asAlice()->postJson($this->threadsPath(), [
+        $this->aliceThreads()->createDocThread(self::PATH, [
             'id' => $this->ulid('AZ'),
             'kind' => 'comment',
             'body' => 'see the new section',
             'anchorText' => 'Plan',
-        ])->assertCreated();
+        ])->assertSucceeded();
 
         $bob = Notification::query()->where('principal', 'bob')->first();
         $this->assertNotNull($bob);
@@ -92,19 +95,19 @@ final class DocsThreadActivityNotifyTest extends WgwDatabaseTestCase
         $this->shareWithAliceComment();
 
         $rootId = $this->ulid('AB');
-        $this->asAlice()->postJson($this->threadsPath(), [
+        $this->aliceThreads()->createDocThread(self::PATH, [
             'id' => $rootId,
             'kind' => 'comment',
             'body' => 'from alice',
             'anchorText' => 'Plan',
-        ])->assertCreated();
+        ])->assertSucceeded();
 
         Notification::query()->delete();
 
-        $this->asBob()->postJson($this->threadUrl($rootId.'/replies'), [
+        $this->bobThreads()->replyDocThread(self::PATH, $rootId, [
             'id' => $this->ulid('AC'),
             'body' => 'from owner',
-        ])->assertOk();
+        ])->assertSucceeded();
 
         $this->assertSame(1, Notification::query()
             ->where('principal', 'alice')
@@ -136,12 +139,12 @@ final class DocsThreadActivityNotifyTest extends WgwDatabaseTestCase
         ])->assertCreated();
 
         $rootId = $this->ulid('AD');
-        $this->asAlice()->postJson($this->threadsPath(), [
+        $this->aliceThreads()->createDocThread(self::PATH, [
             'id' => $rootId,
             'kind' => 'comment',
             'body' => 'hey @carol please review',
             'anchorText' => 'Plan',
-        ])->assertCreated();
+        ])->assertSucceeded();
 
         // The mention row replaces the general one (#2591) ...
         $this->assertSame(1, Notification::query()
@@ -157,10 +160,10 @@ final class DocsThreadActivityNotifyTest extends WgwDatabaseTestCase
         // ... and she still follows the thread.
         Notification::query()->delete();
 
-        $this->asBob()->postJson($this->threadUrl($rootId.'/replies'), [
+        $this->bobThreads()->replyDocThread(self::PATH, $rootId, [
             'id' => $this->ulid('AE'),
             'body' => 'following up',
-        ])->assertOk();
+        ])->assertSucceeded();
 
         $this->assertSame(1, Notification::query()
             ->where('principal', 'carol')
@@ -195,18 +198,6 @@ final class DocsThreadActivityNotifyTest extends WgwDatabaseTestCase
         ])->assertCreated();
     }
 
-    private function threadsPath(): string
-    {
-        return $this->threadUrl(null);
-    }
-
-    private function threadUrl(?string $suffix): string
-    {
-        $base = '/api/v1/files/threads'.($suffix !== null && $suffix !== '' ? '/'.$suffix : '');
-
-        return $base.'?path='.urlencode(self::PATH);
-    }
-
     private function ulid(string $suffix): string
     {
         return self::ULID_PREFIX.$suffix;
@@ -217,8 +208,13 @@ final class DocsThreadActivityNotifyTest extends WgwDatabaseTestCase
         return $this->withBearer($this->userBearerToken());
     }
 
-    private function asAlice()
+    private function bobThreads(): ThreadsJmapClient
     {
-        return $this->withBearer($this->issueBearerTokenFor('alice'));
+        return $this->threadsAs('bob', $this->userBearerToken());
+    }
+
+    private function aliceThreads(): ThreadsJmapClient
+    {
+        return $this->threadsAs('alice');
     }
 }

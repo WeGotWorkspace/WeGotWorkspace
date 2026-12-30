@@ -14,6 +14,8 @@ use App\Services\Notify\VapidPushService;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\Group;
 use Tests\Support\DocsTestFixtures;
+use Tests\Support\Threads\ThreadsJmapClient;
+use Tests\Support\Threads\ThreadsOverJmap;
 use Tests\Support\WgwDatabaseTestCase;
 
 /**
@@ -26,6 +28,7 @@ use Tests\Support\WgwDatabaseTestCase;
 final class DocsNotificationReferencesTest extends WgwDatabaseTestCase
 {
     use DocsTestFixtures;
+    use ThreadsOverJmap;
 
     private const SENTINEL = 'Sentinel-b2c9';
 
@@ -151,10 +154,10 @@ final class DocsNotificationReferencesTest extends WgwDatabaseTestCase
     {
         $this->share(self::PATH);
         $this->comment(self::PATH, 'CC', 'bob', 'ping @alice');
-        $this->asUser('bob')->postJson($this->threadUrl(self::PATH, self::ULID_PREFIX.'CC/replies'), [
+        $this->threads('bob')->replyDocThread(self::PATH, self::ULID_PREFIX.'CC', [
             'id' => self::ULID_PREFIX.'CD',
             'body' => 'again @alice',
-        ])->assertOk();
+        ])->assertSucceeded();
 
         $this->assertSame(self::ULID_PREFIX.'CD', $this->row('alice', 'docs', 'mentioned')->data['messageId'] ?? null);
         $this->assertSame('again @alice', $this->inboxItem('alice', 'docs', 'mentioned')['body']);
@@ -286,17 +289,17 @@ final class DocsNotificationReferencesTest extends WgwDatabaseTestCase
 
     private function comment(string $path, string $suffix, string $as, string $body): void
     {
-        $this->asUser($as)->postJson($this->threadUrl($path, null), [
+        $this->threads($as)->createDocThread($path, [
             'id' => self::ULID_PREFIX.$suffix,
             'kind' => 'comment',
             'body' => $body,
             'anchorText' => 'Plan',
-        ])->assertCreated();
+        ])->assertSucceeded();
     }
 
-    private function threadUrl(string $path, ?string $suffix): string
+    private function threads(string $username): ThreadsJmapClient
     {
-        return '/api/v1/files/threads'.($suffix !== null ? '/'.$suffix : '').'?path='.urlencode($path);
+        return $this->threadsAs($username, $username === 'bob' ? $this->userBearerToken() : null);
     }
 
     private function row(string $principal, string $domain, string $action): Notification

@@ -22,7 +22,7 @@ Conversations attached to something: a chat channel, a document, a task. Every t
    - Someone who gains access sees the whole thread, and someone who loses access sees none of it.
    - There is no per-period access: a new Team member reads the history like everyone else.
    - Writing can need more than reading. For a task, read access to the list reads the thread, and commenting, replying, reacting, and editing or deleting your own messages need write access (#2173, product owner 2026-11-17). A retry of the caller's own stored entry writes nothing, so it is answered before the write check: 200, or 409 `already_stored` under an earlier key, also without write access. A new entry without write access gets 403, also when its scope is stale.
-4. **History stays with its audience.** A thread is keyed on the subject *and* the place that sets its audience.
+4. **History stays with its audience.** A thread is keyed on the subject _and_ the place that sets its audience.
    - For a task that place is the list. Moving a task to another list starts a fresh thread, and the old entries are never shown to the new list's audience.
    - Every read and write goes through the subject's **current** key. An entry id or a reply parent from an old key answers 404 or 422, so an old scope's entries cannot be read or changed from the new one.
    - Entries whose task has left that list, by a delete or a move, stay hidden under the old key and show again if it comes back. There is no time-based purge; they are deleted when their scope is deleted (for tasks, when the owner deletes the list). A CalDAV `MOVE` counts as a move. A native client's delete-then-create counts as a delete plus a new task.
@@ -37,22 +37,24 @@ Conversations attached to something: a chat channel, a document, a task. Every t
 7. **Live updates come from push, not polling.**
    - Chat has the `ChatMessage` push type today.
    - Task threads get `ThreadEntry` (#2173 chunk C), which rings for every list the user can read, not only while a thread is open (product lead, 2026-12-01, so a future dashboard can show mentions).
-   - Docs threads still poll every 4 s today. Moving them onto `ThreadEntry` is a follow-up.
+   - Docs threads ring on `DocThread` (#2286) and on `ThreadEntry`; the 4 s poll runs only while push is down.
+   - Since #3224 the `ThreadEntry` push state is the state `ThreadEntry/get` returns (see "API" below), so a ring means "call `/changes`".
 8. **Notifications are grouped per thread.** One inbox row per person per thread is updated in place (`supersede`). A mentioned person gets the domain's "mentioned" action instead of the general one. The actor never gets a notice, and nobody outside the subject's audience gets one.
 
 ## Where each domain stands
 
-| | Chat | Docs | Tasks (#2173) |
-|---|---|---|---|
-| Collection | one per channel or DM (`chat-…`, `dm-…`) | `docs-threads` pool per owner | `task-threads` pool per owner (kind `thread_pool`) |
-| Built on | own repository and routes | own repository and routes | the shared thread service, through the `task` subject type |
-| Subject key | the channel | the document path, which moves with the doc | list `calendarid` + task UID |
-| Access | channel membership | Drive share (`mayView` / `mayComment`) | the task's current list (read access reads; write access comments) |
-| Edit / delete | the author / tombstone | none | the author / tombstone |
-| Mentions stored | yes | no (regex for subscribing only) | yes |
-| Activity entries | no | no | parked (comments only for now); chunk B still writes "moved here" and "created", the panel hides them |
-| Live updates | `ChatMessage` push | 4 s polling | `ThreadEntry` push |
-| Index | read-time | `docs_thread_index` | `thread_index` |
+|                  | Chat                                     | Docs                                        | Tasks (#2173)                                                                                         |
+| ---------------- | ---------------------------------------- | ------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Collection       | one per channel or DM (`chat-…`, `dm-…`) | `docs-threads` pool per owner               | `task-threads` pool per owner (kind `thread_pool`)                                                    |
+| Built on         | own repository and routes                | own repository and routes                   | the shared thread service, through the `task` subject type                                            |
+| Subject key      | the channel                              | the document path, which moves with the doc | list `calendarid` + task UID                                                                          |
+| Access           | channel membership                       | Drive share (`mayView` / `mayComment`)      | the task's current list (read access reads; write access comments)                                    |
+| Edit / delete    | the author / tombstone                   | none                                        | the author / tombstone                                                                                |
+| Mentions stored  | yes                                      | no (regex for subscribing only)             | yes                                                                                                   |
+| Activity entries | no                                       | no                                          | parked (comments only for now); chunk B still writes "moved here" and "created", the panel hides them |
+| API              | REST `/chat/*`, JMAP `ChatMessage` reads | JMAP `ThreadEntry`, subject type `file`     | JMAP `ThreadEntry`, subject type `task`                                                               |
+| Live updates     | `ChatMessage` push                       | `DocThread` and `ThreadEntry` push          | `ThreadEntry` push                                                                                    |
+| Index            | read-time                                | `docs_thread_index`                         | `thread_index`                                                                                        |
 
 ## Shared code
 
@@ -61,7 +63,8 @@ Threads are a shared layer. An app plugs in a **subject type**: the thing a thre
 - **Backend:** `App\Services\Threads`.
   - Converter core (#2173 chunk A): `ThreadEntryJournal` for the properties in rule 1, `ThreadReactions` to toggle and check a reaction, `ThreadAuthorNames` for display names, `ThreadMentions` for mentions. Domain converters wrap the core with their own properties: Docs anchors, path and resolved state; Chat attachments.
   - Subjects: `ThreadSubjectType`, the interface an app implements (resolve and access, scope, audience, followers, readable scopes, notification actions), and `ThreadSubjectRegistry`.
-  - Service: the `thread_pool` collection kind and provisioner, the entry repository, `ThreadsController` under `/api/v1/threads/{subjectType}/{subjectId}`, `ThreadLifecycle` (deleting a scope's entries), the `ThreadEntry` push state, `ThreadNotifier`. The activity writer for field changes is parked.
+  - Service: the `thread_pool` collection kind and provisioner, the entry repository, `ThreadLifecycle` (deleting a scope's entries), `ThreadNotifier`. The activity writer for field changes is parked.
+  - API: the JMAP `ThreadEntry` methods in `App\Services\Jmap\Methods` over `App\Services\Threads\Jmap` (reader, writer, input checks, object shape, account state). See "API" below.
   - `thread_index` is generic (`subject_type`, `subject_key`, `subject_scope`).
 - **Frontend:**
   - `thread-ui`: `ThreadSubjectAdapter` (what an app hands the panel), `ThreadPanel`, `useThread` (the activity row and formatter are parked);
@@ -71,11 +74,22 @@ Threads are a shared layer. An app plugs in a **subject type**: the thing a thre
 
   The task thread shows comments only for now (2026-11-18). The activity log (writer and rows) is parked; its entry format stays.
 
+## API: one JMAP model (#3224)
+
+Every thread is read and written over JMAP, capability `urn:wgw:jmap:threads` (`POST /api/v1/jmap`). The REST routes `files/threads` and `threads/{subjectType}/{subjectId}` are gone.
+
+- **One type, `ThreadEntry`,** for every subject. `subjectType` is `file` for a Docs or Sheets file (its `subjectId` is the Drive path) or a registered subject type such as `task` (its `subjectId` is the task id). An entry has `kind` (`comment`, `suggestion`, `reply`, `activity`), `parentId`, `author {username, displayName}`, `body`, `mentions`, `reactions [{emoji, authors}]`, `createdAt`, `editedAt`, `deletedAt` and `activity`. A Docs root also has `resolved`, `archived`, `changeId` and its anchor (`anchorText`, `anchorFrom`, `anchorTo`, `anchorOccurrence`); those are null elsewhere.
+- **`ThreadEntry/query`** lists one subject's thread: filter `subjectType` and `subjectId` (both required), optionally `rootId` for one Docs thread. Thread order: a Docs root, then its replies; a shared subject in arrival order. Pages by `position` or `anchor`. The `queryState` is that thread's own state, and the response says `canPost` (WGW extension). A subject the caller cannot see answers `forbidden`, the same as one that does not exist.
+- **`ThreadEntry/queryChanges`** answers what changed in that thread since a `queryState`. Every changed entry is in `removed`, and every changed entry still there is in `added` with its index, so the client fetches it with `/get` (RFC 8620 allows this conservative answer).
+- **`ThreadEntry/get`** takes ids only. Each entry is checked against its subject now: a Docs file's Drive share, a task's current list. An entry its subject has left (rule 4) is `notFound`. A subject type finds the subject of a stored key with `resolveByKey()`.
+- **`ThreadEntry/set`** comments, replies, edits (`body`), reacts (`toggleReaction`), resolves and archives a Docs root, and destroys a shared entry (a tombstone that `/get` still returns). A creation id that is a ULID becomes the entry id, so a retry stores nothing twice. Writes go through the same repositories as before, so access, the post order, mentions and notifications did not change. Thread refusals have their own SetError types: `wgw:subjectMoved`, `wgw:alreadyStored`, `wgw:threadFull`, `wgw:conflict`.
+- **`ThreadEntry/changes`** and the account state cover every place the user can read threads in: each readable scope of a shared subject type (newest `modseq`), each Docs pool behind a whole owner root (its sync token), and each Docs share root (the newest change to threads under it). A write the user cannot read never moves the state. A place that becomes readable replays its entries as `created`. A share-root token can fall, when the document with the newest thread change moves out from under the root; nothing prunes `calendarchanges`, so `/changes` still reads every later row (`synctoken >=` the client's token) and misses nothing. If the change log is ever pruned, a token older than the oldest kept row must answer `cannotCalculateChanges`. The `ThreadEntry` push type carries this state.
+
 ## Adding threads to another app
 
 For example comments on notes, with the notebook as scope. Nothing shared changes; the app adds:
 
-1. A server subject type: how to find the subject and check access, its scope, its audience, who follows it, the scopes a user can read. Register it.
+1. A server subject type: how to find the subject and check access (by id, and by stored key for `ThreadEntry/get`), its scope, its audience, who follows it, the scopes a user can read. Register it.
 2. A call to `ThreadLifecycle::scopeDeleted($subjectType, $scope)` when a scope is deleted (it removes only that subject type's entries), and a decision on what a move does (rule 4).
 3. Its two notification actions (`<app>.thread_activity`, `<app>.mentioned`) with copy in both formatters.
 4. A client adapter, and `ThreadPanel` mounted where the subject is shown.
@@ -83,7 +97,7 @@ For example comments on notes, with the notebook as scope. Nothing shared change
 
 ## Follow-ups this design makes possible
 
-- Docs threads on `thread_index` and `ThreadEntry` push, retiring the 4 s poll; later Docs and Chat as subject types of the shared service.
+- Docs threads on `thread_index`; later Docs and Chat as stored subject types of the shared service (the JMAP model already treats Docs as the subject type `file`).
 - Threads in another app, such as Notes, through the checklist above.
 - Docs mentions stored the way Chat stores them, which unblocks the `docs.mentioned` notice.
 - Activity entries for Docs (resolved, renamed) and for Chat channels (topic changed).

@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { expect, test, type BrowserContext, type Page } from "./helpers/live-test";
 import { liveBellTiming } from "./helpers/bell-cadence-live";
-import { api, chatMessageId, openUser, OWNER, passwordFor } from "./helpers/live-matrix";
+import { api, openUser, OWNER, passwordFor } from "./helpers/live-matrix";
 import { DEFAULT_PUSH_TIMING } from "../src/lib/jmap-client/push/event-source-transport";
 import { dropMesh, recordPushRequests } from "./helpers/mesh-spy";
 import {
@@ -13,6 +13,7 @@ import {
   watchForText,
   type WakeWorld,
 } from "./helpers/room-wake-world";
+import { postThreadEntry } from "./helpers/threads-jmap";
 import { TrafficMeter } from "./helpers/traffic-meter";
 import {
   adminAddTeamMember,
@@ -192,17 +193,7 @@ test("a lost link takes the browser out of the slow class at once", async ({ bro
 
 /** A task comment written through the API, not the app: no browser wakes anyone for it. */
 async function outsideComment(world: WakeWorld, text: string): Promise<number> {
-  const res = await api(
-    world.lead,
-    "POST",
-    `/threads/task/${encodeURIComponent(world.taskId)}/entries`,
-    {
-      id: chatMessageId(),
-      body: text,
-    },
-  );
-  if (res.status >= 300)
-    throw new Error(`outside comment ${res.status}: ${JSON.stringify(res.json)}`);
+  await postThreadEntry("task", world.taskId, { body: text }, world.lead);
   return Date.now();
 }
 

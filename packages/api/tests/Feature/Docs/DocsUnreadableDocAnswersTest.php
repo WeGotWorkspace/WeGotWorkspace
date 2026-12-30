@@ -4,9 +4,10 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Docs;
 
-use Illuminate\Testing\TestResponse;
 use Tests\Support\DocsTestFixtures;
 use Tests\Support\SendsFramedCollaboration;
+use Tests\Support\Threads\ThreadsJmapClient;
+use Tests\Support\Threads\ThreadsOverJmap;
 use Tests\Support\WgwDatabaseTestCase;
 
 /**
@@ -17,6 +18,7 @@ final class DocsUnreadableDocAnswersTest extends WgwDatabaseTestCase
 {
     use DocsTestFixtures;
     use SendsFramedCollaboration;
+    use ThreadsOverJmap;
 
     private const PATH = '/users/bob/docs/plan.md';
 
@@ -102,35 +104,38 @@ final class DocsUnreadableDocAnswersTest extends WgwDatabaseTestCase
         }
     }
 
-    public function test_thread_routes_on_an_unreadable_doc_answer_like_a_missing_doc(): void
+    public function test_thread_methods_on_an_unreadable_doc_answer_like_a_missing_doc(): void
     {
-        $this->withBearer($this->userBearerToken())->postJson($this->threadsUrl(self::PATH), [
+        $bob = $this->threadsAs('bob', $this->userBearerToken());
+        $bob->createDocThread(self::PATH, [
             'id' => self::ULID,
             'kind' => 'comment',
             'body' => 'owner note',
             'anchorText' => 'Plan',
-        ])->assertCreated();
-        $carol = $this->carolBearerToken();
+        ])->assertSucceeded();
+        $since = (string) $bob->thread(ThreadsJmapClient::FILE, self::PATH)->json('state');
+        $carol = $this->threadsAs('carol', $this->carolBearerToken());
 
         foreach ([self::PATH, '/users/bob/docs/missing.md'] as $path) {
-            $this->assertDocNotFound($this->withBearer($carol)->getJson($this->threadsUrl($path)));
-            $this->assertDocNotFound($this->withBearer($carol)->getJson($this->threadsUrl($path, 'changes')));
-            $this->assertDocNotFound($this->withBearer($carol)->postJson($this->threadsUrl($path), [
+            // A query of a Doc the caller cannot read is refused alike whether or not it is there.
+            $carol->thread(ThreadsJmapClient::FILE, $path)->assertSetError('forbidden');
+            $carol->changes(ThreadsJmapClient::FILE, $path, $since)->assertSetError('forbidden');
+            $carol->post(ThreadsJmapClient::FILE, $path, [
                 'id' => '01J6Y6M0R2V9GKJ4W1T8Q3ZBAB',
                 'kind' => 'comment',
                 'body' => 'not allowed',
                 'anchorText' => 'Plan',
-            ]));
-            $this->assertDocNotFound($this->withBearer($carol)->postJson($this->threadsUrl($path, self::ULID.'/replies'), [
+            ])->assertSetError('notFound', 'Document not found.');
+            $carol->post(ThreadsJmapClient::FILE, $path, [
                 'id' => '01J6Y6M0R2V9GKJ4W1T8Q3ZBAC',
+                'parentId' => self::ULID,
                 'body' => 'not allowed',
-            ]));
-            $this->assertDocNotFound($this->withBearer($carol)->patchJson($this->threadsUrl($path, self::ULID), [
-                'resolved' => true,
-            ]));
+            ])->assertSetError('notFound', 'Document not found.');
         }
+        $carol->patchDocThread(self::PATH, self::ULID, ['resolved' => true])->assertSetError('notFound');
+        $carol->get([self::ULID])->assertSetError('notFound');
 
-        $list = $this->withBearer($this->userBearerToken())->getJson($this->threadsUrl(self::PATH))->assertOk()->json('list');
+        $list = $bob->docThreads(self::PATH)->assertSucceeded()->json('list');
         $this->assertCount(1, $list);
         $this->assertCount(1, $list[0]['messages']);
         $this->assertFalse($list[0]['resolved']);
@@ -144,31 +149,19 @@ final class DocsUnreadableDocAnswersTest extends WgwDatabaseTestCase
             'defaultAccess' => 'view',
             'shareWith' => ['carol' => ['access' => 'view']],
         ])->assertCreated();
-        $carol = $this->carolBearerToken();
+        $carol = $this->threadsAs('carol', $this->carolBearerToken());
 
-        $this->withBearer($carol)->getJson($this->threadsUrl(self::PATH))->assertOk();
-        $this->withBearer($carol)->postJson($this->threadsUrl(self::PATH), [
+        $carol->docThreads(self::PATH)->assertSucceeded();
+        $carol->createDocThread(self::PATH, [
             'id' => self::ULID,
             'kind' => 'comment',
             'body' => 'view only',
             'anchorText' => 'Plan',
-        ])->assertForbidden()->assertJsonPath('code', 'forbidden');
-    }
-
-    private function assertDocNotFound(TestResponse $response): void
-    {
-        $response->assertNotFound()
-            ->assertJsonPath('code', 'not_found')
-            ->assertJsonPath('error', 'Document not found.');
+        ])->assertSetError('forbidden');
     }
 
     private function collabUrl(string $path): string
     {
         return '/api/v1/files/collaboration?path='.urlencode($path);
-    }
-
-    private function threadsUrl(string $path, ?string $suffix = null): string
-    {
-        return '/api/v1/files/threads'.($suffix !== null ? '/'.$suffix : '').'?path='.urlencode($path);
     }
 }

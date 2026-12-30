@@ -1,6 +1,7 @@
 import { ApiError, UnexpectedApiResponseError } from "@/lib/api/api-error";
 import { wgwApiBaseUrl, wgwFetch } from "@/lib/api/wgw/http";
 import {
+  CHAT_CHANNEL_PAGE_SIZE,
   CHAT_CAPABILITY,
   CORE_CAPABILITY,
   JmapClient,
@@ -10,6 +11,11 @@ import {
   type SetResponse,
 } from "@/lib/jmap-client";
 import { getInChunks, maxObjectsInGet } from "@/lib/jmap-client/core/get-chunks";
+import {
+  readQueryPage,
+  walkQueryPages,
+  type QueryPageOptions,
+} from "@/lib/jmap-client/core/query-pages";
 
 function toApiRelativePath(input: string): string {
   const base = wgwApiBaseUrl();
@@ -98,21 +104,64 @@ export function chatReadError(name: string, error: JmapMethodError): MeetChatReq
   );
 }
 
-/** Channels by id, or every channel the user can read (`ids` null). */
+/** Channels by id. */
 export async function chatGetChannels<T>(
-  ids: readonly string[] | null,
+  ids: readonly string[],
   opts?: ChatSetOpts,
 ): Promise<{ list: T[]; notFound: string[] }> {
   const { client, accountId } = await meetChatJmap();
   try {
     const response = await client.call<{ list: T[]; notFound?: string[] | null }>(
       "ChatChannel/get",
-      { accountId, ids: ids === null ? null : [...ids] },
+      { accountId, ids: [...ids] },
       { using: CHAT_USING, ...(opts?.signal ? { signal: opts.signal } : {}) },
     );
     return { list: response.list, notFound: response.notFound ?? [] };
   } catch (error) {
     if (error instanceof JmapMethodError) throw chatReadError("ChatChannel/get", error);
+    throw error;
+  }
+}
+
+/** `ChatChannel/query` conditions: a kind, or the channel an RTC room belongs to. */
+export type ChatChannelFilter = { kind?: "channel" | "meeting" | "dm"; room?: string };
+
+export type ChatChannelPage<T> = { channels: T[]; position: number; total: number };
+
+/** The page options for the channel list, capped at what one `/get` may return. */
+export function chatChannelPageOptions(
+  jmap: MeetChatJmap,
+  filter?: ChatChannelFilter,
+  opts?: { limit?: number; signal?: AbortSignal },
+): QueryPageOptions {
+  return {
+    accountId: jmap.accountId,
+    type: "ChatChannel",
+    using: CHAT_USING,
+    ...(filter ? { filter } : {}),
+    limit: Math.min(opts?.limit ?? CHAT_CHANNEL_PAGE_SIZE, maxObjectsInGet(jmap.client.session)),
+    ...(opts?.signal ? { signal: opts.signal } : {}),
+  };
+}
+
+/**
+ * One page of the channels the user can read, in name order, and how many there are
+ * in all: `ChatChannel/query` and `ChatChannel/get` by reference, in one request.
+ */
+export async function chatQueryChannels<T>(
+  query: { filter?: ChatChannelFilter; position?: number; limit?: number },
+  opts?: ChatSetOpts,
+): Promise<ChatChannelPage<T>> {
+  const jmap = await meetChatJmap();
+  try {
+    const page = await readQueryPage<T>(
+      jmap.client,
+      chatChannelPageOptions(jmap, query.filter, { limit: query.limit, signal: opts?.signal }),
+      query.position ?? 0,
+    );
+    return { channels: page.list, position: page.position, total: page.total };
+  } catch (error) {
+    if (error instanceof JmapMethodError) throw chatReadError(error.methodName, error);
     throw error;
   }
 }
@@ -181,47 +230,49 @@ export async function chatSetDestroy(
 }
 
 /**
- * Every channel and every message the caller can read, in one request:
- * `ChatChannel/get`, `ChatMessage/query` and `ChatMessage/get` by result reference.
- * More messages than one get may carry are fetched again in chunks. For an account
- * that keeps no device copy (#2840), which reads everything on every load.
+ * Every channel and every message the caller can read: the first channel page goes
+ * with `ChatMessage/query` and `ChatMessage/get` by result reference in one request,
+ * further channel pages one request each. More messages than one get may carry are
+ * fetched again in chunks. For an account that keeps no device copy (#2840), which
+ * reads everything on every load.
  */
 export async function chatReadAll<C, M>(): Promise<{ channels: C[]; messages: M[] }> {
-  const { client, accountId } = await meetChatJmap();
-  const [channelsCall, queryCall, messagesCall] = [
-    client.nextCallId(),
-    client.nextCallId(),
-    client.nextCallId(),
-  ];
-  const response = await client.request(
-    [
-      ["ChatChannel/get", { accountId, ids: null }, channelsCall],
+  const jmap = await meetChatJmap();
+  const { client, accountId } = jmap;
+  const [queryCall, messagesCall] = [client.nextCallId(), client.nextCallId()];
+  let walk;
+  try {
+    walk = await walkQueryPages<C>(client, chatChannelPageOptions(jmap), undefined, [
       ["ChatMessage/query", { accountId }, queryCall],
       [
         "ChatMessage/get",
         { accountId, "#ids": { resultOf: queryCall, name: "ChatMessage/query", path: "/ids" } },
         messagesCall,
       ],
-    ],
-    CHAT_USING,
-  );
-  const answer = (callId: string, name: string) => {
-    const invocation = response.methodResponses.find(([, , id]) => id === callId);
-    if (!invocation || invocation[0] === "error") {
-      throw chatReadError(
-        name,
-        new JmapMethodError(name, callId, (invocation?.[1] ?? { type: "serverFail" }) as never),
-      );
-    }
-    return invocation[1] as Record<string, unknown>;
-  };
-  const channels = answer(channelsCall, "ChatChannel/get").list as C[];
-  const ids = answer(queryCall, "ChatMessage/query").ids as string[];
+    ]);
+  } catch (error) {
+    if (error instanceof JmapMethodError) throw chatReadError(error.methodName, error);
+    throw error;
+  }
+  const response = walk.first;
+  const query = response.methodResponses.find(([, , id]) => id === queryCall);
+  if (!query || query[0] === "error") {
+    throw chatReadError(
+      "ChatMessage/query",
+      new JmapMethodError(
+        "ChatMessage/query",
+        queryCall,
+        (query?.[1] ?? { type: "serverFail" }) as never,
+      ),
+    );
+  }
+  const ids = (query[1] as { ids: string[] }).ids;
   const got = response.methodResponses.find(([, , id]) => id === messagesCall);
-  if (got && got[0] !== "error") return { channels, messages: (got[1] as { list: M[] }).list };
+  if (got && got[0] !== "error")
+    return { channels: walk.list, messages: (got[1] as { list: M[] }).list };
   // Above the server's `maxObjectsInGet`: the same ids in chunks.
   const chunked = await getInChunks(ids, maxObjectsInGet(client.session), (pageIds) =>
     client.call<GetResponse<M>>("ChatMessage/get", { accountId, ids: pageIds }, CHAT_USING),
   );
-  return { channels, messages: chunked.list };
+  return { channels: walk.list, messages: chunked.list };
 }

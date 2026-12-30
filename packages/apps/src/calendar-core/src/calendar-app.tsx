@@ -24,25 +24,30 @@ import { useCalendarSurface } from "@/calendar-core/src/use-calendar-surface";
 import { teamAvailabilitySourceFromJmap } from "@/calendar-core/src/use-team-availability";
 import {
   openCalendarMeetHref,
-  type CalendarMeetChannelOption,
+  type CalendarMeetChannelPage,
   type CalendarMeetRequestOptions,
 } from "@/lib/meetings/calendar-meet-link";
 import { createWgwMeetOperations } from "@/lib/api/wgw/meet";
-import { isWireDmChannel, listChatChannels } from "@/lib/api/wgw/meet-chat";
+import { queryChatChannels } from "@/lib/api/wgw/meet-chat";
 
-/** Event-form channel picker source: live `ChatChannel/get` (DMs dropped; picker keeps `#` only). */
+/** Event-form channel picker source: one page of `#` channels (`ChatChannel/query`, kind `channel`). */
 async function listCalendarMeetChannels(
+  page: { position: number },
   opts?: CalendarMeetRequestOptions,
-): Promise<CalendarMeetChannelOption[]> {
-  const rows = await listChatChannels(opts);
-  return rows
-    .filter((row) => !isWireDmChannel(row))
-    .map((row) => ({
+): Promise<CalendarMeetChannelPage> {
+  const { channels, total } = await queryChatChannels(
+    { filter: { kind: "channel" }, position: page.position },
+    opts,
+  );
+  return {
+    total,
+    channels: channels.map((row) => ({
       id: row.id,
       name: row.name,
       kind: row.kind === "meeting" ? ("meeting" as const) : ("channel" as const),
       guestRoomCode: row.guestRoomCode ?? null,
-    }));
+    })),
+  };
 }
 
 export type CalendarAppProps = {

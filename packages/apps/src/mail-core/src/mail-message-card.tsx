@@ -138,6 +138,7 @@ export function MailMessageCard({
       </dl>
 
       <MailMessageBody
+        pending={message.bodyPending}
         paragraphs={message.body}
         html={message.html}
         remoteImages={prefs.remoteImages}

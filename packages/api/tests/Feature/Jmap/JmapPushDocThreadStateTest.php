@@ -9,11 +9,12 @@ use Illuminate\Support\Facades\Cache;
 use Tests\Support\DocsTestFixtures;
 use Tests\Support\InteractsWithJmapEventSource;
 use Tests\Support\SeedsWgwIdentity;
+use Tests\Support\Threads\ThreadsOverJmap;
 use Tests\Support\WgwDatabaseTestCase;
 
 /**
  * The `DocThread` push type (#2286): a thread write moves the state of everyone who can read
- * that thread, and of nobody else. Open documents pull `files/threads/changes` on it instead
+ * that thread, and of nobody else. Open documents call `ThreadEntry/queryChanges` on it instead
  * of polling every 4 s.
  */
 final class JmapPushDocThreadStateTest extends WgwDatabaseTestCase
@@ -21,6 +22,7 @@ final class JmapPushDocThreadStateTest extends WgwDatabaseTestCase
     use DocsTestFixtures;
     use InteractsWithJmapEventSource;
     use SeedsWgwIdentity;
+    use ThreadsOverJmap;
 
     private const PLAN = '/users/bob/docs/plan.md';
 
@@ -102,10 +104,10 @@ final class JmapPushDocThreadStateTest extends WgwDatabaseTestCase
         // The grantee's own comment, and a reply on it, move her state too.
         $root = $this->comment('carol', self::PLAN);
         $carol = $this->assertChanged('carol', $carol);
-        $this->asUser('bob')->postJson($this->threadsUrl(self::PLAN, $root.'/replies'), [
+        $this->threadsAs('bob')->replyDocThread(self::PLAN, $root, [
             'id' => $this->ulid(),
             'body' => 'Agreed',
-        ])->assertOk();
+        ])->assertSucceeded();
         $this->assertChanged('carol', $carol);
     }
 
@@ -131,12 +133,12 @@ final class JmapPushDocThreadStateTest extends WgwDatabaseTestCase
     private function comment(string $username, string $path): string
     {
         $id = $this->ulid();
-        $this->asUser($username)->postJson($this->threadsUrl($path, null), [
+        $this->threadsAs($username)->createDocThread($path, [
             'id' => $id,
             'kind' => 'comment',
             'body' => 'A note',
             'anchorText' => 'Plan',
-        ])->assertCreated();
+        ])->assertSucceeded();
 
         return $id;
     }
@@ -162,11 +164,6 @@ final class JmapPushDocThreadStateTest extends WgwDatabaseTestCase
     private function assertNothingChanged(string $username, string $id): void
     {
         $this->assertSame("retry: 3000\n\n", $this->eventSource($this->token($username), 'DocThread', $id)->getContent());
-    }
-
-    private function threadsUrl(string $path, ?string $suffix): string
-    {
-        return '/api/v1/files/threads'.($suffix !== null ? '/'.$suffix : '').'?path='.urlencode($path);
     }
 
     private function ulid(): string
