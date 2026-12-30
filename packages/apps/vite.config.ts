@@ -7,7 +7,6 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { wgwApiViteProxy } from "./scripts/wgw-proxy-target";
 import { resolveWgwBuildVersion } from "./scripts/wgw-build-version";
-import { shellPrecachePlugin } from "./scripts/sw-shell-entries";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const wgwMonorepoRoot = path.join(__dirname, "..", "..");
@@ -47,10 +46,6 @@ export default defineConfig(({ command, mode }) => {
     "WGW_VITE_PREVIEW_PORT",
   );
 
-  // Shell first (#3275): the worker installs only what the shell needs; the
-  // set is read from this build, see `scripts/sw-shell-entries.ts`.
-  const shellPrecache = shellPrecachePlugin();
-
   return {
     // Absolute base so SPA deep links (e.g. /contacts/all/:id) resolve /assets/* correctly on refresh.
     base: "/",
@@ -69,7 +64,6 @@ export default defineConfig(({ command, mode }) => {
       react(),
       tailwindcss(),
       tsconfigPaths(),
-      shellPrecache.plugin,
       VitePWA({
         // Custom SW so push/notificationclick can run; generateSW cannot host those handlers.
         strategies: "injectManifest",
@@ -87,9 +81,6 @@ export default defineConfig(({ command, mode }) => {
           // so an unversioned precache entry would never match.
           globPatterns: ["**/*.{js,css,html,ico,png,svg,woff2,mp3}"],
           maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
-          // Flags the shell entries (`shell: true`): installed first, the rest
-          // fetched later by the worker's paced background fill.
-          manifestTransforms: [shellPrecache.transform],
         },
         manifest: false,
       }),
