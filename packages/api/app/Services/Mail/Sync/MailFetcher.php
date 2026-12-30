@@ -7,6 +7,7 @@ namespace App\Services\Mail\Sync;
 use App\Models\MailAccount;
 use App\Models\MailMailbox;
 use App\Services\Imap\ImapClient;
+use App\Services\Mail\Index\MailPreviewRepair;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -46,6 +47,7 @@ final class MailFetcher
         private readonly MailFreshness $freshness,
         private readonly MailSyncer $syncer,
         private readonly MailImapPool $pool,
+        private readonly MailPreviewRepair $previews,
     ) {}
 
     /**
@@ -94,7 +96,7 @@ final class MailFetcher
                     if ($current === null) {
                         continue;
                     }
-                    $this->schedule($current, $this->syncer->unfinished($current)->exists()
+                    $this->schedule($current, $this->syncer->unfinished($current)->exists() || $this->previews->pending($current)
                         ? self::BACKFILL_SECONDS
                         : self::INTERVAL_SECONDS + random_int(0, 30));
                 } catch (\Throwable $e) {
@@ -126,6 +128,10 @@ final class MailFetcher
         $this->freshness->withLock($account, false, function (MailAccount $fresh, ImapClient $client) use ($deadline): void {
             if (! $this->syncer->backfill($fresh, $client, $deadline)) {
                 $this->syncer->refreshStale($fresh, $client, $deadline);
+            }
+            // Previews marked to be made again (#401), with what is left of the slice.
+            if (microtime(true) < $deadline) {
+                $this->previews->fill($fresh, $client, $deadline);
             }
         });
     }

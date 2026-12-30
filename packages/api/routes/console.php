@@ -2,6 +2,7 @@
 
 use App\Exceptions\ApiHttpException;
 use App\Http\RateLimiting\WgwApiRateLimiters;
+use App\Models\MailAccount;
 use App\Models\SecurityPolicyChange;
 use App\Models\User;
 use App\Services\Auth\Mfa\AuthChallengeService;
@@ -38,6 +39,7 @@ use App\Services\Jmap\FileNodes\FileNodeReindexer;
 use App\Services\Jmap\Push\PushTypesDocs;
 use App\Services\LinkPreviews\LinkPreviewImageStore;
 use App\Services\LinkPreviews\LinkPreviewService;
+use App\Services\Mail\Index\MailPreviewRepair;
 use App\Services\Mail\Later\MailDueWork;
 use App\Services\Mail\Sync\MailFetcher;
 use App\Services\Meet\MeetReservationService;
@@ -51,6 +53,7 @@ use App\Services\Notify\VapidPushService;
 use App\Services\Rtc\RtcHousekeepingService;
 use App\Services\Tasks\DefaultMixedCalendarMigrator;
 use App\Services\Tasks\InboxTaskListProvisioner;
+use App\Services\Tasks\TaskQueryIndex;
 use App\Support\Cache\ExpiredCacheEntryPruner;
 use App\Support\PublicAppUrl;
 use Illuminate\Console\Command;
@@ -655,11 +658,12 @@ Artisan::command('wgw:notify:prune', function (NotificationRetention $retention)
     return Command::SUCCESS;
 })->purpose('Delete notifications older than 90 days, with the copy of a title or message they keep');
 
-Artisan::command('wgw:dav-facts:prune', function (CalendarObjectFacts $facts, CardKindIndex $kinds, CardTextIndex $texts, AlarmChecks $alarms): int {
+Artisan::command('wgw:dav-facts:prune', function (CalendarObjectFacts $facts, CardKindIndex $kinds, CardTextIndex $texts, AlarmChecks $alarms, TaskQueryIndex $taskQuery): int {
     $this->info(sprintf(
-        'Removed the lookup rows of %d deleted calendar object(s), %d alarm check(s), the kinds of %d and the search text of %d deleted card(s).',
+        'Removed the lookup rows of %d deleted calendar object(s), %d alarm check(s), the task query rows of %d deleted task object(s), the kinds of %d and the search text of %d deleted card(s).',
         $facts->prune(),
         $alarms->prune(),
+        $taskQuery->prune(),
         $kinds->prune(),
         $texts->prune(),
     ));
@@ -724,6 +728,19 @@ Artisan::command('wgw:mail:fetch', function (MailFetcher $fetcher): int {
 
     return Command::SUCCESS;
 })->purpose('Fetch new mail for the mail accounts whose turn has come (#401); the mail push source rings the readers');
+
+Artisan::command('wgw:mail:repair-previews {--account= : Only this mail account id}', function (MailPreviewRepair $repair): int {
+    $accounts = MailAccount::query()->when($this->option('account'), fn ($query, $id) => $query->whereKey((int) $id))->get();
+    $total = 0;
+    foreach ($accounts as $account) {
+        $made = $repair->repair($account);
+        $total += $made;
+        $this->line(sprintf('Account %d: %d preview(s) made again.', $account->id, $made));
+    }
+    $this->info(sprintf('Made %d preview(s) again.', $total));
+
+    return Command::SUCCESS;
+})->purpose('Make list previews again now where they may show a sender\'s CSS or markup (#401); the fetcher does it on its own after an update');
 
 Artisan::command('wgw:notify:due-alarms', function (AlertDueScheduler $scheduler): int {
     $fired = $scheduler->scan();

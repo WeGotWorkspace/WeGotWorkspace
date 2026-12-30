@@ -62,8 +62,8 @@ None — every choice for this work is made. Choices made without the product le
 ## Invariants
 
 - The bundle check never passes a build whose entry or a route grew past the margin. A wrong change lets the entry creep back up after a hot-spot fix. Proof: `path: tools/bundle-size-ratchet.test.mjs` assertion `fails when a key grows past the margin` (chunk-bundle).
-- `update` never raises a number. A wrong change silently loosens the budget. Proof: `path: tools/bundle-size-ratchet.test.mjs` assertion `update only lowers`, and `path: tools/perf/lighthouse-ratchet.test.mjs` assertion `update never loosens`.
-- The Lighthouse runner measures a signed-in, cold load of a production build. A wrong change measures the login redirect, a warm cache or the dev server and reports a fast page. Proof: `cmd: node tools/perf/lighthouse-run.mjs --check-setup` fails when the final URL is `/login`, when any script was served from cache, or when `dist/` is not a production build.
+- `update` never loosens a budget: it only lowers bundle sizes and ready ceilings, and only raises Lighthouse floors. A wrong change silently loosens the budget. Proof: `path: tools/bundle-size-ratchet.test.mjs` assertion `update only lowers`, and `path: tools/perf/budget-rules.test.mjs` assertions `updateLighthouse: raises to the worst of several runs, never lowers` and `updateReady: lowers to the worst of several runs, never raises`.
+- The Lighthouse runner measures a signed-in, cold load of a production build. A wrong change measures the login redirect, a warm cache or the dev server and reports a fast page. Proof: `path: tools/perf/lighthouse-summary.test.mjs` assertion `measurementProblem: sign-in redirect, cached scripts, runtime error and no score do not count` (such a run counts as an error, and a page with errors in half or more of its runs fails the check); `run.sh` always builds with `vite build` and serves `vite preview`, never the dev server.
 - After `chunk-bundle`, `main` builds and passes CI without the perf workflow. Proof: `cmd: pnpm run build && pnpm run check:bundle-size`.
 
 ## Chunks
@@ -82,8 +82,8 @@ None — every choice for this work is made. Choices made without the product le
 - **id:** `chunk-harness`
 - **Skill:** testing
 - **Inputs:** dev-install users and seed — `path: packages/api/routes/console.php:152`; WebDAV seed helpers — `path: packages/apps/e2e/helpers/drive-seed.ts:9`; the baseline's scratch scripts (described in [baseline.md](./baseline.md#how-it-was-measured))
-- **Done when:** `tools/perf/seed.mjs`, `tools/perf/serve-gzip.mjs`, `tools/perf/lighthouse-run.mjs`, `tools/perf/idle-trace.mjs` and `tools/perf/trace-summary.mjs` run locally against `pnpm preview` and reproduce the baseline within its spread. For Docs and Drive idle, that means the post-sync trace (wait for the offline first sync to drain, reload, settle), measured with 3 runs; the 19.9 and 87.6 ms/s rows in the baseline are historical first-sync medians, not the reference.
-- **Verify with:** `cmd: node tools/perf/lighthouse-run.mjs --runs 3 --pages login,home` and `tools/node-test.sh tools/perf/*.test.mjs`
+- **Done when:** `tools/perf/seed.mjs`, `tools/perf/serve-gzip.mjs`, `tools/perf/lighthouse-run.mjs` and `tools/perf/ready-run.mjs` (#3276, from the 2026-12-29 perf spike) run locally with one command (`pnpm run perf`); `tools/perf/idle-trace.mjs` and `tools/perf/trace-summary.mjs` follow in `chunk-idle`, and must reproduce the baseline within its spread. For Docs and Drive idle, that means the post-sync trace (wait for the offline first sync to drain, reload, settle), measured with 3 runs; the 19.9 and 87.6 ms/s rows in the baseline are historical first-sync medians, not the reference.
+- **Verify with:** `cmd: PERF_RUNS=3 PERF_PAGES=login,home pnpm run perf` and `tools/node-test.sh tools/perf/budget-rules.test.mjs tools/perf/budget.test.mjs tools/perf/lighthouse-summary.test.mjs tools/perf/serve-gzip.test.mjs`
 - **Parallel with:** `chunk-bundle`
 
 ### Chunk C: Lighthouse workflow and ratchet
@@ -91,8 +91,8 @@ None — every choice for this work is made. Choices made without the product le
 - **id:** `chunk-lighthouse`
 - **Skill:** testing
 - **Inputs:** `chunk-harness`; nightly workflow shape — `path: .github/workflows/nightly-live-e2e.yml:1`
-- **Done when:** `perf-budget.yml` runs nightly and on `run-perf`, uploads the JSON and the median table, and `lighthouse-ratchet.mjs check` reports (not yet fails).
-- **Verify with:** `workflow_dispatch` run on the branch; `tools/node-test.sh tools/perf/lighthouse-ratchet.test.mjs`
+- **Done when:** `perf-budget.yml` runs nightly and on `run-perf`, uploads the raw runs and the median tables, and `tools/perf/budget.mjs check` reports the Lighthouse floor (target 80) and the `ready` ceiling per page (not yet fails).
+- **Verify with:** a `run-perf` run on the branch; `tools/node-test.sh tools/perf/budget-rules.test.mjs`
 - **Parallel with:** `chunk-idle`
 
 ### Chunk D: idle main-thread ratchet
@@ -109,8 +109,8 @@ None — every choice for this work is made. Choices made without the product le
 - **id:** `chunk-gate`
 - **Skill:** testing
 - **Inputs:** two weeks of nightly medians from chunks C and D
-- **Done when:** baselines seeded from CI medians, both checks fail the nightly (issue) and `run-perf` PRs, rules added to `.agents/POLICY.md`, baselines in CODEOWNERS.
-- **Verify with:** `cmd: node tools/perf/lighthouse-ratchet.mjs check && node tools/perf/idle-ratchet.mjs check` on the last nightly artifact
+- **Done when:** baselines and margins set from the report-only nights, `phase` set to `gating` in `tools/perf/lighthouse-baseline.json`, the checks fail the nightly (issue) and `run-perf` PRs. The rules are in `.agents/POLICY.md` and the baselines in CODEOWNERS since #3276.
+- **Verify with:** `cmd: node tools/perf/budget.mjs check <nightly results> --gate && node tools/perf/idle-ratchet.mjs check` on the last nightly artifacts
 - **Parallel with:** none
 
 ## Test plan

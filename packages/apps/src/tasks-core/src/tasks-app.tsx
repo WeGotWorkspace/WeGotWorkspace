@@ -19,6 +19,7 @@ import { defaultTasksLabels } from "@/tasks-core/src/tasks-labels";
 import type { TasksApiSource } from "@/tasks-core/src/tasks-api-source";
 import { TasksConflictDialog } from "@/tasks-core/src/tasks-conflict-dialog";
 import { TasksRescueDialog } from "@/tasks-core/src/tasks-rescue-dialog";
+import { INBOX_TASK_LIST_URI } from "@/lib/models/task-lists";
 import type { Task } from "@/lib/models/tasks-types";
 import { TasksWorkspace } from "@/tasks-core/src/tasks-workspace";
 import { useTasksAPI } from "@/tasks-core/src/use-tasks-api";
@@ -34,6 +35,13 @@ type ConflictMergeContext = {
   fieldRows: TaskConflictFieldRow[];
   fieldChoices: TaskConflictFieldChoices;
 };
+
+/** The list a `list:` view opens; the `inbox` alias is the live Inbox list's id. */
+function firstListIdOf(view: string | undefined): string | undefined {
+  if (!view?.startsWith("list:")) return undefined;
+  const id = view.slice("list:".length);
+  return id === "inbox" ? INBOX_TASK_LIST_URI : id;
+}
 
 export function TasksApp({ apiSource }: TasksAppProps = {}) {
   const { initialView, initialTaskId, handleViewChange } = useTasksRouteSync();
@@ -68,6 +76,7 @@ export function TasksApp({ apiSource }: TasksAppProps = {}) {
     successVersion,
     bootstrapRevision,
     listRefreshing,
+    loadingRest,
     refreshList,
     data,
     session,
@@ -75,6 +84,7 @@ export function TasksApp({ apiSource }: TasksAppProps = {}) {
     offlineUsername,
     reloadFromCache,
   } = useTasksAPI(apiSource, {
+    firstListId: firstListIdOf(initialView),
     onSyncConflict: handleSyncConflict,
     onWriteRefused: handleWriteRefused,
   });
@@ -244,6 +254,7 @@ export function TasksApp({ apiSource }: TasksAppProps = {}) {
               session={session}
               operations={operations}
               listRefreshing={listRefreshing}
+              loadingRest={loadingRest}
               bootstrapRevision={bootstrapRevision}
               onRefreshList={refreshList}
               initialView={initialView}

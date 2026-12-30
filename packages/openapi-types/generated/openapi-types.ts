@@ -457,23 +457,6 @@ export interface paths {
         patch: operations["updateAdminUser"];
         trace?: never;
     };
-    "/files": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Search files */
-        get: operations["listFiles"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/files/children": {
         parameters: {
             query?: never;
@@ -481,7 +464,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List directory children */
+        /**
+         * List directory children
+         * @deprecated
+         * @description Deprecated (#3222): signed-in members list a folder with FileNode/query { parentId } and FileNode/get. It stays for share-link guest sessions without an upload grant, which have no JMAP account yet, and for the CLI command `files ls`.
+         */
         get: operations["listFilesChildren"];
         put?: never;
         post?: never;
@@ -521,26 +508,12 @@ export interface paths {
         };
         /**
          * Download file content
+         * @deprecated
          * @description Streams with a single `Range` request honoured (206 / 416), `If-Range` and `If-None-Match` against the file's validators, and `Content-Length` from the file at stream time (#1500).
+         *
+         *     Deprecated (#3222): signed-in members read content through the JMAP blob download (the FileNode `blobId`). It stays for share-link guest sessions without an upload grant, which have no JMAP account yet, and for the upload probe (HEAD without a path).
          */
         get: operations["getFilesContent"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/files/context": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** User file context */
-        get: operations["getFilesContext"];
         put?: never;
         post?: never;
         delete?: never;
@@ -580,12 +553,14 @@ export interface paths {
         put?: never;
         /**
          * Star path
-         * @description Stars the path for the caller only. Allowed on any path the caller may view, including items shared with them. Never changes the item or what other users see.
+         * @deprecated
+         * @description Stars the path for the caller only. Allowed on any path the caller may view, including items shared with them. Never changes the item or what other users see. Deprecated (#3222): the app uses the FileNode `isStarred` extension; this route stays for the `wegot` CLI, which cannot send that extension in `using` yet.
          */
         post: operations["createFilesStar"];
         /**
          * Unstar path
-         * @description Removes the caller's own star. Allowed on any path the caller may view.
+         * @deprecated
+         * @description Removes the caller's own star. Allowed on any path the caller may view. Deprecated (#3222): the app uses the FileNode `isStarred` extension; this route stays for the `wegot` CLI, which cannot send that extension in `using` yet.
          */
         delete: operations["deleteFilesStar"];
         options?: never;
@@ -602,7 +577,8 @@ export interface paths {
         };
         /**
          * List starred paths
-         * @description The caller's own stars, limited to paths the caller may still view. A star on an item the caller lost access to is hidden and shows again when access returns.
+         * @deprecated
+         * @description The caller's own stars, limited to paths the caller may still view. A star on an item the caller lost access to is hidden and shows again when access returns. Deprecated (#3222): the app uses the FileNode `isStarred` extension; this route stays for the `wegot` CLI, which cannot send that extension in `using` yet.
          */
         get: operations["listFilesStarred"];
         put?: never;
@@ -1073,7 +1049,7 @@ export interface paths {
         };
         /**
          * JMAP event source (short-burst push)
-         * @description RFC 8620 §7.3 event source, short-burst only (#1660). The response always ends at once: when a state differs from `Last-Event-ID` it holds one `state` event (a StateChange with only the differing types), its `id` and `retry`; otherwise only `retry: <WGW_JMAP_PUSH_RETRY_MS>` (default 3000). The `id` is `v1;Type=<128-bit hex hash>;…`, one independent hash per type, so a client can rebuild it from the per-type hashes it confirmed. A missing, unknown or malformed `Last-Event-ID` sends every requested type. States are the ones `Foo/get` returns (`Task` and `TaskList` use the REST task list state; `Notification` is the per-principal inbox marker; `DocThread` composes the Docs thread pools behind the user's Drive roots, a share root covering only the threads under it, and the client then calls `files/threads/changes`; `ThreadEntry` hashes the newest change and entry count of every thread scope the user can read (a task list for task comments), and an open thread then pulls its changes; `RtcRoom` hashes the roster, without `seen_at`, and the newest message to the user's peers of every signaling room where the user has a live peer, and the rooms then poll their own route once; `MeetCall` hashes the set of the user's channel and DM rooms that have a joinable peer, and Meet chat then asks room-status). For `FileNode` the value is the global sequence `FileNode/changes` expects, sent only when the hash over the user's Drive root markers changed. Types of a disabled app are left out. Own rate limit: about 60 requests a minute per user and `X-WGW-Browser-Id`, with a ceiling of about 300 a minute per account; this route does not spend the shared API budget.
+         * @description RFC 8620 §7.3 event source, short-burst only (#1660). The response always ends at once: when a state differs from `Last-Event-ID` it holds one `state` event (a StateChange with only the differing types), its `id` and `retry`; otherwise only `retry: <WGW_JMAP_PUSH_RETRY_MS>` (default 3000). The `id` is `v1;Type=<128-bit hex hash>;…`, one independent hash per type, so a client can rebuild it from the per-type hashes it confirmed. A missing, unknown or malformed `Last-Event-ID` sends every requested type. States are the ones `Foo/get` returns (`Task` and `TaskList` use the REST task list state; `Notification` is the per-principal inbox marker; `DocThread` composes the Docs thread pools behind the user's Drive roots, a share root covering only the threads under it, and an open Doc then calls `ThreadEntry/queryChanges`; `ThreadEntry` is the state `ThreadEntry/get` returns, the newest change per task list, Docs pool and Docs share root the user can read, and an open thread then calls `ThreadEntry/queryChanges`; `RtcRoom` hashes the roster, without `seen_at`, and the newest message to the user's peers of every signaling room where the user has a live peer, and the rooms then poll their own route once; `MeetCall` hashes the set of the user's channel and DM rooms that have a joinable peer, and Meet chat then asks room-status). For `FileNode` the value is the global sequence `FileNode/changes` expects, sent only when the hash over the user's Drive root markers changed. Types of a disabled app are left out. Own rate limit: about 60 requests a minute per user and `X-WGW-Browser-Id`, with a ceiling of about 300 a minute per account; this route does not spend the shared API budget.
          */
         get: operations["getJmapEventSource"];
         put?: never;
@@ -1497,7 +1473,7 @@ export interface paths {
         /**
          * List chat channels
          * @deprecated
-         * @description Deprecated (2026-12-28): the app reads chat over JMAP; use ChatChannel/get with ids null. Answers carry `Deprecation` and a `successor-version` link.
+         * @description Deprecated (2026-12-28): the app reads chat over JMAP; page the channels with ChatChannel/query. Answers carry `Deprecation` and a `successor-version` link.
          */
         get: operations["listChatChannels"];
         put?: never;
@@ -1714,95 +1690,6 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
-        trace?: never;
-    };
-    "/files/threads/changes": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Docs thread changes for a file path */
-        get: operations["listFilesThreadsChanges"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/files/threads": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Docs comment and suggestion threads */
-        get: operations["listFilesThreads"];
-        put?: never;
-        /**
-         * Create a Docs comment or suggestion thread
-         * @description Idempotent: a create with an id that already exists on this document returns that thread. A document has one suggestion thread per changeId, so a create for a changeId that already has one returns the existing thread, with its own id, even when the request carries another id (for example after the document moved).
-         */
-        post: operations["createFilesThread"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/files/threads/{threadId}/replies": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Reply to a Docs thread */
-        post: operations["createFilesThreadReply"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/files/threads/{threadId}/reactions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Toggle a reaction on a Docs thread root */
-        post: operations["createFilesThreadReaction"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/files/threads/{threadId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /** Resolve or archive a Docs thread */
-        patch: operations["updateFilesThread"];
         trace?: never;
     };
     "/notifications": {
@@ -2102,7 +1989,10 @@ export interface paths {
         };
         /**
          * Locate a file by FileNode id or path
+         * @deprecated
          * @description Returns the FileNode id and current path of a file the caller may read. Pass `id` (FileNode id `fn-` + 32 hex) to find where a file lives now, or `path` to learn its stable id. `id` wins when both are set. A directory, a file in product trash, or a missing file is 404. Signed-in users only; public share guests keep using paths.
+         *
+         *     Deprecated (#3222): it stays until #1751 resolves a path to a FileNode id inside JMAP; Docs and chat links open by id through it.
          */
         get: operations["getFilesNode"];
         put?: never;
@@ -2279,94 +2169,6 @@ export interface paths {
         };
         /** Update progress only (lock, phase, progress): no checks, no backup listing */
         get: operations["getAdminUpdatesProgress"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/threads/{subjectType}/{subjectId}/entries": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List a thread's entries
-         * @description Entries under the subject's current key, in arrival order (created_at, uid). 404 when the caller cannot see the subject.
-         */
-        get: operations["listThreadEntries"];
-        put?: never;
-        /**
-         * Post a comment or reply
-         * @description Resolved in order: the caller's own id under the current key replays (200); under an earlier key is 409 already_stored; 403 without canPost; 409 subject_moved for a stale scopeId; then 201. Also 409 thread_full past 5 000 entries, 422 for a parentId that is not a root comment here.
-         */
-        post: operations["createThreadEntry"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/threads/{subjectType}/{subjectId}/entries/{entryId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /**
-         * Delete your own comment
-         * @description Leaves a tombstone; replies stay. Author only, needs canPost, 409 for activity entries. Idempotent.
-         */
-        delete: operations["deleteThreadEntry"];
-        options?: never;
-        head?: never;
-        /**
-         * Edit your own comment
-         * @description Author only (403), comments and replies only (409 for activity and deleted entries), needs canPost.
-         */
-        patch: operations["updateThreadEntry"];
-        trace?: never;
-    };
-    "/threads/{subjectType}/{subjectId}/entries/{entryId}/reactions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Toggle a reaction
-         * @description Adds or removes the caller's emoji. Needs canPost; 409 on activity entries.
-         */
-        post: operations["createThreadEntryReaction"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/threads/{subjectType}/{subjectId}/changes": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Thread changes since a state
-         * @description Entry ids changed under the subject's current key since `since`.
-         */
-        get: operations["listThreadChanges"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7476,7 +7278,7 @@ export interface components {
         };
         /** @description JMAP Session resource (RFC 8620 §2). One account per authenticated principal; accountId is the raw username. All URLs are absolute. */
         JmapSession: {
-            /** @description Session-level capabilities. `urn:ietf:params:jmap:core` carries the limits object; `urn:ietf:params:jmap:calendars` (draft-ietf-jmap-calendars-27 §1.5.1), `urn:ietf:params:jmap:contacts` (RFC 9610 §1.3), and `urn:ietf:params:jmap:filenode` (draft-ietf-jmap-filenode-14 §2.1) are empty objects — their capability objects live per account in accountCapabilities. The vendor envelopes `urn:wgw:jmap:notes` (Notes over CalDAV VJOURNAL) and `urn:wgw:jmap:chat` (Meet chat channels/messages over CalDAV VJOURNAL; ChatChannel get+changes+set and ChatMessage get+changes+query+set; the REST /chat writes are deprecated) follow the same shape. The vendor capability `urn:wgw:jmap:availability` (Team availability: TeamMember/get and TeamMember/getAvailability, schemas CalendarAvailabilityTeamMember* and CalendarAvailabilityGet*) is an empty object here; its account object is CalendarAvailabilityAccountCapability. It is advertised while calendars are enabled. The vendor capability `urn:wgw:jmap:mail` (Mailbox/get over the IMAP mailbox connected in Settings, schema MailMailbox; RFC 8621 Mailbox objects, read-only, no Email yet) is an empty object here; its account object is MailAccountCapability. It follows the calendars gate, and each Mailbox/get logs in once and counts with saving and testing the mailbox (serverUnavailable with retryAfter when spent; serverFail with the IMAP code when the mailbox cannot be opened). The vendor capability `urn:wgw:jmap:settings` (#3221) is an empty object here; its account object is `{ pushType: "UserSettings" }`. UserSettings/get|changes|set read and update the caller's own profile and settings, one object with the id `singleton` (schema SettingsUserSettings; the update is SettingsProfileRequest; create and destroy get the SetError `singleton`). It is advertised to every signed-in user, invited guests included, who may read but not set it. `urn:ietf:params:jmap:quota` (RFC 9425) is an empty object here and in accountCapabilities; Quota/get|changes|query|queryChanges return one `octets` Drive quota per writable root (personal drive and each writable group drive), ids `dq-{rootNodeId}`, `hardLimit = used + free disk space`, and no Drive quota when free space is unknown or `urn:ietf:params:jmap:filenode` is not in `using`. `urn:ietf:params:jmap:blob` (RFC 9404) is an empty object here; its account object has maxSizeBlobSet, maxDataSources (within the step budget, raised to the RFC floor of 64), and empty supportedTypeNames / supportedDigestAlgorithms (Blob/upload, Blob/get with id and size only). The WGW extensions `https://wegotworkspace.org/jmap/blob-assembly` (BlobAssembly/set|append|finish|get; account object maxSizeAssembly, stepBudgetBytes, assemblyTtlSeconds), `https://wegotworkspace.org/jmap/filenode-version-check` (the FileNode/set update property expectedBlobId, the FileNode/set argument destroyExpectedBlobIds { nodeId: blobId } for ids in destroy, SetError versionMismatch, FileNode property contentHashPending), `https://wegotworkspace.org/jmap/filenode-client-modified` (`modified` on a FileNode/set create or update becomes the file's modification time; more than a day ahead becomes the server's time; the updated entry returns the stored value), and `https://wegotworkspace.org/jmap/filenode-share-flags` (FileNode/get property shareFlags { hasShares, hasPublicShare, hasTeamShare } with the caller's own shares; members only) are empty objects here; see packages/api/docs/files/jmap-blob-assembly.md. The WGW extension `https://wegotworkspace.org/jmap/filenode-tree` (#2063) is an empty object here and in accountCapabilities: with it in `using`, FileNode/query takes the top-level arguments `idAfter` (ascending node id keyset over the unfiltered visible tree; no filter, sort only `id`, no position) and `asOfState` (only nodes created at or before that state's sequence), and FileNode/get returns `path`, the node's virtual path; see packages/api/docs/files/jmap-filenode-design.md. The capability `https://wegotworkspace.org/jmap/native-client` holds contractVersion, oldestContractVersion and minimumClientVersion, the same values as GET /native/discovery. The capability `https://wegotworkspace.org/jmap/methods` (#3088) holds `methods`, every method this session can call mapped to the capability URN it needs in `using`, and `cli`, naming hints per data type for the CLI (`name`, `columns`, `hidden`), the JMAP counterpart of `x-wgw-cli`. It also appears on a share-link guest session, listing only the guest methods, and `using` accepts it. Feature-gated-off domains are absent */
+            /** @description Session-level capabilities. `urn:ietf:params:jmap:core` carries the limits object; `urn:ietf:params:jmap:calendars` (draft-ietf-jmap-calendars-27 §1.5.1), `urn:ietf:params:jmap:contacts` (RFC 9610 §1.3), and `urn:ietf:params:jmap:filenode` (draft-ietf-jmap-filenode-14 §2.1) are empty objects — their capability objects live per account in accountCapabilities. The vendor envelopes `urn:wgw:jmap:notes` (Notes over CalDAV VJOURNAL) and `urn:wgw:jmap:chat` (Meet chat channels/messages over CalDAV VJOURNAL; ChatChannel get+changes+set and ChatMessage get+changes+query+set; the REST /chat writes are deprecated) follow the same shape. The vendor capability `urn:wgw:jmap:availability` (Team availability: TeamMember/get and TeamMember/getAvailability, schemas CalendarAvailabilityTeamMember* and CalendarAvailabilityGet*) is an empty object here; its account object is CalendarAvailabilityAccountCapability. It is advertised while calendars are enabled. The vendor capability `urn:wgw:jmap:mail` (Mailbox/get over the IMAP mailbox connected in Settings, schema MailMailbox; RFC 8621 Mailbox objects, read-only, no Email yet) is an empty object here; its account object is MailAccountCapability. It follows the calendars gate, and each Mailbox/get logs in once and counts with saving and testing the mailbox (serverUnavailable with retryAfter when spent; serverFail with the IMAP code when the mailbox cannot be opened). The vendor capability `urn:wgw:jmap:settings` (#3221) is an empty object here; its account object is `{ pushType: "UserSettings" }`. UserSettings/get|changes|set read and update the caller's own profile and settings, one object with the id `singleton` (schema SettingsUserSettings; the update is SettingsProfileRequest; create and destroy get the SetError `singleton`). It is advertised to every signed-in user, invited guests included, who may read but not set it. `urn:ietf:params:jmap:quota` (RFC 9425) is an empty object here and in accountCapabilities; Quota/get|changes|query|queryChanges return one `octets` Drive quota per writable root (personal drive and each writable group drive), ids `dq-{rootNodeId}`, `hardLimit = used + free disk space`, and no Drive quota when free space is unknown or `urn:ietf:params:jmap:filenode` is not in `using`. `urn:ietf:params:jmap:blob` (RFC 9404) is an empty object here; its account object has maxSizeBlobSet, maxDataSources (within the step budget, raised to the RFC floor of 64), and empty supportedTypeNames / supportedDigestAlgorithms (Blob/upload, Blob/get with id and size only). The WGW extensions `https://wegotworkspace.org/jmap/blob-assembly` (BlobAssembly/set|append|finish|get; account object maxSizeAssembly, stepBudgetBytes, assemblyTtlSeconds), `https://wegotworkspace.org/jmap/filenode-version-check` (the FileNode/set update property expectedBlobId, the FileNode/set argument destroyExpectedBlobIds { nodeId: blobId } for ids in destroy, SetError versionMismatch, FileNode property contentHashPending), `https://wegotworkspace.org/jmap/filenode-client-modified` (`modified` on a FileNode/set create or update becomes the file's modification time; more than a day ahead becomes the server's time; the updated entry returns the stored value), and `https://wegotworkspace.org/jmap/filenode-share-flags` (FileNode/get property shareFlags { hasShares, hasPublicShare, hasTeamShare } with the caller's own shares; members only) are empty objects here; see packages/api/docs/files/jmap-blob-assembly.md. The WGW extension `https://wegotworkspace.org/jmap/filenode-tree` (#2063) is an empty object here and in accountCapabilities: with it in `using`, FileNode/query takes the top-level arguments `idAfter` (ascending node id keyset over the unfiltered visible tree; no filter, sort only `id`, no position) and `asOfState` (only nodes created at or before that state's sequence), and FileNode/get returns `path`, the node's virtual path; see packages/api/docs/files/jmap-filenode-design.md. The WGW extension `https://wegotworkspace.org/jmap/filenode-stars` (#3222) is an empty object here and in accountCapabilities: with it in `using`, FileNode/get returns `isStarred` (the caller's own star; false for a guest), FileNode/set updates it (a boolean; a root cannot be starred), and FileNode/query takes the filter condition `isStarred`; the app uses it instead of the REST files/star and files/starred, which stay deprecated for the CLI. The WGW capability `https://wegotworkspace.org/jmap/drive-context` (#3222) holds `roots` here; its account object holds the signed-in user's Drive context `{ name, role (admin|user), roots }`, which replaces the REST files/context. Neither appears on a share-link guest session. The capability `https://wegotworkspace.org/jmap/native-client` holds contractVersion, oldestContractVersion and minimumClientVersion, the same values as GET /native/discovery. The capability `https://wegotworkspace.org/jmap/methods` (#3088) holds `methods`, every method this session can call mapped to the capability URN it needs in `using`, and `cli`, naming hints per data type for the CLI (`name`, `columns`, `hidden`), the JMAP counterpart of `x-wgw-cli`. It also appears on a share-link guest session, listing only the guest methods, and `using` accepts it. Feature-gated-off domains are absent */
             capabilities: {
                 [key: string]: Record<string, never>;
             };
@@ -8073,91 +7875,6 @@ export interface components {
              */
             grants?: components["schemas"]["SettingsMcpGrant"][];
         };
-        DocsFileThreadAuthor: {
-            /** @description Author principal username. */
-            id: string;
-            name: string;
-        };
-        DocsFileThreadMessage: {
-            /** @description Client-generated ULID (VJOURNAL UID). */
-            id: string;
-            body: string;
-            createdAt: components["schemas"]["JmapUTCDateTime"];
-            author: components["schemas"]["DocsFileThreadAuthor"];
-        };
-        DocsFileThreadReaction: {
-            emoji: string;
-            /** @description Principal usernames that toggled this emoji on the thread root. */
-            userIds: string[];
-        };
-        DocsFileThread: {
-            /** @description Thread root ULID (VJOURNAL UID of the first message). */
-            id: string;
-            /** @enum {string} */
-            kind: "comment" | "suggestion";
-            /** @description Doc virtual path (X-WGW-DOC-PATH). */
-            path: string;
-            /** @description Suggestion mark join key (X-WGW-CHANGE-ID). Null for comment threads. */
-            changeId?: string | null;
-            anchorText: string;
-            anchorFrom?: number | null;
-            anchorTo?: number | null;
-            anchorOccurrence?: number | null;
-            createdAt: components["schemas"]["JmapUTCDateTime"];
-            createdBy: components["schemas"]["DocsFileThreadAuthor"];
-            /** @description X-WGW-RESOLVED on comment roots. */
-            resolved: boolean;
-            /** @description X-WGW-ARCHIVED on suggestion roots — not STATUS:CANCELLED. */
-            archived: boolean;
-            messages: components["schemas"]["DocsFileThreadMessage"][];
-            reactions: components["schemas"]["DocsFileThreadReaction"][];
-        };
-        DocsFileThreadListResponse: {
-            list: components["schemas"]["DocsFileThread"][];
-        };
-        DocsFileThreadCreate: {
-            /** @description Client-generated ULID — thread root id and idempotency key. */
-            id: string;
-            /** @enum {string} */
-            kind: "comment" | "suggestion";
-            /** @description First message body. Empty string is allowed for suggestion roots created to hold reactions only. */
-            body: string;
-            /** @description Required for suggestion threads — editor track-change id. */
-            changeId?: string | null;
-            anchorText?: string;
-            anchorFrom?: number;
-            anchorTo?: number;
-            anchorOccurrence?: number;
-        };
-        DocsFileThreadReplyCreate: {
-            /** @description Client-generated ULID for the reply message. */
-            id: string;
-            body: string;
-        };
-        DocsFileThreadPatch: {
-            /** @description Set X-WGW-RESOLVED on a comment root. */
-            resolved?: boolean;
-            /** @description Set X-WGW-ARCHIVED on a suggestion root. */
-            archived?: boolean;
-            /** @description Alternate lookup for suggestion archive when the client keys by mark id. */
-            changeId?: string;
-            /** @description Suggestion snapshot summary or quoted text persisted when archiving. */
-            anchorText?: string;
-            anchorFrom?: number;
-            anchorTo?: number;
-        };
-        DocsFileThreadReactionToggle: {
-            emoji: string;
-        };
-        /** @description Path-scoped calendarchanges feed for the owner's docs-threads pool. */
-        DocsFileThreadChangesResponse: {
-            oldState: string;
-            newState: string;
-            created: string[];
-            updated: string[];
-            destroyed: string[];
-            hasMoreChanges: boolean;
-        };
         Notification: {
             id: string;
             eventId: string;
@@ -8665,88 +8382,6 @@ export interface components {
         };
         TaskListMembersResponse: {
             list: components["schemas"]["TaskListMember"][];
-        };
-        ThreadEntryAuthor: {
-            /** @description Author principal username. */
-            username: string;
-            /** @description Current display name; the username when the account is gone. */
-            displayName: string;
-        };
-        ThreadEntryMention: {
-            /** @description Mentioned principal username. */
-            id: string;
-            displayName: string;
-        };
-        ThreadEntryReaction: {
-            emoji: string;
-            /** @description Usernames that added this emoji. */
-            authors: string[];
-        };
-        /** @description One entry of a shared thread (#2173): a comment, a reply or a server-written activity entry. */
-        ThreadEntry: {
-            /** @description ULID (VJOURNAL UID). The client's id, or a fresh one when that id was taken. */
-            id: string;
-            /** @enum {string} */
-            kind: "comment" | "reply" | "activity";
-            /** @description The root comment of a reply. */
-            parentId: string | null;
-            author: components["schemas"]["ThreadEntryAuthor"];
-            /** @description Null for activity entries and deleted entries. */
-            body: string | null;
-            mentions: components["schemas"]["ThreadEntryMention"][];
-            reactions: components["schemas"]["ThreadEntryReaction"][];
-            /**
-             * Format: date-time
-             * @description Server arrival time, UTC.
-             */
-            createdAt: string;
-            /** Format: date-time */
-            editedAt: string | null;
-            /** Format: date-time */
-            deletedAt: string | null;
-            /** @description For activity entries: {field, from, to} or {field, added, removed}. Rendered by the client. */
-            activity: {
-                [key: string]: unknown;
-            } | null;
-        };
-        ThreadEntryList: {
-            /** @description In arrival order, at most 200 per page. */
-            list: components["schemas"]["ThreadEntry"][];
-            /** @description Pass as `cursor` for the next page; null on the last page. */
-            nextCursor: string | null;
-            /** @description Thread state for `/changes`. */
-            state: string;
-            /** @description Whether the caller may comment, reply, react, edit and delete their own entries. */
-            canPost: boolean;
-        };
-        ThreadEntryCreate: {
-            /** @description Client ULID. Retrying the same id is idempotent. */
-            id: string;
-            /** @description At most 65 536 bytes. */
-            body: string;
-            /** @description A root comment under the subject's current key. */
-            parentId?: string | null;
-            /** @description The scope the writer saw the subject in (for a task, its list id). A stale one answers 409 subject_moved. */
-            scopeId?: string | null;
-            /** @description Mentions outside the subject's audience are not stored. */
-            mentions?: {
-                id: string;
-                displayName?: string | null;
-            }[];
-        };
-        ThreadEntryPatch: {
-            body: string;
-        };
-        ThreadReactionToggle: {
-            emoji: string;
-        };
-        ThreadChangesResponse: {
-            oldState: string;
-            newState: string;
-            /** @description Entry ids created or changed since oldState. */
-            changed: string[];
-            removed: string[];
-            hasMoreChanges: boolean;
         };
         /** @description A named password for one calendar, contacts, files or meeting app. The secret itself is never listed. */
         SettingsAppPassword: {
@@ -11170,35 +10805,6 @@ export interface operations {
             };
         };
     };
-    listFiles: {
-        parameters: {
-            query: {
-                search: string;
-                path?: string;
-                /** @description Opaque cursor: the `nextCursor` of the previous page. */
-                cursor?: string;
-                limit?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Results */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DriveSearchResponse"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-        };
-    };
     listFilesChildren: {
         parameters: {
             query: {
@@ -11517,29 +11123,6 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-        };
-    };
-    getFilesContext: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    Deprecation: components["headers"]["Deprecation"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DriveContextDataResponse"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
         };
     };
     createFilesRoom: {
@@ -14580,200 +14163,6 @@ export interface operations {
             };
         };
     };
-    listFilesThreadsChanges: {
-        parameters: {
-            query: {
-                path: string;
-                since?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Path-scoped calendarchanges */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DocsFileThreadChangesResponse"];
-                };
-            };
-            400: components["responses"]["JmapBadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["JmapForbidden"];
-            404: components["responses"]["JmapNotFound"];
-        };
-    };
-    listFilesThreads: {
-        parameters: {
-            query: {
-                path: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Assembled threads for the Doc */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DocsFileThreadListResponse"];
-                };
-            };
-            400: components["responses"]["JmapBadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["JmapForbidden"];
-            404: components["responses"]["JmapNotFound"];
-        };
-    };
-    createFilesThread: {
-        parameters: {
-            query: {
-                path: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DocsFileThreadCreate"];
-            };
-        };
-        responses: {
-            /** @description Created thread */
-            201: {
-                headers: {
-                    "X-Wgw-Notified": components["headers"]["X-Wgw-Notified"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DocsFileThread"];
-                };
-            };
-            400: components["responses"]["JmapBadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["JmapForbidden"];
-            404: components["responses"]["JmapNotFound"];
-            409: components["responses"]["JmapConflict"];
-            413: components["responses"]["JmapPayloadTooLarge"];
-            500: components["responses"]["ServerError"];
-        };
-    };
-    createFilesThreadReply: {
-        parameters: {
-            query: {
-                path: string;
-            };
-            header?: never;
-            path: {
-                threadId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DocsFileThreadReplyCreate"];
-            };
-        };
-        responses: {
-            /** @description Updated thread */
-            200: {
-                headers: {
-                    "X-Wgw-Notified": components["headers"]["X-Wgw-Notified"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DocsFileThread"];
-                };
-            };
-            400: components["responses"]["JmapBadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["JmapForbidden"];
-            404: components["responses"]["JmapNotFound"];
-            409: components["responses"]["Conflict"];
-        };
-    };
-    createFilesThreadReaction: {
-        parameters: {
-            query: {
-                path: string;
-            };
-            header?: never;
-            path: {
-                threadId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DocsFileThreadReactionToggle"];
-            };
-        };
-        responses: {
-            /** @description Updated thread */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DocsFileThread"];
-                };
-            };
-            400: components["responses"]["JmapBadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["JmapForbidden"];
-            404: components["responses"]["JmapNotFound"];
-            /** @description A new reaction is not an emoji (invalid_emoji), or the entry already holds 20 different emoji (too_many_reactions) */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    updateFilesThread: {
-        parameters: {
-            query: {
-                path: string;
-            };
-            header?: never;
-            path: {
-                threadId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DocsFileThreadPatch"];
-            };
-        };
-        responses: {
-            /** @description Updated thread */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DocsFileThread"];
-                };
-            };
-            400: components["responses"]["JmapBadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["JmapForbidden"];
-            404: components["responses"]["JmapNotFound"];
-        };
-    };
     listNotifications: {
         parameters: {
             query?: {
@@ -16117,237 +15506,6 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
-        };
-    };
-    listThreadEntries: {
-        parameters: {
-            query?: {
-                /** @description `nextCursor` of the previous page. */
-                cursor?: string;
-            };
-            header?: never;
-            path: {
-                /** @description A registered subject type, such as `task`. */
-                subjectType: string;
-                /** @description The subject's id in its own app (for a task, its task id). */
-                subjectId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Entries, thread state and canPost */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ThreadEntryList"];
-                };
-            };
-            400: components["responses"]["JmapBadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["JmapForbidden"];
-            404: components["responses"]["JmapNotFound"];
-        };
-    };
-    createThreadEntry: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description A registered subject type, such as `task`. */
-                subjectType: string;
-                /** @description The subject's id in its own app (for a task, its task id). */
-                subjectId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ThreadEntryCreate"];
-            };
-        };
-        responses: {
-            /** @description Idempotent retry of the caller's own entry */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ThreadEntry"];
-                };
-            };
-            /** @description Stored entry */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ThreadEntry"];
-                };
-            };
-            400: components["responses"]["JmapBadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["JmapForbidden"];
-            404: components["responses"]["JmapNotFound"];
-            409: components["responses"]["JmapConflict"];
-            413: components["responses"]["JmapPayloadTooLarge"];
-            /** @description parentId is not a root comment under the current key */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    deleteThreadEntry: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description A registered subject type, such as `task`. */
-                subjectType: string;
-                /** @description The subject's id in its own app (for a task, its task id). */
-                subjectId: string;
-                /** @description Entry ULID under the subject's current key. */
-                entryId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Tombstoned entry */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ThreadEntry"];
-                };
-            };
-            400: components["responses"]["JmapBadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["JmapForbidden"];
-            404: components["responses"]["JmapNotFound"];
-            409: components["responses"]["JmapConflict"];
-        };
-    };
-    updateThreadEntry: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description A registered subject type, such as `task`. */
-                subjectType: string;
-                /** @description The subject's id in its own app (for a task, its task id). */
-                subjectId: string;
-                /** @description Entry ULID under the subject's current key. */
-                entryId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ThreadEntryPatch"];
-            };
-        };
-        responses: {
-            /** @description Updated entry */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ThreadEntry"];
-                };
-            };
-            400: components["responses"]["JmapBadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["JmapForbidden"];
-            404: components["responses"]["JmapNotFound"];
-            409: components["responses"]["JmapConflict"];
-            413: components["responses"]["JmapPayloadTooLarge"];
-        };
-    };
-    createThreadEntryReaction: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description A registered subject type, such as `task`. */
-                subjectType: string;
-                /** @description The subject's id in its own app (for a task, its task id). */
-                subjectId: string;
-                /** @description Entry ULID under the subject's current key. */
-                entryId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ThreadReactionToggle"];
-            };
-        };
-        responses: {
-            /** @description Updated entry */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ThreadEntry"];
-                };
-            };
-            400: components["responses"]["JmapBadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["JmapForbidden"];
-            404: components["responses"]["JmapNotFound"];
-            409: components["responses"]["JmapConflict"];
-            /** @description A new reaction is not an emoji (invalid_emoji), or the entry already holds 20 different emoji (too_many_reactions) */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    listThreadChanges: {
-        parameters: {
-            query?: {
-                /** @description A `state` or `newState` from earlier. */
-                since?: string;
-            };
-            header?: never;
-            path: {
-                /** @description A registered subject type, such as `task`. */
-                subjectType: string;
-                /** @description The subject's id in its own app (for a task, its task id). */
-                subjectId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Changed entry ids */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ThreadChangesResponse"];
-                };
-            };
-            400: components["responses"]["JmapBadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["JmapForbidden"];
-            404: components["responses"]["JmapNotFound"];
         };
     };
     listSettingsAppPasswords: {

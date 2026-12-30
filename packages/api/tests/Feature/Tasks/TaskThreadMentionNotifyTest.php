@@ -28,8 +28,8 @@ final class TaskThreadMentionNotifyTest extends WgwDatabaseTestCase
 
     public function test_a_mentioned_list_reader_gets_one_row_per_task(): void
     {
-        $this->comment('alice', $this->taskId, 'carol, oat?', ['mentions' => [['id' => 'carol']]])->assertCreated();
-        $this->comment('alice', $this->taskId, 'carol, still oat?', ['mentions' => [['id' => 'carol']]])->assertCreated();
+        $this->comment('alice', $this->taskId, 'carol, oat?', ['mentions' => [['id' => 'carol']]])->assertSucceeded();
+        $this->comment('alice', $this->taskId, 'carol, still oat?', ['mentions' => [['id' => 'carol']]])->assertSucceeded();
 
         $rows = Notification::query()->where('principal', 'carol')->where('action', 'mentioned')->get();
         $this->assertCount(1, $rows);
@@ -46,15 +46,15 @@ final class TaskThreadMentionNotifyTest extends WgwDatabaseTestCase
 
     public function test_someone_outside_the_list_is_dropped_and_never_notified(): void
     {
-        $this->comment('alice', $this->taskId, 'dave?', ['mentions' => [['id' => 'dave']]])->assertCreated();
+        $this->comment('alice', $this->taskId, 'dave?', ['mentions' => [['id' => 'dave']]])->assertSucceeded();
 
         $this->assertSame(0, Notification::query()->where('principal', 'dave')->count());
     }
 
     public function test_the_author_is_never_notified_and_no_mention_means_no_row(): void
     {
-        $this->comment('alice', $this->taskId, 'me', ['mentions' => [['id' => 'alice']]])->assertCreated();
-        $this->comment('alice', $this->taskId, 'plain')->assertCreated();
+        $this->comment('alice', $this->taskId, 'me', ['mentions' => [['id' => 'alice']]])->assertSucceeded();
+        $this->comment('alice', $this->taskId, 'plain')->assertSucceeded();
 
         $this->assertSame(0, Notification::query()->where('action', 'mentioned')->count());
     }

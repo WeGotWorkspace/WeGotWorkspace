@@ -21,7 +21,7 @@ export type CalendarEventFormSecondaryProps = {
   form: CalendarEventFormValue;
   labels: CalendarUILabels;
   invitees: CalendarInvitee[];
-  contactCards: ContactCard[];
+  contactCards?: ContactCard[];
   onRefreshContactCards?: () => void;
   busy: boolean;
   readOnly: boolean;

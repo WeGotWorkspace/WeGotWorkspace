@@ -17,67 +17,42 @@
       }
     }
   },
-  "DriveContextDataResponse": {
+  "DriveRoom": {
     "type": "object",
+    "description": "The collaboration room of a file.",
     "required": [
-      "username",
-      "name",
-      "role",
-      "roots"
+      "roomId",
+      "path"
     ],
     "properties": {
-      "username": {
+      "roomId": {
         "type": "string"
       },
-      "name": {
+      "path": {
         "type": "string"
-      },
-      "role": {
-        "type": "string",
-        "enum": [
-          "user",
-          "guest",
-          "admin"
-        ]
-      },
-      "roots": {
+      }
+    }
+  },
+  "DriveListingResponse": {
+    "type": "object",
+    "required": [
+      "list",
+      "location"
+    ],
+    "properties": {
+      "list": {
         "type": "array",
         "items": {
-          "type": "string"
+          "$ref": "#/components/schemas/DriveDirectoryEntry"
         }
       },
+      "location": {
+        "type": "string"
+      },
       "data": {
-        "type": "object",
-        "required": [
-          "username",
-          "name",
-          "role",
-          "roots"
-        ],
-        "properties": {
-          "username": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "role": {
-            "type": "string",
-            "enum": [
-              "user",
-              "guest",
-              "admin"
-            ]
-          },
-          "roots": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          }
-        },
+        "$ref": "#/components/schemas/DriveListing",
         "deprecated": true,
-        "description": "Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146)."
+        "description": "Deprecated: location and the list as files, sent for one release (#3120). Read the top-level fields."
       }
     }
   },
@@ -119,7 +94,10 @@
       "data"
     ],
     "properties": {
-      "starred": { "type": "boolean", "description": "Whether the path is starred now." },
+      "starred": {
+        "type": "boolean",
+        "description": "Whether the path is starred now."
+      },
       "data": {
         "type": "string",
         "const": "Updated",
@@ -127,57 +105,5 @@
         "description": "Deprecated: sent for one release so a cached older app keeps working (#3138). The status code says it was updated; leaves with #3146."
       }
     }
-  },
-  "DriveRoom": {
-    "type": "object",
-    "description": "The collaboration room of a file.",
-    "required": [
-      "roomId",
-      "path"
-    ],
-    "properties": {
-      "roomId": {
-        "type": "string"
-      },
-      "path": {
-        "type": "string"
-      }
-    }
-  },
-  "DriveListingResponse": {
-    "type": "object",
-    "required": ["list", "location"],
-    "properties": {
-      "list": {
-        "type": "array",
-        "items": {
-          "$ref": "#/components/schemas/DriveDirectoryEntry"
-        }
-      },
-      "location": {
-        "type": "string"
-      },
-      "data": {
-        "$ref": "#/components/schemas/DriveListing",
-        "deprecated": true,
-        "description": "Deprecated: location and the list as files, sent for one release (#3120). Read the top-level fields."
-      }
-    }
-  },
-  "DriveSearchResponse": {
-    "description": "A file search, paged with cursor and nextCursor.",
-    "allOf": [
-      { "$ref": "#/components/schemas/DriveListingResponse" },
-      {
-        "type": "object",
-        "required": ["nextCursor"],
-        "properties": {
-          "nextCursor": {
-            "type": ["string", "null"],
-            "description": "Opaque cursor for the next page, to send as `cursor`. Null on the last page."
-          }
-        }
-      }
-    ]
   }
 }

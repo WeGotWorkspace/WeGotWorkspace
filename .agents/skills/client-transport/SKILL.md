@@ -14,7 +14,7 @@ paths:
 
 An error that leaves the transport layer carries an HTTP status. A bare `Error` whose text the caller must interpret is not that contract.
 
-- A real HTTP failure is an `ApiError` (`lib/api/api-error.ts`): `status: number` and, when the client parsed the `{ error, code? }` body, `code`. Throw `WgwRequestError(message, res.status)` for a plain WeGotWorkspace request, or a domain subclass (`ContactsRequestError`, `TasksRequestError`, `NotesRequestError`, `NotesVjournalRequestError`, `MeetChatRequestError`, `DriveTransportError`, `DriveUploadPartRejectedError`, `ShareSessionError`, `CalendarImportError`, `CollabHttpError`, `HttpSignalingError`, `WgwSessionRenewalError`, and the module-private `AuthHttpError` in `http.ts`) when callers need to tell them apart. Check with `isApiError(error)` or `instanceof` on the subclass. `ApiError` sets no `name`; a subclass that had a name keeps it.
+- A real HTTP failure is an `ApiError` (`lib/api/api-error.ts`): `status: number` and, when the client parsed the `{ error, code? }` body, `code`. Throw `WgwRequestError(message, res.status)` for a plain WeGotWorkspace request, or a domain subclass (`ContactsRequestError`, `TasksRequestError`, `NotesRequestError`, `NotesVjournalRequestError`, `ThreadRequestError`, `MeetChatRequestError`, `DriveTransportError`, `DriveUploadPartRejectedError`, `ShareSessionError`, `CalendarImportError`, `CollabHttpError`, `HttpSignalingError`, `WgwSessionRenewalError`, and the module-private `AuthHttpError` in `http.ts`) when callers need to tell them apart. Check with `isApiError(error)` or `instanceof` on the subclass. `ApiError` sets no `name`; a subclass that had a name keeps it.
 - A new error class for an HTTP failure extends `ApiError`. Do not re-declare `status` or `code` on the subclass: the build defines class fields, so a re-declared field resets the value `super()` set.
 - `JmapRequestError` (`lib/jmap-client`) is the exception: a JMAP request can fail before any status exists, so its `status` is optional and it does not extend `ApiError`.
 - A JMAP `/set` rejection has no HTTP status. `httpStatusFromFlushError` (`lib/offline/core/outbox-error-status.ts`) translates it. When a new `setError.type` is permanent, add it to that mapping. Do not add a regex at the caller.
@@ -75,7 +75,8 @@ Without a status, a mutation for a file the server has already removed lands in 
 Some REST in this layer is intentional. Do not treat these calls as unfinished JMAP work:
 
 - Guest shares (`createGuestWgwDriveOperations`). A guest has no principal. REST parity is the decision in [#990](https://github.com/WeGotWorkspace/wegotworkspace/issues/990).
-- `/files/star` is a WeGotWorkspace extension and has no JMAP method.
+- Docs and chat images read `/files/content?id=`: their access comes from the doc's share or the channel, which FileNode visibility does not model (#3222).
+- `/files/node` resolves a path to a node id for links and Docs until [#1751](https://github.com/WeGotWorkspace/wegotworkspace/issues/1751).
 - `/jmap/upload` and `/jmap/download` are the RFC 8620 blob endpoints. Those calls are JMAP.
 
 This skill covers the boundary between `lib/api` and `lib/offline`. It does not cover general error handling in the UI.

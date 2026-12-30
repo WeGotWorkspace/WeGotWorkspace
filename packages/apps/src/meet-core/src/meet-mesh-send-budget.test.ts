@@ -5,6 +5,7 @@ import {
   MeetMeshSendBudget,
   meshBudgetLinks,
 } from "@/meet-core/src/meet-mesh-send-budget";
+import { ENCODE_CAP_LEVELS } from "@/meet-core/src/meet-encode-governor";
 import { budgetStepView, type StoredViewHint } from "@/meet-core/src/meet-send-encoding";
 import {
   HINT_RUNGS,
@@ -21,7 +22,10 @@ const SMALL_TILE: MeetDcView = { on: true, w: 160, h: 90, dpr: 1, feat: false };
 type FakeLink = { id: string; pc: RTCPeerConnection; estimate: number | null };
 
 /** A call of `views.length` viewers; each link's estimate and audio counter can be set. */
-function harness(views: MeetDcView[], options: { estimate?: number; fixed?: number } = {}) {
+function harness(
+  views: MeetDcView[],
+  options: { estimate?: number; fixed?: number; encodeFps?: () => number } = {},
+) {
   let now = 0;
   const links: FakeLink[] = views.map((_, i) => ({
     id: `v${i}`,
@@ -34,6 +38,7 @@ function harness(views: MeetDcView[], options: { estimate?: number; fixed?: numb
   // Audio: one 32 kbps stream per link, from bytes counters.
   const audioBytes = new Map<RTCPeerConnection, number>();
   const refresh = vi.fn();
+  const encoded = new Map<string, number>();
   const state = { camera: true, sharing: false, fixed: options.fixed ?? null };
   const budget = new MeetMeshSendBudget({
     clock: { now: () => now, setInterval: () => 0, clearInterval: () => {} },
@@ -53,6 +58,19 @@ function harness(views: MeetDcView[], options: { estimate?: number; fixed?: numb
     micOn: () => true,
     fixedBudgetBps: () => state.fixed,
     refreshEncodings: refresh,
+    ...(options.encodeFps
+      ? {
+          encodeLinks: async () =>
+            links.map((link) => {
+              encoded.set(link.id, (encoded.get(link.id) ?? 0) + options.encodeFps!());
+              return {
+                id: link.id,
+                targetFps: 24,
+                sample: { frames: encoded.get(link.id)!, at: now, reason: "none", sourceFps: 30 },
+              };
+            }),
+        }
+      : {}),
   });
   const run = async (ms: number) => {
     for (let t = 0; t < ms; t += MESH_SEND_BUDGET_TUNING.sampleMs) {
@@ -176,5 +194,20 @@ describe("MeetMeshSendBudget", () => {
     expect(state.plannedBps).toBeLessThanOrEqual(state.budgetBps as number);
     const tree = h.budget.sendTree();
     expect((tree.capped?.size ?? 0) + (tree.steps?.size ?? 0)).toBeGreaterThan(0);
+  });
+
+  it("an encoder that cannot keep up caps every pinned link and prices the cap (#3023)", async () => {
+    const h = harness(Array(9).fill(FEATURED), { estimate: 5_000_000, encodeFps: () => 3 });
+    await h.run(5000);
+    const tree = h.budget.sendTree();
+    expect(tree.encodeCap).toEqual(ENCODE_CAP_LEVELS[0]);
+    expect(h.budget.state().encode).toMatchObject({ level: 0, judged: 9, starved: 9 });
+    expect(h.refresh).toHaveBeenCalled();
+    // Each pinned link is priced at the cap's rung, not 720p.
+    expect(h.budget.state().plannedBps).toBe(9 * 800_000);
+    // Camera off: the cap goes.
+    h.state.camera = false;
+    await h.run(1000);
+    expect(h.budget.sendTree().encodeCap).toBeNull();
   });
 });

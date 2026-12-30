@@ -12,12 +12,12 @@ Canonical reference for engineers (human and AI) working on the WeGotWorkspace T
 
 WeGotWorkspace assigns each datatype the most suitable **open protocol**, not one uniform format across the suite.
 
-| Domain | Sync protocol | On-disk / wire format | Web app API shape |
-|--------|---------------|----------------------|------------|
-| Calendar | CalDAV | VEVENT (RFC 5545) | JMAP-shaped `Calendar` / `CalendarEvent` ([#133](https://github.com/WeGotWorkspace/wegotworkspace/issues/133)) |
-| **Tasks** | **CalDAV** | **VTODO (RFC 5545)** | JMAP Tasks (-07) `TaskList` / `Task` over `/jmap` ([#3170](https://github.com/WeGotWorkspace/WeGotWorkspace/issues/3170)); JMAP-shaped REST before ([#134](https://github.com/WeGotWorkspace/wegotworkspace/issues/134)) |
-| Contacts | CardDAV | vCard (+ `vCardProps` passthrough) | JMAP-shaped JSContact ([#131](https://github.com/WeGotWorkspace/wegotworkspace/issues/131)) |
-| **Notes** | **CalDAV** | **VJOURNAL (RFC 5545)** | JMAP-shaped `Notebook` / `Note` (`id` = `UID`). VJOURNAL-only collections; stars are a per-user table with FK cascade. Live collab is an ephemeral Yjs session that commits with `If-Match`. Notes leave Drive. Canonical: [`notes.md`](notes.md) ([Product#88](https://github.com/WeGotWorkspace/Product/issues/88) / [#662](https://github.com/WeGotWorkspace/wegotworkspace/issues/662)). |
+| Domain    | Sync protocol | On-disk / wire format              | Web app API shape                                                                                                                                                                                                                                                                                                                                                                            |
+| --------- | ------------- | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Calendar  | CalDAV        | VEVENT (RFC 5545)                  | JMAP-shaped `Calendar` / `CalendarEvent` ([#133](https://github.com/WeGotWorkspace/wegotworkspace/issues/133))                                                                                                                                                                                                                                                                               |
+| **Tasks** | **CalDAV**    | **VTODO (RFC 5545)**               | JMAP Tasks (-07) `TaskList` / `Task` over `/jmap` ([#3170](https://github.com/WeGotWorkspace/WeGotWorkspace/issues/3170)); JMAP-shaped REST before ([#134](https://github.com/WeGotWorkspace/wegotworkspace/issues/134))                                                                                                                                                                     |
+| Contacts  | CardDAV       | vCard (+ `vCardProps` passthrough) | JMAP-shaped JSContact ([#131](https://github.com/WeGotWorkspace/wegotworkspace/issues/131))                                                                                                                                                                                                                                                                                                  |
+| **Notes** | **CalDAV**    | **VJOURNAL (RFC 5545)**            | JMAP-shaped `Notebook` / `Note` (`id` = `UID`). VJOURNAL-only collections; stars are a per-user table with FK cascade. Live collab is an ephemeral Yjs session that commits with `If-Match`. Notes leave Drive. Canonical: [`notes.md`](notes.md) ([Product#88](https://github.com/WeGotWorkspace/Product/issues/88) / [#662](https://github.com/WeGotWorkspace/wegotworkspace/issues/662)). |
 
 **Product (v0.9):** Single **Tasks** app at `/tasks` — unified to-do surface ([#296](https://github.com/WeGotWorkspace/wegotworkspace/issues/296)). Optional “Remind me” alerts ([#299](https://github.com/WeGotWorkspace/wegotworkspace/issues/299)) persist as VTODO VALARM ([#147](https://github.com/WeGotWorkspace/wegotworkspace/issues/147)). **No** standalone Reminders app ([#313](https://github.com/WeGotWorkspace/wegotworkspace/issues/313)). In-app alert **delivery** is v1.0 ([#300](https://github.com/WeGotWorkspace/wegotworkspace/issues/300)–[#303](https://github.com/WeGotWorkspace/wegotworkspace/issues/303)).
 
@@ -63,12 +63,12 @@ Persistence reuses the existing Sabre CalDAV PDO backend (`calendars`, `calendar
 
 **Why:** Tasks was the only app on its own protocol, and the CLI needs one standard surface. JMAP also cuts requests: one changes round replaces a list `/changes` plus a re-list of every changed list. Measured with 1001 tasks in 5 lists, Tasks requests and bytes, REST → JMAP ([method](../../.agents/specs/3170-tasks-jmap/measurements.md)):
 
-| Step | Requests | Bytes |
-|------|---------:|------:|
-| Cold open | 15 → 4 | 478.3 KB → 476.4 KB |
-| Another user changes one task | 3 → 1 | 51.9 KB → 3.3 KB |
-| Ten offline edits, back online | 13 → 2 | 56.7 KB → 13.1 KB |
-| Idle 120 s | 0 → 0 | 0 → 0 |
+| Step                           | Requests |               Bytes |
+| ------------------------------ | -------: | ------------------: |
+| Cold open                      |   15 → 4 | 478.3 KB → 476.4 KB |
+| Another user changes one task  |    3 → 1 |    51.9 KB → 3.3 KB |
+| Ten offline edits, back online |   13 → 2 |   56.7 KB → 13.1 KB |
+| Idle 120 s                     |    0 → 0 |               0 → 0 |
 
 **Deviations from -07:**
 
@@ -83,12 +83,12 @@ Persistence reuses the existing Sabre CalDAV PDO backend (`calendars`, `calendar
 
 **Decision:**
 
-| Concept | CalDAV / VTODO | WGW app layer |
-|---------|----------------|---------------|
-| **List** | VTODO-only CalDAV collection (`supported-calendar-component-set: VTODO`) | JMAP `TaskList` = `calendarinstances` row |
-| **List membership** | Exactly **one** list per task (object lives in one collection; `maxTaskListsPerTask: 1`) | Move = a `taskListIds` patch in `Task/set` (CalDAV clients: WebDAV `MOVE`), **preserve `UID`** |
-| **Tags** | `CATEGORIES` property on VTODO | Cross-list labels; sidebar filter |
-| **Tag taxonomy** | Not a CalDAV concept | Workspace/app table: canonical names, colors, autocomplete ([#149](https://github.com/WeGotWorkspace/wegotworkspace/issues/149) `icsProps` for unknown vendor tags) |
+| Concept             | CalDAV / VTODO                                                                           | WGW app layer                                                                                                                                                       |
+| ------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **List**            | VTODO-only CalDAV collection (`supported-calendar-component-set: VTODO`)                 | JMAP `TaskList` = `calendarinstances` row                                                                                                                           |
+| **List membership** | Exactly **one** list per task (object lives in one collection; `maxTaskListsPerTask: 1`) | Move = a `taskListIds` patch in `Task/set` (CalDAV clients: WebDAV `MOVE`), **preserve `UID`**                                                                      |
+| **Tags**            | `CATEGORIES` property on VTODO                                                           | Cross-list labels; sidebar filter                                                                                                                                   |
+| **Tag taxonomy**    | Not a CalDAV concept                                                                     | Workspace/app table: canonical names, colors, autocomplete ([#149](https://github.com/WeGotWorkspace/wegotworkspace/issues/149) `icsProps` for unknown vendor tags) |
 
 **Why:** Matches Things/Todoist single-list model and RFC 5545 `CATEGORIES` semantics. Tag colors and autocomplete are UX sugar, not interop requirements.
 
@@ -137,11 +137,11 @@ Persistence reuses the existing Sabre CalDAV PDO backend (`calendars`, `calendar
 
 ## Decision 8 — VTODO spec gaps
 
-| Gap | Approach | Interop |
-|-----|----------|---------|
-| No native subtask tree | `RELATED-TO;RELTYPE=PARENT` (flat) | Partial across clients |
-| No checklist standard | WGW structured data in `icsProps` or `X-WGW-*` | Non-interop |
-| `DUE` xor `DURATION` | One per task, never both | RFC 5545 |
+| Gap                    | Approach                                       | Interop                |
+| ---------------------- | ---------------------------------------------- | ---------------------- |
+| No native subtask tree | `RELATED-TO;RELTYPE=PARENT` (flat)             | Partial across clients |
+| No checklist standard  | WGW structured data in `icsProps` or `X-WGW-*` | Non-interop            |
+| `DUE` xor `DURATION`   | One per task, never both                       | RFC 5545               |
 
 Document in conversion matrix when [#149](https://github.com/WeGotWorkspace/wegotworkspace/issues/149) lands.
 
@@ -151,10 +151,10 @@ Document in conversion matrix when [#149](https://github.com/WeGotWorkspace/wego
 
 **Decision:** CalDAV may store multiple `VTODO` in one `.ics` (imports). JMAP maps one `Task` per VTODO.
 
-| Scenario | `Task.id` |
-|----------|----------------|
-| One VTODO per `.ics` (create path) | `calendarobjects.uri` without `.ics` |
-| Multiple VTODO in one `.ics` (read) | `{objectUri}#{vtodoUid}` |
+| Scenario                            | `Task.id`                            |
+| ----------------------------------- | ------------------------------------ |
+| One VTODO per `.ics` (create path)  | `calendarobjects.uri` without `.ics` |
+| Multiple VTODO in one `.ics` (read) | `{objectUri}#{vtodoUid}`             |
 
 **Implication:** Create always writes a single-VTODO object; update/delete targets one component inside a multi-VTODO blob when needed ([#134](https://github.com/WeGotWorkspace/wegotworkspace/issues/134)). A move of such a task is refused (`invalidProperties`).
 
@@ -213,10 +213,10 @@ Guide: [offline-platform.md](../../packages/apps/docs/offline-platform.md).
 
 ## Decision 15 — Collaboration (phased)
 
-| Tier | Scope | Mechanism |
-|------|-------|-----------|
-| **1 (v0.9)** | Shared group task lists | JMAP push wakes a changes round, a backup poll runs while push is down, ETag conflict UX — **no Yjs for whole tasks** |
-| **2 (optional)** | Rich-text description or live checklist | Yjs/RTC mesh per field room (reuse `docs-collab` stack) — **not** Notes body dual-path for metadata |
+| Tier             | Scope                                   | Mechanism                                                                                                             |
+| ---------------- | --------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| **1 (v0.9)**     | Shared group task lists                 | JMAP push wakes a changes round, a backup poll runs while push is down, ETag conflict UX — **no Yjs for whole tasks** |
+| **2 (optional)** | Rich-text description or live checklist | Yjs/RTC mesh per field room (reuse `docs-collab` stack) — **not** Notes body dual-path for metadata                   |
 
 **Why tier 1 first:** Multi-user list editing needs eventual consistency and conflict handling, not character-level CRDT on task title/status.
 
@@ -226,12 +226,12 @@ Guide: [offline-platform.md](../../packages/apps/docs/offline-platform.md).
 
 **Decision:** Use existing **`tasks.svg`** and warm coral accent **`#ea8c72`** — **not** `reminders.svg`.
 
-| Surface | Wiring |
-|---------|--------|
-| Icon | `packages/apps/src/assets/app-icons/tasks.svg` → `/app-icons/tasks.svg` |
-| Accent | `WORKSPACE_APP_ACCENT.tasks`, `--tasks-accent` in `tasks-workspace.css` |
-| PWA | `public/manifests/tasks.webmanifest`, `workspace-pwa-head.ts` ([#305](https://github.com/WeGotWorkspace/wegotworkspace/issues/305) pattern) |
-| Home / switcher | `WORKSPACE_APP_IDS` includes `tasks` |
+| Surface         | Wiring                                                                                                                                      |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Icon            | `packages/apps/src/assets/app-icons/tasks.svg` → `/app-icons/tasks.svg`                                                                     |
+| Accent          | `WORKSPACE_APP_ACCENT.tasks`, `--tasks-accent` in `tasks-workspace.css`                                                                     |
+| PWA             | `public/manifests/tasks.webmanifest`, `workspace-pwa-head.ts` ([#305](https://github.com/WeGotWorkspace/wegotworkspace/issues/305) pattern) |
+| Home / switcher | `WORKSPACE_APP_IDS` includes `tasks`                                                                                                        |
 
 Only the **`/tasks`** route ships in v0.9. `workspace-app-icons.ts` may still list a future `reminders` icon asset — that is not a separate app surface.
 
@@ -241,17 +241,17 @@ Only the **`/tasks`** route ships in v0.9. `workspace-app-icons.ts` may still li
 
 **Decision:** An assignee is a VTODO `ATTENDEE` (Epic [#2172](https://github.com/WeGotWorkspace/wegotworkspace/issues/2172); spec in [`.agents/specs/2172-task-assignees/`](../../.agents/specs/2172-task-assignees/)). There is no `X-WGW-ASSIGNEE`: Thunderbird and jtx Board show task attendees, and the converter already round-trips them.
 
-| Topic | Rule |
-|-------|------|
-| Participant id | `u:<username>` for someone in the list audience whom the reader may see (by `X-WGW-USERNAME`, or by the email of such a person), `e:<lowercased email>` for any other address, `org` for the `ORGANIZER`. A reader may see themself, the list owners and their Team colleagues (`TaskListAudience::visibleTo`, the picker's rule; product owner, 2026-11-18), so reads differ per reader. On a read, other addresses are never looked up, so a task tells nobody whether an account exists. A `u:` id the reader may see reads with that person's own profile name and email, whatever the stored line says; any other `u:` reads as stored. Assigning the address of a list member the actor could not assign (a reader, or someone they share no Team with) is refused like a `u:` id, with 422 `invalid_participant`; an address of anyone outside the audience is stored as an external guest and never notified. Stable across reads, so a patch can add or remove one person (`participants/<id>`; `null` removes). Old positional ids (`att1`) in a patch are 422 `stale_participant_id`. Over JMAP, both refusals are the SetError `invalidParticipant` on `participants`. |
-| Stored form | The server writes an assignee as `ATTENDEE;CN=…;CUTYPE=INDIVIDUAL;ROLE=REQ-PARTICIPANT;PARTSTAT=…;X-WGW-USERNAME=<username>:mailto:<email>`, with the name and address from the profile. Lines another client wrote stay byte-identical on unrelated edits (in-place patcher, #1392). |
-| Who can be assigned | `TaskListAudience`: the owner, the members of an owning Team and every visible sharee (Team grants expanded, hidden grants and disabled accounts left out). Only people with **write** access, so the assignee can tick the task off, and (like the picker) only the actor, the list owner, or someone the actor shares a Team with. JMAP `Task/set` and MCP reject any other newly added assignee (`invalidParticipant` / 422 `invalid_participant`) with one fixed sentence that names nobody; attendees a task already has are not re-checked within its list. A `Task/set` or MCP move to another list drops the assignees outside the target audience, with their name and address; an `e:` address of someone in that audience stays, and reads as them, only when the mover could assign them there. An ICS import drops `X-WGW-USERNAME`. CalDAV never rejects an `ATTENDEE`. |
-| Organizer | Product owner, 2026-11-18. When a JMAP `Task/set` or MCP write (so also the web app) adds an attendee to a task with no `ORGANIZER`, the server sets `ORGANIZER` to the acting user (profile email, or the username without one; `CN` = display name; always a person, never a Team). An edit that adds nobody names no organizer. A CalDAV PUT with no stored `ORGANIZER` is stored as sent. Once stored, from any client, the `ORGANIZER` stays: a `Task/set` or MCP write cannot add or replace it (`invalidParticipant` / 422 `invalid_participant`), an update without `participants` keeps it, and a CalDAV PUT gets the stored line back (`TaskOrganizerPinPlugin`: same `UID` and `RECURRENCE-ID`, or else on the incoming master), sets `$modified` so no `ETag` is sent, and is never refused. A `Task/set` or MCP move to a list whose audience the organizer is not in makes the mover the organizer; a CalDAV `MOVE` changes nothing. It only records who assigned first: RFC 5546 defines iTIP for VTODO, but Sabre does not run it, and we deliberately send no iTIP and track no per-person progress. |
-| Native clients and the organizer | Checked against the client code, not on a device. **Thunderbird 158** (CalDAV calendars always report scheduling support): when the `ORGANIZER` is not one of your addresses and you are an `ATTENDEE`, the task is an invitation. Opening it shows a read-only summary with Accept/Decline instead of the editor; ticking it off, progress and priority from the task list still work. Everyone who is not an attendee edits as before. Our server announces `calendar-auto-schedule`, so Thunderbird sends no invitation mail itself; an Accept/Decline is a normal PUT of `PARTSTAT`. **jtx Board** decides read-only from the collection only and has no invitation handling, so a non-organizer edits as before. **Apple Reminders** shows no attendees; whether it keeps the `ORGANIZER` and `ATTENDEE` lines on its own edit needs a device capture. |
-| Picker | `GET /api/v1/tasks/tasklists/{id}/members` (REST; stays after #3170), callable by people who can edit the list. It returns `TaskListAudience::visibleTo` for the caller: the caller, the owners and the people the caller shares a Team with (#1915), read-only members included, each with their access. |
-| Change set | `TaskChangeSet::between(before, after)` is a pure diff. `TaskChangeReactions` runs it after every JMAP `Task/set`, MCP and CalDAV task write (`TaskChangeObserverPlugin` for CalDAV `PUT`/`DELETE`, 2xx only). Epic #2173's activity log reads the same set. |
-| Notification | `tasks.assigned` to each newly added `u:` assignee with write access, minus the actor; supersede per task and assignee; nothing on unassign; rate limited per actor, per recipient and per pair (`TaskAssignedRateLimiter`). See [suite-notify.md](suite-notify.md). |
-| Assigned to me | A client-side view (`state:assigned-to-me`) over the cross-list task set: participant id `u:<me>`, or an `e:` attendee with the viewer's email (never a `u:` id of someone else); open tasks only; it ignores lists hidden in the sidebar. |
+| Topic                            | Rule                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Participant id                   | `u:<username>` for someone in the list audience whom the reader may see (by `X-WGW-USERNAME`, or by the email of such a person), `e:<lowercased email>` for any other address, `org` for the `ORGANIZER`. A reader may see themself, the list owners and their Team colleagues (`TaskListAudience::visibleTo`, the picker's rule; product owner, 2026-11-18), so reads differ per reader. On a read, other addresses are never looked up, so a task tells nobody whether an account exists. A `u:` id the reader may see reads with that person's own profile name and email, whatever the stored line says; any other `u:` reads as stored. Assigning the address of a list member the actor could not assign (a reader, or someone they share no Team with) is refused like a `u:` id, with 422 `invalid_participant`; an address of anyone outside the audience is stored as an external guest and never notified. Stable across reads, so a patch can add or remove one person (`participants/<id>`; `null` removes). Old positional ids (`att1`) in a patch are 422 `stale_participant_id`. Over JMAP, both refusals are the SetError `invalidParticipant` on `participants`. |
+| Stored form                      | The server writes an assignee as `ATTENDEE;CN=…;CUTYPE=INDIVIDUAL;ROLE=REQ-PARTICIPANT;PARTSTAT=…;X-WGW-USERNAME=<username>:mailto:<email>`, with the name and address from the profile. Lines another client wrote stay byte-identical on unrelated edits (in-place patcher, #1392).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| Who can be assigned              | `TaskListAudience`: the owner, the members of an owning Team and every visible sharee (Team grants expanded, hidden grants and disabled accounts left out). Only people with **write** access, so the assignee can tick the task off, and (like the picker) only the actor, the list owner, or someone the actor shares a Team with. JMAP `Task/set` and MCP reject any other newly added assignee (`invalidParticipant` / 422 `invalid_participant`) with one fixed sentence that names nobody; attendees a task already has are not re-checked within its list. A `Task/set` or MCP move to another list drops the assignees outside the target audience, with their name and address; an `e:` address of someone in that audience stays, and reads as them, only when the mover could assign them there. An ICS import drops `X-WGW-USERNAME`. CalDAV never rejects an `ATTENDEE`.                                                                                                                                                                                                                                                                                              |
+| Organizer                        | Product owner, 2026-11-18. When a JMAP `Task/set` or MCP write (so also the web app) adds an attendee to a task with no `ORGANIZER`, the server sets `ORGANIZER` to the acting user (profile email, or the username without one; `CN` = display name; always a person, never a Team). An edit that adds nobody names no organizer. A CalDAV PUT with no stored `ORGANIZER` is stored as sent. Once stored, from any client, the `ORGANIZER` stays: a `Task/set` or MCP write cannot add or replace it (`invalidParticipant` / 422 `invalid_participant`), an update without `participants` keeps it, and a CalDAV PUT gets the stored line back (`TaskOrganizerPinPlugin`: same `UID` and `RECURRENCE-ID`, or else on the incoming master), sets `$modified` so no `ETag` is sent, and is never refused. A `Task/set` or MCP move to a list whose audience the organizer is not in makes the mover the organizer; a CalDAV `MOVE` changes nothing. It only records who assigned first: RFC 5546 defines iTIP for VTODO, but Sabre does not run it, and we deliberately send no iTIP and track no per-person progress.                                                              |
+| Native clients and the organizer | Checked against the client code, not on a device. **Thunderbird 158** (CalDAV calendars always report scheduling support): when the `ORGANIZER` is not one of your addresses and you are an `ATTENDEE`, the task is an invitation. Opening it shows a read-only summary with Accept/Decline instead of the editor; ticking it off, progress and priority from the task list still work. Everyone who is not an attendee edits as before. Our server announces `calendar-auto-schedule`, so Thunderbird sends no invitation mail itself; an Accept/Decline is a normal PUT of `PARTSTAT`. **jtx Board** decides read-only from the collection only and has no invitation handling, so a non-organizer edits as before. **Apple Reminders** shows no attendees; whether it keeps the `ORGANIZER` and `ATTENDEE` lines on its own edit needs a device capture.                                                                                                                                                                                                                                                                                                                        |
+| Picker                           | `GET /api/v1/tasks/tasklists/{id}/members` (REST; stays after #3170), callable by people who can edit the list. It returns `TaskListAudience::visibleTo` for the caller: the caller, the owners and the people the caller shares a Team with (#1915), read-only members included, each with their access.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| Change set                       | `TaskChangeSet::between(before, after)` is a pure diff. `TaskChangeReactions` runs it after every JMAP `Task/set`, MCP and CalDAV task write (`TaskChangeObserverPlugin` for CalDAV `PUT`/`DELETE`, 2xx only). Epic #2173's activity log reads the same set.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| Notification                     | `tasks.assigned` to each newly added `u:` assignee with write access, minus the actor; supersede per task and assignee; nothing on unassign; rate limited per actor, per recipient and per pair (`TaskAssignedRateLimiter`). See [suite-notify.md](suite-notify.md).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| Assigned to me                   | A client-side view (`state:assigned-to-me`) over the cross-list task set: participant id `u:<me>`, or an `e:` attendee with the viewer's email (never a `u:` id of someone else); open tasks only; it ignores lists hidden in the sidebar.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 
 **Why ATTENDEE and not a WGW property:** the assignment then shows in the native clients that display task attendees. Apple Reminders shows none; whether it keeps the lines on its own edit still needs a device capture (see the native clients row).
 
@@ -261,7 +261,7 @@ Only the **`/tasks`** route ships in v0.9. `workspace-app-icons.ts` may still li
 
 A task has a thread: comments, replies, reactions and, later, an activity log. It is built on the shared thread service ([threads.md](threads.md)) with `task` as the subject type (Epic #2173). Decision 17 is #2172's (assignees).
 
-- **Routes.** `/api/v1/threads/task/{taskId}/entries` and `…/changes`. The task is found the same way `Task/get` finds it (`TaskRepository::locate`), so whoever cannot read the task gets 404 on its thread.
+- **API.** JMAP `ThreadEntry` with `subjectType` `task` and the task id as `subjectId` (#3224, [threads.md](threads.md#api-one-jmap-model-3224)). The task is found the same way `Task/get` finds it (`TaskRepository::locate`), so whoever cannot read the task cannot read its thread.
 - **Who.** Read access to the list reads the thread. Commenting, replying, reacting, and editing or deleting your own comments need write access (`canPost`).
 - **The history belongs to the list.** A thread is keyed on the list's calendarid plus the task UID. Any move, through `Task/set` (the web app), MCP or a CalDAV `MOVE`, writes "moved here" under the new key, and the old entries stay with the old list's audience. A delete deletes nothing: the entries come back if the same UID is written to that list again. A CalDAV `DELETE` followed by a `PUT` elsewhere counts as a delete plus a new task.
 - **Storage.** One VJOURNAL per entry in the list owner's DAV-hidden `task-threads` pool (kind `thread_pool`), indexed in `thread_index`. Only the owner deleting the list removes its entries; a sharee's delete only dismisses their copy.
@@ -275,12 +275,12 @@ A task has a thread: comments, replies, reactions and, later, an activity log. I
 
 ### Shell and component reuse
 
-| Layer | Notes reference | Tasks equivalent |
-|-------|-----------------|------------------|
-| Layout | `WorkspaceApp` | Same — list + detail panes |
-| Sidebar chrome | `AppSidebar`, `SidebarSection`, `WorkspaceUserFooter` | Same imports as [notes-workspace.tsx](../../packages/apps/src/notes-core/src/notes-workspace.tsx) |
-| Sidebar model | `useNotesSidebarModel` | `useTasksSidebarModel` — `MenuItemProps[]` per section |
-| Controllers | `useNotesShell` / `useNotesList` / `useNotesMutations` | `useTasksShell` / `useTasksList` / `useTasksMutations` |
+| Layer          | Notes reference                                        | Tasks equivalent                                                                                  |
+| -------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
+| Layout         | `WorkspaceApp`                                         | Same — list + detail panes                                                                        |
+| Sidebar chrome | `AppSidebar`, `SidebarSection`, `WorkspaceUserFooter`  | Same imports as [notes-workspace.tsx](../../packages/apps/src/notes-core/src/notes-workspace.tsx) |
+| Sidebar model  | `useNotesSidebarModel`                                 | `useTasksSidebarModel` — `MenuItemProps[]` per section                                            |
+| Controllers    | `useNotesShell` / `useNotesList` / `useNotesMutations` | `useTasksShell` / `useTasksList` / `useTasksMutations`                                            |
 
 Mock-tier Storybook ([#298](https://github.com/WeGotWorkspace/wegotworkspace/issues/298)) should render all three sidebar sections before live API.
 
@@ -300,11 +300,11 @@ AppSidebar
 
 Cross-list filters; map to a **`view` query / route segment** like Notes `all` / `starred` / `archive`.
 
-| State item | Filter logic | Protocol tie-in |
-|------------|--------------|-----------------|
-| All active | `STATUS !== COMPLETED && !== CANCELLED` (default) | Client filter across loaded tasks |
-| Today / Upcoming / Overdue | `DUE` date windows | Client filter |
-| Needs action / In process / Completed / Cancelled | `workflowStatus` ↔ `STATUS` | Kanban-aligned filters, not extra storage columns |
+| State item                                        | Filter logic                                      | Protocol tie-in                                   |
+| ------------------------------------------------- | ------------------------------------------------- | ------------------------------------------------- |
+| All active                                        | `STATUS !== COMPLETED && !== CANCELLED` (default) | Client filter across loaded tasks                 |
+| Today / Upcoming / Overdue                        | `DUE` date windows                                | Client filter                                     |
+| Needs action / In process / Completed / Cancelled | `workflowStatus` ↔ `STATUS`                       | Kanban-aligned filters, not extra storage columns |
 
 View keys: `state:all`, `state:today`, `state:upcoming`, `state:overdue`, `state:needs-action`, `state:in-process`, `state:completed`, `state:cancelled`.
 
@@ -343,12 +343,12 @@ Like Notes, **one** sidebar selection drives the list column at a time. States, 
 
 Use existing [tasks.svg](../../packages/apps/src/assets/app-icons/tasks.svg) — circle + checkmark; `--wai-bg` **`#ea8c72`** (coral), `--wai-fg` ink. Public copy: `/app-icons/tasks.svg`. Inline markup already in `WORKSPACE_FUTURE_APP_ICON_INLINE.tasks` — promote to `WORKSPACE_APP_ICON_INLINE` when wiring.
 
-| Surface | Action |
-|---------|--------|
-| CSS | `tasks-workspace.css`: `--tasks-accent: #ea8c72`, mirror Notes sidebar/button tokens |
-| Accents | `WORKSPACE_APP_ACCENT.tasks = "#ea8c72"` in [workspace-app-icons.ts](../../packages/apps/src/lib/workspace-app-icons.ts) |
-| PWA | `public/manifests/tasks.webmanifest` (`theme_color` / `background_color` `#ea8c72`); register in [workspace-pwa-head.ts](../../packages/apps/src/lib/workspace-pwa-head.ts) |
-| Icons | Run `generate-pwa-icons.mjs` for `tasks-180.png` ([#305](https://github.com/WeGotWorkspace/wegotworkspace/issues/305) pattern) |
+| Surface | Action                                                                                                                                                                      |
+| ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| CSS     | `tasks-workspace.css`: `--tasks-accent: #ea8c72`, mirror Notes sidebar/button tokens                                                                                        |
+| Accents | `WORKSPACE_APP_ACCENT.tasks = "#ea8c72"` in [workspace-app-icons.ts](../../packages/apps/src/lib/workspace-app-icons.ts)                                                    |
+| PWA     | `public/manifests/tasks.webmanifest` (`theme_color` / `background_color` `#ea8c72`); register in [workspace-pwa-head.ts](../../packages/apps/src/lib/workspace-pwa-head.ts) |
+| Icons   | Run `generate-pwa-icons.mjs` for `tasks-180.png` ([#305](https://github.com/WeGotWorkspace/wegotworkspace/issues/305) pattern)                                              |
 
 **Do not** use Calendar or Reminders icons/colors for the Tasks app surface.
 
@@ -358,12 +358,12 @@ Use existing [tasks.svg](../../packages/apps/src/assets/app-icons/tasks.svg) —
 
 ### Why Tasks ≠ Notes offline shape
 
-| | Notes | Tasks |
-|---|-------|-------|
-| Primary artifact | Long-form **markdown body** (`DESCRIPTION`) + metadata (`SUMMARY`, `CATEGORIES`, notebook, archive) | Structured **entity** (title, status, due, tags, list) |
-| Offline path | **Dual-path:** Dexie working set (metadata) + UID-keyed y-indexeddb crash buffer (Yjs body) | **Single-path:** whole task record like **Contacts** |
-| Transport | Live inbound: `POST /jmap` `Note/changes`; body persist: `PATCH /notes/items/{uid}` + `If-Match`; metadata same | `POST /jmap`: snapshot, `TaskList/changes` + `Task/changes` round, batched `Task/set` with `wgw:ifMatch` (Decision 14) |
-| Stars | Notes stars table (not Drive `/files/star`) | — |
+|                  | Notes                                                                                                           | Tasks                                                                                                                  |
+| ---------------- | --------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Primary artifact | Long-form **markdown body** (`DESCRIPTION`) + metadata (`SUMMARY`, `CATEGORIES`, notebook, archive)             | Structured **entity** (title, status, due, tags, list)                                                                 |
+| Offline path     | **Dual-path:** Dexie working set (metadata) + UID-keyed y-indexeddb crash buffer (Yjs body)                     | **Single-path:** whole task record like **Contacts**                                                                   |
+| Transport        | Live inbound: `POST /jmap` `Note/changes`; body persist: `PATCH /notes/items/{uid}` + `If-Match`; metadata same | `POST /jmap`: snapshot, `TaskList/changes` + `Task/changes` round, batched `Task/set` with `wgw:ifMatch` (Decision 14) |
+| Stars            | Notes stars table (not Drive `/files/star`)                                                                     | —                                                                                                                      |
 
 Tasks follow the **[Contacts offline reference](../../packages/apps/docs/offline-platform.md)** (bootstrap → cache → outbox → reconnect flush), not Notes dual-path — unless a field needs document-style CRDT (tier 2 below).
 
@@ -391,12 +391,12 @@ Tracked in [#331](https://github.com/WeGotWorkspace/wegotworkspace/issues/331). 
 
 Docs collab ([collab-hooks.md](../../.agents/skills/workspace/collab-hooks.md)) is Yjs + TipTap + `/files/collaboration` + RTC mesh. Notes reuse the mesh but persist with `PATCH /notes/items/{uid}` (room = VJOURNAL UID) — not `/files/collaboration`. Reuse **only** for rich-text fields — do not mount `useDocsCollab` for the whole task record.
 
-| Field | Tier 1 (JMAP + offline) | Tier 2 (Yjs) |
-|-------|-------------------------|--------------|
-| Title, status, due, priority, tags, list | ✅ | ❌ overkill |
-| Plain-text description | ✅ patch coalesced in outbox | optional |
-| Rich-text description (TipTap) | — | ✅ one collab room per task |
-| Structured checklist (checkboxes) | ✅ `Task/set` patch | optional Y.Map room if live multi-user checklist needed |
+| Field                                    | Tier 1 (JMAP + offline)      | Tier 2 (Yjs)                                            |
+| ---------------------------------------- | ---------------------------- | ------------------------------------------------------- |
+| Title, status, due, priority, tags, list | ✅                           | ❌ overkill                                             |
+| Plain-text description                   | ✅ patch coalesced in outbox | optional                                                |
+| Rich-text description (TipTap)           | —                            | ✅ one collab room per task                             |
+| Structured checklist (checkboxes)        | ✅ `Task/set` patch          | optional Y.Map room if live multi-user checklist needed |
 
 ---
 
@@ -404,27 +404,27 @@ Docs collab ([collab-hooks.md](../../.agents/skills/workspace/collab-hooks.md)) 
 
 Native fields map to the -07 JMAP `Task` (`JmapTaskMapper`). Unmapped VTODO properties stay in the stored ICS: writes patch the VTODO in place (#1392). `icsProps` ([#149](https://github.com/WeGotWorkspace/wegotworkspace/issues/149)) is not sent over JMAP.
 
-| VTODO (RFC 5545) | JMAP field | Notes |
-|------------------|-------------------|-------|
-| `UID` | stable id component | With composite id for multi-VTODO |
-| `SUMMARY` | `title` | |
-| `DESCRIPTION` | `description` | Plain text v0.9 |
-| `DTSTART` | `start` | |
-| `DUE` | `due` | Mutually exclusive with `DURATION` |
-| `DURATION` | `duration` | Not with `DUE` |
-| `COMPLETED` | `completed` | |
-| `STATUS` | `progress` (string) | Four stored values; `failed` is stored as `CANCELLED` (deviation from -07) |
-| `PERCENT-COMPLETE` | `percentComplete` | Integer |
-| `PRIORITY` | `priority` | 0–9 |
-| `CATEGORIES` | `keywords` | Tags, shared on the list (-07 §4.2 has them per user) |
-| `CLASS` | `privacy` | public/private mapping |
-| `RRULE`, `EXDATE`, `RECURRENCE-ID` | `recurrenceRules`, `excludedRecurrenceDates`, `recurrenceOverrides` | [#146](https://github.com/WeGotWorkspace/wegotworkspace/issues/146) |
-| `VALARM` | `alerts` | [#147](https://github.com/WeGotWorkspace/wegotworkspace/issues/147) |
-| `ORGANIZER`, `ATTENDEE` | `participants` (`org`, `u:<username>`, `e:<email>`) | Assignees are attendees; the server adds `X-WGW-USERNAME`, sets `ORGANIZER` to the first assigner and keeps it fixed (Decision 17, [#2172](https://github.com/WeGotWorkspace/wegotworkspace/issues/2172)) |
-| `RELATED-TO;RELTYPE=PARENT` | (app subtask link) | Flat hierarchy |
-| `RELATED-TO` (other) | `icsProps` or related field | |
-| Unknown / `X-*` | — (kept in the stored ICS) | Round-trip preservation |
-| WGW checklist | `icsProps` or `X-WGW-CHECKLIST` | Non-interop |
+| VTODO (RFC 5545)                   | JMAP field                                                          | Notes                                                                                                                                                                                                     |
+| ---------------------------------- | ------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `UID`                              | stable id component                                                 | With composite id for multi-VTODO                                                                                                                                                                         |
+| `SUMMARY`                          | `title`                                                             |                                                                                                                                                                                                           |
+| `DESCRIPTION`                      | `description`                                                       | Plain text v0.9                                                                                                                                                                                           |
+| `DTSTART`                          | `start`                                                             |                                                                                                                                                                                                           |
+| `DUE`                              | `due`                                                               | Mutually exclusive with `DURATION`                                                                                                                                                                        |
+| `DURATION`                         | `duration`                                                          | Not with `DUE`                                                                                                                                                                                            |
+| `COMPLETED`                        | `completed`                                                         |                                                                                                                                                                                                           |
+| `STATUS`                           | `progress` (string)                                                 | Four stored values; `failed` is stored as `CANCELLED` (deviation from -07)                                                                                                                                |
+| `PERCENT-COMPLETE`                 | `percentComplete`                                                   | Integer                                                                                                                                                                                                   |
+| `PRIORITY`                         | `priority`                                                          | 0–9                                                                                                                                                                                                       |
+| `CATEGORIES`                       | `keywords`                                                          | Tags, shared on the list (-07 §4.2 has them per user)                                                                                                                                                     |
+| `CLASS`                            | `privacy`                                                           | public/private mapping                                                                                                                                                                                    |
+| `RRULE`, `EXDATE`, `RECURRENCE-ID` | `recurrenceRules`, `excludedRecurrenceDates`, `recurrenceOverrides` | [#146](https://github.com/WeGotWorkspace/wegotworkspace/issues/146)                                                                                                                                       |
+| `VALARM`                           | `alerts`                                                            | [#147](https://github.com/WeGotWorkspace/wegotworkspace/issues/147)                                                                                                                                       |
+| `ORGANIZER`, `ATTENDEE`            | `participants` (`org`, `u:<username>`, `e:<email>`)                 | Assignees are attendees; the server adds `X-WGW-USERNAME`, sets `ORGANIZER` to the first assigner and keeps it fixed (Decision 17, [#2172](https://github.com/WeGotWorkspace/wegotworkspace/issues/2172)) |
+| `RELATED-TO;RELTYPE=PARENT`        | (app subtask link)                                                  | Flat hierarchy                                                                                                                                                                                            |
+| `RELATED-TO` (other)               | `icsProps` or related field                                         |                                                                                                                                                                                                           |
+| Unknown / `X-*`                    | — (kept in the stored ICS)                                          | Round-trip preservation                                                                                                                                                                                   |
+| WGW checklist                      | `icsProps` or `X-WGW-CHECKLIST`                                     | Non-interop                                                                                                                                                                                               |
 
 Full matrix (REST field names): [`packages/api/docs/tasks/ics-jmap-task-conversion-matrix.md`](../../packages/api/docs/tasks/ics-jmap-task-conversion-matrix.md) (with [#134](https://github.com/WeGotWorkspace/wegotworkspace/issues/134)). The REST → JMAP renames are in `JmapTaskMapper`.
 
@@ -452,7 +452,7 @@ Artisan (idempotent): `wgw:tasks:migrate-default-vtodos`, `wgw:calendars:provisi
 
 **Calendar app constraint (roadmap):** new calendar creation must remain VEVENT-only; do not expose VTODO-capable collections in the calendar UI.
 
-**Synctoken / changes:** Per-collection `calendarchanges` + `synctoken` — same as Calendar ([jmap-sync-rest-mapping.md](../../packages/api/docs/contacts/jmap-sync-rest-mapping.md)). The JMAP account state that `TaskList` and `Task` share is a composite of these synctokens; per-task rows for `Task/changes` live in `jmap_task_states`.
+**Synctoken / changes:** Per-collection `calendarchanges` + `synctoken` — same as Calendar ([jmap-sync-rest-mapping.md](../../packages/api/docs/contacts/jmap-sync-rest-mapping.md)). The JMAP account state that `TaskList` and `Task` share is a composite of these synctokens; per-task rows for `Task/changes` live in `jmap_task_states`. `Task/query` reads the stored per-task values in `task_query_rows` instead of the VTODOs (#3304).
 
 ---
 
@@ -476,25 +476,25 @@ Artisan (idempotent): `wgw:tasks:migrate-default-vtodos`, `wgw:calendars:provisi
 
 ## GitHub cross-reference
 
-| Topic | Issue |
-|-------|-------|
-| Architecture doc (this file) | [#330](https://github.com/WeGotWorkspace/wegotworkspace/issues/330) |
-| Tasks REST API (before JMAP) | [#134](https://github.com/WeGotWorkspace/wegotworkspace/issues/134) |
-| Tasks app speaks JMAP | [#3170](https://github.com/WeGotWorkspace/WeGotWorkspace/issues/3170) |
-| Recurrence | [#146](https://github.com/WeGotWorkspace/wegotworkspace/issues/146) |
-| VALARM / alerts | [#147](https://github.com/WeGotWorkspace/wegotworkspace/issues/147) |
-| Assignees | [#148](https://github.com/WeGotWorkspace/wegotworkspace/issues/148) |
-| `icsProps` | [#149](https://github.com/WeGotWorkspace/wegotworkspace/issues/149) |
-| TZID / all-day | [#150](https://github.com/WeGotWorkspace/wegotworkspace/issues/150) |
-| Collection CRUD / sharing | [#157](https://github.com/WeGotWorkspace/wegotworkspace/issues/157) |
-| Incremental sync (REST; replaced by #3170) | [#158](https://github.com/WeGotWorkspace/wegotworkspace/issues/158) |
-| ETag concurrency | [#161](https://github.com/WeGotWorkspace/wegotworkspace/issues/161) |
-| tasks-core shell | [#296](https://github.com/WeGotWorkspace/wegotworkspace/issues/296) |
-| Task CRUD UI | [#297](https://github.com/WeGotWorkspace/wegotworkspace/issues/297) |
-| Storybook | [#298](https://github.com/WeGotWorkspace/wegotworkspace/issues/298) |
-| Remind me picker | [#299](https://github.com/WeGotWorkspace/wegotworkspace/issues/299) |
-| Offline | [#331](https://github.com/WeGotWorkspace/wegotworkspace/issues/331) |
-| Installer calendar split | [#332](https://github.com/WeGotWorkspace/wegotworkspace/issues/332) |
-| v0.9 release packing | [milestone:v0.9](https://github.com/WeGotWorkspace/wegotworkspace/issues?q=is%3Aissue+milestone%3Av0.9) (former checklist [#313](https://github.com/WeGotWorkspace/wegotworkspace/issues/313)) |
+| Topic                                      | Issue                                                                                                                                                                                          |
+| ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Architecture doc (this file)               | [#330](https://github.com/WeGotWorkspace/wegotworkspace/issues/330)                                                                                                                            |
+| Tasks REST API (before JMAP)               | [#134](https://github.com/WeGotWorkspace/wegotworkspace/issues/134)                                                                                                                            |
+| Tasks app speaks JMAP                      | [#3170](https://github.com/WeGotWorkspace/WeGotWorkspace/issues/3170)                                                                                                                          |
+| Recurrence                                 | [#146](https://github.com/WeGotWorkspace/wegotworkspace/issues/146)                                                                                                                            |
+| VALARM / alerts                            | [#147](https://github.com/WeGotWorkspace/wegotworkspace/issues/147)                                                                                                                            |
+| Assignees                                  | [#148](https://github.com/WeGotWorkspace/wegotworkspace/issues/148)                                                                                                                            |
+| `icsProps`                                 | [#149](https://github.com/WeGotWorkspace/wegotworkspace/issues/149)                                                                                                                            |
+| TZID / all-day                             | [#150](https://github.com/WeGotWorkspace/wegotworkspace/issues/150)                                                                                                                            |
+| Collection CRUD / sharing                  | [#157](https://github.com/WeGotWorkspace/wegotworkspace/issues/157)                                                                                                                            |
+| Incremental sync (REST; replaced by #3170) | [#158](https://github.com/WeGotWorkspace/wegotworkspace/issues/158)                                                                                                                            |
+| ETag concurrency                           | [#161](https://github.com/WeGotWorkspace/wegotworkspace/issues/161)                                                                                                                            |
+| tasks-core shell                           | [#296](https://github.com/WeGotWorkspace/wegotworkspace/issues/296)                                                                                                                            |
+| Task CRUD UI                               | [#297](https://github.com/WeGotWorkspace/wegotworkspace/issues/297)                                                                                                                            |
+| Storybook                                  | [#298](https://github.com/WeGotWorkspace/wegotworkspace/issues/298)                                                                                                                            |
+| Remind me picker                           | [#299](https://github.com/WeGotWorkspace/wegotworkspace/issues/299)                                                                                                                            |
+| Offline                                    | [#331](https://github.com/WeGotWorkspace/wegotworkspace/issues/331)                                                                                                                            |
+| Installer calendar split                   | [#332](https://github.com/WeGotWorkspace/wegotworkspace/issues/332)                                                                                                                            |
+| v0.9 release packing                       | [milestone:v0.9](https://github.com/WeGotWorkspace/wegotworkspace/issues?q=is%3Aissue+milestone%3Av0.9) (former checklist [#313](https://github.com/WeGotWorkspace/wegotworkspace/issues/313)) |
 
 **Execution order:** Tasks API + app before Calendar ([#313](https://github.com/WeGotWorkspace/wegotworkspace/issues/313) comment 2026-07-06).

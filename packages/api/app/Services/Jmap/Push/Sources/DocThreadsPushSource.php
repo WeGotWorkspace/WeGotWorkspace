@@ -44,6 +44,6 @@ final class DocThreadsPushSource extends AbstractPushSource
 
     public function note(): string
     {
-        return 'WGW type (#2286); the open document calls `files/threads/changes`';
+        return 'WGW type (#2286); the open document calls `ThreadEntry/queryChanges`';
     }
 }

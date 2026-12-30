@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import { createElement } from "react";
 import { Check } from "lucide-react";
 import { useAppToast } from "@/hooks/use-app-toast";
@@ -25,7 +25,8 @@ import { subscribeTaskWriteRefused } from "@/lib/offline/tasks/tasks-refused-wri
 import { useOfflineConflictQueue } from "@/lib/offline/core/use-offline-conflict-queue";
 import { useOfflineReconnectFlush } from "@/hooks/use-offline-reconnect-flush";
 import { defaultTasksLabels } from "@/tasks-core/src/tasks-labels";
-import type { TasksUIData } from "@/lib/models/tasks-types";
+import type { TasksAPIOperations, TasksUIData } from "@/lib/models/tasks-types";
+import type { TasksAppBootstrap } from "@/lib/api/mock/tasks-bootstrap";
 import { useTasksLiveInbound } from "@/lib/offline/tasks/use-tasks-live-inbound";
 import {
   createDefaultTasksApiSource,
@@ -33,10 +34,48 @@ import {
 } from "@/tasks-core/src/tasks-api-source";
 
 export type UseTasksAPIOptions = {
+  /**
+   * The list the route opens (#3271): a cold load reads it first and paints it
+   * before the other lists. Only the first load uses it.
+   */
+  firstListId?: string;
   onSyncConflict?: (taskIds: string[]) => void;
   /** The server refused a queued write for good; the task shows the server copy again. */
   onWriteRefused?: (taskId: string) => void;
 };
+
+const WRITES = [
+  "createTask",
+  "patchTask",
+  "deleteTask",
+  "moveTaskToList",
+  "createTaskList",
+  "patchTaskList",
+  "deleteTaskList",
+  "importTasks",
+] as const;
+
+/** The same operations; a write sets `edited` and is tracked in `inFlight` until it settles. */
+function markEdits(
+  operations: TasksAPIOperations,
+  edited: MutableRefObject<boolean>,
+  inFlight: Set<Promise<unknown>>,
+): TasksAPIOperations {
+  const marked: TasksAPIOperations = { ...operations };
+  for (const name of WRITES) {
+    const write = operations[name] as ((...args: unknown[]) => unknown) | undefined;
+    if (!write) continue;
+    (marked as Record<string, unknown>)[name] = (...args: unknown[]) => {
+      edited.current = true;
+      const result = write(...args);
+      const tracked = Promise.resolve(result).finally(() => inFlight.delete(tracked));
+      inFlight.add(tracked);
+      tracked.catch(() => {});
+      return result;
+    };
+  }
+  return marked;
+}
 
 export function useTasksAPI(source?: TasksApiSource, options?: UseTasksAPIOptions) {
   const { online } = useConnectivity();
@@ -49,17 +88,56 @@ export function useTasksAPI(source?: TasksApiSource, options?: UseTasksAPIOption
     [],
   );
 
-  const runBootstrap = useCallback(() => resolvedSource.loadBootstrap(), [resolvedSource]);
+  // Kept from the first render: a new view must not start the load again.
+  const [firstListId] = useState(options?.firstListId);
+  // A write made while the other lists load: later progress would put back the
+  // snapshot's older copy of what it changed, so progress stops (the final result stays).
+  const editedDuringLoad = useRef(false);
+  const writesInFlight = useRef(new Set<Promise<unknown>>()).current;
+  const runBootstrap = useCallback(
+    (onProgress?: (partial: TasksAppBootstrap) => void) => {
+      editedDuringLoad.current = false;
+      const loaded = resolvedSource.loadBootstrap(
+        onProgress
+          ? {
+              firstListId,
+              onProgress: (partial) => {
+                if (!editedDuringLoad.current) onProgress(partial);
+              },
+            }
+          : undefined,
+      );
+      if (!onProgress) return loaded;
+      // The snapshot was read before the edit and the inbound pull does nothing when
+      // storage is off, so the final result would put the old copy back. Read again,
+      // after this tab's writes have settled, until a read ran with no write started
+      // during it (the list stays editable while it runs).
+      return loaded.then(async (first) => {
+        let result = first;
+        while (editedDuringLoad.current) {
+          editedDuringLoad.current = false;
+          await Promise.allSettled([...writesInFlight]);
+          result = await resolvedSource.loadBootstrap();
+        }
+        return result;
+      });
+    },
+    [resolvedSource, firstListId, writesInFlight],
+  );
   const readCache = useCallback(async () => {
     const username = readOfflineTasksUsername();
     if (!username) return null;
     return readTasksBootstrapFromCache(username);
   }, []);
 
-  const { phase, error, data, load, successVersion, patchBootstrap } = useHybridBootstrap({
-    load: runBootstrap,
-    readCache,
-  });
+  const { phase, error, data, load, successVersion, patchBootstrap, complete } = useHybridBootstrap(
+    {
+      load: runBootstrap,
+      readCache,
+    },
+  );
+  // The list is on screen and the other lists are still loading (#3271).
+  const loadingRest = phase === "ready" && !complete;
 
   const [listRefreshing, setListRefreshing] = useState(false);
   const [bootstrapRevision, setBootstrapRevision] = useState(0);
@@ -67,11 +145,11 @@ export function useTasksAPI(source?: TasksApiSource, options?: UseTasksAPIOption
 
   const operations = useMemo(() => {
     const fromSource = resolvedSource.createOperations(data ?? undefined);
-    if (fromSource) return fromSource;
+    if (fromSource) return markEdits(fromSource, editedDuringLoad, writesInFlight);
     const username = resolveTasksOfflineUsername(data?.session.user.username);
     if (!username) return undefined;
-    return createHybridTasksOperations(username);
-  }, [resolvedSource, data]);
+    return markEdits(createHybridTasksOperations(username), editedDuringLoad, writesInFlight);
+  }, [resolvedSource, data, writesInFlight]);
 
   const offlineUsername = useMemo(
     () => resolveTasksOfflineUsername(data?.session.user.username),
@@ -108,7 +186,8 @@ export function useTasksAPI(source?: TasksApiSource, options?: UseTasksAPIOption
   }, [offlineUsername, onWriteRefused, patchFromCache, showError]);
 
   const reconnectSyncing = useOfflineReconnectFlush({
-    enabled: Boolean(offlineUsername),
+    // Not before the snapshot is in: a pull with no stored state would read a second one.
+    enabled: Boolean(offlineUsername) && complete,
     flush: async () => {
       if (!offlineUsername) return;
       await getTasksSyncRunner(offlineUsername).flush();
@@ -132,12 +211,13 @@ export function useTasksAPI(source?: TasksApiSource, options?: UseTasksAPIOption
 
   useTasksLiveInbound({
     username: offlineUsername,
-    enabled: online && phase === "ready" && wgwLiveApiEnabled(),
+    // Not before the snapshot is in: a pull with no stored state would read a second one.
+    enabled: online && phase === "ready" && complete && wgwLiveApiEnabled(),
     patchFromCache,
   });
 
   const refreshList = useCallback(() => {
-    if (listRefreshing) return;
+    if (listRefreshing || loadingRest) return;
     setListRefreshing(true);
     void resolvedSource
       .loadBootstrap()
@@ -155,7 +235,15 @@ export function useTasksAPI(source?: TasksApiSource, options?: UseTasksAPIOption
       .finally(() => {
         setListRefreshing(false);
       });
-  }, [listRefreshing, offlineUsername, patchBootstrap, resolvedSource, show, showError]);
+  }, [
+    listRefreshing,
+    loadingRest,
+    offlineUsername,
+    patchBootstrap,
+    resolvedSource,
+    show,
+    showError,
+  ]);
 
   return {
     phase,
@@ -165,7 +253,9 @@ export function useTasksAPI(source?: TasksApiSource, options?: UseTasksAPIOption
     bootstrapRevision,
     // First paint only. A reconnect keeps the cached list and spins the refresh icon (#1532).
     listLoading: phase === "loading",
-    listRefreshing: listRefreshing || reconnectSyncing,
+    // The refresh control spins while the other lists load, as on a reconnect.
+    listRefreshing: listRefreshing || reconnectSyncing || loadingRest,
+    loadingRest,
     refreshList,
     session: data?.session ?? mockWorkspaceSession,
     data: data?.data ?? placeholderData,

@@ -6,6 +6,7 @@ namespace Tests\Feature\Docs;
 
 use PHPUnit\Framework\Attributes\Group;
 use Tests\Support\DocsTestFixtures;
+use Tests\Support\Threads\ThreadsOverJmap;
 use Tests\Support\WgwDatabaseTestCase;
 
 /** A `.txt` file is a collab doc: it takes threads and comment shares like a `.md` file. */
@@ -13,6 +14,7 @@ use Tests\Support\WgwDatabaseTestCase;
 final class DocsTextFileCollabTest extends WgwDatabaseTestCase
 {
     use DocsTestFixtures;
+    use ThreadsOverJmap;
 
     private const PATH = '/users/bob/docs/notes.txt';
 
@@ -33,8 +35,8 @@ final class DocsTextFileCollabTest extends WgwDatabaseTestCase
 
     public function test_thread_can_be_created_on_a_txt_file(): void
     {
-        $created = $this->withBearer($this->userBearerToken())
-            ->postJson('/api/v1/files/threads?path='.urlencode(self::PATH), [
+        $created = $this->threadsAs('bob', $this->userBearerToken())
+            ->createDocThread(self::PATH, [
                 'id' => '01J6Y6M0R2V9GKJ4W1T8Q3ZBTX',
                 'kind' => 'comment',
                 'body' => 'on a text file',
@@ -42,7 +44,7 @@ final class DocsTextFileCollabTest extends WgwDatabaseTestCase
                 'anchorFrom' => 0,
                 'anchorTo' => 5,
                 'anchorOccurrence' => 0,
-            ])->assertCreated()->json();
+            ])->assertSucceeded()->json();
 
         $this->assertSame(self::PATH, $created['path']);
         $this->assertSame('on a text file', $created['messages'][0]['body']);

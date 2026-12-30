@@ -7,6 +7,7 @@ namespace App\Services\Jmap\Methods;
 use App\Models\JmapFileNode;
 use App\Services\Jmap\FileNodes\FileNodeAccountSupport;
 use App\Services\Jmap\FileNodes\FileNodeIndexService;
+use App\Services\Jmap\FileNodes\FileNodeStars;
 use App\Services\Jmap\FileNodes\FileNodeSyncState;
 use App\Services\Jmap\FileNodes\FileNodeTags;
 use App\Services\Jmap\FileNodes\FileNodeTreeScope;
@@ -19,7 +20,8 @@ use App\Storage\ProjectArchivePaths;
  * FileNode/query (draft-ietf-jmap-filenode-14 §3.2.5) over the node index.
  *
  * Honest subset (the contacts precedent): supported filter conditions are
- * isTopLevel, parentId, ancestorId, nodeType, name, nameMatch; supported
+ * isTopLevel, parentId, ancestorId, nodeType, name, nameMatch, plus the WGW
+ * extensions hasTag (#2402) and isStarred (#3222, {@see JmapCapabilities::FILENODE_STARS}); supported
  * sorts are name and nodeType (directories first); the draft's `depth`
  * argument recurses below a parentId filter. Everything else →
  * unsupportedFilter / unsupportedSort instead of silently wrong results.
@@ -30,7 +32,7 @@ use App\Storage\ProjectArchivePaths;
  */
 final class FileNodeQueryMethod implements JmapMethodInterface
 {
-    private const SUPPORTED_FILTER_CONDITIONS = ['isTopLevel', 'parentId', 'ancestorId', 'nodeType', 'name', 'nameMatch', 'hasTag'];
+    private const SUPPORTED_FILTER_CONDITIONS = ['isTopLevel', 'parentId', 'ancestorId', 'nodeType', 'name', 'nameMatch', 'hasTag', FileNodeStars::PROPERTY];
 
     private const SUPPORTED_SORT_PROPERTIES = ['name', 'nodeType', 'id'];
 
@@ -40,6 +42,7 @@ final class FileNodeQueryMethod implements JmapMethodInterface
         private readonly FileNodeSyncState $syncState,
         private readonly FileNodeTreeScope $tree,
         private readonly JmapRequestContext $context,
+        private readonly FileNodeStars $stars,
         private readonly FileNodeTags $tags = new FileNodeTags,
     ) {}
 
@@ -101,7 +104,18 @@ final class FileNodeQueryMethod implements JmapMethodInterface
         if ($keyset !== null) {
             return $this->keysetPage($username, $roots, $keyset, $limit, ($args['calculateTotal'] ?? false) === true);
         }
-        $candidates = $this->candidates($username, $filter, $roots, $depth ?? 0);
+        $starFilter = $this->stars->filterValue($filter);
+        $candidates = $starFilter === true && ! $this->isStructural($filter)
+            // Starred view: the caller's few starred nodes, not the whole visible tree.
+            ? $this->stars->starredNodes($username, $roots)
+            : $this->candidates($username, $filter, $roots, $depth ?? 0);
+        if ($starFilter !== null) {
+            $starredById = $this->stars->forNodes($username, $candidates);
+            $candidates = array_values(array_filter(
+                $candidates,
+                static fn (JmapFileNode $node): bool => ($starredById[(string) $node->node_id] ?? false) === $starFilter,
+            ));
+        }
 
         $tagged = null;
         if (array_key_exists('hasTag', $filter)) {
@@ -255,6 +269,18 @@ final class FileNodeQueryMethod implements JmapMethodInterface
         // Writes through the app keep it current; a parentId listing or get-all heals drift (#2063).
         // Only what the filter and the sort read: no hydration of whole rows (#2063).
         return $this->index->liveVisible($roots, ['node_id', 'parent_node_id', 'name', 'is_dir']);
+    }
+
+    /**
+     * Whether the filter narrows by place in the tree; the starred view then filters that set.
+     *
+     * @param  array<string, mixed>  $filter
+     */
+    private function isStructural(array $filter): bool
+    {
+        return array_key_exists('isTopLevel', $filter)
+            || array_key_exists('parentId', $filter)
+            || array_key_exists('ancestorId', $filter);
     }
 
     /**

@@ -74,7 +74,7 @@ final class MemberRemovalWriteWalkTest extends WgwDatabaseTestCase
             'jmap task edit' => $this->tasksAs($user)->patch($this->made['task'], ['title' => 'Walk task'], $etag)->succeeded(),
             'rest note' => $ok($this->asUser($user)->postJson('/api/v1/notes/items', ['notebookId' => $this->resource('notebookId'), 'title' => $uid, 'body' => $uid])->status()),
             'rest chat message' => $ok($this->asUser($user)->postJson('/api/v1/chat/channels/'.$this->resource('channelId').'/messages', ['id' => (string) Str::ulid(), 'body' => $uid])->status()),
-            'rest doc comment' => $ok($this->asUser($user)->postJson('/api/v1/files/threads?path='.urlencode('/groups/t1/Launch/plan.md'), ['id' => (string) Str::ulid(), 'kind' => 'comment', 'body' => $uid, 'anchorText' => 'Walk'])->status()),
+            'jmap doc comment' => $this->threadsAs($user)->createDocThread('/groups/t1/Launch/plan.md', ['id' => (string) Str::ulid(), 'kind' => 'comment', 'body' => $uid, 'anchorText' => 'Walk'])->succeeded(),
             'jmap event' => $this->jmapCreates($user, JmapCapabilities::CALENDARS, 'CalendarEvent/set', ['calendarIds' => [$this->resource('calendarId') => true], 'title' => $uid, 'start' => '2030-03-05T10:00:00', 'duration' => 'PT30M', 'timeZone' => 'UTC']),
         ];
     }
