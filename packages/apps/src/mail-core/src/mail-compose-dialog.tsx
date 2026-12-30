@@ -41,6 +41,8 @@ export type MailComposeDialogProps = {
   accounts: readonly MailAccount[];
   /** Your signatures: the picker offers those for the From mailbox. */
   signatures?: readonly MailSignature[];
+  /** Device id => server id of signatures created meanwhile. */
+  signatureRenames?: Readonly<Record<string, string>>;
   contacts: readonly MailAddress[];
   L: MailUILabels;
   now: Date;
@@ -72,6 +74,7 @@ export function MailComposeDialog({
   saveError = null,
   accounts,
   signatures,
+  signatureRenames,
   contacts,
   L,
   now,
@@ -158,6 +161,7 @@ export function MailComposeDialog({
                   onChange={onFormChange}
                   accounts={accounts}
                   signatures={signatures}
+                  signatureRenames={signatureRenames}
                   contacts={contacts}
                   L={L}
                   error={error ?? saveError}

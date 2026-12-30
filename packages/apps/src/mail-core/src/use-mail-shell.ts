@@ -66,7 +66,7 @@ export function useMailShell({
 }: UseMailShellArgs) {
   const L = useMemo(() => mergeMailLabels(labels), [labels]);
   const prefs = useMailPrefs();
-  const { signatures, loaded: signaturesLoaded } = useMailSignatures(operations?.signatures);
+  const { signatures, renamed: signatureRenames } = useMailSignatures(operations?.signatures);
   const [threads, setThreads] = useState<MailThread[]>(data.threads);
   useEffect(() => setThreads(data.threads), [data.threads]);
   const [mailboxes, setMailboxes] = useState<MailMailbox[]>(data.mailboxes);
@@ -209,7 +209,7 @@ export function useMailShell({
     L,
     prefs,
     signatures,
-    signaturesLoaded,
+    signatureRenames,
     data,
     mailboxes,
     createMailbox,

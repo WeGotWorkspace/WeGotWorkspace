@@ -35,6 +35,8 @@ export type MailComposeFormProps = {
   accounts: readonly MailAccount[];
   /** Your signatures (Settings → Mail): the picker offers those for the From mailbox. */
   signatures?: readonly MailSignature[];
+  /** Device id => server id of signatures created meanwhile: a draft holding the device id follows. */
+  signatureRenames?: Readonly<Record<string, string>>;
   contacts: readonly MailAddress[];
   L: MailUILabels;
   /** The send was refused: shown under the recipients. */
@@ -46,6 +48,7 @@ export type MailComposeFormProps = {
 const NO_SIGNATURE = "__none";
 
 const NO_SIGNATURES: readonly MailSignature[] = [];
+const NO_RENAMES: Readonly<Record<string, string>> = {};
 
 let attachmentCounter = 0;
 
@@ -70,6 +73,7 @@ export function MailComposeForm({
   onChange,
   accounts,
   signatures = NO_SIGNATURES,
+  signatureRenames = NO_RENAMES,
   contacts,
   L,
   error,
@@ -113,15 +117,17 @@ export function MailComposeForm({
   );
 
   // Your signatures (Settings → Mail): the picker offers those for the From mailbox.
+  const resolveSignatureId = <T extends string | null | undefined>(id: T): T | string =>
+    id ? (signatureRenames[id] ?? id) : id;
   const signatureText = (id: string | null | undefined) =>
     signatures.find((signature) => signature.id === id)?.text ?? null;
   const chooseSignature = (id: string | null) => {
-    const from = signatureText(current().signatureId);
+    const from = signatureText(resolveSignatureId(current().signatureId));
     patch({ signatureId: id, signaturePending: false });
     if (editorRef.current) swapComposeSignature(editorRef.current, from, signatureText(id));
   };
   const changeFrom = (accountId: string) => {
-    const signatureId = current().signatureId;
+    const signatureId = resolveSignatureId(current().signatureId);
     patch({ accountId });
     // A signature that is not for the new mailbox gives way to that mailbox's first one.
     if (signatureId === undefined) return;
@@ -145,10 +151,18 @@ export function MailComposeForm({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingDefault, editorReady]);
+  const draftSignatureId = resolveSignatureId(draft.signatureId);
+  // A create the server has named since the draft took its signature: the draft follows.
+  useEffect(() => {
+    const id = current().signatureId;
+    const resolved = resolveSignatureId(id);
+    if (id && resolved !== id) patch({ signatureId: resolved });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [signatureRenames, draft.signatureId]);
   const from = accounts.find((account) => account.id === draft.accountId);
   const fromLabel = from ? `${from.name} <${from.address}>` : "";
   const signatureLabel =
-    offered.find((signature) => signature.id === draft.signatureId)?.name ?? L.composeNoSignature;
+    offered.find((signature) => signature.id === draftSignatureId)?.name ?? L.composeNoSignature;
 
   // The editor is made once per session: typing re-renders neither it nor its format bar.
   const attachLabel = L.composeAttach;
@@ -221,7 +235,7 @@ export function MailComposeForm({
             {L.composeSignature}
           </span>
           <Select
-            value={draft.signatureId ?? NO_SIGNATURE}
+            value={draftSignatureId ?? NO_SIGNATURE}
             onValueChange={(id) => chooseSignature(id === NO_SIGNATURE ? null : id)}
           >
             <CollectionGhostSelectTrigger

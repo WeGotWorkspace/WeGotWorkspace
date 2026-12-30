@@ -10,7 +10,11 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createMailAppBootstrap } from "@/lib/api/mock/mail-bootstrap";
 import { createMockMailOperations } from "@/lib/api/mock/mail-mock-operations";
 import { MAIL_SEED_NOW } from "@/lib/api/mock/mail-seed";
-import { createMailSignaturesStore, createMemoryMailSignatures } from "@/lib/mail/mail-signatures";
+import {
+  createMailSignaturesStore,
+  createMemoryMailSignatures,
+  type StoredMailSignature,
+} from "@/lib/mail/mail-signatures";
 import type { MailAPIOperations, MailSendInput } from "@/lib/models/mail-types";
 import { loadMailComposeForm } from "@/mail-core/src/mail-compose-form-loader";
 import { MailWorkspace } from "@/mail-core/src/mail-workspace";
@@ -346,5 +350,39 @@ describe("Mail: signatures in compose", () => {
     list = [{ id: "full", name: "Full", text: "Northwind desk", accountIds: ["me"], sortOrder: 0 }];
     await signatures.refresh();
     await waitFor(() => expect(body.textContent).toContain("Northwind desk"));
+  });
+  it("follows a signature from its device id to the server id while a draft is open", async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let rows: StoredMailSignature[] = [];
+    const signatures = createMailSignaturesStore({
+      read: async () => ({ signatures: rows, state: String(rows.length) }),
+      write: async (change) => {
+        await gate;
+        rows = Object.values(change.create).map((fields) => ({ ...fields, id: "srv-1" }));
+        return {
+          created: Object.fromEntries(Object.keys(change.create).map((id) => [id, "srv-1"])),
+          notFound: [],
+          refused: {},
+        };
+      },
+    });
+    await renderMail({ signatures });
+    await waitFor(() => expect(signatures.getSnapshot().loaded).toBe(true));
+    void signatures.save([
+      { id: "device-1", name: "Full", text: "Northwind desk", accountIds: ["me"] },
+    ]);
+    answer("Reply");
+    const dialog = await composer();
+    const body = dialog.getByRole("textbox", { name: "Message" });
+    await waitFor(() => expect(body.textContent).toContain("Northwind desk"));
+    release();
+    await waitFor(() => expect(signatures.getSnapshot().signatures[0]?.id).toBe("srv-1"));
+    await waitFor(() =>
+      expect(dialog.getByRole("combobox", { name: "Signature" }).textContent).toContain("Full"),
+    );
+    fireEvent.keyDown(dialog.getByRole("combobox", { name: "Signature" }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("option", { name: "No signature" }));
+    await waitFor(() => expect(body.textContent).not.toContain("Northwind desk"));
   });
 });
