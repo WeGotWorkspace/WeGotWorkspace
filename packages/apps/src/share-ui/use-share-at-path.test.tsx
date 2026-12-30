@@ -187,20 +187,43 @@ describe("useShareAtPath", () => {
   describe("a refusal", () => {
     const status = (code: number) => Object.assign(new Error(`failed (${code})`), { status: code });
 
-    it("is a 4xx answer; a network error, a timeout, a rate limit and a 5xx are not", () => {
-      expect([400, 403, 404, 410].map((code) => isFinalShareRefusal(status(code)))).toEqual([
-        true,
-        true,
-        true,
-        true,
-      ]);
-      expect([408, 429, 500, 503].map((code) => isFinalShareRefusal(status(code)))).toEqual([
-        false,
-        false,
-        false,
-        false,
-      ]);
+    it("is a 403 or 404; other 4xx, a network error, a timeout, a rate limit and a 5xx are not", () => {
+      expect([403, 404].map((code) => isFinalShareRefusal(status(code)))).toEqual([true, true]);
+      expect(
+        [400, 401, 408, 410, 429, 500, 503].map((code) => isFinalShareRefusal(status(code))),
+      ).toEqual([false, false, false, false, false, false, false]);
       expect(isFinalShareRefusal(new TypeError("Failed to fetch"))).toBe(false);
+    });
+
+    it("keeps the answer shown and retries after a 400 or a 401", async () => {
+      vi.useFakeTimers();
+      try {
+        const getAtPath = vi
+          .fn()
+          .mockResolvedValueOnce(answerFor(true))
+          .mockRejectedValueOnce(status(400))
+          .mockRejectedValueOnce(status(401))
+          .mockResolvedValue(answerFor(true));
+        const operations = { getAtPath } as unknown as DriveShareOperations;
+        const { result } = renderHook(() => useShareAtPath({ path: PATH, operations }));
+        await act(async () => {});
+        await act(async () => {
+          await result.current.refetch();
+        });
+        expect(result.current.refused).toBe(false);
+        expect(result.current.data?.myRights.mayEditContent).toBe(true);
+
+        await act(async () => vi.advanceTimersByTime(1_000));
+        expect(getAtPath).toHaveBeenCalledTimes(3);
+        expect(result.current.refused).toBe(false);
+        expect(result.current.data?.myRights.mayEditContent).toBe(true);
+
+        await act(async () => vi.advanceTimersByTime(2_000));
+        expect(getAtPath).toHaveBeenCalledTimes(4);
+        expect(result.current.refused).toBe(false);
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it("replaces the answer shown, and an older read still in flight cannot bring it back", async () => {

@@ -232,6 +232,7 @@ export const liveTierSpecs = [
   "sheets-offline-open",
   "sheets-print",
   "sheets-range-validation",
+  "sheets-share-revoked",
   "sheets-slow-read-keeps-content",
   "sheets-too-large",
   "sheets-touch",

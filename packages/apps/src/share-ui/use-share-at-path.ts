@@ -29,14 +29,13 @@ export function shareReadRetryMs(failures: number): number {
 }
 
 /**
- * The server's answer, not a failure to reach it: a 4xx other than a timeout or a rate
- * limit. A network error (no status) and a 5xx are worth another try.
+ * The server's answer, not a failure to reach it: 403 or 404. Other 4xx (a 400 from an
+ * unknown JMAP error, a 401 from an expired session), a network error and a 5xx are worth
+ * another try.
  */
 export function isFinalShareRefusal(cause: unknown): boolean {
   const status = (cause as { status?: unknown } | null)?.status;
-  return (
-    typeof status === "number" && status >= 400 && status < 500 && status !== 408 && status !== 429
-  );
+  return status === 403 || status === 404;
 }
 
 /**
