@@ -29,7 +29,7 @@ describe("useDocsTextStats source view", () => {
       ({ viewSource }) => useDocsTextStats(editor, "markdown", false, viewSource),
       { initialProps: { viewSource: true } },
     );
-    expect(result.current.stats.wordCount).toBe(0);
+    expect(result.current.stats.wordCount).toBe(2);
 
     act(() => result.current.countSource("a b c"));
     expect(result.current.stats.wordCount).toBe(3);
@@ -45,5 +45,21 @@ describe("useDocsTextStats source view", () => {
     text = "x";
     rerender({ viewSource: false });
     expect(result.current.stats.wordCount).toBe(1);
+  });
+
+  it("reads a new editor once while source view stays open", () => {
+    text = "one two";
+    const first = fakeEditor();
+    const second = fakeEditor();
+    const { result, rerender } = renderHook(
+      ({ editor }) => useDocsTextStats(editor, "markdown", false, true),
+      { initialProps: { editor: first.editor as Editor | null } },
+    );
+    expect(result.current.stats.wordCount).toBe(2);
+    rerender({ editor: null });
+    expect(result.current.stats.wordCount).toBe(0);
+    text = "a b c";
+    rerender({ editor: second.editor });
+    expect(result.current.stats.wordCount).toBe(3);
   });
 });

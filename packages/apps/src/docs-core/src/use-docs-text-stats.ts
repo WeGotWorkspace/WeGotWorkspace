@@ -41,7 +41,8 @@ function sameOutline(a: readonly DocsOutlineItem[], b: readonly DocsOutlineItem[
  * not rebuild and scan the whole text (#3308 follow-up). `refresh` reads again now.
  * While `viewSource` is open the editor is not read on its own: the source text is what is
  * saved, so the caller counts it with `countSource`, and the editor is read again when it
- * closes. `refresh` always reads the editor, for a document replaced from outside.
+ * closes. `refresh` always reads the editor, for a document replaced from outside, and a newly set
+ * editor is read once even while source view is open.
  */
 export function useDocsTextStats(
   editor: Editor | null,
@@ -76,10 +77,8 @@ export function useDocsTextStats(
     apply(docsSourceParts(editor, format));
   }, [apply, editor, format]);
 
-  const read = useCallback(() => {
-    if (viewSource) return;
-    refresh();
-  }, [refresh, viewSource]);
+  const viewSourceRef = useRef(viewSource);
+  viewSourceRef.current = viewSource;
 
   const countSource = useCallback((text: string) => apply([text]), [apply]);
 
@@ -93,16 +92,22 @@ export function useDocsTextStats(
       if (!transaction.docChanged || timer !== null) return;
       timer = setTimeout(() => {
         timer = null;
-        read();
+        if (!viewSourceRef.current) refresh();
       }, 0);
     };
-    read();
+    // A new editor is read once even with source view open, nothing else counts it then.
+    if (viewSourceRef.current) refresh();
     editor.on("transaction", schedule);
     return () => {
       editor.off("transaction", schedule);
       if (timer !== null) clearTimeout(timer);
     };
-  }, [editor, read]);
+  }, [editor, refresh]);
+
+  // Outside source view, read on a new editor and again when source view closes.
+  useEffect(() => {
+    if (!viewSource) refresh();
+  }, [refresh, viewSource]);
 
   return { stats, refresh, countSource };
 }
