@@ -15,7 +15,14 @@
 // `WGW_VIEW_OPEN_REPORT=<file>` writes the count per route and view to that file.
 import fs from "node:fs";
 import { expect, test, type Browser, type Request } from "./helpers/live-test";
-import { api, openUser, OWNER, passwordFor, sleep } from "./helpers/live-matrix";
+import { openUser, OWNER, passwordFor, sleep } from "./helpers/live-matrix";
+import {
+  adminCreateTeam,
+  adminCreateUser,
+  adminUpdateUser,
+  alreadyThere,
+  ensureAdmin,
+} from "./helpers/admin-jmap";
 
 test.skip(
   process.env.WGW_E2E_PRODUCTION_BUILD !== "1",
@@ -198,18 +205,20 @@ async function countOpen(browser: Browser, view: View): Promise<Read[]> {
 }
 
 async function seed(): Promise<void> {
-  ok(
-    await api(OWNER, "POST", "/admin/users", {
-      username: USER,
-      password: passwordFor(USER),
-      displayName: "View Open",
-      email: `${USER}@example.test`,
-    }),
-    "user",
-  );
   for (const team of TEAMS) {
-    ok(await api(OWNER, "POST", "/admin/groups", { slug: team, displayName: team }), team);
-    ok(await api(OWNER, "PUT", `/admin/groups/${team}/members/${USER}`), `${team} member`);
+    ensureAdmin(await adminCreateTeam(OWNER, team, team), team, { allowExisting: true });
+  }
+  const created = await adminCreateUser(OWNER, {
+    username: USER,
+    password: passwordFor(USER),
+    displayName: "View Open",
+    email: `${USER}@example.test`,
+    teams: TEAMS,
+  });
+  if (alreadyThere(created)) {
+    ensureAdmin(await adminUpdateUser(OWNER, USER, { teams: TEAMS }), "user teams");
+  } else {
+    ensureAdmin(created, "user");
   }
   // A document, a spreadsheet and a plain file for the Docs, Sheets and Drive lists.
   await putFile(
@@ -231,11 +240,4 @@ async function putFile(path: string, body: string, type: string): Promise<void> 
     body,
   });
   if (!res.ok) throw new Error(`seed ${path}: ${res.status} ${await res.text()}`);
-}
-
-function ok(res: { status: number; json: unknown }, what: string): void {
-  if ([200, 201, 204].includes(res.status)) return;
-  const error = JSON.stringify(res.json ?? "");
-  if ([400, 409, 422].includes(res.status) && /already|exists|taken/i.test(error)) return;
-  throw new Error(`${what}: ${res.status} ${error}`);
 }
