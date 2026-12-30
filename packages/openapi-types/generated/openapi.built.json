@@ -70,11 +70,6 @@
                     "refreshExpiresIn": {
                         "type": "integer"
                     },
-                    "refresh_expires_in": {
-                        "type": "integer",
-                        "deprecated": true,
-                        "description": "Old name, kept one release (#3139); use `refreshExpiresIn`."
-                    },
                     "role": {
                         "type": "string",
                         "enum": [
@@ -280,42 +275,17 @@
                     "sqlitePath": {
                         "type": "string"
                     },
-                    "sqlite_path": {
-                        "type": "string",
-                        "deprecated": true,
-                        "description": "Old name, kept one release (#3139); use `sqlitePath`."
-                    },
                     "mysqlHost": {
                         "type": "string"
-                    },
-                    "mysql_host": {
-                        "type": "string",
-                        "deprecated": true,
-                        "description": "Old name, kept one release (#3139); use `mysqlHost`."
                     },
                     "mysqlPort": {
                         "type": "integer"
                     },
-                    "mysql_port": {
-                        "type": "integer",
-                        "deprecated": true,
-                        "description": "Old name, kept one release (#3139); use `mysqlPort`."
-                    },
                     "mysqlDb": {
                         "type": "string"
                     },
-                    "mysql_db": {
-                        "type": "string",
-                        "deprecated": true,
-                        "description": "Old name, kept one release (#3139); use `mysqlDb`."
-                    },
                     "mysqlUser": {
                         "type": "string"
-                    },
-                    "mysql_user": {
-                        "type": "string",
-                        "deprecated": true,
-                        "description": "Old name, kept one release (#3139); use `mysqlUser`."
                     }
                 }
             },
@@ -337,11 +307,6 @@
                     },
                     "insideWebRoot": {
                         "type": "boolean"
-                    },
-                    "inside_web_root": {
-                        "type": "boolean",
-                        "deprecated": true,
-                        "description": "Old name, kept one release (#3139); use `insideWebRoot`."
                     }
                 },
                 "required": [
@@ -365,11 +330,6 @@
                     "dbDriver": {
                         "$ref": "#/components/schemas/InstallerDbDriver"
                     },
-                    "db_driver": {
-                        "$ref": "#/components/schemas/InstallerDbDriver",
-                        "deprecated": true,
-                        "description": "Old name, kept one release (#3139); use `dbDriver`."
-                    },
                     "db": {
                         "$ref": "#/components/schemas/InstallerDbState"
                     },
@@ -379,42 +339,17 @@
                     "baseUri": {
                         "type": "string"
                     },
-                    "base_uri": {
-                        "type": "string",
-                        "deprecated": true,
-                        "description": "Old name, kept one release (#3139); use `baseUri`."
-                    },
                     "enableFiles": {
                         "type": "boolean"
-                    },
-                    "enable_files": {
-                        "type": "boolean",
-                        "deprecated": true,
-                        "description": "Old name, kept one release (#3139); use `enableFiles`."
                     },
                     "enableCalendars": {
                         "type": "boolean"
                     },
-                    "enable_calendars": {
-                        "type": "boolean",
-                        "deprecated": true,
-                        "description": "Old name, kept one release (#3139); use `enableCalendars`."
-                    },
                     "enableContacts": {
                         "type": "boolean"
                     },
-                    "enable_contacts": {
-                        "type": "boolean",
-                        "deprecated": true,
-                        "description": "Old name, kept one release (#3139); use `enableContacts`."
-                    },
                     "showBrowserUi": {
                         "type": "boolean"
-                    },
-                    "show_browser_ui": {
-                        "type": "boolean",
-                        "deprecated": true,
-                        "description": "Old name, kept one release (#3139); use `showBrowserUi`."
                     },
                     "checks": {
                         "$ref": "#/components/schemas/InstallerChecks"
@@ -422,59 +357,24 @@
                     "alreadyInstalled": {
                         "type": "boolean"
                     },
-                    "already_installed": {
-                        "type": "boolean",
-                        "deprecated": true,
-                        "description": "Old name, kept one release (#3139); use `alreadyInstalled`."
-                    },
                     "adminUpdatesUrl": {
                         "type": "string"
-                    },
-                    "admin_updates_url": {
-                        "type": "string",
-                        "deprecated": true,
-                        "description": "Old name, kept one release (#3139); use `adminUpdatesUrl`."
                     },
                     "adminUsername": {
                         "type": "string"
                     },
-                    "admin_username": {
-                        "type": "string",
-                        "deprecated": true,
-                        "description": "Old name, kept one release (#3139); use `adminUsername`."
-                    },
                     "adminEmail": {
                         "type": "string"
-                    },
-                    "admin_email": {
-                        "type": "string",
-                        "deprecated": true,
-                        "description": "Old name, kept one release (#3139); use `adminEmail`."
                     },
                     "adminDisplayName": {
                         "type": "string"
                     },
-                    "admin_display_name": {
-                        "type": "string",
-                        "deprecated": true,
-                        "description": "Old name, kept one release (#3139); use `adminDisplayName`."
-                    },
                     "dataDir": {
                         "$ref": "#/components/schemas/InstallerDataDir"
-                    },
-                    "data_dir": {
-                        "$ref": "#/components/schemas/InstallerDataDir",
-                        "deprecated": true,
-                        "description": "Old name, kept one release (#3139); use `dataDir`."
                     },
                     "dbFromEnv": {
                         "type": "boolean",
                         "description": "Whether the database settings come from the environment, so the database step is skipped."
-                    },
-                    "db_from_env": {
-                        "type": "boolean",
-                        "description": "Old name, kept one release (#3139); use `dbFromEnv`. Whether the database settings come from the environment, so the database step is skipped.",
-                        "deprecated": true
                     }
                 },
                 "required": [
@@ -514,11 +414,6 @@
                     },
                     "errorCode": {
                         "$ref": "#/components/schemas/InstallerErrorCode"
-                    },
-                    "error_code": {
-                        "$ref": "#/components/schemas/InstallerErrorCode",
-                        "deprecated": true,
-                        "description": "Old name, kept one release (#3139); use `errorCode`."
                     },
                     "redirect": {
                         "type": "string"
@@ -1095,26 +990,11 @@
                     "packageUrl": {
                         "type": "string"
                     },
-                    "package_url": {
-                        "type": "string",
-                        "deprecated": true,
-                        "description": "Old name, kept one release (#3139); use `packageUrl`."
-                    },
                     "checksumSha256": {
                         "type": "string"
                     },
-                    "checksum_sha256": {
-                        "type": "string",
-                        "deprecated": true,
-                        "description": "Old name, kept one release (#3139); use `checksumSha256`."
-                    },
                     "checksumSignature": {
                         "type": "string"
-                    },
-                    "checksum_signature": {
-                        "type": "string",
-                        "deprecated": true,
-                        "description": "Old name, kept one release (#3139); use `checksumSignature`."
                     }
                 },
                 "required": [
@@ -11465,14 +11345,6 @@
                         "items": {
                             "$ref": "#/components/schemas/SettingsMcpGrant"
                         }
-                    },
-                    "grants": {
-                        "type": "array",
-                        "items": {
-                            "$ref": "#/components/schemas/SettingsMcpGrant"
-                        },
-                        "deprecated": true,
-                        "description": "Deprecated: the same items as list, sent for one release so a cached older app keeps working (#3120). Read list."
                     }
                 }
             },
@@ -13272,14 +13144,6 @@
                         "items": {
                             "$ref": "#/components/schemas/SettingsAppPassword"
                         }
-                    },
-                    "appPasswords": {
-                        "type": "array",
-                        "description": "Deprecated: the same items as list, sent for one release so a cached older app keeps working (#3120). Read list.",
-                        "items": {
-                            "$ref": "#/components/schemas/SettingsAppPassword"
-                        },
-                        "deprecated": true
                     }
                 }
             },
@@ -13669,11 +13533,6 @@
                     "otpauthUri": {
                         "type": "string",
                         "description": "`otpauth://totp/…` URI; the client draws the QR code from it."
-                    },
-                    "otpauth_uri": {
-                        "type": "string",
-                        "description": "Old name, kept one release (#3139); use `otpauthUri`. `otpauth://totp/…` URI; the client draws the QR code from it.",
-                        "deprecated": true
                     }
                 }
             },
@@ -13688,12 +13547,6 @@
                     "recoveryCode": {
                         "type": "string",
                         "maxLength": 64
-                    },
-                    "recovery_code": {
-                        "type": "string",
-                        "maxLength": 64,
-                        "deprecated": true,
-                        "description": "Old name, kept one release (#3139); use `recoveryCode`."
                     }
                 },
                 "example": {
@@ -13758,17 +13611,6 @@
                             "type": "string",
                             "pattern": "^[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}$"
                         }
-                    },
-                    "recovery_codes": {
-                        "type": "array",
-                        "minItems": 10,
-                        "maxItems": 10,
-                        "description": "Old name, kept one release (#3139); use `recoveryCodes`. Ten new recovery codes, 16 lowercase hex characters in groups of four. Shown once; the previous set no longer works.",
-                        "items": {
-                            "type": "string",
-                            "pattern": "^[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}$"
-                        },
-                        "deprecated": true
                     }
                 }
             },
@@ -13815,11 +13657,6 @@
                     },
                     "otpauthUri": {
                         "type": "string"
-                    },
-                    "otpauth_uri": {
-                        "type": "string",
-                        "deprecated": true,
-                        "description": "Old name, kept one release (#3139); use `otpauthUri`."
                     },
                     "davPasswordUsedAt": {
                         "type": [
@@ -15032,14 +14869,6 @@
                             "type": "string"
                         }
                     },
-                    "allowed_origins": {
-                        "type": "array",
-                        "items": {
-                            "type": "string"
-                        },
-                        "deprecated": true,
-                        "description": "Old name, kept one release (#3139); use `allowedOrigins`."
-                    },
                     "issuer": {
                         "type": "string",
                         "description": "The workspace origin: `iss` of every id-token."
@@ -15059,16 +14888,6 @@
                             "type": "string",
                             "description": "An https origin like https://work.example, no path."
                         }
-                    },
-                    "allowed_origins": {
-                        "type": "array",
-                        "maxItems": 100,
-                        "items": {
-                            "type": "string",
-                            "description": "An https origin like https://work.example, no path."
-                        },
-                        "deprecated": true,
-                        "description": "Old name, kept one release (#3139); use `allowedOrigins`."
                     }
                 }
             },
@@ -15157,11 +14976,6 @@
                     "createdAt": {
                         "type": "string",
                         "format": "date-time"
-                    },
-                    "created_at": {
-                        "type": "string",
-                        "deprecated": true,
-                        "description": "Old name, kept one release (#3139); use `createdAt`."
                     }
                 }
             },
@@ -16215,11 +16029,6 @@
                     "refreshExpiresIn": {
                         "type": "integer"
                     },
-                    "refresh_expires_in": {
-                        "type": "integer",
-                        "deprecated": true,
-                        "description": "Old name, kept one release (#3139); use `refreshExpiresIn`."
-                    },
                     "username": {
                         "type": "string"
                     },
@@ -16251,14 +16060,6 @@
                         "items": {
                             "$ref": "#/components/schemas/SettingsDevice"
                         }
-                    },
-                    "devices": {
-                        "type": "array",
-                        "items": {
-                            "$ref": "#/components/schemas/SettingsDevice"
-                        },
-                        "deprecated": true,
-                        "description": "Deprecated: the same items as list, sent for one release so a cached older app keeps working (#3120). Read list."
                     }
                 }
             },
@@ -16485,11 +16286,6 @@
                     "otpauthUri": {
                         "type": "string",
                         "description": "`otpauth://totp/…` URI; the client draws the QR code from it."
-                    },
-                    "otpauth_uri": {
-                        "type": "string",
-                        "description": "Old name, kept one release (#3139); use `otpauthUri`. `otpauth://totp/…` URI; the client draws the QR code from it.",
-                        "deprecated": true
                     },
                     "skippable": {
                         "type": "boolean",
@@ -29340,14 +29136,6 @@
                                             "items": {
                                                 "$ref": "#/components/schemas/FederationClient"
                                             }
-                                        },
-                                        "clients": {
-                                            "type": "array",
-                                            "items": {
-                                                "$ref": "#/components/schemas/FederationClient"
-                                            },
-                                            "deprecated": true,
-                                            "description": "Deprecated: the same items as list, sent for one release so a cached older app keeps working (#3120). Read list."
                                         }
                                     }
                                 }
@@ -29575,14 +29363,6 @@
                                             "items": {
                                                 "$ref": "#/components/schemas/FederationPartner"
                                             }
-                                        },
-                                        "partners": {
-                                            "type": "array",
-                                            "items": {
-                                                "$ref": "#/components/schemas/FederationPartner"
-                                            },
-                                            "deprecated": true,
-                                            "description": "Deprecated: the same items as list, sent for one release so a cached older app keeps working (#3120). Read list."
                                         }
                                     }
                                 }
@@ -31131,14 +30911,6 @@
                                             "items": {
                                                 "$ref": "#/components/schemas/FederationPerson"
                                             }
-                                        },
-                                        "people": {
-                                            "type": "array",
-                                            "items": {
-                                                "$ref": "#/components/schemas/FederationPerson"
-                                            },
-                                            "deprecated": true,
-                                            "description": "Deprecated: the same items as list, sent for one release so a cached older app keeps working (#3120). Read list."
                                         }
                                     }
                                 }
@@ -31809,7 +31581,7 @@
                         }
                     },
                     "400": {
-                        "description": "Neither or both of `code` and `recovery_code` (`bad_request`)",
+                        "description": "Neither or both of `code` and `recoveryCode` (`bad_request`)",
                         "content": {
                             "application/problem+json": {
                                 "schema": {

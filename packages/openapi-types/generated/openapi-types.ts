@@ -3889,11 +3889,6 @@ export interface components {
             token_type: string;
             expires_in: number;
             refreshExpiresIn: number;
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `refreshExpiresIn`.
-             */
-            refresh_expires_in?: number;
             /** @enum {string} */
             role: "guest" | "user" | "admin";
             username: string;
@@ -3951,35 +3946,10 @@ export interface components {
         InstallerChecks: components["schemas"]["InstallerCheck"][];
         InstallerDbState: {
             sqlitePath?: string;
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `sqlitePath`.
-             */
-            sqlite_path?: string;
             mysqlHost?: string;
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `mysqlHost`.
-             */
-            mysql_host?: string;
             mysqlPort?: number;
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `mysqlPort`.
-             */
-            mysql_port?: number;
             mysqlDb?: string;
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `mysqlDb`.
-             */
-            mysql_db?: string;
             mysqlUser?: string;
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `mysqlUser`.
-             */
-            mysql_user?: string;
         };
         /** @description Where a fresh install will store the database, keys, and backups. */
         InstallerDataDir: {
@@ -3987,97 +3957,27 @@ export interface components {
             /** @enum {string} */
             reason: "environment" | "outside" | "fallback_owned" | "fallback_unavailable";
             insideWebRoot: boolean;
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `insideWebRoot`.
-             */
-            inside_web_root?: boolean;
         };
         InstallerRuntimeState: {
             step: components["schemas"]["InstallerStep"];
             flash: string | null;
             dbDriver: components["schemas"]["InstallerDbDriver"];
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `dbDriver`.
-             */
-            db_driver?: components["schemas"]["InstallerDbDriver"];
             db: components["schemas"]["InstallerDbState"];
             timezone: string;
             baseUri: string;
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `baseUri`.
-             */
-            base_uri?: string;
             enableFiles: boolean;
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `enableFiles`.
-             */
-            enable_files?: boolean;
             enableCalendars: boolean;
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `enableCalendars`.
-             */
-            enable_calendars?: boolean;
             enableContacts: boolean;
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `enableContacts`.
-             */
-            enable_contacts?: boolean;
             showBrowserUi: boolean;
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `showBrowserUi`.
-             */
-            show_browser_ui?: boolean;
             checks: components["schemas"]["InstallerChecks"];
             alreadyInstalled?: boolean;
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `alreadyInstalled`.
-             */
-            already_installed?: boolean;
             adminUpdatesUrl?: string;
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `adminUpdatesUrl`.
-             */
-            admin_updates_url?: string;
             adminUsername?: string;
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `adminUsername`.
-             */
-            admin_username?: string;
             adminEmail?: string;
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `adminEmail`.
-             */
-            admin_email?: string;
             adminDisplayName?: string;
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `adminDisplayName`.
-             */
-            admin_display_name?: string;
             dataDir?: components["schemas"]["InstallerDataDir"];
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `dataDir`.
-             */
-            data_dir?: components["schemas"]["InstallerDataDir"];
             /** @description Whether the database settings come from the environment, so the database step is skipped. */
             dbFromEnv?: boolean;
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `dbFromEnv`. Whether the database settings come from the environment, so the database step is skipped.
-             */
-            db_from_env?: boolean;
         };
         InstallerBootstrapResponse: {
             state: components["schemas"]["InstallerRuntimeState"];
@@ -4087,11 +3987,6 @@ export interface components {
             /** @description English text for display. */
             error?: string;
             errorCode?: components["schemas"]["InstallerErrorCode"];
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `errorCode`.
-             */
-            error_code?: components["schemas"]["InstallerErrorCode"];
             redirect?: string;
             state?: components["schemas"]["InstallerRuntimeState"];
         };
@@ -4325,23 +4220,8 @@ export interface components {
         UpdateReleaseMetadata: {
             version: string;
             packageUrl: string;
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `packageUrl`.
-             */
-            package_url?: string;
             checksumSha256: string;
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `checksumSha256`.
-             */
-            checksum_sha256?: string;
             checksumSignature: string;
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `checksumSignature`.
-             */
-            checksum_signature?: string;
         };
         UpdateBackupItem: {
             name: string;
@@ -7869,11 +7749,6 @@ export interface components {
         };
         SettingsMcpGrantList: {
             list: components["schemas"]["SettingsMcpGrant"][];
-            /**
-             * @deprecated
-             * @description Deprecated: the same items as list, sent for one release so a cached older app keeps working (#3120). Read list.
-             */
-            grants?: components["schemas"]["SettingsMcpGrant"][];
         };
         Notification: {
             id: string;
@@ -8403,11 +8278,6 @@ export interface components {
         SettingsAppPasswordList: {
             /** @description Active app passwords of the caller, newest first. Revoked ones are not listed. */
             list: components["schemas"]["SettingsAppPassword"][];
-            /**
-             * @deprecated
-             * @description Deprecated: the same items as list, sent for one release so a cached older app keeps working (#3120). Read list.
-             */
-            appPasswords?: components["schemas"]["SettingsAppPassword"][];
         };
         /**
          * @description Send `code` when the caller has two-factor on (the account password is not accepted then), otherwise `currentPassword`. `UserSettings/get` → `mfa.enabled` says which.
@@ -8531,11 +8401,6 @@ export interface components {
             secret: string;
             /** @description `otpauth://totp/…` URI; the client draws the QR code from it. */
             otpauthUri: string;
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `otpauthUri`. `otpauth://totp/…` URI; the client draws the QR code from it.
-             */
-            otpauth_uri?: string;
         };
         /**
          * @description Exactly one of `code` (6 digits; spaces ignored) or `recoveryCode` (16 hex characters; spaces and dashes ignored).
@@ -8546,11 +8411,6 @@ export interface components {
         MfaChallengeVerifyRequest: {
             code?: string;
             recoveryCode?: string;
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `recoveryCode`.
-             */
-            recovery_code?: string;
         };
         MfaVerificationResponse: components["schemas"]["AuthTokenResponse"] | components["schemas"]["MfaReplaceRequiredResponse"];
         /**
@@ -8566,11 +8426,6 @@ export interface components {
         MfaRecoveryCodesResponse: {
             /** @description Ten new recovery codes, 16 lowercase hex characters in groups of four. Shown once; the previous set no longer works. */
             recoveryCodes: string[];
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `recoveryCodes`. Ten new recovery codes, 16 lowercase hex characters in groups of four. Shown once; the previous set no longer works.
-             */
-            recovery_codes?: string[];
         };
         MfaStatus: {
             /** @description Whether a code is asked at sign-in. A setup that was started but not confirmed is not on. */
@@ -8584,11 +8439,6 @@ export interface components {
             /** @description New base32 secret for this setup. A new start replaces an unconfirmed one. */
             secret: string;
             otpauthUri: string;
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `otpauthUri`.
-             */
-            otpauth_uri?: string;
             /**
              * Format: date-time
              * @description Last time a calendar, contacts, files or meeting app signed in with the account password. Those apps stop working once two-factor is on; create app passwords for them first.
@@ -8959,22 +8809,12 @@ export interface components {
         FederationProviderSettings: {
             enabled: boolean;
             allowedOrigins: string[];
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `allowedOrigins`.
-             */
-            allowed_origins?: string[];
             /** @description The workspace origin: `iss` of every id-token. */
             issuer: string;
         };
         FederationProviderUpdate: {
             enabled?: boolean;
             allowedOrigins?: string[];
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `allowedOrigins`.
-             */
-            allowed_origins?: string[];
         };
         FederationClientCreate: {
             name: string;
@@ -8996,11 +8836,6 @@ export interface components {
             origin: string;
             /** Format: date-time */
             createdAt?: string;
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `createdAt`.
-             */
-            created_at?: string;
         };
         FederationPartner: {
             id: number;
@@ -9313,11 +9148,6 @@ export interface components {
             expires_in: number;
             refresh_token: string;
             refreshExpiresIn: number;
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `refreshExpiresIn`.
-             */
-            refresh_expires_in?: number;
             username: string;
             device: {
                 id: string;
@@ -9326,11 +9156,6 @@ export interface components {
         };
         SettingsDeviceList: {
             list: components["schemas"]["SettingsDevice"][];
-            /**
-             * @deprecated
-             * @description Deprecated: the same items as list, sent for one release so a cached older app keeps working (#3120). Read list.
-             */
-            devices?: components["schemas"]["SettingsDevice"][];
         };
         AdminSecurityPolicyPerson: {
             username: string;
@@ -9400,11 +9225,6 @@ export interface components {
             secret: string;
             /** @description `otpauth://totp/…` URI; the client draws the QR code from it. */
             otpauthUri: string;
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `otpauthUri`. `otpauth://totp/…` URI; the client draws the QR code from it.
-             */
-            otpauth_uri?: string;
             /** @description Whether the step can still be skipped: true until the policy's deadline. */
             skippable: boolean;
             /**
@@ -16780,11 +16600,6 @@ export interface operations {
                 content: {
                     "application/json": {
                         list: components["schemas"]["FederationClient"][];
-                        /**
-                         * @deprecated
-                         * @description Deprecated: the same items as list, sent for one release so a cached older app keeps working (#3120). Read list.
-                         */
-                        clients?: components["schemas"]["FederationClient"][];
                     };
                 };
             };
@@ -16918,11 +16733,6 @@ export interface operations {
                 content: {
                     "application/json": {
                         list: components["schemas"]["FederationPartner"][];
-                        /**
-                         * @deprecated
-                         * @description Deprecated: the same items as list, sent for one release so a cached older app keeps working (#3120). Read list.
-                         */
-                        partners?: components["schemas"]["FederationPartner"][];
                     };
                 };
             };
@@ -17974,11 +17784,6 @@ export interface operations {
                 content: {
                     "application/json": {
                         list: components["schemas"]["FederationPerson"][];
-                        /**
-                         * @deprecated
-                         * @description Deprecated: the same items as list, sent for one release so a cached older app keeps working (#3120). Read list.
-                         */
-                        people?: components["schemas"]["FederationPerson"][];
                     };
                 };
             };
@@ -18440,7 +18245,7 @@ export interface operations {
                     "application/json": components["schemas"]["MfaVerificationResponse"];
                 };
             };
-            /** @description Neither or both of `code` and `recovery_code` (`bad_request`) */
+            /** @description Neither or both of `code` and `recoveryCode` (`bad_request`) */
             400: {
                 headers: {
                     [name: string]: unknown;
