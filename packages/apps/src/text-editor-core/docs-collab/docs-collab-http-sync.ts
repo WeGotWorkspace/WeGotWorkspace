@@ -6,12 +6,12 @@ import {
   relayDuePeers,
   type HttpFallbackPeer,
 } from "./docs-collab-http-fallback";
+import { httpFallbackPollStep } from "./docs-collab-http-poll-cadence";
 import {
   decodeYjsHttpPayload,
   diffForStateVector,
   encodeYjsHttpPayload,
   splitYjsUpdate,
-  YJS_HTTP_ACTIVE_WINDOW_MS,
   YJS_HTTP_BATCH_MS,
   YJS_HTTP_FALLBACK_AFTER_MS,
   YJS_HTTP_RELAY_AFTER_MS,
@@ -46,7 +46,10 @@ export type DocsCollabHttpSyncPorts = {
   sendStateVectorOnChannel: (peerId: string) => void;
   requestRelay: (peerId: string, reason: "timeout" | "refresh") => Promise<RelayRequestOutcome>;
   onRelay: (peerId: string, name: string, outcome: RelayRequestOutcome) => void;
-  /** Fast while edits flow to or from a peer on the HTTP path, idle while it is quiet. */
+  /**
+   * Fast while edits flow to or from a peer on the HTTP path, idle while it is
+   * quiet, slow once it stays quiet and the peers there are not going to link.
+   */
   setPollMode: (mode: YjsHttpPollMode) => void;
   getYDoc: () => Y.Doc | null;
   trust: (peerId: string) => { access: DocsCollabAccess; user: string };
@@ -78,7 +81,8 @@ export class DocsCollabHttpSync {
 
   private readonly lastResync = new Map<string, number>();
 
-  private readonly httpSince = new Set<string>();
+  /** Peers on the HTTP path at the last `evaluate`, and since when. */
+  private readonly httpSince = new Map<string, number>();
 
   private pending: Uint8Array[] = [];
 
@@ -91,9 +95,6 @@ export class DocsCollabHttpSync {
   private seq = 0;
 
   private pollMode: YjsHttpPollMode = "off";
-
-  /** Peers on the HTTP path at the last `evaluate`. */
-  private httpPeerCount = 0;
 
   /** Last local or remote edit, or a peer joining the HTTP path. */
   private activeAt = Number.NEGATIVE_INFINITY;
@@ -118,8 +119,11 @@ export class DocsCollabHttpSync {
     this.resyncTimer = null;
     this.pollModeTimer = null;
     this.pending = [];
-    this.httpPeerCount = 0;
-    this.updatePollMode();
+    // A later start counts the peers' time on the HTTP path afresh (#3259).
+    this.httpSince.clear();
+    if (this.pollMode === "off") return;
+    this.pollMode = "off";
+    this.ports.setPollMode("off");
   }
 
   evaluate(): void {
@@ -130,15 +134,14 @@ export class DocsCollabHttpSync {
     const httpIds = new Set(httpPeers.map((peer) => peer.id));
     for (const peer of httpPeers) {
       if (this.httpSince.has(peer.id)) continue;
-      this.httpSince.add(peer.id);
+      this.httpSince.set(peer.id, now);
       this.activeAt = now;
       this.sendStateVector(peer.id);
       this.lastResync.set(peer.id, now);
     }
-    for (const id of [...this.httpSince]) {
+    for (const id of [...this.httpSince.keys()]) {
       if (!httpIds.has(id)) this.httpSince.delete(id);
     }
-    this.httpPeerCount = httpPeers.length;
     this.updatePollMode();
     this.expireClosedRelayMarks(peers, now);
     for (const peer of relayDuePeers(peers, now, immediate, this.relayRequested)) {
@@ -162,29 +165,29 @@ export class DocsCollabHttpSync {
 
   /**
    * Fast poll only while edits flow. Two idle editors on the HTTP path, or a
-   * peer that left without a leave, poll at the idle cadence (#2156).
+   * peer that left without a leave, poll at the idle cadence (#2156), and at the
+   * slow one when the pair stays unlinked and quiet (#3259). The cadence itself
+   * is `httpFallbackPollStep`.
    */
   private updatePollMode(): void {
     const now = this.ports.now();
-    const quietAt = this.activeAt + YJS_HTTP_ACTIVE_WINDOW_MS;
-    let mode: YjsHttpPollMode = "off";
-    if (this.httpPeerCount > 0) mode = now < quietAt ? "fast" : "idle";
+    const step = httpFallbackPollStep(now, this.activeAt, [...this.httpSince.values()]);
     if (this.pollModeTimer) clearTimeout(this.pollModeTimer);
     this.pollModeTimer = null;
-    if (mode === "fast") {
+    if (step.changesAt !== null) {
       this.pollModeTimer = setTimeout(() => {
         this.pollModeTimer = null;
         this.updatePollMode();
-      }, quietAt - now);
+      }, step.changesAt - now);
     }
-    if (mode === this.pollMode) return;
-    this.pollMode = mode;
-    this.ports.setPollMode(mode);
+    if (step.mode === this.pollMode) return;
+    this.pollMode = step.mode;
+    this.ports.setPollMode(step.mode);
   }
 
   private noteActivity(): void {
     this.activeAt = this.ports.now();
-    if (this.pollMode === "idle") this.updatePollMode();
+    if (this.pollMode !== "fast") this.updatePollMode();
   }
 
   /** Re-run `evaluate` when the next peer becomes due for the mailbox or a relay. */

@@ -14,7 +14,7 @@ The push stream itself reconnects every 3 s while someone works, every 6 s while
 
 In Docs and Presence a peer counts as connecting for 20 s after it appears on the roster or its link drops (`UNLINKED_PEER_FAST_WINDOW_MS`). After that it no longer holds the room at 1.2 s: a page that closed without its leave beacon, or a browser whose WebRTC never opens, used to keep every room it shared at the connecting cadence (#2156). A Docs peer linked through the presence mesh (collab reuse) counts as linked. With push down, the 2 s for an empty Docs room is also how long a newcomer who is not linked yet waits to be found.
 
-Docs over the HTTP fallback (no data channel) polls 1 s while edits flow and for 30 s after the last one, then 2 s.
+Docs over the HTTP fallback (no data channel) polls 1 s while edits flow and for 30 s after the last one, then 2 s. A pair that cannot link stays on the fallback for the whole session, so after 2 minutes without an edit, and once every peer on the fallback has failed 3 dials (the first after 5 s without a link, one more per 10 s), the poll backs off to 10 s: 6 polls a minute instead of 30 (#3259). An edit that arrives then takes at most 10 s plus one poll round trip; that edit, or a local one, puts the poll back on 1 s at once. Local edits are sent as before, 300 ms after typing (`docs-collab-http-poll-cadence.ts`).
 
 Clients do not post session samples. The budget below is signaling polls only.
 
