@@ -173,6 +173,14 @@ final class JmapCapabilities
     public const ACCOUNT_SECURITY = 'urn:wgw:jmap:account-security';
 
     /**
+     * Vendor Drive sharing (#3223): FileShare (the caller's own shares and the
+     * shares granted to them), FileShareInvite (email invitations) and
+     * FileSharePath (the share dialog of one path). No IETF datatype covers
+     * Drive shares; JMAP Sharing (RFC 9670) shares collections, not paths.
+     */
+    public const FILESHARE = 'urn:wgw:jmap:fileshare';
+
+    /**
      * Vendor suite-wide notification inbox (the bell): Notification/get,
      * changes, query, queryChanges and set (read, unread, dismiss), plus
      * Notification/localAck, which tells the push sweep a visible window

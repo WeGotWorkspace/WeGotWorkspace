@@ -41,7 +41,7 @@ final class DriveShareDeletedPrincipalTest extends WgwDatabaseTestCase
         $groupPath = $this->seedGroupFile('box/doc.md', 'team body');
         $ownShareId = $this->memberShare($bob, $ownPath, ['carol' => ['access' => 'view']]);
         $groupShareId = $this->memberShare($bob, '/groups/team/box', ['carol' => ['access' => 'view']]);
-        $publicToken = (string) $this->withBearer($bob)->postJson('/api/v1/files/shares', [
+        $publicToken = (string) $this->withBearer($bob)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => $ownPath,
             'kind' => 'public',
             'defaultAccess' => 'view',
@@ -64,9 +64,9 @@ final class DriveShareDeletedPrincipalTest extends WgwDatabaseTestCase
         $this->seedPrivateFile('bob', 'own.md', 'new own body');
         $carol = $this->carolBearerToken();
 
-        $this->withBearer($this->issueBearerTokenFor('bob', 'secret-for-new-bob'))->getJson('/api/v1/files/shares/'.$ownShareId)
+        $this->withBearer($this->issueBearerTokenFor('bob', 'secret-for-new-bob'))->shareJmap('GET', '/api/v1/files/shares/'.$ownShareId)
             ->assertNotFound();
-        $this->withBearer($this->issueBearerTokenFor('bob', 'secret-for-new-bob'))->getJson('/api/v1/files/shares/'.$groupShareId)
+        $this->withBearer($this->issueBearerTokenFor('bob', 'secret-for-new-bob'))->shareJmap('GET', '/api/v1/files/shares/'.$groupShareId)
             ->assertNotFound();
         $this->assertAccessDenied($this->withBearer($carol)->get('/api/v1/files/content?path='.urlencode($ownPath)));
         $this->assertAccessDenied($this->withBearer($carol)->get('/api/v1/files/content?path='.urlencode($groupPath)));
@@ -135,7 +135,7 @@ final class DriveShareDeletedPrincipalTest extends WgwDatabaseTestCase
      */
     private function memberShare(string $token, string $path, array $shareWith): string
     {
-        return (string) $this->withBearer($token)->postJson('/api/v1/files/shares', [
+        return (string) $this->withBearer($token)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => $path,
             'kind' => 'member',
             'defaultAccess' => 'view',
@@ -166,7 +166,7 @@ final class DriveShareDeletedPrincipalTest extends WgwDatabaseTestCase
      */
     private function sharedWithShareIds(string $token): array
     {
-        $rows = (array) $this->withBearer($token)->getJson('/api/v1/files/shared-with-me')
+        $rows = (array) $this->withBearer($token)->shareJmap('GET', '/api/v1/files/shared-with-me')
             ->assertOk()
             ->json('data');
 

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { DriveShareAtPath } from "@wgw/openapi-types/drive-types";
 import type { DriveShareOperations } from "@/lib/files/drive-types";
+import { useLivePull } from "@/lib/live/use-live-pull";
 
 type UseShareAtPathArgs = {
   path: string;
@@ -44,6 +45,15 @@ export function useShareAtPath({ path, operations, enabled = true }: UseShareAtP
     }
     void refetch();
   }, [enabled, path, refetch]);
+
+  // A share changed in another tab or by someone else: read the dialog again (#3223).
+  useLivePull(
+    "FileShares",
+    async () => {
+      await refetch();
+    },
+    { enabled: enabled && path.trim() !== "", scope: path },
+  );
 
   return {
     data,

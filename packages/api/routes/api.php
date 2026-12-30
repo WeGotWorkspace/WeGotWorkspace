@@ -37,7 +37,6 @@ use App\Http\Controllers\Api\V1\Contacts\ContactCardImportController;
 use App\Http\Controllers\Api\V1\Dav\CapabilitiesController as DavCapabilitiesController;
 use App\Http\Controllers\Api\V1\Files\DocsThreadsController;
 use App\Http\Controllers\Api\V1\Files\DriveDownloadTicketController;
-use App\Http\Controllers\Api\V1\Files\DriveSharesController;
 use App\Http\Controllers\Api\V1\Files\DriveShareSessionsController;
 use App\Http\Controllers\Api\V1\Files\FileNodeLocateController;
 use App\Http\Controllers\Api\V1\Files\FilesCollabLogController;
@@ -207,31 +206,7 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:user'])->group(func
     Route::post('notifications/push/subscriptions', [PushSubscriptionsController::class, 'store']);
     Route::delete('notifications/push/subscriptions', [PushSubscriptionsController::class, 'destroy']);
 
-    // Drive cwd uses Laravel session (DriveSessionStore). Share CRUD does not — keep it
-    // off StartSession so SESSION_DRIVER=database without a sessions table cannot 500 the dialog.
-    Route::get('files/shares', [DriveSharesController::class, 'index']);
-    Route::post('files/shares', [DriveSharesController::class, 'store']);
-    Route::get('files/shares/at-path', [DriveSharesController::class, 'atPath']);
-    Route::get('files/shares/principals', [DriveSharesController::class, 'principals'])->middleware('wgw.not-external');
-    Route::post('files/shares/public/revoke-all', [DriveSharesController::class, 'revokeAllPublic']);
-    Route::get('files/shares/by-principal', [DriveSharesController::class, 'byPrincipal'])->middleware('wgw.not-external');
-    Route::get('files/shares/{shareId}', [DriveSharesController::class, 'show'])
-        ->where('shareId', '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}');
-    Route::patch('files/shares/{shareId}', [DriveSharesController::class, 'update'])
-        ->where('shareId', '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}');
-    Route::delete('files/shares/{shareId}', [DriveSharesController::class, 'destroy'])
-        ->where('shareId', '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}');
-    Route::get('files/shares/{shareId}/invites', [DriveSharesController::class, 'indexInvites'])
-        ->where('shareId', '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}');
-    Route::post('files/shares/{shareId}/invites', [DriveSharesController::class, 'storeInvite'])
-        ->where('shareId', '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}');
-    Route::post('files/shares/{shareId}/invites/{inviteId}/resend', [DriveSharesController::class, 'resendInvite'])
-        ->where('shareId', '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}')
-        ->where('inviteId', '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}');
-    Route::delete('files/shares/{shareId}/invites/{inviteId}', [DriveSharesController::class, 'destroyInvite'])
-        ->where('shareId', '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}')
-        ->where('inviteId', '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}');
-    Route::get('files/shared-with-me', [DriveSharesController::class, 'sharedWithMe']);
+    // Drive shares and invitations are JMAP now (urn:wgw:jmap:fileshare, #3223).
 
     // FileNode id <-> current path for a readable file; Docs opens by id (#1751).
     Route::get('files/node', FileNodeLocateController::class);

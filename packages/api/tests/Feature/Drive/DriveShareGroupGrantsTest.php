@@ -34,7 +34,7 @@ final class DriveShareGroupGrantsTest extends WgwDatabaseTestCase
 
     public function test_group_grant_allows_team_member_and_denies_non_member(): void
     {
-        $this->withBearer($this->ownerToken)->postJson('/api/v1/files/shares', [
+        $this->withBearer($this->ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/team-doc.md',
             'kind' => 'member',
             'defaultAccess' => 'view',
@@ -56,7 +56,7 @@ final class DriveShareGroupGrantsTest extends WgwDatabaseTestCase
 
     public function test_unknown_group_slug_returns_bad_request(): void
     {
-        $this->withBearer($this->ownerToken)->postJson('/api/v1/files/shares', [
+        $this->withBearer($this->ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/team-doc.md',
             'kind' => 'member',
             'defaultAccess' => 'view',
@@ -68,7 +68,7 @@ final class DriveShareGroupGrantsTest extends WgwDatabaseTestCase
 
     public function test_patch_groups_team_null_removes_group_grant(): void
     {
-        $create = $this->withBearer($this->ownerToken)->postJson('/api/v1/files/shares', [
+        $create = $this->withBearer($this->ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/team-doc.md',
             'kind' => 'member',
             'defaultAccess' => 'view',
@@ -80,7 +80,7 @@ final class DriveShareGroupGrantsTest extends WgwDatabaseTestCase
         $shareId = (string) $create->json('data.id');
         $updatedAt = (string) $create->json('data.updatedAt');
 
-        $this->withBearer($this->ownerToken)->patchJson('/api/v1/files/shares/'.$shareId, [
+        $this->withBearer($this->ownerToken)->shareJmap('PATCH', '/api/v1/files/shares/'.$shareId, [
             'updatedAt' => $updatedAt,
             'shareWith' => [
                 'groups/team' => null,
@@ -99,7 +99,7 @@ final class DriveShareGroupGrantsTest extends WgwDatabaseTestCase
 
     public function test_shared_with_me_direct_grant_wins_over_group(): void
     {
-        $this->withBearer($this->ownerToken)->postJson('/api/v1/files/shares', [
+        $this->withBearer($this->ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/team-doc.md',
             'kind' => 'member',
             'defaultAccess' => 'view',
@@ -109,7 +109,7 @@ final class DriveShareGroupGrantsTest extends WgwDatabaseTestCase
             ],
         ])->assertCreated();
 
-        $response = $this->withBearer($this->adminBearerToken())->getJson('/api/v1/files/shared-with-me');
+        $response = $this->withBearer($this->adminBearerToken())->shareJmap('GET', '/api/v1/files/shared-with-me');
         $response->assertOk()
             ->assertJsonPath('data.0.share.defaultAccess', 'full')
             ->assertJsonMissingPath('data.0.viaGroup');
@@ -119,7 +119,7 @@ final class DriveShareGroupGrantsTest extends WgwDatabaseTestCase
     {
         $this->addCarolToTeam();
 
-        $this->withBearer($this->ownerToken)->postJson('/api/v1/files/shares', [
+        $this->withBearer($this->ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/team-doc.md',
             'kind' => 'member',
             'defaultAccess' => 'view',
@@ -128,7 +128,7 @@ final class DriveShareGroupGrantsTest extends WgwDatabaseTestCase
             ],
         ])->assertCreated();
 
-        $response = $this->withBearer($this->carolBearerToken())->getJson('/api/v1/files/shared-with-me');
+        $response = $this->withBearer($this->carolBearerToken())->shareJmap('GET', '/api/v1/files/shared-with-me');
         $response->assertOk()
             ->assertJsonPath('data.0.share.defaultAccess', 'edit')
             ->assertJsonPath('data.0.viaGroup', 'groups/team');

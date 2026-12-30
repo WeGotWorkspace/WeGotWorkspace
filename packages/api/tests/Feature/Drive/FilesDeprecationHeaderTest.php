@@ -30,25 +30,14 @@ final class FilesDeprecationHeaderTest extends WgwDatabaseTestCase
         parent::tearDown();
     }
 
-    public function test_resource_answers_and_the_share_delete_send_the_header(): void
+    /** The share answers left with their routes (JMAP FileShare, #3223). */
+    public function test_resource_answers_send_the_header(): void
     {
         $token = $this->userBearerToken();
 
         $this->withBearer($token)->getJson('/api/v1/files/context')
             ->assertOk()
             ->assertHeader('Deprecation', self::DEPRECATED_SINCE);
-
-        $create = $this->withBearer($token)->postJson('/api/v1/files/shares', [
-            'path' => '/users/bob/shared.md',
-            'kind' => 'public',
-            'defaultAccess' => 'view',
-        ]);
-        $create->assertCreated()->assertHeader('Deprecation', self::DEPRECATED_SINCE);
-
-        $this->withBearer($token)->deleteJson('/api/v1/files/shares/'.$create->json('id'))
-            ->assertOk()
-            ->assertHeader('Deprecation', self::DEPRECATED_SINCE)
-            ->assertJsonPath('data', 'Deleted');
     }
 
     public function test_star_unstar_and_the_starred_list_send_the_header(): void

@@ -242,7 +242,7 @@ final class FileVersionCheckpointsTest extends VersionHistoryTestCase
         $this->seedSharedTeam('studio', 'alice', 'bob');
         mkdir(dirname($this->files()->path('users/alice/shared/x.md')), 0775, true);
         $base = $this->baseFrom($this->collabSave('users/alice/shared/x.md', "a\n"));
-        $this->withBearer($this->token)->postJson('/api/v1/files/shares', [
+        $this->withBearer($this->token)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/alice/shared', 'kind' => 'member', 'defaultAccess' => 'view',
             'shareWith' => ['bob' => ['access' => 'view']],
         ])->assertCreated();

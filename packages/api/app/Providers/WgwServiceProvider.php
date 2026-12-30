@@ -49,6 +49,7 @@ use App\Services\Jmap\Push\Sources\FederationIdentityPushSource;
 use App\Services\Jmap\Push\Sources\FederationInvitationPushSource;
 use App\Services\Jmap\Push\Sources\FederationPartnerPushSource;
 use App\Services\Jmap\Push\Sources\FederationProviderPushSource;
+use App\Services\Jmap\Push\Sources\FileSharesPushSource;
 use App\Services\Jmap\Push\Sources\FilesPushSource;
 use App\Services\Jmap\Push\Sources\InboxPushSource;
 use App\Services\Jmap\Push\Sources\MailPushSource;
@@ -117,6 +118,7 @@ final class WgwServiceProvider extends ServiceProvider
         DevicesPushSource::class,
         McpGrantsPushSource::class,
         VersionsPushSource::class,
+        FileSharesPushSource::class,
         SettingsPushSource::class,
         CalendarInboxPushSource::class,
         CalendarSubscriptionsPushSource::class,

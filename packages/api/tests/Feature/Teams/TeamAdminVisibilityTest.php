@@ -143,7 +143,7 @@ final class TeamAdminVisibilityTest extends WgwDatabaseTestCase
 
         $out = [
             'invitees' => $this->calendarExtrasAs($viewer)->invitees()->assertSucceeded()->json(),
-            'share principals' => $this->asUser($viewer)->getJson('/api/v1/files/shares/principals?q=car')->assertOk()->json(),
+            'share principals' => $this->asUser($viewer)->shareJmap('GET', '/api/v1/files/shares/principals?q=car')->assertOk()->json(),
             'open a DM' => $this->statusAndBody($this->asUser($viewer)->postJson('/api/v1/chat/dms', ['principal' => 'carol'])),
             'channel list' => array_column(
                 (array) $this->asUser($viewer)->getJson('/api/v1/chat/channels')->assertOk()->json('list'),

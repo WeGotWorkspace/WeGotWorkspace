@@ -28,6 +28,9 @@ final class JmapCliHints
         'AddressBook' => ['name' => 'contacts address-books', 'columns' => ['name', 'isDefault', 'id']],
         'TaskList' => ['name' => 'tasks lists', 'columns' => ['name', 'color', 'isDefault', 'id']],
         'FileNode' => ['name' => 'files nodes', 'columns' => ['nodeType', 'name', 'size', 'modified', 'id']],
+        'FileShare' => ['name' => 'files shares', 'columns' => ['path', 'kind', 'defaultAccess', 'isOwner', 'id']],
+        'FileShareInvite' => ['name' => 'files share-invites'],
+        'FileSharePath' => ['name' => 'files share-paths'],
         'TeamMember' => ['name' => 'teams members'],
         'Team' => ['name' => 'teams', 'columns' => ['name', 'id']],
         // TeamCandidate/get answers only what a query in the same request found (#3227).
