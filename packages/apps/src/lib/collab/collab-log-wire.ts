@@ -29,8 +29,8 @@ import { CollabHttpError } from "./docs-collab-utils";
 /**
  * #2446 phase 1: the log wire. Reading a load frame, the log load itself, and the
  * fold save. A lazy chunk: `docs-collab-server-io` imports it on the first log load
- * (a fold always follows one), so the route chunks carry only the switch, the
- * positions and the URL helpers in `collab-log-io`.
+ * (a fold always follows one), so the route chunks carry only the switch and the
+ * header constants in `collab-log-io`.
  */
 
 const textEncoder = new TextEncoder();
@@ -92,8 +92,6 @@ export function forgetCollabLogPosition(url: string): void {
 export function resetCollabLogPositionsForTests(): void {
   positions.clear();
 }
-
-/** A fold request body: the whole state as the new base, then the optional text. */
 
 export type CollabLogMode = "fold" | "append";
 
@@ -190,6 +188,7 @@ export async function collabLogStateAsUpdate(frame: CollabLogFrame): Promise<Uin
   }
 }
 
+/** A fold request body: the whole state as the new base, then the optional text. */
 export function encodeCollabFoldBody(input: {
   epoch: string;
   foldsThrough: number;

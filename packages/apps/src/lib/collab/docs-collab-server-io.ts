@@ -203,7 +203,7 @@ let collabLogWire: Promise<CollabLogWire | null> | null = null;
 
 /**
  * The log wire (#2446): load frames and folds, a lazy chunk so the routes carry only
- * the switch and positions. Null when the chunk does not load (retried next time).
+ * the switch. Null when the chunk does not load (retried next time).
  */
 function loadCollabLogWire(): Promise<CollabLogWire | null> {
   collabLogWire ??= import("./collab-log-wire").catch(() => {
@@ -296,8 +296,10 @@ export async function saveDocument(
   return res.headers.get("ETag");
 }
 
-/** The stored base as this shape stores it: Sheets gzip their sidecar, Docs and Notes do not. */
-/** @internal shared with `collab-log-wire` */
+/**
+ * The stored base as this shape stores it: Sheets gzip their sidecar, Docs and Notes do not.
+ * @internal shared with `collab-log-wire`
+ */
 export async function storedStateOf(ydoc: Y.Doc): Promise<Uint8Array> {
   const state = Y.encodeStateAsUpdate(ydoc);
   return collabShapeOf(ydoc)?.compressSidecar ? gzipSidecar(state) : state;
