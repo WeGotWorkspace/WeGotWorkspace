@@ -17,7 +17,8 @@ import { WorkspaceSidebarAccountFooter } from "@/workspace-shell/src/workspace-a
 import { DocsOutlineSidebar } from "@/docs-core/src/docs-outline-sidebar";
 import { useDocsOutlineActive } from "@/docs-core/src/use-docs-outline-active";
 import { useDocsScrollMemory } from "@/docs-core/src/use-docs-scroll-memory";
-import { focusOutlineHeading, parseMarkdownOutline } from "@/docs-core/src/docs-outline";
+import { focusOutlineHeading } from "@/docs-core/src/docs-outline";
+import { useDocsTextStats } from "@/docs-core/src/use-docs-text-stats";
 import { DocsFooterTags } from "@/docs-core/src/docs-footer-tags";
 import { useDocsPageCount } from "@/docs-core/src/use-docs-page-count";
 import { mockWorkspaceSession } from "@/lib/api/mock/workspace-session-mock";
@@ -87,11 +88,7 @@ import {
 } from "@/text-editor-core/docs-collab/use-docs-external-write-prompt";
 import { WorkspaceAppLayout } from "@/workspace-shell/src/workspace-app-layout";
 import { useDocsDownload } from "@/docs-core/src/use-docs-download";
-import {
-  conflictDialogLabels,
-  countWords,
-  defaultTitleFromRoom,
-} from "./docs-collab-workspace-utils";
+import { conflictDialogLabels, defaultTitleFromRoom } from "./docs-collab-workspace-utils";
 import { useDocsVersionHistory } from "./use-docs-version-history";
 
 import "@/docs-core/src/docs-workspace.css";
@@ -296,7 +293,6 @@ function DocsCollabWorkspaceInner({
   const reviewPanelOpen = reviewPopovers ? !viewSource : reviewPanelOpenState;
   const [sourceClosedDialogOpen, setSourceClosedDialogOpen] = useState(false);
   const [editor, setEditor] = useState<Editor | null>(null);
-  const [markdown, setMarkdown] = useState("");
   const resolvedDocumentTitle = documentTitle?.trim() || defaultTitleFromRoom(urls?.room);
   const editorFormat = docsEditorFormatFromFileName(resolvedDocumentTitle);
   const resolvedDocApiPath = docApiPath ?? (urls?.room ? `/${urls.room}` : null);
@@ -499,39 +495,24 @@ function DocsCollabWorkspaceInner({
     onToggleSuggestionReaction: toggleSuggestionReaction,
   });
 
-  const outline = useMemo(
-    () => (showMarkdownOutline ? parseMarkdownOutline(markdown) : []),
-    [markdown, showMarkdownOutline],
-  );
+  const {
+    stats: { outline, wordCount, characterCount },
+    refresh: refreshTextStats,
+  } = useDocsTextStats(editor, editorFormat, showMarkdownOutline);
 
   const handleMarkdownChange = useCallback(
     (getContent: () => string) => {
       onMarkdownChange(getContent);
-      setMarkdown(getContent());
+      refreshTextStats();
     },
-    [onMarkdownChange],
+    [onMarkdownChange, refreshTextStats],
   );
-
-  useEffect(() => {
-    if (!editor) return;
-
-    const updateFromEditor = () => {
-      setMarkdown(getAcceptedTextEditorContent(editor, editorFormat));
-    };
-
-    updateFromEditor();
-    editor.on("transaction", updateFromEditor);
-    return () => {
-      editor.off("transaction", updateFromEditor);
-    };
-  }, [editor, editorFormat]);
 
   const handleEditorReady = useCallback(
     (nextEditor: Editor | null) => {
       setEditor(nextEditor);
       if (nextEditor) {
         const getContent = () => getAcceptedTextEditorContent(nextEditor, editorFormat);
-        setMarkdown(getContent());
         registerMarkdownGetter(getContent);
       }
     },
@@ -552,15 +533,11 @@ function DocsCollabWorkspaceInner({
     [editor, pinOutlineIndex],
   );
 
-  const wordCount = useMemo(() => countWords(markdown), [markdown]);
-  const characterCount = markdown.length;
   const sourceLockedByCollab = Boolean(collabSession) && presencePeers.length > 0;
 
   const handleServerDocApplied = useCallback(() => {
-    if (editor) {
-      setMarkdown(getAcceptedTextEditorContent(editor, editorFormat));
-    }
-  }, [editor, editorFormat]);
+    refreshTextStats();
+  }, [refreshTextStats]);
 
   const conflict = useDocsConflictResolution({
     room: urls?.room,
