@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { setCollabLogSavesForTests } from "@/lib/collab/collab-log-io";
 import * as Y from "yjs";
-import { decodeFramedPayload } from "@/lib/wire/framed-payload";
+import { decodeFramedPayload } from "@/lib/wire/framed-payload-decode";
 import { writeNoteTitle } from "./docs-collab-document-title";
 import {
   collabUrlKeepsBom,
@@ -9,6 +10,11 @@ import {
   loadYjsSnapshot,
   saveDocument,
 } from "./docs-collab-server-io";
+
+// These mocks speak the legacy wire (`format=yjs`, full-state PUT).
+// `collab-app-conformance.test.ts` runs both wires (#2446).
+beforeAll(() => setCollabLogSavesForTests(false));
+afterAll(() => setCollabLogSavesForTests(null));
 
 /** ETags are opaque to the client, so the tests use a readable stand-in. */
 const SIDECAR_ETAG = '"sidecar-rev-1"';
