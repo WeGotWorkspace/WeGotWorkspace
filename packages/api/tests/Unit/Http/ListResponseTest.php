@@ -9,8 +9,7 @@ use Illuminate\Http\JsonResponse;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Lists answer `{ list: [...] }` (#3085). The lists that had their own key
- * send it too for one release, so a cached older app keeps working (#3120).
+ * Lists answer `{ list: [...] }` (#3085); the old per-list keys are gone (#3146).
  */
 final class ListResponseTest extends TestCase
 {
@@ -22,26 +21,8 @@ final class ListResponseTest extends TestCase
     public function test_paging_fields_sit_next_to_the_list(): void
     {
         $this->assertSame(
-            ['list' => [], 'nextBefore' => 'v1'],
-            $this->body(ListResponse::json([], extra: ['nextBefore' => 'v1'])),
-        );
-    }
-
-    public function test_the_old_key_carries_the_same_items_for_one_release(): void
-    {
-        $this->assertSame(
-            ['list' => [['id' => 'a']], 'devices' => [['id' => 'a']]],
-            $this->body(ListResponse::json([['id' => 'a']], legacy: ['devices' => [['id' => 'a']]])),
-        );
-    }
-
-    public function test_an_old_wrapper_object_is_sent_unchanged(): void
-    {
-        $old = ['versions' => [['id' => 'v']], 'nextBefore' => null];
-
-        $this->assertSame(
-            ['list' => [['id' => 'v']], 'nextBefore' => null, 'data' => $old],
-            $this->body(ListResponse::json([['id' => 'v']], extra: ['nextBefore' => null], legacy: ['data' => $old])),
+            ['list' => [], 'nextCursor' => 'v1'],
+            $this->body(ListResponse::json([], extra: ['nextCursor' => 'v1'])),
         );
     }
 
