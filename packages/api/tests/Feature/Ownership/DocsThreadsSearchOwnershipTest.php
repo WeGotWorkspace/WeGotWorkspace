@@ -846,7 +846,7 @@ final class DocsThreadsSearchOwnershipTest extends WgwDatabaseTestCase implement
     private function resultKeys(TestResponse $response): array
     {
         $keys = [];
-        foreach ((array) $response->json('data.results') as $row) {
+        foreach ((array) $response->json('list') as $row) {
             $keys[] = [(string) ($row['sourceType'] ?? ''), (string) ($row['sourceKey'] ?? '')];
         }
 
@@ -862,7 +862,7 @@ final class DocsThreadsSearchOwnershipTest extends WgwDatabaseTestCase implement
     private function sourcesFound(TestResponse $response, string $marker): array
     {
         $found = [];
-        foreach ((array) $response->json('data.results') as $row) {
+        foreach ((array) $response->json('list') as $row) {
             $text = strtolower(((string) ($row['title'] ?? '')).' '.((string) ($row['snippet'] ?? '')));
             if (! str_contains($text, $marker)) {
                 continue;

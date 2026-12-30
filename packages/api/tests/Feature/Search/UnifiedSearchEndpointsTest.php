@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Search;
 
 use App\Exceptions\ApiHttpException;
+use App\Http\Support\OffsetCursor;
 use App\Models\Principal;
 use App\Services\Jmap\FileNodes\FileNodeReindexer;
 use App\Services\Search\SearchIndexerService;
@@ -101,9 +102,9 @@ final class UnifiedSearchEndpointsTest extends WgwDatabaseTestCase
             ]));
 
         $response->assertOk()
-            ->assertJsonPath('data.query', 'alpha');
+            ->assertJsonPath('query', 'alpha');
 
-        $results = $response->json('data.results');
+        $results = $response->json('list');
         $this->assertIsArray($results);
         $sourceTypes = array_map(static fn (array $row): string => (string) ($row['sourceType'] ?? ''), $results);
         $this->assertContains('file', $sourceTypes);
@@ -136,13 +137,16 @@ final class UnifiedSearchEndpointsTest extends WgwDatabaseTestCase
             ]));
 
         $response->assertOk()
-            ->assertJsonPath('data.query', '')
-            ->assertJsonPath('data.offset', 0)
-            ->assertJsonPath('data.limit', 50)
-            ->assertJsonPath('data.hasMore', false)
-            ->assertJsonPath('data.sources.0', 'file');
+            ->assertJsonPath('query', '')
+            ->assertJsonPath('limit', 50)
+            ->assertJsonPath('nextCursor', null)
+            ->assertJsonPath('sources.0', 'file');
+        // The old paging fields and the `data` copy are gone (#3146).
+        $this->assertArrayNotHasKey('offset', (array) $response->json());
+        $this->assertArrayNotHasKey('hasMore', (array) $response->json());
+        $this->assertArrayNotHasKey('data', (array) $response->json());
 
-        $keys = array_column((array) $response->json('data.results'), 'sourceKey');
+        $keys = array_column((array) $response->json('list'), 'sourceKey');
         $this->assertSame([
             'users/alice/newest.md',
             'users/alice/newer.md',
@@ -150,7 +154,7 @@ final class UnifiedSearchEndpointsTest extends WgwDatabaseTestCase
         ], $keys);
     }
 
-    public function test_unified_search_sends_modified_at_as_iso_and_the_unix_seconds_for_one_release(): void
+    public function test_unified_search_sends_modified_at_as_iso_only(): void
     {
         app(WgwStorage::class)->files()->put('users/alice/dated.md', '# Dated doc');
         $this->reindexAll();
@@ -164,11 +168,11 @@ final class UnifiedSearchEndpointsTest extends WgwDatabaseTestCase
                 'limit' => 50,
             ]))
             ->assertOk()
-            ->json('data.results.0');
+            ->json('list.0');
 
         $this->assertSame('users/alice/dated.md', $result['sourceKey']);
         $this->assertSame(gmdate('Y-m-d\TH:i:s\Z', 1_791_201_600), $result['modifiedAt']);
-        $this->assertSame(1_791_201_600, $result['modifiedTime']);
+        $this->assertArrayNotHasKey('modifiedTime', $result);
     }
 
     public function test_unified_search_file_results_carry_the_file_node_id_in_one_query(): void
@@ -197,7 +201,7 @@ final class UnifiedSearchEndpointsTest extends WgwDatabaseTestCase
         $connection->disableQueryLog();
 
         $response->assertOk();
-        $results = (array) $response->json('data.results');
+        $results = (array) $response->json('list');
         $this->assertCount(4, $results);
         // One batched lookup for the page, not one per row.
         $this->assertCount(1, $nodeQueries);
@@ -228,8 +232,8 @@ final class UnifiedSearchEndpointsTest extends WgwDatabaseTestCase
                 'limit' => 50,
             ]));
 
-        $response->assertOk()->assertJsonPath('data.results.0.sourceKey', 'users/alice/indexed.md');
-        $this->assertArrayNotHasKey('nodeId', (array) $response->json('data.results.0'));
+        $response->assertOk()->assertJsonPath('list.0.sourceKey', 'users/alice/indexed.md');
+        $this->assertArrayNotHasKey('nodeId', (array) $response->json('list.0'));
     }
 
     public function test_unified_search_browse_pages_with_cursor_and_next_cursor(): void
@@ -263,52 +267,6 @@ final class UnifiedSearchEndpointsTest extends WgwDatabaseTestCase
             ->assertStatus(400);
     }
 
-    public function test_unified_search_browse_paginates_with_offset_and_has_more(): void
-    {
-        $storage = app(WgwStorage::class);
-        $storage->files()->put('users/alice/a.md', '# A');
-        $storage->files()->put('users/alice/b.md', '# B');
-        $storage->files()->put('users/alice/c.md', '# C');
-
-        $this->reindexAll();
-
-        $this->setModifiedTs('users/alice/a.md', 3000);
-        $this->setModifiedTs('users/alice/b.md', 2000);
-        $this->setModifiedTs('users/alice/c.md', 1000);
-
-        $token = $this->issueBearerToken();
-
-        $page1 = $this->withBearer($token)
-            ->getJson('/api/v1/search/results?'.http_build_query([
-                'sources' => ['file'],
-                'extensions' => ['md'],
-                'categories' => ['document'],
-                'limit' => 2,
-                'offset' => 0,
-            ]));
-        $page1->assertOk()
-            ->assertJsonPath('data.offset', 0)
-            ->assertJsonPath('data.hasMore', true);
-        $page1Keys = array_column((array) $page1->json('data.results'), 'sourceKey');
-        $this->assertSame(['users/alice/a.md', 'users/alice/b.md'], $page1Keys);
-
-        $page2 = $this->withBearer($token)
-            ->getJson('/api/v1/search/results?'.http_build_query([
-                'sources' => ['file'],
-                'extensions' => ['md'],
-                'categories' => ['document'],
-                'limit' => 2,
-                'offset' => 2,
-            ]));
-        $page2->assertOk()
-            ->assertJsonPath('data.offset', 2)
-            ->assertJsonPath('data.hasMore', false);
-        $page2Keys = array_column((array) $page2->json('data.results'), 'sourceKey');
-        $this->assertSame(['users/alice/c.md'], $page2Keys);
-
-        $this->assertSame([], array_intersect($page1Keys, $page2Keys));
-    }
-
     public function test_unified_search_browse_scopes_to_path_prefix_drive(): void
     {
         $teamGroup = $this->seedWgwGroup('principals/groups/team', 'Team');
@@ -332,7 +290,7 @@ final class UnifiedSearchEndpointsTest extends WgwDatabaseTestCase
                 'limit' => 50,
             ]));
         $unscoped->assertOk();
-        $unscopedKeys = array_column((array) $unscoped->json('data.results'), 'sourceKey');
+        $unscopedKeys = array_column((array) $unscoped->json('list'), 'sourceKey');
         $this->assertContains('users/alice/my-drive-doc.md', $unscopedKeys);
         $this->assertContains('groups/team/team-doc.md', $unscopedKeys);
 
@@ -341,12 +299,12 @@ final class UnifiedSearchEndpointsTest extends WgwDatabaseTestCase
                 'sources' => ['file'],
                 'extensions' => ['md'],
                 'categories' => ['document'],
-                'path_prefix' => '/users/alice/',
+                'pathPrefix' => '/users/alice/',
                 'limit' => 50,
             ]));
         $myDrive->assertOk()
-            ->assertJsonPath('data.filters.path_prefix', 'users/alice');
-        $myDriveKeys = array_column((array) $myDrive->json('data.results'), 'sourceKey');
+            ->assertJsonPath('filters.pathPrefix', 'users/alice');
+        $myDriveKeys = array_column((array) $myDrive->json('list'), 'sourceKey');
         $this->assertSame(['users/alice/my-drive-doc.md'], $myDriveKeys);
 
         $teamDrive = $this->withBearer($token)
@@ -354,12 +312,12 @@ final class UnifiedSearchEndpointsTest extends WgwDatabaseTestCase
                 'sources' => ['file'],
                 'extensions' => ['md'],
                 'categories' => ['document'],
-                'path_prefix' => 'groups/team',
+                'pathPrefix' => 'groups/team',
                 'limit' => 50,
             ]));
         $teamDrive->assertOk()
-            ->assertJsonPath('data.filters.path_prefix', 'groups/team');
-        $teamDriveKeys = array_column((array) $teamDrive->json('data.results'), 'sourceKey');
+            ->assertJsonPath('filters.pathPrefix', 'groups/team');
+        $teamDriveKeys = array_column((array) $teamDrive->json('list'), 'sourceKey');
         $this->assertSame(['groups/team/team-doc.md'], $teamDriveKeys);
     }
 
@@ -385,8 +343,8 @@ final class UnifiedSearchEndpointsTest extends WgwDatabaseTestCase
                 'limit' => 50,
             ]));
 
-        $response->assertOk()->assertJsonPath('data.query', '');
-        $keys = array_column((array) $response->json('data.results'), 'sourceKey');
+        $response->assertOk()->assertJsonPath('query', '');
+        $keys = array_column((array) $response->json('list'), 'sourceKey');
         $this->assertContains('users/alice/notes.md', $keys);
         $this->assertContains('users/alice/photo.png', $keys);
         $this->assertContains('groups/team/budget.csv', $keys);
@@ -425,7 +383,7 @@ final class UnifiedSearchEndpointsTest extends WgwDatabaseTestCase
                 'limit' => 50,
             ]));
 
-        $response->assertOk()->assertJsonPath('data.results', []);
+        $response->assertOk()->assertJsonPath('list', []);
     }
 
     public function test_unified_search_indexes_markdown_extension_as_document_category(): void
@@ -452,7 +410,7 @@ final class UnifiedSearchEndpointsTest extends WgwDatabaseTestCase
                 'limit' => 50,
             ]));
         $response->assertOk();
-        $keys = array_column((array) $response->json('data.results'), 'sourceKey');
+        $keys = array_column((array) $response->json('list'), 'sourceKey');
         $this->assertContains('users/alice/guide.markdown', $keys);
     }
 
@@ -489,17 +447,17 @@ final class UnifiedSearchEndpointsTest extends WgwDatabaseTestCase
                 'sources' => ['file'],
                 'extensions' => ['md'],
                 'categories' => ['document'],
-                'modified_from' => gmdate('c', 0),
-                'modified_to' => gmdate('c', time() + 10),
+                'modifiedFrom' => gmdate('c', 0),
+                'modifiedTo' => gmdate('c', time() + 10),
                 'limit' => 50,
             ]));
 
         $filtered->assertOk()
-            ->assertJsonPath('data.filters.extensions.0', 'md')
-            ->assertJsonPath('data.filters.categories.0', 'document')
-            ->assertJsonPath('data.sources.0', 'file');
+            ->assertJsonPath('filters.extensions.0', 'md')
+            ->assertJsonPath('filters.categories.0', 'document')
+            ->assertJsonPath('sources.0', 'file');
 
-        $results = $filtered->json('data.results');
+        $results = $filtered->json('list');
         $this->assertIsArray($results);
         $this->assertNotEmpty($results);
         foreach ($results as $result) {
@@ -515,7 +473,7 @@ final class UnifiedSearchEndpointsTest extends WgwDatabaseTestCase
                 'sources' => ['file'],
                 'limit' => 20,
             ]));
-        $scoped->assertOk()->assertJsonPath('data.results', []);
+        $scoped->assertOk()->assertJsonPath('list', []);
     }
 
     public function test_unified_search_indexes_markdown_body_as_plain_text(): void
@@ -620,7 +578,7 @@ final class UnifiedSearchEndpointsTest extends WgwDatabaseTestCase
                 'limit' => 20,
             ]));
         $firstSearch->assertOk();
-        $firstRows = (array) $firstSearch->json('data.results');
+        $firstRows = (array) $firstSearch->json('list');
         $this->assertNotEmpty($firstRows);
         $this->assertSame('note', $firstRows[0]['sourceType'] ?? null);
         $this->assertSame('Untitled', $firstRows[0]['title'] ?? null);
@@ -634,7 +592,7 @@ final class UnifiedSearchEndpointsTest extends WgwDatabaseTestCase
                 'sources' => ['note'],
                 'limit' => 20,
             ]));
-        $staleSearch->assertOk()->assertJsonPath('data.results', []);
+        $staleSearch->assertOk()->assertJsonPath('list', []);
 
         $updatedSearch = $this->withBearer($token)
             ->getJson('/api/v1/search/results?'.http_build_query([
@@ -643,7 +601,7 @@ final class UnifiedSearchEndpointsTest extends WgwDatabaseTestCase
                 'limit' => 20,
             ]));
         $updatedSearch->assertOk();
-        $updatedRows = (array) $updatedSearch->json('data.results');
+        $updatedRows = (array) $updatedSearch->json('list');
         $this->assertNotEmpty($updatedRows);
         $this->assertSame('note', $updatedRows[0]['sourceType'] ?? null);
         $this->assertSame('Untitled', $updatedRows[0]['title'] ?? null);
@@ -668,7 +626,7 @@ final class UnifiedSearchEndpointsTest extends WgwDatabaseTestCase
             'limit' => 20,
         ]));
         $capped->assertOk();
-        $keys = array_column((array) $capped->json('data.results'), 'sourceKey');
+        $keys = array_column((array) $capped->json('list'), 'sourceKey');
         $this->assertContains('users/alice/early-token.md', $keys);
         $this->assertNotContains('users/alice/eleventh-token.md', $keys);
 
@@ -677,7 +635,7 @@ final class UnifiedSearchEndpointsTest extends WgwDatabaseTestCase
             'limit' => 20,
         ]));
         $eleventh->assertOk();
-        $eleventhKeys = array_column((array) $eleventh->json('data.results'), 'sourceKey');
+        $eleventhKeys = array_column((array) $eleventh->json('list'), 'sourceKey');
         $this->assertContains('users/alice/eleventh-token.md', $eleventhKeys);
     }
 
@@ -723,22 +681,18 @@ final class UnifiedSearchEndpointsTest extends WgwDatabaseTestCase
         $atCeiling = $this->withBearer($token)->getJson('/api/v1/search/results?'.http_build_query([
             'q' => 'hello',
             'limit' => 1,
-            'offset' => 1000,
+            'cursor' => OffsetCursor::encode(1000),
         ]));
-        $atCeiling->assertOk()
-            ->assertJsonPath('data.offset', 1000)
-            ->assertJsonPath('data.hasMore', false);
-        $this->assertCount(1, (array) $atCeiling->json('data.results'));
+        $atCeiling->assertOk()->assertJsonPath('nextCursor', null);
+        $this->assertCount(1, (array) $atCeiling->json('list'));
 
         $pastCeiling = $this->withBearer($token)->getJson('/api/v1/search/results?'.http_build_query([
             'q' => 'hello',
             'limit' => 1,
-            'offset' => 1001,
+            'cursor' => OffsetCursor::encode(1001),
         ]));
-        $pastCeiling->assertOk()
-            ->assertJsonPath('data.offset', 1000)
-            ->assertJsonPath('data.hasMore', false);
-        $this->assertCount(1, (array) $pastCeiling->json('data.results'));
+        $pastCeiling->assertOk()->assertJsonPath('nextCursor', null);
+        $this->assertCount(1, (array) $pastCeiling->json('list'));
     }
 
     public function test_unified_search_service_still_caps_length_and_offset(): void
@@ -776,9 +730,9 @@ final class UnifiedSearchEndpointsTest extends WgwDatabaseTestCase
                 'limit' => 50,
             ]));
         $response->assertOk()
-            ->assertJsonPath('data.filters.pathPrefix', 'users/alice/inside')
-            ->assertJsonPath('data.filters.modifiedFrom', '1970-01-01T00:00:00Z');
-        $this->assertSame(['users/alice/inside/doc.md'], array_column((array) $response->json('data.results'), 'sourceKey'));
+            ->assertJsonPath('filters.pathPrefix', 'users/alice/inside')
+            ->assertJsonPath('filters.modifiedFrom', '1970-01-01T00:00:00Z');
+        $this->assertSame(['users/alice/inside/doc.md'], array_column((array) $response->json('list'), 'sourceKey'));
     }
 
     public function test_unified_search_reports_a_bad_filter_under_the_name_the_client_sent(): void

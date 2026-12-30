@@ -99,7 +99,7 @@ final class ContactsCardDavInteropTest extends WgwDatabaseTestCase
         $search->assertOk();
         $sourceTypes = array_map(
             static fn (array $hit): string => (string) ($hit['sourceType'] ?? ''),
-            $search->json('data.results') ?? [],
+            $search->json('list') ?? [],
         );
         $this->assertContains('carddav', $sourceTypes);
     }

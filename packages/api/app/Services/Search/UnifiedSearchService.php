@@ -110,8 +110,6 @@ final class UnifiedSearchService
                 'contentType' => $row['content_type'] ?? null,
                 'size' => (int) ($row['size'] ?? 0),
                 'modifiedAt' => IsoTime::fromUnixOrNull((int) ($row['modified_at_ts'] ?? 0)),
-                // Deprecated: Unix seconds for one release; removed in #3146.
-                'modifiedTime' => (int) ($row['modified_at_ts'] ?? 0),
                 'snippet' => $snippet,
                 'tokenScore' => (int) ($row['token_score'] ?? 0),
                 'metadata' => $metadata,
@@ -381,9 +379,7 @@ final class UnifiedSearchService
     }
 
     /**
-     * The filters as the answer echoes them: camelCase, times as ISO strings
-     * (#3139). The old snake_case names with Unix seconds go along for one
-     * release (#3146 removes them).
+     * The filters as the answer echoes them: camelCase, times as ISO strings.
      *
      * @param  array{categories: list<string>, extensions: list<string>, modified_from: int|null, modified_to: int|null, path_prefix: string|null}  $filters
      * @return array<string, mixed>
@@ -396,9 +392,6 @@ final class UnifiedSearchService
             'modifiedFrom' => $filters['modified_from'] === null ? null : IsoTime::fromUnix($filters['modified_from']),
             'modifiedTo' => $filters['modified_to'] === null ? null : IsoTime::fromUnix($filters['modified_to']),
             'pathPrefix' => $filters['path_prefix'],
-            'modified_from' => $filters['modified_from'],
-            'modified_to' => $filters['modified_to'],
-            'path_prefix' => $filters['path_prefix'],
         ];
     }
 }

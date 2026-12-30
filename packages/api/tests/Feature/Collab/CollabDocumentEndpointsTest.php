@@ -180,7 +180,7 @@ final class CollabDocumentEndpointsTest extends WgwDatabaseTestCase
             ]));
 
         $response->assertOk();
-        $results = $response->json('data.results');
+        $results = $response->json('list');
         $this->assertIsArray($results);
 
         $match = null;
