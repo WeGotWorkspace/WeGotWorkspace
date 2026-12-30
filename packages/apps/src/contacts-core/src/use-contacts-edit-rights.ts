@@ -1,4 +1,5 @@
 import { useEffect, useMemo } from "react";
+import { useConnectivity } from "@/hooks/use-connectivity";
 import { canShowContactAddressBookMove } from "@/contacts-core/src/contacts-address-book-move";
 import { writableMoveAddressBooks } from "@/contacts-core/src/contacts-addressbook-write";
 import type { AddressBook, ContactCard, ContactsAPIOperations } from "@/lib/models/contacts-types";
@@ -33,10 +34,12 @@ export function useContactsEditRights({
   const activeIsPartial = Boolean(active && partialCardIds?.includes(active.id));
   const activePartialId = activeIsPartial ? active?.id : undefined;
   const getCardOperation = operations?.getCard;
+  // Offline the partial copy stays read-only; back online it is fetched whole.
+  const { online } = useConnectivity();
   useEffect(() => {
-    if (!activePartialId || !getCardOperation) return;
+    if (!activePartialId || !getCardOperation || !online) return;
     void getCardOperation(activePartialId).catch(() => undefined);
-  }, [activePartialId, getCardOperation]);
+  }, [activePartialId, getCardOperation, online]);
 
   const canEdit = useMemo(() => {
     if (mutationsLocked) return false;

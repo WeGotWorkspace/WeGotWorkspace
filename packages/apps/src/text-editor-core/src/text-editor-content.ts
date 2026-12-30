@@ -3,6 +3,7 @@ import {
   plainTextFromEditor,
   plainTextToTiptapContent,
 } from "@/text-editor-core/src/text-editor-plain-content";
+import { serializeMarkdownByBlock } from "@/text-editor-core/src/text-editor-markdown-blocks";
 
 import type { TextEditorContentFormat } from "@/lib/files/text-content-format";
 
@@ -17,13 +18,19 @@ type TextEditorMarkdownStorage = {
   };
 };
 
-/** Read editor document in the configured serialization format. */
+/**
+ * Read editor document in the configured serialization format. Markdown is built one
+ * top-level block at a time with a cache, so a long document costs about one block per
+ * edit (#3306); the bytes are the same as the library's whole-document `getMarkdown()`.
+ */
 export function getTextEditorContent(editor: Editor, format: TextEditorContentFormat): string {
   if (format === "text") {
     return plainTextFromEditor(editor);
   }
   if (format === "markdown") {
-    const markdown = (editor.storage as TextEditorMarkdownStorage).markdown?.getMarkdown();
+    const markdown =
+      serializeMarkdownByBlock(editor) ??
+      (editor.storage as TextEditorMarkdownStorage).markdown?.getMarkdown();
     if (markdown != null) return markdown;
   }
   return editor.getHTML();

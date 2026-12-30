@@ -2,7 +2,7 @@ import {
   enabledAddressBookIds,
   firstEnabledAddressBookId,
 } from "@/contacts-core/src/contacts-addressbook-color";
-import { contactListSortName } from "@/contacts-core/src/contacts-display-utils";
+import { compareContactCardsForList } from "@/contacts-core/src/contacts-display-utils";
 import { contactDisplayName } from "@/lib/models/contacts-display";
 import type { ContactCard, ContactCardPatch } from "@/lib/models/contacts-types";
 
@@ -467,11 +467,7 @@ export function filterCardsByView(cards: ContactCard[], view: string): ContactCa
     const groupId = view.slice("group:".length);
     const groupCard = cards.find((card) => card.id === groupId);
     if (!groupCard || !isContactGroupCard(groupCard)) return [];
-    return resolveGroupMemberCards(groupCard, cards).sort((a, b) =>
-      contactListSortName(a).localeCompare(contactListSortName(b), undefined, {
-        sensitivity: "base",
-      }),
-    );
+    return resolveGroupMemberCards(groupCard, cards).sort(compareContactCardsForList);
   }
 
   let scoped = cards;

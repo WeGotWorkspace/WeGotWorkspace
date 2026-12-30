@@ -17,7 +17,7 @@ import {
   refreshCachedContacts,
 } from "@/lib/offline/contacts/contacts-hybrid-operations";
 import { listCards } from "@/lib/api/wgw/contacts";
-import { TooltipProvider } from "@/ui/tooltip";
+import { CalendarWorkspaceProviders } from "@/calendar-core/src/calendar-workspace-providers";
 import { useContactsLiveInbound } from "@/lib/offline/contacts/use-contacts-live-inbound";
 
 vi.mock("@/lib/offline/contacts/contacts-offline-store", () => ({
@@ -152,7 +152,7 @@ describe("useCalendarContactInvitees", () => {
 
     const { result } = renderHook(() => useCalendarContactInvitees("alice"));
     await waitFor(() => {
-      expect(result.current.cards).toEqual([cachedJane]);
+      expect(result.current.store.get().cards).toEqual([cachedJane]);
     });
   });
 
@@ -166,7 +166,7 @@ describe("useCalendarContactInvitees", () => {
 
     const { result } = renderHook(() => useCalendarContactInvitees("alice"));
     await waitFor(() => {
-      expect(result.current.cards).toEqual([cachedJane]);
+      expect(result.current.store.get().cards).toEqual([cachedJane]);
     });
     await act(async () => {
       await Promise.resolve();
@@ -192,7 +192,7 @@ describe("useCalendarContactInvitees", () => {
         expect.objectContaining({ enabled: true }),
       );
     });
-    expect(result.current.cards).toEqual([cachedJane]);
+    expect(result.current.store.get().cards).toEqual([cachedJane]);
     expect(refreshCachedContacts).toHaveBeenCalledTimes(1);
     expect(listCards).not.toHaveBeenCalled();
   });
@@ -204,7 +204,7 @@ describe("useCalendarContactInvitees", () => {
     await act(async () => {
       await Promise.resolve();
     });
-    expect(result.current.cards).toEqual([]);
+    expect(result.current.store.get().cards).toEqual([]);
     expect(ensureContactsDownloaded).not.toHaveBeenCalled();
     expect(listCards).not.toHaveBeenCalled();
   });
@@ -226,7 +226,7 @@ describe("useCalendarContactInvitees", () => {
     });
 
     await waitFor(() => {
-      expect(result.current.cards).toEqual([liveJane]);
+      expect(result.current.store.get().cards).toEqual([liveJane]);
     });
     await waitFor(() => {
       expect(vi.mocked(useContactsLiveInbound)).toHaveBeenLastCalledWith(
@@ -246,7 +246,7 @@ describe("useCalendarContactInvitees", () => {
 
     const { result } = renderHook(() => useCalendarContactInvitees("alice"));
     await waitFor(() => {
-      expect(result.current.cards).toEqual([cachedJane]);
+      expect(result.current.store.get().cards).toEqual([cachedJane]);
     });
     // The live inbound sync runs once a cache exists.
     await waitFor(() => {
@@ -262,7 +262,7 @@ describe("useCalendarContactInvitees", () => {
       result.current.refreshCards();
     });
     await waitFor(() => {
-      expect(result.current.cards).toEqual([liveJane]);
+      expect(result.current.store.get().cards).toEqual([liveJane]);
     });
     expect(listCards).not.toHaveBeenCalled();
   });
@@ -278,14 +278,14 @@ describe("useCalendarContactInvitees", () => {
 
     const { result } = renderHook(() => useCalendarContactInvitees("alice"));
     await waitFor(() => {
-      expect(result.current.cards).toEqual([cachedJane]);
+      expect(result.current.store.get().cards).toEqual([cachedJane]);
     });
 
     await act(async () => {
       result.current.refreshCards();
       await Promise.resolve();
     });
-    expect(result.current.cards).toEqual([cachedJane]);
+    expect(result.current.store.get().cards).toEqual([cachedJane]);
   });
 
   it("shows a contact the live sync added after search, from the cache", async () => {
@@ -296,19 +296,18 @@ describe("useCalendarContactInvitees", () => {
     );
 
     function Harness() {
-      const { cards, refreshCards } = useCalendarContactInvitees("alice");
+      // The workspace hands the cards down through its providers, not as props (#3270).
+      const contacts = useCalendarContactInvitees("alice");
       return (
-        <TooltipProvider delayDuration={0}>
+        <CalendarWorkspaceProviders contacts={contacts}>
           <CalendarInviteesCard
             attendees={[]}
             invitees={[{ username: "alice", email: "alice@example.test", name: "Alice" }]}
-            contactCards={cards}
             labels={defaultCalendarLabels}
             canSubmitEmail
             onChange={() => undefined}
-            onRefreshContactCards={refreshCards}
           />
-        </TooltipProvider>
+        </CalendarWorkspaceProviders>
       );
     }
 

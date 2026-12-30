@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { Temporal } from "@/lib/datetime/temporal";
 import {
   buildBirthdayOverlay,
@@ -6,8 +6,13 @@ import {
   type BirthdayOverlayModel,
 } from "@/calendar-core/src/calendar-birthday-overlay";
 import { calendarViewPrefs } from "@/calendar-core/src/calendar-view-prefs";
-import { useScopedContactBirthdays } from "@/lib/contacts-birthdays/use-contact-birthdays";
-import type { AddressBook, ContactCard } from "@/lib/models/contacts-types";
+import type {
+  CalendarContactsSnapshot,
+  CalendarContactsStore,
+} from "@/calendar-core/src/calendar-contact-cards-context";
+import { contactBirthdays } from "@/lib/contacts-birthdays/contact-birthdays";
+import { useStoreSelector } from "@/lib/offline/core/shared-store";
+import { useAddressBooksHiddenByProject } from "@/lib/projects/address-book-scope";
 
 /** Calendar-local show/hide of the Birthdays calendar. Default: shown. */
 export function useCalendarBirthdaysHidden() {
@@ -22,9 +27,8 @@ export function useCalendarBirthdaysHidden() {
 }
 
 export type CalendarBirthdaysArgs = {
-  /** Cached contact cards (the invitee hook's), or a story/test fixture. */
-  cards: readonly ContactCard[];
-  addressBooks: readonly AddressBook[];
+  /** Cached contacts (the invitee hook's store), or a story/test fixture in one. */
+  contacts: CalendarContactsStore;
   hidden: boolean;
   range: { start: Temporal.PlainDate; end: Temporal.PlainDate };
   /** The calendar's name on list rows ("Birthdays"). */
@@ -41,13 +45,32 @@ export type CalendarBirthdaysArgs = {
   startContactsDownload?: () => void;
 };
 
+const selectAddressBooks = (snapshot: CalendarContactsSnapshot) => snapshot.addressBooks;
+
+/** Same markers, titles, calendar name and address books: the grid and popover have nothing new to show. */
+export function sameBirthdayOverlay(a: BirthdayOverlayModel, b: BirthdayOverlayModel): boolean {
+  if (a.markers.length !== b.markers.length) return false;
+  return a.markers.every((marker, index) => {
+    const other = b.markers[index]!;
+    return (
+      marker.key === other.key &&
+      marker.title === other.title &&
+      marker.event.overlayLabel === other.event.overlayLabel &&
+      marker.occurrence.birthday.addressBookName === other.occurrence.birthday.addressBookName &&
+      marker.occurrence.birthday.addressBookId === other.occurrence.birthday.addressBookId
+    );
+  });
+}
+
 /**
  * The Birthdays calendar (#2934): birthdays of the contacts in the address books the suite
  * Project filter keeps, painted for the visible range. Hidden = nothing painted.
+ *
+ * It selects the overlay of the visible range from the contacts store, so a first-download
+ * page that adds no birthday in that range does not render the Calendar (#3270).
  */
 export function useCalendarBirthdays({
-  cards,
-  addressBooks,
+  contacts,
   hidden,
   range,
   calendarName,
@@ -55,15 +78,24 @@ export function useCalendarBirthdays({
   contactsCacheComplete,
   startContactsDownload,
 }: CalendarBirthdaysArgs): BirthdayOverlayModel {
-  const birthdays = useScopedContactBirthdays(cards, addressBooks);
+  const addressBooks = useStoreSelector(contacts, selectAddressBooks);
+  const hiddenBooks = useAddressBooksHiddenByProject(addressBooks);
 
   useEffect(() => {
     if (hidden || !online || contactsCacheComplete || !startContactsDownload) return;
     startContactsDownload();
   }, [hidden, online, contactsCacheComplete, startContactsDownload]);
 
-  return useMemo(
-    () => (hidden ? EMPTY_BIRTHDAY_OVERLAY : buildBirthdayOverlay(birthdays, range, calendarName)),
-    [hidden, birthdays, range, calendarName],
+  const selectOverlay = useCallback(
+    (snapshot: CalendarContactsSnapshot) =>
+      hidden
+        ? EMPTY_BIRTHDAY_OVERLAY
+        : buildBirthdayOverlay(
+            contactBirthdays(snapshot.cards, snapshot.addressBooks, hiddenBooks),
+            range,
+            calendarName,
+          ),
+    [hidden, hiddenBooks, range, calendarName],
   );
+  return useStoreSelector(contacts, selectOverlay, sameBirthdayOverlay);
 }
