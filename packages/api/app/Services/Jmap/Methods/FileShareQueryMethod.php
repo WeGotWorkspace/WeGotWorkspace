@@ -70,11 +70,22 @@ final class FileShareQueryMethod implements JmapMethodInterface
             }
         }
         if ($isOwner !== true) {
+            // A share the caller owns can also reach them as a grant (shared with their own
+            // Team). `isOwner: false` means shared with me by someone else, so it stays out.
+            $owned = [];
+            if ($isOwner === false) {
+                foreach ($this->shares->ownedLiveShares($username, $path) as $share) {
+                    $owned[(string) $share->id] = true;
+                }
+            }
             foreach ($this->shares->sharedWithMeGrants($username) as $selected) {
                 if ($path !== null && $this->scope->normalize((string) $selected['share']->path) !== $path) {
                     continue;
                 }
-                $ids[(string) $selected['share']->id] ??= true;
+                $id = (string) $selected['share']->id;
+                if (! isset($owned[$id])) {
+                    $ids[$id] ??= true;
+                }
             }
         }
         $this->state->remember($username, $snapshot);

@@ -84,6 +84,20 @@ final class JmapFileShareTest extends WgwDatabaseTestCase
             ->assertJsonPath('methodResponses.0.1.type', 'cannotCalculateChanges');
     }
 
+    public function test_a_share_with_the_owners_own_team_is_not_shared_with_them(): void
+    {
+        $this->seedPrivateFile('bob', 'plan.md');
+        $shareId = (string) $this->fs('bob', 'FileShare/set', ['create' => ['s' => [
+            'path' => '/users/bob/plan.md', 'kind' => 'member', 'defaultAccess' => 'view',
+            'shareWith' => ['groups/team' => ['access' => 'view']],
+        ]]])->json('methodResponses.0.1.created.s.id');
+
+        $this->fs('bob', 'FileShare/query', ['filter' => ['isOwner' => false]])->assertJsonPath('methodResponses.0.1.ids', []);
+        $this->fs('bob', 'FileShare/query', ['filter' => ['isOwner' => true]])->assertJsonPath('methodResponses.0.1.ids', [$shareId]);
+        $this->fs('bob', 'FileShare/query', [])->assertJsonPath('methodResponses.0.1.ids', [$shareId]);
+        $this->fs('alice', 'FileShare/query', ['filter' => ['isOwner' => false]])->assertJsonPath('methodResponses.0.1.ids', [$shareId]);
+    }
+
     public function test_query_pages_with_position_and_limit_and_answers_total(): void
     {
         $ids = [];
