@@ -72,6 +72,7 @@ export const liveTierSpecs = [
   "docs-page-break-two-tabs",
   "docs-print",
   "docs-second-tab-principal-roster",
+  "docs-share-rights-offline",
   "docs-suggestion-reaction-author",
   "docs-tags",
   "docs-version-history-push",
