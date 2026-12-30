@@ -10,6 +10,13 @@ import {
   waitForInCall,
 } from "./helpers/meet-guest-chat";
 import { setRtcTestOverrides } from "./helpers/rtc-test-overrides";
+import {
+  adminAddTeamMember,
+  adminCreateTeam,
+  adminCreateUser,
+  adminRemoveTeamMember,
+  ensureAdmin,
+} from "./helpers/admin-jmap";
 
 /**
  * #2541: Team members in a call set it up over the presence link they already hold.
@@ -420,21 +427,23 @@ async function linkCuts(page: Page): Promise<number> {
 async function createTeam(): Promise<void> {
   const members = [HOST, MEMBER_A, MEMBER_B];
   for (const user of members) {
-    await ensureCreated(
-      await api(OWNER, "POST", "/admin/users", {
+    ensureAdmin(
+      await adminCreateUser(OWNER, {
         username: user,
         password: passwordFor(user),
         displayName: `E2E ${user}`,
         email: `${user}@example.test`,
       }),
+      "Setup",
+      { allowExisting: true },
     );
   }
-  await ensureCreated(await api(OWNER, "POST", "/admin/groups", { slug: TEAM, displayName: TEAM }));
+  ensureAdmin(await adminCreateTeam(OWNER, TEAM, TEAM), "Setup", { allowExisting: true });
   for (const member of members) {
-    await ensureCreated(await api(OWNER, "PUT", `/admin/groups/${TEAM}/members/${member}`));
+    ensureAdmin(await adminAddTeamMember(OWNER, TEAM, member), "Setup", { allowExisting: true });
   }
   // The admin who made the Team is not in the call (204, or 404 when not a member).
-  await api(OWNER, "DELETE", `/admin/groups/${TEAM}/members/${OWNER}`);
+  await adminRemoveTeamMember(OWNER, TEAM, OWNER);
 }
 
 /** A meeting channel of the host, shared with `members`; its room is the guest room code. */
@@ -459,14 +468,6 @@ async function createMeetingChannel(
     throw new Error(`Share channel ${shared.status}: ${JSON.stringify(shared.json)}`);
   }
   return { id: channel.id, room: channel.guestRoomCode ?? channel.id };
-}
-
-/** 200/201, or 400 "already …" for something a previous run created. */
-async function ensureCreated(res: { status: number; json: unknown }): Promise<void> {
-  if (res.status === 200 || res.status === 201 || res.status === 204) return;
-  const error = (res.json as { error?: string } | null)?.error ?? "";
-  if (res.status === 400 && /already/i.test(error)) return;
-  throw new Error(`Setup ${res.status}: ${JSON.stringify(res.json)}`);
 }
 
 function newRoomCode(): string {

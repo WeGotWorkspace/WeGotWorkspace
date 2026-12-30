@@ -105,27 +105,20 @@ export async function saveSettingsProfile(
   );
 }
 
+/** The AI assistants the caller connected: the JMAP type `McpGrant` (#3229). */
 export async function listSettingsMcpGrants(opts?: {
   signal?: AbortSignal;
 }): Promise<SettingsMcpGrant[]> {
-  const res = await wgwFetch("/settings/mcp-grants", { signal: opts?.signal });
-  if (!res.ok)
-    throw new WgwRequestError(`GET /settings/mcp-grants failed (${res.status})`, res.status);
-  const payload = (await wgwReadJson(res)) as { list?: SettingsMcpGrant[] };
-  return Array.isArray(payload.list) ? payload.list : [];
+  // The JMAP client loads on first use, out of the app entry.
+  const { listAccountSecurity } = await import("@/lib/api/wgw/account-security-jmap");
+  return listAccountSecurity<SettingsMcpGrant>("McpGrant", opts);
 }
 
+/** Disconnects an assistant at once. Already gone counts as done. */
 export async function revokeSettingsMcpGrant(
   clientId: string,
   opts?: { signal?: AbortSignal },
 ): Promise<void> {
-  const res = await wgwFetch(`/settings/mcp-grants/${encodeURIComponent(clientId)}`, {
-    method: "DELETE",
-    signal: opts?.signal,
-  });
-  if (!res.ok)
-    throw new WgwRequestError(
-      `DELETE /settings/mcp-grants/${clientId} failed (${res.status})`,
-      res.status,
-    );
+  const { destroyAccountSecurity } = await import("@/lib/api/wgw/account-security-jmap");
+  await destroyAccountSecurity("McpGrant", clientId, opts);
 }

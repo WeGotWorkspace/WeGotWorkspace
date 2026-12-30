@@ -12,6 +12,7 @@ use App\Services\Contacts\AddressBookCollectionUris;
 use App\Services\Contacts\AddressBookShareVisibility;
 use App\Services\Jmap\JmapCapabilities;
 use Illuminate\Testing\TestResponse;
+use Tests\Support\AdminOverJmap;
 use Tests\Support\ContactsTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
@@ -23,6 +24,7 @@ use Tests\Support\WgwDatabaseTestCase;
  */
 final class JmapContactsShareWithTest extends WgwDatabaseTestCase
 {
+    use AdminOverJmap;
     use ContactsTestFixtures;
 
     private const TEAM = 'team';
@@ -422,9 +424,7 @@ final class JmapContactsShareWithTest extends WgwDatabaseTestCase
         $this->addPrincipalToGroup($team, $alice);
         $this->assertTrue($this->shareeBook('alice')['isSharee']);
 
-        $this->withBearer($this->adminBearerToken())
-            ->deleteJson('/api/v1/admin/groups/'.self::TEAM.'/members/alice')
-            ->assertNoContent();
+        $this->assertAdminSetOk($this->adminSetTeamMember($this->adminBearerToken(), 'alice', self::TEAM, 'alice', false));
 
         $aliceNames = array_column($this->jmapAs('alice', [
             ['AddressBook/get', ['accountId' => 'alice', 'ids' => null], 'c0'],
@@ -439,15 +439,11 @@ final class JmapContactsShareWithTest extends WgwDatabaseTestCase
 
     public function test_delete_group_drops_grants_from_book_and_to_group(): void
     {
-        $this->withBearer($this->adminBearerToken())
-            ->postJson('/api/v1/admin/groups', [
-                'name' => 'studio',
-                'displayName' => 'Studio',
-            ])
-            ->assertNoContent();
-        $this->withBearer($this->adminBearerToken())
-            ->putJson('/api/v1/admin/groups/studio/members/bob')
-            ->assertNoContent();
+        $this->assertAdminSetOk($this->adminCreateTeam($this->adminBearerToken(), 'alice', [
+            'name' => 'studio',
+            'displayName' => 'Studio',
+        ]));
+        $this->assertAdminSetOk($this->adminSetTeamMember($this->adminBearerToken(), 'alice', 'studio', 'bob', true));
 
         $groupBookId = AddressBookCollectionUris::groupApiId('studio');
         $this->jmapAs('bob', [
@@ -466,9 +462,7 @@ final class JmapContactsShareWithTest extends WgwDatabaseTestCase
             AddressBookShare::query()->where('principaluri', 'principals/groups/studio')->exists(),
         );
 
-        $this->withBearer($this->adminBearerToken())
-            ->deleteJson('/api/v1/admin/groups/studio')
-            ->assertOk();
+        $this->assertAdminSetOk($this->adminDestroyTeam($this->adminBearerToken(), 'alice', 'studio'));
 
         $this->assertSame(
             0,

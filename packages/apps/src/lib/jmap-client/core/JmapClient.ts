@@ -1,5 +1,6 @@
 import { JmapMethodError, JmapRequestError } from "./errors.js";
 import {
+  ACCOUNT_SECURITY_CAPABILITY,
   CALENDARS_CAPABILITY,
   CONTACTS_CAPABILITY,
   CORE_CAPABILITY,
@@ -83,6 +84,7 @@ export class JmapClient {
     // A share-link guest's upload Session has FileNode only (#1715).
     const hasFileNodes = FILENODE_CAPABILITY in session.capabilities;
     const hasTasks = TASKS_CAPABILITY in session.capabilities;
+    const hasAccountSecurity = ACCOUNT_SECURITY_CAPABILITY in session.capabilities;
     const hasFileShares = FILESHARE_CAPABILITY in session.capabilities;
     if (
       !hasCalendars &&
@@ -90,6 +92,7 @@ export class JmapClient {
       !hasNotes &&
       !hasFileNodes &&
       !hasTasks &&
+      !hasAccountSecurity &&
       !hasFileShares
     ) {
       throw new JmapRequestError(

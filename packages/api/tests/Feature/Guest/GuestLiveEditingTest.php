@@ -17,6 +17,7 @@ use Illuminate\Testing\TestResponse;
 use Tests\Support\DriveTestFixtures;
 use Tests\Support\RoomTestHelper;
 use Tests\Support\SendsFramedCollaboration;
+use Tests\Support\Versions\VersionsOverJmap;
 use Tests\Support\WgwDatabaseTestCase;
 
 /**
@@ -28,6 +29,7 @@ final class GuestLiveEditingTest extends WgwDatabaseTestCase
 {
     use DriveTestFixtures;
     use SendsFramedCollaboration;
+    use VersionsOverJmap;
 
     private const DOC_PATH = '/users/bob/workspace/plan.md';
 
@@ -175,7 +177,7 @@ final class GuestLiveEditingTest extends WgwDatabaseTestCase
         $node = app(FileNodeIndexService::class)->liveByKey(ltrim(self::DOC_PATH, '/'));
         $this->assertNotNull($node);
         $nodeId = (string) $node->node_id;
-        $versions = (array) $this->withBearer($this->userBearerToken())->getJson('/api/v1/files/versions?nodeId='.$nodeId)->assertOk()->json('data.versions');
+        $versions = $this->versionRecords($this->userBearerToken(), 'bob', $nodeId);
         // savedBy and editedBy are display names: the guest shows as the name they gave on accept.
         $names = array_merge(...array_map(static fn (array $v): array => [...$v['savedBy'], ...$v['editedBy']], $versions));
         $this->assertContains('Gina Outside', $names);

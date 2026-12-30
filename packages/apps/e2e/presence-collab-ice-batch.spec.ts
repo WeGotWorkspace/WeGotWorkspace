@@ -23,6 +23,12 @@ import { docsUrlForFile } from "./helpers/docs-live";
 import { deleteTeam } from "./helpers/meet-relay-tree";
 import { processTree, signal, stallTargets } from "./helpers/network-stall";
 import { setRtcTestOverrides } from "./helpers/rtc-test-overrides";
+import {
+  adminAddTeamMember,
+  adminCreateTeam,
+  adminCreateUser,
+  describeAdmin,
+} from "./helpers/admin-jmap";
 
 /**
  * ICE batching on the presence and collab meshes (#2981). Presence: four Team
@@ -255,15 +261,13 @@ async function iceUsers(stamp: string, count: number): Promise<string[]> {
   const users: string[] = [];
   for (let i = 1; i <= count; i += 1) {
     const username = `e2e-iceb-${stamp}-${i}`;
-    const res = await api(OWNER, "POST", "/admin/users", {
+    const res = await adminCreateUser(OWNER, {
       username,
       password: passwordFor(username),
       displayName: `Ice ${i}`,
       email: `${username}@example.test`,
     });
-    if (res.status !== 201 && res.status !== 200 && res.status !== 204) {
-      throw new Error(`create ${username}: ${res.status}`);
-    }
+    if (!res.ok) throw new Error(`create ${username}: ${describeAdmin(res)}`);
     users.push(username);
   }
   return users;
@@ -282,12 +286,12 @@ async function setUp(kind: Kind, stamp: string): Promise<{ url: string; people: 
   if (kind === "presence") {
     const users = await iceUsers(stamp, PEOPLE);
     const group = `e2e-iceb-${stamp}`;
-    const created = await api(OWNER, "POST", "/admin/groups", { slug: group, displayName: group });
-    if (created.status >= 300) throw new Error(`group ${created.status}`);
+    const created = await adminCreateTeam(OWNER, group, group);
+    if (!created.ok) throw new Error(`group ${describeAdmin(created)}`);
     groups.push(group);
     for (const user of users) {
-      const added = await api(OWNER, "PUT", `/admin/groups/${group}/members/${user}`);
-      if (added.status >= 300) throw new Error(`add ${user}: ${added.status}`);
+      const added = await adminAddTeamMember(OWNER, group, user);
+      if (!added.ok) throw new Error(`add ${user}: ${describeAdmin(added)}`);
     }
     return { url: "/docs", people: users.map((user) => ({ user })) };
   }

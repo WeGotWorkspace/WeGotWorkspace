@@ -98,19 +98,6 @@ final class OwnershipRegistry
             ];
         }
         foreach ([
-            'GET /teams/{teamSlug}/members',
-            'GET /teams/{teamSlug}/member-candidates',
-            'PUT /teams/{teamSlug}/members/{username}',
-            'DELETE /teams/{teamSlug}/members/{username}',
-            'PUT /teams/{teamSlug}/admins/{username}',
-            'DELETE /teams/{teamSlug}/admins/{username}',
-        ] as $operation) {
-            $exempt[$operation] = [
-                'reason' => ExemptionReason::TeamRole,
-                'why' => 'Member management of the Team in the path (#2278): a team admin of it or an organization admin (the member list also for a member of the Team, names only); anyone else gets the 404 of an unknown Team.',
-            ];
-        }
-        foreach ([
             'GET /teams/{teamSlug}/mail/account',
             'PUT /teams/{teamSlug}/mail/account',
             'POST /teams/{teamSlug}/mail/account/test',
@@ -170,6 +157,7 @@ final class OwnershipRegistry
             'POST /auth/mfa-challenges/{challenge}/setup' => 'Second sign-in step the admin policy asks for: turns on two-factor for the challenge\'s own user (TwoFactorPolicySignInTest::test_confirming_a_code_turns_it_on_and_signs_in_with_recovery_codes).',
             'POST /auth/mfa-challenges/{challenge}/skip' => 'Second sign-in step before the policy deadline: signs in the challenge\'s own user (TwoFactorPolicySignInTest::test_a_setup_challenge_only_works_for_its_own_client).',
             self::jmapKey('Core/echo') => 'Echoes its own arguments.',
+            self::jmapKey('TeamCandidate/queryChanges') => 'Always cannotCalculateChanges before reading anything (#3227); TeamCandidate/query holds the Team check (TeamsJmapOwnershipTest).',
             'GET /link-previews/images/{imageId}' => 'Outside link preview images are public web content shared instance-wide by design (#2492): any signed-in user reads one by the SHA-256 of its bytes; the id is looked up in the table before any path is built (LinkPreviewsApiTest).',
         ];
         foreach ($noObject as $operation => $why) {
@@ -182,12 +170,10 @@ final class OwnershipRegistry
             'JMAP UserSettings/get' => "Returns only the caller's own singleton; another accountId is accountNotFound (SettingsProfileTest::test_another_users_account_is_not_found_for_get_changes_and_set, AccountOwnershipTest::test_user_settings_of_another_account_are_not_found).",
             'JMAP UserSettings/changes' => "Compares the caller's own singleton only; another accountId is accountNotFound (SettingsProfileTest::test_another_users_account_is_not_found_for_get_changes_and_set).",
             'JMAP UserSettings/set' => "Updates the caller's own singleton only; another accountId is accountNotFound and a username in the patch is invalidProperties (AccountOwnershipTest::test_user_settings_set_cannot_reach_another_account).",
-            'POST /settings/app-passwords' => 'Creates an app password for the caller only; the username comes from the token (AppPasswordTest).',
             'POST /settings/totp' => 'Starts a setup for the caller only; the username comes from the token (MfaSettingsTest).',
             'DELETE /settings/totp' => "Turns off the caller's own two-factor only, with their current code (MfaSettingsTest::test_disable_needs_a_current_code).",
             'POST /settings/totp/confirmation' => "Confirms the caller's own setup only (MfaSettingsTest).",
             'POST /settings/totp/recovery-codes' => "Replaces the caller's own recovery codes only (MfaSettingsTest::test_new_recovery_codes_replace_the_old_set).",
-            'POST /settings/app-passwords/revocations' => "Revokes only the caller's own app passwords (AppPasswordTest::test_revoking_another_users_app_password_is_not_found_and_leaves_it_working).",
             'GET /jmap/session' => 'Returns the caller JMAP session.',
             'GET /chat/dm-people' => 'Lists only the people the caller may message: their own Team members, or for a Project collaborator the members of the Teams behind their Projects (ProjectCollaboratorDirectMessagesTest).',
             'GET /calendars/availability/public-link' => "Returns only the caller's own link row, keyed by their principal (AvailabilityPublicLinkTest::test_people_have_their_own_link).",
@@ -228,6 +214,9 @@ final class OwnershipRegistry
             'JMAP Identity/get' => "Serves only mail accounts the caller may use (their own, or a Team's they belong to); any other accountId is accountNotFound (MailJmapReadContractTest::test_another_users_mail_account_is_account_not_found).",
             'JMAP EmailSubmission/set' => "Serves only mail accounts the caller may use (their own, or a Team's they belong to); any other accountId is accountNotFound (MailJmapReadContractTest::test_another_users_mail_account_is_account_not_found).",
             'JMAP MailAttachment/copyToDrive' => "Reads only mail accounts the caller may use (another accountId is accountNotFound) and writes only into a Drive folder the caller sees inside the mailbox owner's tree: their own for the personal mailbox, the Team's for a Team mailbox (MailAttachmentToDriveTest::test_someone_else_s_mailbox_folder_or_part_is_refused, test_a_team_mailbox_saves_only_into_that_teams_drive).",
+            'JMAP AppPassword/queryChanges' => 'Always cannotCalculateChanges with no ids, whatever the state (#3229; AppPasswordTest::test_query_pages_with_position_limit_and_total).',
+            'JMAP Device/queryChanges' => 'Always cannotCalculateChanges with no ids, whatever the state (#3229; AppPasswordTest::test_query_pages_with_position_limit_and_total).',
+            'JMAP McpGrant/queryChanges' => 'Always cannotCalculateChanges with no ids, whatever the state (#3229; AppPasswordTest::test_query_pages_with_position_limit_and_total).',
             'JMAP FileShare/changes' => "Reports changes to the caller's own FileShare state only; another accountId is accountNotFound, and an outsider's state never moves (JmapFileShareTest, PushSourceConformanceTest).",
             'JMAP FileShare/queryChanges' => 'Always cannotCalculateChanges; it returns no ids (JmapFileShareTest).',
             'POST /contacts/imports/apple-archive' => "Unpacks only the caller's own uploaded blob (find() is scoped to the account) into a job folder keyed by a hash of their username (AppleArchiveImportApiTest::test_a_blob_of_another_user_is_unknown).",
@@ -309,9 +298,12 @@ final class OwnershipRegistry
      */
     private static function adminTargetOperations(): array
     {
+        // REST routes under /admin/, and JMAP methods of the admin-only types on
+        // urn:wgw:jmap:admin (AdminUser, AdminTeam, ...).
         return array_values(array_filter(
-            OpenApiContract::documentedApiOperations(),
-            static fn (string $operation): bool => str_contains($operation, ' /admin/'),
+            self::allOperations(),
+            static fn (string $operation): bool => str_contains($operation, ' /admin/')
+                || str_starts_with($operation, self::jmapKey('Admin')),
         ));
     }
 

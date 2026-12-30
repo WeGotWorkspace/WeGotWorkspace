@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace Tests\Feature\Admin;
 
 use App\Models\Principal;
+use Tests\Support\AdminOverJmap;
 use Tests\Support\AdminTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
 /** #2508 chunk A: an email address belongs to one local account. */
 final class AdminUsersEmailUniqueTest extends WgwDatabaseTestCase
 {
+    use AdminOverJmap;
     use AdminTestFixtures;
 
     protected function setUp(): void
@@ -35,43 +37,35 @@ final class AdminUsersEmailUniqueTest extends WgwDatabaseTestCase
             'password' => 'dave-secret',
             'displayName' => ucfirst($username),
             'email' => $email,
-            'groups' => [],
+            'teamIds' => [],
         ];
     }
 
     public function test_create_rejects_an_address_in_use(): void
     {
-        $this->withBearer($this->adminBearerToken())
-            ->postJson('/api/v1/admin/users', $this->newUser('dave', 'bob@example.test'))
-            ->assertBadRequest()
-            ->assertJsonPath('code', 'bad_request')
-            ->assertJsonPath('error', 'That email address is already in use by another account.');
+        $error = $this->adminSetError($this->adminCreateUser($this->adminBearerToken(), 'alice', $this->newUser('dave', 'bob@example.test')));
+        $this->assertSame('invalidProperties', $error['type']);
+        $this->assertSame('That email address is already in use by another account.', $error['description']);
 
         $this->assertNull(Principal::forUsername('dave'));
     }
 
     public function test_create_rejects_a_case_variant_of_an_address_in_use(): void
     {
-        $this->withBearer($this->adminBearerToken())
-            ->postJson('/api/v1/admin/users', $this->newUser('dave', '  BOB@Example.Test '))
-            ->assertBadRequest()
-            ->assertJsonPath('code', 'bad_request');
+        $error = $this->adminSetError($this->adminCreateUser($this->adminBearerToken(), 'alice', $this->newUser('dave', '  BOB@Example.Test ')));
+        $this->assertSame('invalidProperties', $error['type']);
     }
 
     public function test_create_stores_the_address_normalized(): void
     {
-        $this->withBearer($this->adminBearerToken())
-            ->postJson('/api/v1/admin/users', $this->newUser('dave', ' Dave@Example.TEST '))
-            ->assertNoContent();
+        $this->assertAdminSetOk($this->adminCreateUser($this->adminBearerToken(), 'alice', $this->newUser('dave', ' Dave@Example.TEST ')));
 
         $this->assertSame('dave@example.test', Principal::forUsername('dave')?->email);
     }
 
     public function test_create_with_empty_email_gets_the_localhost_default(): void
     {
-        $this->withBearer($this->adminBearerToken())
-            ->postJson('/api/v1/admin/users', $this->newUser('dave', ''))
-            ->assertNoContent();
+        $this->assertAdminSetOk($this->adminCreateUser($this->adminBearerToken(), 'alice', $this->newUser('dave', '')));
 
         $this->assertSame('dave@localhost', Principal::forUsername('dave')?->email);
     }
@@ -80,13 +74,9 @@ final class AdminUsersEmailUniqueTest extends WgwDatabaseTestCase
     {
         $token = $this->adminBearerToken();
         // Someone claims the default address of a future account.
-        $this->withBearer($token)
-            ->patchJson('/api/v1/admin/users/bob', ['email' => 'dave@localhost'])
-            ->assertNoContent();
+        $this->assertAdminSetOk($this->adminUpdateUser($token, 'alice', 'bob', ['email' => 'dave@localhost']));
 
-        $this->withBearer($token)
-            ->postJson('/api/v1/admin/users', $this->newUser('dave', ''))
-            ->assertNoContent();
+        $this->assertAdminSetOk($this->adminCreateUser($token, 'alice', $this->newUser('dave', '')));
 
         $this->assertNull(Principal::forUsername('dave')?->email);
         $this->assertSame('dave@localhost', Principal::forUsername('bob')?->email);
@@ -94,20 +84,16 @@ final class AdminUsersEmailUniqueTest extends WgwDatabaseTestCase
 
     public function test_update_rejects_an_address_in_use(): void
     {
-        $this->withBearer($this->adminBearerToken())
-            ->patchJson('/api/v1/admin/users/bob', ['email' => 'Alice@example.test'])
-            ->assertBadRequest()
-            ->assertJsonPath('code', 'bad_request')
-            ->assertJsonPath('error', 'That email address is already in use by another account.');
+        $error = $this->adminSetError($this->adminUpdateUser($this->adminBearerToken(), 'alice', 'bob', ['email' => 'Alice@example.test']));
+        $this->assertSame('invalidProperties', $error['type']);
+        $this->assertSame('That email address is already in use by another account.', $error['description']);
 
         $this->assertSame('bob@example.test', Principal::forUsername('bob')?->email);
     }
 
     public function test_update_keeping_or_recasing_own_address_is_allowed_and_normalizes(): void
     {
-        $this->withBearer($this->adminBearerToken())
-            ->patchJson('/api/v1/admin/users/bob', ['email' => ' BOB@example.test '])
-            ->assertNoContent();
+        $this->assertAdminSetOk($this->adminUpdateUser($this->adminBearerToken(), 'alice', 'bob', ['email' => ' BOB@example.test ']));
 
         $this->assertSame('bob@example.test', Principal::forUsername('bob')?->email);
     }
@@ -115,19 +101,19 @@ final class AdminUsersEmailUniqueTest extends WgwDatabaseTestCase
     public function test_update_to_empty_email_clears_it_to_null_and_frees_the_address(): void
     {
         $token = $this->adminBearerToken();
-        $this->withBearer($token)->patchJson('/api/v1/admin/users/bob', ['email' => '  '])->assertNoContent();
+        $this->assertAdminSetOk($this->adminUpdateUser($token, 'alice', 'bob', ['email' => '  ']));
 
         $this->assertNull(Principal::forUsername('bob')?->email);
 
-        $this->withBearer($token)->patchJson('/api/v1/admin/users/alice', ['email' => 'bob@example.test'])->assertNoContent();
+        $this->assertAdminSetOk($this->adminUpdateUser($token, 'alice', 'alice', ['email' => 'bob@example.test']));
         $this->assertSame('bob@example.test', Principal::forUsername('alice')?->email);
     }
 
     public function test_two_accounts_may_both_have_no_email(): void
     {
         $token = $this->adminBearerToken();
-        $this->withBearer($token)->patchJson('/api/v1/admin/users/bob', ['email' => ''])->assertNoContent();
-        $this->withBearer($token)->patchJson('/api/v1/admin/users/alice', ['email' => ''])->assertNoContent();
+        $this->assertAdminSetOk($this->adminUpdateUser($token, 'alice', 'bob', ['email' => '']));
+        $this->assertAdminSetOk($this->adminUpdateUser($token, 'alice', 'alice', ['email' => '']));
 
         $this->assertNull(Principal::forUsername('bob')?->email);
         $this->assertNull(Principal::forUsername('alice')?->email);

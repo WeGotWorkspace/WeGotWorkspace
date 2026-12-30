@@ -3,7 +3,7 @@ import type { FileVersion } from "@/lib/versions/types";
 /**
  * Mock-tier version history of one Docs file (Epic #2399), for Storybook and
  * tests until the server routes land. Newest `effectiveTime` first, as
- * `GET /files/versions` lists them. Covers every label, a named version, an
+ * `FileVersion/query` + `FileVersion/get` list them. Covers every label, a named version, an
  * offline checkpoint, a gap and the open head.
  */
 export const mockFileVersionsNodeId = "fn-0123456789abcdef0123456789abcdef";
@@ -123,7 +123,7 @@ export const mockFileVersions: FileVersion[] = [
   },
 ];
 
-/** Content per version id, as `GET /files/versions/{versionId}/content` returns it. */
+/** Content per version id, as the version blob download returns it. */
 export const mockFileVersionContents: Record<string, string> = {
   [ids.current]:
     "# Launch plan\n\nWe ship in four steps.\n\n- Draft\n- Review\n- Translate\n- Publish\n\nOwner: Ann\nDeputy: Ben\nUpdated after the call.\n",

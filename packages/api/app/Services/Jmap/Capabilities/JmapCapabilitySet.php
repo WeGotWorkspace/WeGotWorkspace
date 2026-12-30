@@ -42,6 +42,7 @@ final class JmapCapabilitySet
         AvailabilityCapabilityProvider::class,
         CalendarInboxCapabilityProvider::class,
         CalendarSettingsCapabilityProvider::class,
+        TeamsCapabilityProvider::class,
         MailCapabilityProvider::class,
         MailIetfCapabilityProvider::class,
         SubmissionCapabilityProvider::class,
@@ -49,12 +50,15 @@ final class JmapCapabilitySet
         BlobCapabilityProvider::class,
         BlobAssemblyCapabilityProvider::class,
         QuotaCapabilityProvider::class,
+        VersionsCapabilityProvider::class,
         FileNodeVersionCheckCapabilityProvider::class,
         FileNodeClientModifiedCapabilityProvider::class,
         FileNodeShareFlagsCapabilityProvider::class,
         FileNodeTreeCapabilityProvider::class,
         NativeClientCapabilityProvider::class,
+        AccountSecurityCapabilityProvider::class,
         SettingsCapabilityProvider::class,
+        AdminCapabilityProvider::class,
     ];
 
     /** @var list<JmapCapabilityProviderInterface> */

@@ -11,6 +11,7 @@ use App\Models\Principal;
 use App\Storage\WgwStorage;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
+use Tests\Support\AdminOverJmap;
 use Tests\Support\DriveTestFixtures;
 use Tests\Support\GuestTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
@@ -24,6 +25,7 @@ use Tests\Support\WgwDatabaseTestCase;
  */
 final class DriveShareOwnerReachTest extends WgwDatabaseTestCase
 {
+    use AdminOverJmap;
     use DriveTestFixtures;
     use GuestTestFixtures;
 
@@ -212,8 +214,8 @@ final class DriveShareOwnerReachTest extends WgwDatabaseTestCase
             ->assertOk()
             ->json('access_token');
 
-        $this->withBearer($admin)->postJson('/api/v1/admin/groups', ['name' => 'team-two'])->assertNoContent();
-        $this->withBearer($admin)->putJson('/api/v1/admin/groups/team-two/members/bob')->assertNoContent();
+        $this->assertAdminSetOk($this->adminCreateTeam($admin, 'alice', ['name' => 'team-two']));
+        $this->assertAdminSetOk($this->adminSetTeamMember($admin, 'alice', 'team-two', 'bob', true));
         app(WgwStorage::class)->files()->put('groups/team-two/box/doc.md', 'other body');
         $siblingShareId = (string) $this->withBearer($bob)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/groups/team-two/box',
@@ -222,7 +224,7 @@ final class DriveShareOwnerReachTest extends WgwDatabaseTestCase
             'shareWith' => ['carol' => ['access' => 'view']],
         ])->assertCreated()->json('data.id');
 
-        $this->withBearer($admin)->deleteJson('/api/v1/admin/groups/team')->assertOk();
+        $this->assertAdminSetOk($this->adminDestroyTeam($admin, 'alice', 'team'));
 
         $this->assertSame(
             [$siblingShareId],
@@ -230,11 +232,11 @@ final class DriveShareOwnerReachTest extends WgwDatabaseTestCase
             'Only shares on the deleted group\'s folder are revoked.',
         );
 
-        $this->withBearer($admin)->postJson('/api/v1/admin/groups', [
+        $this->assertAdminSetOk($this->adminCreateTeam($admin, 'alice', [
             'name' => 'team',
             'displayName' => 'Team',
-        ])->assertNoContent();
-        $this->withBearer($admin)->putJson('/api/v1/admin/groups/team/members/bob')->assertNoContent();
+        ]));
+        $this->assertAdminSetOk($this->adminSetTeamMember($admin, 'alice', 'team', 'bob', true));
         $this->seedGroupFile('box/doc.md', 'new team body');
 
         $this->assertShareNotFound($this->withBearer($bob)->shareJmap('GET', '/api/v1/files/shares/'.$shareId));
@@ -279,7 +281,7 @@ final class DriveShareOwnerReachTest extends WgwDatabaseTestCase
             ->assertOk()
             ->json('access_token');
 
-        $this->withBearer($admin)->patchJson('/api/v1/admin/users/bob', ['enabled' => false])->assertNoContent();
+        $this->assertAdminSetOk($this->adminUpdateUser($admin, 'alice', 'bob', ['enabled' => false]));
 
         $carol = $this->carolBearerToken();
         $this->assertAccessDenied($this->withBearer($carol)->get('/api/v1/files/content?path='.urlencode($ownPath)));
@@ -291,7 +293,7 @@ final class DriveShareOwnerReachTest extends WgwDatabaseTestCase
             ->assertJsonPath('code', 'share_unavailable');
         $this->assertSame(0, DriveShare::query()->whereNotNull('revoked_at')->count(), 'Nothing is revoked.');
 
-        $this->withBearer($admin)->patchJson('/api/v1/admin/users/bob', ['enabled' => true])->assertNoContent();
+        $this->assertAdminSetOk($this->adminUpdateUser($admin, 'alice', 'bob', ['enabled' => true]));
 
         $this->withBearer($carol)->get('/api/v1/files/content?path='.urlencode($ownPath))->assertOk();
         $this->withBearer($carol)->get('/api/v1/files/content?path='.urlencode(self::DOC))->assertOk();

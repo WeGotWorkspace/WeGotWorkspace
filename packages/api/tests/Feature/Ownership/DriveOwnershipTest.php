@@ -19,6 +19,7 @@ use App\Services\Collab\DocCollabDocumentService;
 use App\Services\Collab\Log\CollabUpdateLog;
 use App\Services\Jmap\FileNodes\FileNodeIndexService;
 use App\Services\Jmap\JmapCapabilities;
+use App\Services\Jmap\Versions\FileVersionBlobs;
 use App\Services\Versions\WriteActor;
 use App\Services\Versions\WriteKind;
 use App\Storage\WgwStorage;
@@ -169,21 +170,31 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
         'POST /files/download-tickets',
         'POST /jmap/download-tickets/{accountId}',
         'POST /jmap/folder-download-tickets/{accountId}',
-        ...self::VERSION_OPS,
     ];
 
     /**
-     * Version history (Epic #2399): edit access and a signed-in principal.
-     * Viewers, commenters and everyone else get 404, never 403.
+     * Version history over JMAP (Epic #2399, #3225): edit access and a
+     * signed-in principal. Viewers, commenters and everyone else get
+     * notFound, never forbidden. Each entry is an operation and its
+     * variant; content is the `fvb-` blob download.
      */
     private const VERSION_OPS = [
-        'GET /files/versions',
-        'POST /files/versions',
-        'POST /files/versions/checkpoints',
-        'PATCH /files/versions/{versionId}',
-        'GET /files/versions/{versionId}/content',
-        'POST /files/versions/{versionId}/restore',
+        ['JMAP FileVersion/query', null],
+        ['JMAP FileVersion/get', null],
+        ['JMAP FileVersion/set', 'create'],
+        ['JMAP FileVersion/set', 'rename'],
+        ['JMAP FileVersion/importCheckpoints', null],
+        ['JMAP FileVersion/restore', null],
+        ['GET /jmap/download/{accountId}/{blobId}/{name}', 'version-blob'],
     ];
+
+    /** Version methods that name a node or version, for the foreign-account rows. */
+    private const VERSION_ACCOUNT_OPS = [
+        'JMAP FileVersion/query', 'JMAP FileVersion/get', 'JMAP FileVersion/set', 'JMAP FileVersion/changes',
+        'JMAP FileVersion/queryChanges', 'JMAP FileVersion/importCheckpoints', 'JMAP FileVersion/restore',
+    ];
+
+    private const VERSION_USING = [JmapCapabilities::CORE, JmapCapabilities::VERSIONS];
 
     private const TICKET_OPS = ['POST /files/download-tickets', 'POST /jmap/download-tickets/{accountId}'];
 
@@ -300,8 +311,9 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
                 foreach (self::COLLAB_WRITE_OPS as $op) {
                     $cases[] = OwnershipCase::of($op, $actor, $scope, self::writeOutcome($level, 'edit'));
                 }
-                foreach (self::VERSION_OPS as $op) {
-                    $cases[] = OwnershipCase::of($op, $actor, $scope, self::historyOutcome($level));
+                foreach (self::VERSION_OPS as [$op, $variant]) {
+                    $case = OwnershipCase::of($op, $actor, $scope, self::historyOutcome($level));
+                    $cases[] = $variant === null ? $case : $case->variant($variant);
                 }
                 foreach (self::SET_VARIANTS as $variant) {
                     // For an invisible node, update and destroy share one lookup; other-user keeps both.
@@ -365,6 +377,14 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
             $cases[] = OwnershipCase::of('JMAP FileNode/copy', $actor, Scope::OtherUser, Outcome::AccountNotFound)
                 ->withCode('fromAccountNotFound')->variant('source');
             $cases[] = OwnershipCase::of('JMAP FileNode/copy', $actor, Scope::OtherUser, Outcome::AccountNotFound)->variant('destination');
+
+            foreach (self::VERSION_ACCOUNT_OPS as $op) {
+                $cases[] = OwnershipCase::of($op, $actor, Scope::OtherUser, Outcome::AccountNotFound)->variant('foreign-account');
+            }
+            // The state is a hash, not a log: the current state answers no
+            // changes, and queryChanges always answers cannotCalculateChanges.
+            $cases[] = OwnershipCase::of('JMAP FileVersion/changes', $actor, Scope::OwnUser, Outcome::Allowed);
+            $cases[] = OwnershipCase::of('JMAP FileVersion/queryChanges', $actor, Scope::OwnUser, Outcome::Allowed);
         }
 
         $cases = [...$cases, ...self::memberOnlyVariants()];
@@ -404,9 +424,9 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
                     ->variant($setVariant.' '.$variant);
             }
             $cases[] = OwnershipCase::of('POST /files/shares', $member, $scope, Outcome::Forbidden)->variant($variant);
-            foreach (['GET /files/versions', 'GET /files/versions/{versionId}/content'] as $op) {
-                $cases[] = OwnershipCase::of($op, $member, $scope, self::historyOutcome($level))->variant($variant);
-            }
+            $cases[] = OwnershipCase::of('JMAP FileVersion/query', $member, $scope, self::historyOutcome($level))->variant($variant);
+            $cases[] = OwnershipCase::of('GET /jmap/download/{accountId}/{blobId}/{name}', $member, $scope, self::historyOutcome($level))
+                ->variant('version-blob '.$variant);
         }
 
         // The drive roots list every home and group drive, like the share
@@ -650,7 +670,10 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
             'JMAP FileNode/queryChanges' => $this->runQueryChanges($case),
             'JMAP FileNode/changes' => $this->runChanges($case),
             'JMAP FileNode/tags' => $this->runTags($case),
-            default => $this->runTargetCase($case),
+            'JMAP FileVersion/changes', 'JMAP FileVersion/queryChanges' => $this->runVersionChanges($case),
+            default => in_array($case->operation, self::VERSION_ACCOUNT_OPS, true) && $case->variant === 'foreign-account'
+                ? $this->runVersionForeignAccount($case)
+                : $this->runTargetCase($case),
         };
     }
 
@@ -688,13 +711,14 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
             'DELETE /files/shares/{shareId}/invites/{inviteId}' => $this->runInviteDelete($case, $target),
             'GET /files/shares/{shareId}/invites' => $this->runInviteIndex($case, $target),
             'POST /files/shares/{shareId}/invites/{inviteId}/resend' => $this->runInviteResend($case, $target),
-            'GET /jmap/download/{accountId}/{blobId}/{name}' => $this->runDownload($case, $target),
+            'GET /jmap/download/{accountId}/{blobId}/{name}' => str_starts_with((string) $case->variant, 'version-blob')
+                ? $this->runVersions($case, $target)
+                : $this->runDownload($case, $target),
             'JMAP FileNode/get' => $this->runNodeGet($case, $target),
             'JMAP FileNode/query' => $this->runNodeQuery($case, $target),
             'JMAP FileNode/set' => $this->runNodeSet($case, $target),
-            'GET /files/versions', 'POST /files/versions', 'POST /files/versions/checkpoints',
-            'PATCH /files/versions/{versionId}', 'GET /files/versions/{versionId}/content',
-            'POST /files/versions/{versionId}/restore' => $this->runVersions($case, $target),
+            'JMAP FileVersion/query', 'JMAP FileVersion/get', 'JMAP FileVersion/set',
+            'JMAP FileVersion/importCheckpoints', 'JMAP FileVersion/restore' => $this->runVersions($case, $target),
             default => throw new LogicException('No runner for '.$case->operation),
         };
     }
@@ -1455,10 +1479,22 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
         $head = FileVersion::query()->where('document_id', $nodeId)->where('kind', FileVersion::KIND_OPEN)->firstOrFail();
         $sealedId = (string) $sealed->version_id;
 
-        [$method, $uri, $body] = match ($case->operation) {
-            'GET /files/versions' => ['GET', '/files/versions?nodeId='.$nodeId, []],
-            'POST /files/versions' => ['POST', '/files/versions', ['nodeId' => $nodeId, 'name' => 'Named by actor']],
-            'POST /files/versions/checkpoints' => ['POST', '/files/versions/checkpoints', [
+        $self = $this->usernameFor($case->actor);
+        $send = match ($case->operation) {
+            'JMAP FileVersion/query' => fn (): TestResponse => $this->versionsAs($case->actor, 'FileVersion/query', [
+                'accountId' => $self, 'filter' => ['nodeId' => $nodeId],
+            ]),
+            'JMAP FileVersion/get' => fn (): TestResponse => $this->versionsAs($case->actor, 'FileVersion/get', [
+                'accountId' => $self, 'ids' => [$sealedId],
+            ]),
+            'JMAP FileVersion/set' => fn (): TestResponse => $this->versionsAs($case->actor, 'FileVersion/set', [
+                'accountId' => $self,
+                ...($case->variant === 'create'
+                    ? ['create' => ['c1' => ['nodeId' => $nodeId, 'name' => 'Named by actor']]]
+                    : ['update' => [$sealedId => ['name' => 'Renamed by actor']]]),
+            ]),
+            'JMAP FileVersion/importCheckpoints' => fn (): TestResponse => $this->versionsAs($case->actor, 'FileVersion/importCheckpoints', [
+                'accountId' => $self,
                 'nodeId' => $nodeId,
                 'baseVersionId' => (string) $head->version_id,
                 'baseSha256' => hash('sha256', $next),
@@ -1468,22 +1504,34 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
                     'sha256' => hash('sha256', $next."offline\n"),
                     'script' => ['v' => 1, 'ops' => [['k', 1], ['i', ["offline\n"]]]],
                 ]],
-            ]],
-            'PATCH /files/versions/{versionId}' => ['PATCH', '/files/versions/'.$sealedId, ['name' => 'Renamed by actor']],
-            'GET /files/versions/{versionId}/content' => ['GET', '/files/versions/'.$sealedId.'/content', []],
-            'POST /files/versions/{versionId}/restore' => ['POST', '/files/versions/'.$sealedId.'/restore', []],
-            default => throw new LogicException('No runner for '.$case->operation),
+            ]),
+            'JMAP FileVersion/restore' => fn (): TestResponse => $this->versionsAs($case->actor, 'FileVersion/restore', [
+                'accountId' => $self, 'id' => $sealedId,
+            ]),
+            default => fn (): TestResponse => $this->requestAs(
+                $case->actor,
+                'GET',
+                '/jmap/download/'.$self.'/'.FileVersionBlobs::blobId($sealed).'/version.txt',
+            ),
         };
-        $send = fn (): TestResponse => $this->requestAs($case->actor, $method, $uri, $body);
 
         if ($case->outcome === Outcome::Allowed) {
             $response = $send();
-            $this->assertRestOutcome($response, $case);
+            $response->assertOk();
+            $args = [];
+            if ($case->operation !== 'GET /jmap/download/{accountId}/{blobId}/{name}') {
+                $args = (array) $response->json('methodResponses.0.1');
+                $this->assertNotSame('error', $response->json('methodResponses.0.0'), $case->key().': '.json_encode($args));
+            }
             match ($case->operation) {
-                'GET /files/versions' => $this->assertContains($sealedId, array_column((array) $response->json('data.versions'), 'versionId'), $case->key()),
-                'GET /files/versions/{versionId}/content' => $this->assertSame($target['body'], $this->bodyOf($response), $case->key()),
-                'POST /files/versions/{versionId}/restore' => $this->assertSame($target['body'], app(WgwStorage::class)->files()->get($key), $case->key()),
-                default => null,
+                'JMAP FileVersion/query' => $this->assertContains($sealedId, (array) ($args['ids'] ?? []), $case->key()),
+                'JMAP FileVersion/get' => $this->assertJmapGetOutcome($response, $sealedId, $case),
+                'JMAP FileVersion/set' => $case->variant === 'create'
+                    ? $this->assertJmapSetOutcome($response, 'create', 'c1', $case)
+                    : $this->assertJmapSetOutcome($response, 'update', $sealedId, $case),
+                'JMAP FileVersion/importCheckpoints' => $this->assertCount(1, (array) ($args['versionIds'] ?? []), $case->key()),
+                'JMAP FileVersion/restore' => $this->assertSame($target['body'], app(WgwStorage::class)->files()->get($key), $case->key()),
+                default => $this->assertSame($target['body'], $this->bodyOf($response), $case->key()),
             };
 
             return;
@@ -1497,7 +1545,66 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
         );
         $this->assertTargetHidden($response, $target, $case);
         $this->assertStringNotContainsString('next by the owner', $this->bodyOf($response), $case->key());
-        $this->assertRestOutcome($response, $case);
+        match ($case->operation) {
+            'JMAP FileVersion/get' => $this->assertJmapGetOutcome($response, $sealedId, $case),
+            'JMAP FileVersion/set' => $case->variant === 'create'
+                ? $this->assertJmapSetOutcome($response, 'create', 'c1', $case)
+                : $this->assertJmapSetOutcome($response, 'update', $sealedId, $case),
+            'GET /jmap/download/{accountId}/{blobId}/{name}' => $this->assertBlobNotFound($response, $case),
+            default => $this->assertJmapMethodError($response, 'notFound', $case),
+        };
+    }
+
+    /**
+     * @param  array<string, mixed>  $args
+     */
+    private function versionsAs(Actor $actor, string $method, array $args): TestResponse
+    {
+        return $this->jmapAs($actor, [[$method, $args, 'c0']], self::VERSION_USING);
+    }
+
+    /**
+     * Another user's account answers accountNotFound for every version
+     * method, before any id or node is looked at.
+     */
+    private function runVersionForeignAccount(OwnershipCase $case): void
+    {
+        $carol = OwnershipPrincipals::CAROL;
+        $args = match ($case->operation) {
+            'JMAP FileVersion/query' => ['filter' => ['nodeId' => 'fn-0']],
+            'JMAP FileVersion/get' => ['ids' => [str_repeat('0', 26)]],
+            'JMAP FileVersion/set' => ['update' => [str_repeat('0', 26) => ['name' => 'x']]],
+            'JMAP FileVersion/changes' => ['sinceState' => 'fv1-0'],
+            'JMAP FileVersion/queryChanges' => ['filter' => ['nodeId' => 'fn-0'], 'sinceQueryState' => 'fv1-0'],
+            'JMAP FileVersion/importCheckpoints' => ['nodeId' => 'fn-0', 'checkpoints' => []],
+            'JMAP FileVersion/restore' => ['id' => str_repeat('0', 26)],
+            default => throw new LogicException('No runner for '.$case->operation),
+        };
+        $method = substr($case->operation, strlen('JMAP '));
+        $this->assertJmapMethodError($this->versionsAs($case->actor, $method, ['accountId' => $carol, ...$args]), 'accountNotFound', $case);
+    }
+
+    /**
+     * changes from the current state is empty; queryChanges cannot be
+     * calculated. Neither lists an id.
+     */
+    private function runVersionChanges(OwnershipCase $case): void
+    {
+        $self = $this->usernameFor($case->actor);
+        if ($case->operation === 'JMAP FileVersion/queryChanges') {
+            $response = $this->versionsAs($case->actor, 'FileVersion/queryChanges', [
+                'accountId' => $self, 'filter' => ['nodeId' => 'fn-0'], 'sinceQueryState' => 'fv1-0',
+            ]);
+            $this->assertJmapMethodError($response, 'cannotCalculateChanges', $case);
+
+            return;
+        }
+        $state = (string) $this->versionsAs($case->actor, 'FileVersion/get', ['accountId' => $self, 'ids' => []])
+            ->assertOk()->json('methodResponses.0.1.state');
+        $args = (array) $this->versionsAs($case->actor, 'FileVersion/changes', ['accountId' => $self, 'sinceState' => $state])
+            ->assertOk()->json('methodResponses.0.1');
+        $this->assertSame([[], [], []], [$args['created'] ?? null, $args['updated'] ?? null, $args['destroyed'] ?? null], $case->key());
+        $this->assertSame($state, $args['newState'] ?? null, $case->key());
     }
 
     /**

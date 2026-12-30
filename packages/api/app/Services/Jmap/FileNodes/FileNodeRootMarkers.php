@@ -7,6 +7,7 @@ namespace App\Services\Jmap\FileNodes;
 use App\Models\DriveShare;
 use App\Models\JmapFileNodeRootMarker;
 use App\Services\Projects\ProjectFolderRegistry;
+use App\Services\Versions\VersionMarkers;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -75,18 +76,20 @@ final class FileNodeRootMarkers
     }
 
     /**
-     * Markers for the given roots; a root without a row is 0.
+     * Markers for the given roots; a root without a row is 0. Another counter
+     * kept in the same table under its own key prefix (`versions:` for
+     * {@see VersionMarkers}) passes that prefix.
      *
      * @param  list<string>  $roots
      * @return array<string, int>
      */
-    public function markersFor(array $roots): array
+    public function markersFor(array $roots, string $keyPrefix = ''): array
     {
         $markers = [];
         $byHash = [];
         foreach ($roots as $root) {
             $markers[$root] = 0;
-            $byHash[self::hashRoot($root)] = $root;
+            $byHash[self::hashRoot($keyPrefix.$root)] = $root;
         }
         if ($byHash === []) {
             return [];
@@ -180,7 +183,7 @@ final class FileNodeRootMarkers
         }
     }
 
-    private static function hashRoot(string $root): string
+    public static function hashRoot(string $root): string
     {
         return hash('sha256', $root);
     }

@@ -1,3 +1,4 @@
+import { USING, jmap1, setOk } from "../client/jmap.mjs";
 import { personaPassword } from "../instance/config.mjs";
 
 /** Outgoing mail to the project's own MailHog. Each value is needed; see spec "Outgoing mail". */
@@ -35,7 +36,7 @@ export function planReconcile({ world, date, server, infra }) {
     if (u && !!u.isAdmin !== !!world.persona(id).isAdmin) writes.push({ op: "user.admin", username: id, isAdmin: !!world.persona(id).isAdmin });
   }
   for (const team of world.teams) {
-    if (!groups.has(team.id)) writes.push({ op: "team.create", slug: team.id, body: { slug: team.id, displayName: team.name } });
+    if (!groups.has(team.id)) writes.push({ op: "team.create", slug: team.id, body: { name: team.id, displayName: team.name } });
     for (const member of world.teamMembersOn(team.id, date)) {
       const has = users.get(member)?.groups?.includes(groupId(team.id));
       if (!has) writes.push({ op: "team.member", slug: team.id, username: member });
@@ -65,16 +66,16 @@ export async function applyPlan({ admin, writes, registry, infraCreate, log = ()
     log(`reconcile: ${describe(w)}`);
     switch (w.op) {
       case "user.create":
-        await admin.post("/api/v1/admin/users", w.body);
+        await adminSet(admin, "AdminUser/set", { create: { new: w.body } }, describe(w));
         break;
       case "user.admin":
-        await admin.patch(`/api/v1/admin/users/${w.username}`, { isAdmin: w.isAdmin });
+        await adminSet(admin, "AdminUser/set", { update: { [w.username]: { isAdmin: w.isAdmin } } }, describe(w));
         break;
       case "team.create":
-        await admin.post("/api/v1/admin/groups", w.body);
+        await adminSet(admin, "AdminTeam/set", { create: { new: w.body } }, describe(w));
         break;
       case "team.member":
-        await admin.put(`/api/v1/admin/groups/${w.slug}/members/${w.username}`, {});
+        await adminSet(admin, "AdminTeam/set", { update: { [w.slug]: { [`memberIds/${w.username}`]: true } } }, describe(w));
         break;
       case "mail.settings":
         await admin.put("/api/v1/admin/settings", { values: w.values });
@@ -89,6 +90,11 @@ export async function applyPlan({ admin, writes, registry, infraCreate, log = ()
         throw new Error(`unknown reconcile op ${w.op}`);
     }
   }
+}
+
+/** One AdminUser/AdminTeam write as the admin (urn:wgw:jmap:admin, #3230); throws with the SetError when refused. */
+async function adminSet(admin, method, args, what) {
+  return setOk(await jmap1(admin, USING.admin, method, { accountId: admin.username, ...args }), what);
 }
 
 export function describe(w) {

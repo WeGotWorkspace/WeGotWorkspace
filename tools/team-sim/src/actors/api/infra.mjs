@@ -10,8 +10,12 @@ import { davUrl, projectFolder } from "./paths.mjs";
  */
 export function createInfra({ world, client, origin, admin }) {
   // Adding a channel or a task list to a Team is for its team admins, so the
-  // organization admin appoints the owner first. Appointing twice is a no-op.
-  const appointOwner = (item) => admin.put(`/api/v1/teams/${item.scope}/admins/${item.owner}`, {});
+  // organization admin appoints the owner first (Team/set, #3227). Appointing twice is a no-op.
+  const appointOwner = async (item) =>
+    setOk(
+      await jmap1(admin, USING.teams, "Team/set", { accountId: admin.username, update: { [item.scope]: { [`members/${item.owner}/isTeamAdmin`]: true } } }),
+      `appoint ${item.owner} in Team ${item.scope}`,
+    );
   return async function infraCreate(item) {
     const owner = client(item.owner);
     if (item.type === "channel" && item.key.startsWith("channel:team:")) {

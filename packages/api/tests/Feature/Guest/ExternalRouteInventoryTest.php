@@ -62,12 +62,6 @@ final class ExternalRouteInventoryTest extends TestCase
         'PUT files/collaboration' => 'grant-checked; edit needs an edit grant',
         'POST files/collaboration/updates' => 'grant-checked; edit needs an edit grant',
         'GET files/collaboration/archive' => 'grant-checked',
-        'GET files/versions' => 'grant-checked; viewers get 404',
-        'GET files/versions/{versionId}/content' => 'grant-checked; viewers get 404',
-        'POST files/versions' => 'grant-checked; edit needs an edit grant',
-        'POST files/versions/checkpoints' => 'grant-checked; edit needs an edit grant',
-        'PATCH files/versions/{versionId}' => 'grant-checked; edit needs an edit grant',
-        'POST files/versions/{versionId}/restore' => 'grant-checked; edit needs an edit grant',
         'POST files/download-tickets' => 'grant-checked per path',
         'POST jmap/guest' => 'link sessions only: GuestUploadGate refuses a token without a share session',
         'POST jmap/guest/upload/{accountId}' => 'link sessions only: GuestUploadGate refuses a token without a share session',
@@ -84,7 +78,8 @@ final class ExternalRouteInventoryTest extends TestCase
         'POST link-previews' => 'paste a link while editing a shared document',
         // JMAP: one route for every method. The Session and `using` leave out Mail, Contacts,
         // Availability and Quota for a guest (ExternalUserGate::EXCLUDED_JMAP_CAPABILITIES);
-        // Calendar/set and Notebook/set creates are refused in the repositories.
+        // Calendar/set and Notebook/set creates are refused in the repositories. FileVersion
+        // (#3225) is checked per file: edit access, else notFound, as its REST routes were.
         'POST jmap' => 'capability set per user; personal creates refused in repositories',
         'GET jmap/session' => 'capability set per user',
         'GET jmap/events/{types}/{closeafter}/{ping}' => 'push types follow the capability set',
