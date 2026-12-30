@@ -137,6 +137,7 @@ export function TasksDetailView({
           L={L}
           onLiveText={onLiveText}
           onPresence={onPresence}
+          readOnly={readOnly}
         >
           {view}
         </TaskTextSession>

@@ -186,8 +186,6 @@ const DURABLE_STORE_ALLOWLIST = new Set([
   // Device configuration, not synced data: push scopes and the diagnostics ring.
   "/src/lib/notifications/push-scope.ts",
   "/src/lib/diagnostics/error-diagnostics-store.ts",
-  // The worker's precache (#3275): files of the build only, never synced data or API answers.
-  "/src/sw.ts",
 ]);
 
 const sources = import.meta.glob(

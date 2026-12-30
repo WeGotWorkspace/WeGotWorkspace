@@ -31,6 +31,7 @@ Not built: `Task/copy`, `Task/parse` and recurrence expansion.
 
 - **Concurrency per task.** `Task/set` takes the vendor argument `wgw:ifMatch: {taskId: etag}`. A stale etag refuses only that id, with the SetError `wgw:etagMismatch` and the current `wgw:etag`. Ids not listed apply without a check.
 - **State.** `TaskList` and `Task` share one account state over the task-list synctokens. The push source `TasksPushSource` sends the same state. Per-task rows live in `jmap_task_states`.
+- **Reads (#3304).** `Task/query` filters, sorts and pages on `task_query_rows`, read once per object etag by `TaskQueryIndex`, so a page does not parse every VTODO; a `title` or `text` filter reads the tasks. Only the ids on the returned page get a `jmap_task_states` row. `Task/get` with ids resolves them in one batch (`TaskLocator::findMany`), so list access is computed once per request, and writes the missing state rows in one insert.
 - **Limits.** `maxObjectsInGet` 500, `maxObjectsInSet` 200, `maxCallsInRequest` 32.
 
 ### Deviations from -07

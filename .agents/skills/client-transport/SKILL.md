@@ -75,7 +75,8 @@ Without a status, a mutation for a file the server has already removed lands in 
 Some REST in this layer is intentional. Do not treat these calls as unfinished JMAP work:
 
 - Guest shares (`createGuestWgwDriveOperations`). A guest has no principal. REST parity is the decision in [#990](https://github.com/WeGotWorkspace/wegotworkspace/issues/990).
-- `/files/star` is a WeGotWorkspace extension and has no JMAP method.
+- Docs and chat images read `/files/content?id=`: their access comes from the doc's share or the channel, which FileNode visibility does not model (#3222).
+- `/files/node` resolves a path to a node id for links and Docs until [#1751](https://github.com/WeGotWorkspace/wegotworkspace/issues/1751).
 - `/jmap/upload` and `/jmap/download` are the RFC 8620 blob endpoints. Those calls are JMAP.
 
 This skill covers the boundary between `lib/api` and `lib/offline`. It does not cover general error handling in the UI.
