@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Circle, EllipsisVertical } from "lucide-react";
 import { Button } from "@/button/src/button";
 import { IconButton } from "@/button/src/icon-button";
@@ -32,6 +32,7 @@ function newSignatureId(): string {
 }
 
 const NONE: readonly string[] = [];
+const NO_RENAMES: Readonly<Record<string, string>> = {};
 
 type Editing = { signature: MailSignature; isNew: boolean } | null;
 
@@ -49,6 +50,7 @@ export function SettingsMailSignatures({
   onEditingChange,
   pendingIds = NONE,
   failedIds = NONE,
+  renamed = NO_RENAMES,
 }: {
   value: readonly MailSignature[];
   onChange: (signatures: MailSignature[]) => void;
@@ -57,11 +59,16 @@ export function SettingsMailSignatures({
   pendingIds?: readonly string[];
   /** Refused by the server (a size limit). */
   failedIds?: readonly string[];
+  /** A new signature's device id => the id the server gave it, for a dialog or confirm opened before. */
+  renamed?: Readonly<Record<string, string>>;
   /** Kept by the pane: its New signature button opens the same dialog. */
   editing: Editing;
   onEditingChange: (editing: Editing) => void;
 }) {
   const { confirmDialog, requestConfirm } = useConfirmDialog();
+  // A confirm outlives renders: it reads the latest list and ids when confirmed.
+  const latest = useRef({ value, renamed, onChange });
+  latest.current = { value, renamed, onChange };
   const where = (signature: MailSignature) => {
     const names = accounts
       .filter((account) => signature.accountIds.includes(account.id))
@@ -126,7 +133,11 @@ export function SettingsMailSignatures({
                       confirmLabel: T.signatureDelete,
                       cancelLabel: T.cancel,
                       variant: "destructive",
-                      onConfirm: () => onChange(value.filter((item) => item.id !== signature.id)),
+                      onConfirm: () => {
+                        const now = latest.current;
+                        const id = now.renamed[signature.id] ?? signature.id;
+                        now.onChange(now.value.filter((item) => item.id !== id));
+                      },
                     })
                   }
                 >
@@ -143,7 +154,9 @@ export function SettingsMailSignatures({
         onOpenChange={(open) => {
           if (!open) onEditingChange(null);
         }}
-        onSave={(signature) => {
+        onSave={(edited) => {
+          // A new signature may have got its server id while the dialog was open.
+          const signature = { ...edited, id: renamed[edited.id] ?? edited.id };
           const exists = value.some((item) => item.id === signature.id);
           onChange(
             exists

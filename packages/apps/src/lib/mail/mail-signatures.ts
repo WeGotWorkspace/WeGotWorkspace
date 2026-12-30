@@ -24,6 +24,8 @@ export type MailSignaturesState = {
   pendingIds: readonly string[];
   /** Signatures the server refused (a size limit): shown as saved here until changed again. */
   failedIds: readonly string[];
+  /** Device id => server id of signatures created in this session, for views that still hold the device id. */
+  renamed: Readonly<Record<string, string>>;
 };
 
 /**
@@ -251,7 +253,9 @@ export function createMailSignaturesStore(
     synced: false,
     pendingIds: [],
     failedIds: [],
+    renamed: {},
   };
+  let renamed: Record<string, string> = {};
   let started = false;
   let flushing: Promise<void> | null = null;
   const listeners = new Set<() => void>();
@@ -264,6 +268,7 @@ export function createMailSignaturesStore(
       synced,
       pendingIds: [...inflight, ...pending].map((op) => op.id),
       failedIds: failed.map((op) => op.id),
+      renamed,
     };
     for (const listener of listeners) listener();
   };
@@ -369,6 +374,7 @@ export function createMailSignaturesStore(
       ...sent.filter((op) => refusedIds.has(op.id) && !dropped.has(op.id)),
     ];
     // New signatures now carry the server's id in the list on screen too.
+    renamed = { ...renamed, ...result.created };
     for (const [deviceId, id] of Object.entries(result.created)) {
       server = [...server.filter((row) => row.id !== id)];
       const op = sent.find((item) => item.id === deviceId);
@@ -589,6 +595,7 @@ const EMPTY: MailSignaturesState = {
   synced: false,
   pendingIds: [],
   failedIds: [],
+  renamed: {},
 };
 const NO_SUBSCRIPTION = () => () => {};
 

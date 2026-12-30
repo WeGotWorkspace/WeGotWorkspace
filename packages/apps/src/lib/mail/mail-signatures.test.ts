@@ -133,6 +133,18 @@ describe("mail signatures store", () => {
     ]);
   });
 
+  it("names the server's id for a device id, so a view that held the device id can still reach it", async () => {
+    const server = createMemoryMailSignaturesServer();
+    const store = createMailSignaturesStore(server.transport());
+    await loaded(store);
+    server.online = false;
+    await store.save([sig("device-1", "First")]);
+    server.online = true;
+    await store.refresh();
+    const [only] = store.getSnapshot().signatures;
+    expect(store.getSnapshot().renamed).toEqual({ "device-1": only.id });
+  });
+
   it("keeps a save when writing the device copy fails", async () => {
     const server = createMemoryMailSignaturesServer([sig("m-a", "old")]);
     const cache = { copy: null as MailSignaturesOnDeviceCopy | null };

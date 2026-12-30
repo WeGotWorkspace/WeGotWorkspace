@@ -65,7 +65,12 @@ export function SettingsMailPane({
   const [senders] = useState(() => imageSenders ?? defaultMailImageSenders());
   const [signatureStore] = useState(() => signatures ?? defaultMailSignatures());
   // Offline-first: changes show at once and sync when the server can be reached.
-  const { signatures: signatureList, pendingIds, failedIds } = useMailSignatures(signatureStore);
+  const {
+    signatures: signatureList,
+    pendingIds,
+    failedIds,
+    renamed,
+  } = useMailSignatures(signatureStore);
   const { showError } = useAppToast();
   const saveSignatures = (next: MailSignature[]) => {
     signatureStore.save(next).catch(() => showError(T.signaturesSaveError));
@@ -193,6 +198,7 @@ export function SettingsMailPane({
           onEditingChange={setEditing}
           pendingIds={pendingIds}
           failedIds={failedIds}
+          renamed={renamed}
         />
         <FormField
           control={control}
