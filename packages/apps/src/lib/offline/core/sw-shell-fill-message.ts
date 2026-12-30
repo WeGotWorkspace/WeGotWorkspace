@@ -101,9 +101,13 @@ export function startShellFillNudges(
       interval = null;
     });
   };
+  // One timer at most: nudge every minute until the worker reports done.
+  const keepNudging = () => {
+    if (!done && interval === null) interval = page.setInterval(nudge, SHELL_FILL_NUDGE.everyMs);
+  };
   page.setTimeout(() => {
     nudge();
-    if (!done && interval === null) interval = page.setInterval(nudge, SHELL_FILL_NUDGE.everyMs);
+    keepNudging();
   }, SHELL_FILL_NUDGE.firstDelayMs);
   // A first visit gets its worker after load, and an update brings a new worker whose
   // chunks are not cached yet: nudge as soon as it takes control (the page's own files
@@ -111,7 +115,7 @@ export function startShellFillNudges(
   container.addEventListener("controllerchange", () => {
     done = false;
     nudge();
-    if (interval === null) interval = page.setInterval(nudge, SHELL_FILL_NUDGE.everyMs);
+    keepNudging();
   });
   page.addEventListener("online", nudge);
 }
