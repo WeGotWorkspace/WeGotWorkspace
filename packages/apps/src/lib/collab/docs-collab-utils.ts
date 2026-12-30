@@ -124,6 +124,8 @@ export function notifyDocumentGone(
  */
 export function isExternalWriteRefusal(error: unknown): boolean {
   if (collabErrorStatus(error) !== 409) return false;
+  // A log route (#2446) answers problem details: the code may not be in the message.
+  if ((error as { code?: unknown }).code === "external_write") return true;
   const message = error instanceof Error ? error.message : String(error);
   return /external_write/.test(message);
 }
@@ -134,6 +136,8 @@ export function isExternalWriteRefusal(error: unknown): boolean {
  */
 export function isArchivedRefusal(error: unknown): boolean {
   if (collabErrorStatus(error) !== 409) return false;
+  // A log route (#2446) answers problem details: the code may not be in the message.
+  if ((error as { code?: unknown }).code === "note_archived") return true;
   const message = error instanceof Error ? error.message : String(error);
   return /note_archived/.test(message);
 }

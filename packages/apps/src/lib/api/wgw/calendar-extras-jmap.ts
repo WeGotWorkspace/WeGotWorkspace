@@ -1,5 +1,5 @@
 import { isApiError } from "@/lib/api/api-error";
-import { toApiRelativePath } from "@/lib/api/wgw/drive-jmap";
+import { toApiRelativePath } from "@/lib/api/wgw/wgw-jmap-client";
 import { wgwFetch } from "@/lib/api/wgw/http";
 import { WgwRequestError } from "@/lib/api/wgw/request-error";
 import { JmapClient } from "@/lib/jmap-client/core/JmapClient";

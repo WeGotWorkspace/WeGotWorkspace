@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 import "fake-indexeddb/auto";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { setCollabLogSavesForTests } from "@/lib/collab/collab-log-io";
 import * as Y from "yjs";
 import { IndexeddbPersistence } from "y-indexeddb";
 import { applyContentSeedToYDoc } from "./docs-collab-editor-surface";
@@ -14,9 +15,14 @@ import {
   setCollabRoomPendingServerSave,
 } from "@/lib/collab/docs-collab-pending-registry";
 import { PENDING_SERVER_SAVE_KEY } from "@/lib/collab/pending-server-save-key";
-import { decodeFramedPayload } from "@/lib/wire/framed-payload";
+import { decodeFramedPayload } from "@/lib/wire/framed-payload-decode";
 import { TEXT_FIELDS_BODY, TEXT_FIELDS_TITLE } from "./docs-collab-text-fields";
 import { collabDocumentFormat } from "@/lib/collab/docs-collab-utils";
+
+// These mocks speak the legacy wire (`format=yjs`, full-state PUT).
+// `collab-app-conformance.test.ts` runs both wires (#2446).
+beforeAll(() => setCollabLogSavesForTests(false));
+afterAll(() => setCollabLogSavesForTests(null));
 
 let counter = 0;
 

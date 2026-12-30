@@ -7,21 +7,27 @@ export type DocsOutlineItem = {
 
 const HEADING_LINE_RE = /^(#{1,6})\s+(.+)$/;
 
+/** The outline entry for one line of Markdown source (an ATX `#` heading), or null. */
+export function parseMarkdownOutlineLine(line: string): DocsOutlineItem | null {
+  const trimmed = line.trim();
+  const match = HEADING_LINE_RE.exec(trimmed);
+  if (!match) return null;
+  const level = match[1].length;
+  if (level < 1 || level > 6) return null;
+  const text = match[2]
+    .replace(/\s+#+\s*$/, "")
+    .replace(/[*_`~[\]]/g, "")
+    .trim();
+  if (!text) return null;
+  return { level: level as DocsOutlineItem["level"], text };
+}
+
 /** Headings in document order from markdown source (ATX `#` lines). */
 export function parseMarkdownOutline(content: string): DocsOutlineItem[] {
   const items: DocsOutlineItem[] = [];
   for (const line of content.split("\n")) {
-    const trimmed = line.trim();
-    const match = HEADING_LINE_RE.exec(trimmed);
-    if (!match) continue;
-    const level = match[1].length;
-    if (level < 1 || level > 6) continue;
-    const text = match[2]
-      .replace(/\s+#+\s*$/, "")
-      .replace(/[*_`~[\]]/g, "")
-      .trim();
-    if (!text) continue;
-    items.push({ level: level as DocsOutlineItem["level"], text });
+    const item = parseMarkdownOutlineLine(line);
+    if (item) items.push(item);
   }
   return items;
 }

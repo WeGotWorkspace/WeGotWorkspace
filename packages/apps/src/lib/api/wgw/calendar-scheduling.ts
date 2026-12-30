@@ -9,8 +9,9 @@ import {
 import { CalendarSchedulingGoneError } from "@/lib/api/wgw/calendar-scheduling-gone-error";
 import { isExternalAccount } from "@/lib/api/wgw/external-account";
 import { WgwRequestError } from "@/lib/api/wgw/request-error";
-import { wgwInviteesRead } from "@/lib/api/wgw/http";
+import { wgwInviteesRead, wgwSignedInUsername } from "@/lib/api/wgw/http";
 import type { AccountRead } from "@/lib/api/wgw/shared-account-read";
+import { createTabSharedRead, TAB_READ_KEEP_MS } from "@/lib/api/wgw/tab-shared-read";
 import type { JmapSetError } from "@/lib/jmap-client/core/types";
 import type { CalendarInvitee, CalendarParticipationStatus } from "@/lib/models/calendar-attendees";
 
@@ -57,9 +58,7 @@ const SCHEDULING_INBOX_MAX_PAGES = 10;
  * The scheduling inbox over JMAP (#3228): `CalendarSchedulingNotification/query`
  * with a back-referenced `/get`, one page per request, until `total` is read.
  */
-export async function fetchCalendarSchedulingNotifications(): Promise<
-  CalendarSchedulingNotification[]
-> {
+async function loadCalendarSchedulingNotifications(): Promise<CalendarSchedulingNotification[]> {
   const list: CalendarSchedulingNotification[] = [];
   for (let page = 0; page < SCHEDULING_INBOX_MAX_PAGES; page += 1) {
     const [query, got] = await calendarExtrasRequest(CALENDAR_INBOX_CAPABILITY, [
@@ -78,6 +77,20 @@ export async function fetchCalendarSchedulingNotifications(): Promise<
     if (rows.length === 0 || list.length >= total) break;
   }
   return list;
+}
+
+/** The invitations inbox: the Calendar view, its bell and the Overview ask together on open. */
+const notificationsRead = createTabSharedRead<CalendarSchedulingNotification[]>({
+  load: loadCalendarSchedulingNotifications,
+  identity: () => wgwSignedInUsername() ?? "",
+  keepMs: TAB_READ_KEEP_MS,
+  dropOnPush: true,
+});
+
+export async function fetchCalendarSchedulingNotifications(): Promise<
+  CalendarSchedulingNotification[]
+> {
+  return structuredClone(await notificationsRead.read());
 }
 
 export type CalendarInviteesResponse = {
@@ -158,10 +171,8 @@ export async function respondCalendarSchedulingNotification(
   if (options?.recurrenceId) args.recurrenceId = options.recurrenceId;
   if (options?.scope) args.scope = options.scope;
   try {
-    const response = await calendarExtrasCall(
-      CALENDAR_INBOX_CAPABILITY,
-      "CalendarSchedulingNotification/respond",
-      args,
+    const response = await notificationsRead.afterWrite(() =>
+      calendarExtrasCall(CALENDAR_INBOX_CAPABILITY, "CalendarSchedulingNotification/respond", args),
     );
     return response.notification as CalendarSchedulingNotification;
   } catch (error) {
@@ -172,10 +183,10 @@ export async function respondCalendarSchedulingNotification(
 export async function dismissCalendarSchedulingNotification(notificationId: string): Promise<void> {
   let response: Record<string, unknown>;
   try {
-    response = await calendarExtrasCall(
-      CALENDAR_INBOX_CAPABILITY,
-      "CalendarSchedulingNotification/set",
-      { destroy: [notificationId] },
+    response = await notificationsRead.afterWrite(() =>
+      calendarExtrasCall(CALENDAR_INBOX_CAPABILITY, "CalendarSchedulingNotification/set", {
+        destroy: [notificationId],
+      }),
     );
   } catch (error) {
     throw schedulingFailure(error, notificationId);

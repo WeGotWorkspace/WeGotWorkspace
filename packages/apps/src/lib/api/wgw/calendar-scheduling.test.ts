@@ -2,7 +2,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { wgwFetch } = vi.hoisted(() => ({ wgwFetch: vi.fn() }));
 
-vi.mock("@/lib/api/wgw/http", () => ({ wgwFetch, wgwApiBaseUrl: () => "/api/v1" }));
+vi.mock("@/lib/api/wgw/http", () => ({
+  wgwFetch,
+  wgwApiBaseUrl: () => "/api/v1",
+  wgwSignedInUsername: () => "alice",
+}));
 
 import {
   CalendarSchedulingGoneError,

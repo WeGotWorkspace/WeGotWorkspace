@@ -4,8 +4,14 @@ import type {
   NotificationInboxList,
 } from "@/lib/models/notifications-types";
 import { wgwFetch, wgwReadJson } from "@/lib/api/wgw/http";
-import { memoizedWgwJmapClient, wgwJmapRequest } from "@/lib/api/wgw/wgw-jmap-request";
-import { CORE_CAPABILITY, NOTIFICATIONS_CAPABILITY, type JmapInvocation } from "@/lib/jmap-client";
+import { createWgwJmapClient } from "@/lib/api/wgw/wgw-jmap-client";
+import { wgwJmapRequest } from "@/lib/api/wgw/wgw-jmap-request";
+import {
+  CORE_CAPABILITY,
+  type JmapClient,
+  NOTIFICATIONS_CAPABILITY,
+  type JmapInvocation,
+} from "@/lib/jmap-client";
 import { TRAFFIC_CLASS_HEADER } from "@/lib/traffic/request-governor";
 
 /** The bell's page: the newest rows, like the REST list before it. */
@@ -14,12 +20,20 @@ export const INBOX_PAGE_SIZE = 100;
 const USING = [CORE_CAPABILITY, NOTIFICATIONS_CAPABILITY];
 const NEWEST_FIRST = [{ property: "createdAt", isAscending: false }];
 
-/** The inbox's JMAP client (urn:wgw:jmap:notifications); the session is read once per page. */
-const notificationsClient = memoizedWgwJmapClient();
+let cachedClient: JmapClient | null = null;
+
+/**
+ * The inbox's JMAP client (urn:wgw:jmap:notifications), on the tab's shared
+ * session and read cache: the bell's two readers ask for the list once.
+ */
+function notificationsJmapClient(): JmapClient {
+  cachedClient ??= createWgwJmapClient();
+  return cachedClient;
+}
 
 /** Test-only: drop the memoized client (and its session). */
 export function resetNotificationsJmapClientForTests(): void {
-  notificationsClient.reset();
+  cachedClient = null;
 }
 
 /**
@@ -33,7 +47,7 @@ async function inboxRequest(
   calls: (accountId: string) => JmapInvocation[],
   init?: { signal?: AbortSignal; headers?: Record<string, string> },
 ): Promise<Record<string, unknown>[]> {
-  return wgwJmapRequest(notificationsClient.get(), {
+  return wgwJmapRequest(notificationsJmapClient(), {
     what,
     capability: NOTIFICATIONS_CAPABILITY,
     using: USING,

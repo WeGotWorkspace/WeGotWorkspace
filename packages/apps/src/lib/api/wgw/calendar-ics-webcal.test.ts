@@ -9,6 +9,7 @@ vi.mock("@/lib/api/wgw/http", () => ({
   wgwFetch,
   wgwReadJson,
   wgwApiBaseUrl: () => "/api/v1",
+  wgwSignedInUsername: () => "alice",
   wgwErrorMessageFromBody: (body: string, status: number) => body || `HTTP ${status}`,
 }));
 

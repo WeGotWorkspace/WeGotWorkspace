@@ -63,7 +63,13 @@ function shareObject(prev: PlainObject, next: PlainObject): PlainObject {
   for (const key of nextKeys) {
     const had = Object.prototype.hasOwnProperty.call(prev, key);
     const shared = had ? shareUnchanged(prev[key], next[key]) : next[key];
-    out[key] = shared;
+    // defineProperty: a JSON-parsed own "__proto__" key must stay an own entry.
+    Object.defineProperty(out, key, {
+      value: shared,
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    });
     if (shared !== next[key]) reused = true;
     if (same && (!had || shared !== prev[key])) same = false;
   }

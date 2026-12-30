@@ -1,3 +1,4 @@
+import { createWgwJmapClient } from "@/lib/api/wgw/wgw-jmap-client";
 import {
   CALENDAR_SETTINGS_CAPABILITY,
   calendarExtrasCall,
@@ -6,9 +7,8 @@ import {
   setErrorToRequestError,
 } from "@/lib/api/wgw/calendar-extras-jmap";
 import { loadCalendarSetting, saveCalendarSetting } from "@/lib/api/wgw/calendar-settings-jmap";
-import { parseApiErrorJson, wgwErrorMessageFromBody, wgwFetch } from "@/lib/api/wgw/http";
+import { parseApiErrorJson, wgwErrorMessageFromBody } from "@/lib/api/wgw/http";
 import { WgwRequestError } from "@/lib/api/wgw/request-error";
-import { toApiRelativePath } from "@/lib/api/wgw/drive-jmap";
 import { JmapClient } from "@/lib/jmap-client/core/JmapClient";
 import { JmapMethodError } from "@/lib/jmap-client/core/errors";
 import { JmapMailClient, type JmapMailbox } from "@/lib/jmap-client/mail/JmapMailClient";
@@ -119,10 +119,7 @@ export function createWgwCalendarReplyMailboxOperations(): CalendarReplyMailboxO
 }
 
 function createMailJmapClient(): JmapClient {
-  return new JmapClient({
-    sessionUrl: "/jmap/session",
-    fetch: (input, init) => wgwFetch(toApiRelativePath(input), init ?? {}),
-  });
+  return createWgwJmapClient();
 }
 
 /** Mailbox/get errors as the REST errors the panes already explain. */

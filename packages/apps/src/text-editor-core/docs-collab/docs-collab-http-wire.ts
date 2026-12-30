@@ -29,8 +29,12 @@ export const YJS_HTTP_IDLE_POLL_MS = 2_000;
 /** How long a local or remote edit, or a peer joining the HTTP path, keeps the fast poll. */
 export const YJS_HTTP_ACTIVE_WINDOW_MS = 30_000;
 
-/** Poll the HTTP fallback asks of the mesh: none, quiet, or while edits flow. */
-export type YjsHttpPollMode = "off" | "idle" | "fast";
+/**
+ * Poll the HTTP fallback asks of the mesh: none, backed off for a pair that
+ * stays unlinked and quiet, quiet, or while edits flow. The rule and the delays
+ * are in `docs-collab-http-poll-cadence.ts`.
+ */
+export type YjsHttpPollMode = "off" | "slow" | "idle" | "fast";
 
 export type YjsHttpPayload = { u: string; n: number };
 

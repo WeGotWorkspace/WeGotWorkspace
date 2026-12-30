@@ -1,3 +1,4 @@
+import { createWgwJmapClient, toApiRelativePath } from "@/lib/api/wgw/wgw-jmap-client";
 import { apiErrorText } from "@/lib/api/wgw/error-text";
 import { WgwAppDisabledError } from "@/lib/api/wgw/app-disabled-error";
 import { ApiError } from "@/lib/api/api-error";
@@ -11,7 +12,6 @@ import { contactCardToVCard } from "@/lib/models/contacts-vcard-export";
 import type { ContactsAppBootstrap } from "@/lib/api/mock/contacts-bootstrap";
 import {
   parseApiErrorJson,
-  wgwApiBaseUrl,
   wgwErrorMessageFromBody,
   wgwFetch,
   wgwFetchPrincipal,
@@ -38,18 +38,6 @@ import {
 
 export class ContactsRequestError extends ApiError {}
 
-/**
- * JmapClient fetches sessionUrl and the session's absolute apiUrl verbatim;
- * this bridge routes both through wgwFetch (bearer + refresh) by reducing the
- * URL back to an API-relative path.
- */
-function toApiRelativePath(input: string): string {
-  const base = wgwApiBaseUrl();
-  const url = new URL(input, window.location.origin);
-  const path = url.pathname + url.search;
-  return path.startsWith(base) ? path.slice(base.length) : path;
-}
-
 function interpolateJmapUrl(template: string, vars: Record<string, string>): string {
   return template.replace(/\{(\w+)\}/g, (_, key: string) => encodeURIComponent(vars[key] ?? ""));
 }
@@ -68,10 +56,7 @@ function enqueueImportVcards<T>(job: () => Promise<T>): Promise<T> {
 }
 
 export function createContactsJmapClient(): JmapClient {
-  return new JmapClient({
-    sessionUrl: "/jmap/session",
-    fetch: (input, init) => wgwFetch(toApiRelativePath(input), init ?? {}),
-  });
+  return createWgwJmapClient();
 }
 
 export function contactsJmapClient(): JmapClient {
@@ -202,12 +187,12 @@ export async function addressBookChanges(
   return contacts.addressBookChanges(accountId, sinceState);
 }
 
-export async function contactCardChanges(
-  sinceState: string,
-  _opts?: { signal?: AbortSignal },
-): Promise<ChangesResponse> {
+/** `ContactCard/changes` from each of `sinceStates`, in one request; see `contactCardChangesFrom`. */
+export async function contactCardChangesFrom(
+  sinceStates: readonly string[],
+): Promise<Map<string, ChangesResponse | Error>> {
   const { contacts, accountId } = await connectedContacts();
-  return contacts.contactCardChanges(accountId, sinceState);
+  return contacts.contactCardChangesFrom(accountId, sinceStates);
 }
 
 export async function downloadContactBlob(

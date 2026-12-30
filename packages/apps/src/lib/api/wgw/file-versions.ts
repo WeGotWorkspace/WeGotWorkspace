@@ -1,11 +1,7 @@
 import { ApiError, UnexpectedApiResponseError } from "@/lib/api/api-error";
 import { uploadJmapPart } from "@/lib/api/wgw/drive-blob-jmap";
-import {
-  driveJmapSession,
-  expandJmapUrl,
-  toApiRelativePath,
-  type DriveJmapSession,
-} from "@/lib/api/wgw/drive-jmap";
+import { driveJmapSession, expandJmapUrl, type DriveJmapSession } from "@/lib/api/wgw/drive-jmap";
+import { toApiRelativePath } from "@/lib/api/wgw/wgw-jmap-client";
 import { wgwErrorMessageFromBody, wgwFetch } from "@/lib/api/wgw/http";
 import { DEFAULT_MAX_OBJECTS_IN_GET, getInChunks } from "@/lib/jmap-client/core/get-chunks";
 import {
