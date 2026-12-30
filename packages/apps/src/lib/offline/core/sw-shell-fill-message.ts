@@ -3,7 +3,7 @@ import type { ShellFillStatus } from "./sw-shell-fill";
 /**
  * Page ↔ worker messages for the background fill (#3275).
  *
- * - `{ type, action: "start", loaded }`: the page is settled; fill what is
+ * - `{ type, action: "start", loaded }`: the page loaded or a worker took control; fill what is
  *   missing, the URLs the page already loaded first. The worker keeps a run
  *   alive with the message event, so the page nudges again while the fill is
  *   not done (a browser stops a worker whose event stays open too long).
@@ -80,7 +80,8 @@ export function loadedAssetUrls(
 
 /**
  * Nudge the worker to fill in the background: at once when a worker controls
- * the page, else once load has settled; again every minute and when the connection returns, until it reports done.
+ * the page, else once load has settled; again every minute and when the
+ * connection returns, until it reports done.
  * A nudge is a message to the worker, not a request to the host.
  */
 export function startShellFillNudges(
