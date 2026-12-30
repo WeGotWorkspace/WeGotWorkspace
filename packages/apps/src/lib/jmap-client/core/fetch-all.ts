@@ -109,7 +109,8 @@ function hasMorePages(page: QueryResponse, listed: number, pageSize: number): bo
   return page.ids.length >= (page.limit ?? pageSize);
 }
 
-function invocationArgs<T>(response: JmapResponse, name: string, callId: string): T {
+/** One call's answer in a request; a method error throws. */
+export function invocationArgs<T>(response: JmapResponse, name: string, callId: string): T {
   const invocation = response.methodResponses.find(([, , id]) => id === callId);
   if (!invocation) throw new JmapRequestError(`No response for method call ${name} (${callId})`);
   if (invocation[0] === "error") {

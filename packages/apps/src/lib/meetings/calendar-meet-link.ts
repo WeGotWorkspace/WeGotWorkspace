@@ -69,6 +69,17 @@ export function calendarMeetPickerChannels(
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
 }
 
+export type CalendarMeetChannelPage = {
+  channels: CalendarMeetChannelOption[];
+  /** Channels in all, this page's included. */
+  total: number;
+};
+
+export type CalendarMeetChannelPageSource = (
+  page: { position: number },
+  opts?: CalendarMeetRequestOptions,
+) => Promise<CalendarMeetChannelPage>;
+
 export type CalendarMeetOperations = {
   roomStatus: (
     input: WgwMeetRoomStatusRequest,
@@ -82,8 +93,11 @@ export type CalendarMeetOperations = {
     input: WgwMeetPatchRoomRequest,
     opts?: CalendarMeetRequestOptions,
   ) => Promise<WgwMeetRoomStatusResponse>;
-  /** Chat collections for the event-form picker (`calendarMeetPickerChannels` keeps `#` only). */
-  listChannels?: (opts?: CalendarMeetRequestOptions) => Promise<CalendarMeetChannelOption[]>;
+  /**
+   * One page of chat channels for the event-form picker, in name order, and how many
+   * there are (`calendarMeetPickerChannels` keeps `#` only). Paging rule #3134.
+   */
+  listChannels?: CalendarMeetChannelPageSource;
 };
 
 export function isMeetRoomCode(value: string): boolean {

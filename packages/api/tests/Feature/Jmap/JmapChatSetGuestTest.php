@@ -61,6 +61,9 @@ final class JmapChatSetGuestTest extends WgwDatabaseTestCase
         $channelId = (string) $dm['id'];
         $fromGuest = $this->chatSet($this->guest, 'ChatChannel/set', ['create' => ['dm' => ['kind' => 'dm', 'principal' => 'dave']]]);
         $this->assertSame($channelId, $fromGuest['created']['dm']['id']);
+        // ChatChannel/query lists what ChatChannel/get reads: the DM for its two members only.
+        $this->assertSame([$channelId], $this->chatSet($this->guest, 'ChatChannel/query', ['filter' => ['kind' => 'dm']])['ids']);
+        $this->assertNotContains($channelId, $this->chatSet('carol', 'ChatChannel/query', [])['ids']);
 
         $sent = $this->chatSet($this->guest, 'ChatMessage/set', ['create' => ['m' => [
             'channelId' => $channelId, 'id' => '01JZ0000000000000000000030', 'body' => 'Hi Dave',
@@ -80,6 +83,16 @@ final class JmapChatSetGuestTest extends WgwDatabaseTestCase
             'channelId' => $channelId, 'id' => '01JZ0000000000000000000032', 'body' => 'still there?',
         ]]]);
         $this->assertSame('notFound', $after['notCreated']['m']['type']);
+        $listed = $this->chatSet($this->guest, 'ChatChannel/query', ['filter' => ['room' => $channelId]]);
+        $this->assertSame([[], 0], [$listed['ids'], $listed['total']]);
+    }
+
+    public function test_a_guest_without_a_project_lists_no_channel(): void
+    {
+        $this->chatSet('bob', 'ChatChannel/set', ['create' => ['c' => ['kind' => 'channel', 'name' => 'Team only']]]);
+
+        $listed = $this->chatSet($this->guest, 'ChatChannel/query', ['position' => 0, 'limit' => 50]);
+        $this->assertSame([[], 0], [$listed['ids'], $listed['total']]);
     }
 
     /**
