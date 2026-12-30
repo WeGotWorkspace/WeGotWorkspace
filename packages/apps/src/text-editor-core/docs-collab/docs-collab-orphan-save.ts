@@ -72,6 +72,7 @@ export function useDocsCollabOrphanSave({
     let live = true;
     let loading = false;
     let failures = 0;
+    let missed = false;
     let nextTryAt = 0;
     let retry: ReturnType<typeof setTimeout> | undefined;
     const load = () => {
@@ -96,12 +97,23 @@ export function useDocsCollabOrphanSave({
         () => {
           loading = false;
           nextTryAt = Date.now() + Math.min(WATCH_RETRY_MAX_MS, 2_000 * 2 ** failures++);
+
+          // A trigger that came during the import could not retry it: it does now.
+          if (missed && live) {
+            missed = false;
+            retrySoon();
+          }
         },
       );
     };
     // After a failed load: one try at the next backoff slot, once something happens.
     const retrySoon = () => {
-      if (failures === 0 || stop || loading || retry !== undefined) return;
+      if (stop) return;
+      if (loading) {
+        missed = true;
+        return;
+      }
+      if (failures === 0 || retry !== undefined) return;
       if (!getConnectivitySnapshot()) return;
       retry = setTimeout(load, Math.max(0, nextTryAt - Date.now()));
     };
@@ -109,7 +121,12 @@ export function useDocsCollabOrphanSave({
       if (isRemoteUpdateOrigin(origin, refs.persistenceRef.current)) retrySoon();
     };
     load();
-    const offOnline = subscribeBrowserOnline(retrySoon);
+    // The subscription calls back at once; that is no trigger.
+    let subscribed = false;
+    const offOnline = subscribeBrowserOnline(() => {
+      if (subscribed) retrySoon();
+    });
+    subscribed = true;
     ydoc.on("update", onUpdate);
     awareness.on("change", retrySoon);
     return () => {

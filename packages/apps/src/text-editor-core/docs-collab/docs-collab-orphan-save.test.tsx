@@ -86,6 +86,11 @@ async function advance(ms: number): Promise<void> {
   });
 }
 
+/** Lets a dynamic import in flight run, which the fake timers would hold back. */
+async function settleImports(): Promise<void> {
+  await vi.dynamicImportSettled();
+}
+
 beforeEach(() => {
   vi.useFakeTimers();
   online.value = true;
@@ -281,5 +286,34 @@ describe("useDocsCollabOrphanSave", () => {
     noteServerBase(ydoc, { seed: () => undefined });
     await advance(ORPHAN_SAVE_QUIET_MS);
     expect(persistToServer).toHaveBeenCalledTimes(1);
+  });
+
+  it("retries a failed load when a peer's update arrived during the import", async () => {
+    let fail: () => void = () => undefined;
+    let imports = 0;
+    const watchOrphanSaves = vi.fn(() => () => undefined);
+    vi.doMock("./docs-collab-orphan-save-watch", async () => {
+      if (++imports > 1) return { watchOrphanSaves };
+      await new Promise<void>((_, reject) => {
+        fail = () => reject(new Error("chunk gone"));
+      });
+      return {};
+    });
+    try {
+      const { ydoc } = await setup();
+      // The chunk request is still pending while a peer types.
+      await settleImports();
+      receiveFromPeer(ydoc, " typed by the leaver");
+      fail();
+      await settleImports();
+      await advance(0);
+      // No further event: the missed trigger alone leads to the next try.
+      await advance(2_000);
+      await settleImports();
+      expect(imports).toBe(2);
+      expect(watchOrphanSaves).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.doUnmock("./docs-collab-orphan-save-watch");
+    }
   });
 });
