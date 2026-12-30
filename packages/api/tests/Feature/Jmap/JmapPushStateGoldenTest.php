@@ -9,8 +9,11 @@ use App\Events\WorkspaceEvent;
 use App\Services\Chat\ChatChannelRepository;
 use App\Services\Contacts\AddressBookProvisioner;
 use App\Services\Jmap\FileNodes\FileNodeSyncState;
+use App\Services\Jmap\JmapAccountStateCodec;
+use App\Services\Jmap\Push\JmapPushEventId;
 use App\Services\Jmap\Push\JmapPushStateResolver;
 use App\Services\Tasks\TaskListRepository;
+use App\Services\Teams\TeamObjects;
 use App\Support\WgwSettings;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
@@ -197,9 +200,33 @@ final class JmapPushStateGoldenTest extends WgwDatabaseTestCase
                 $seq = app(FileNodeSyncState::class)->seqOf($user, $state);
                 $states['FileNode']['state'] = $seq.substr($state, strpos($state, '.'));
             }
+            if (isset($states['Team'])) {
+                $states['Team'] = $this->teamStateBySlug($states['Team']['state']);
+            }
             $dump[$user] = $states;
         }
         $this->dumps[$name] = $dump;
+    }
+
+    /**
+     * The `Team` state is keyed on the auto-increment group principal id (not stable on MySQL):
+     * dump it keyed on the Team slug instead, with the id hash of that form.
+     *
+     * @return array{state: string, hash: string}
+     */
+    private function teamStateBySlug(string $state): array
+    {
+        $tokens = JmapAccountStateCodec::decompose($state);
+        $this->assertIsArray($tokens, $state);
+        $slugs = app(TeamObjects::class)->slugsOfPrincipalIds(array_map(strval(...), array_keys($tokens)));
+        $bySlug = [];
+        foreach ($tokens as $id => $token) {
+            $this->assertArrayHasKey((int) $id, $slugs, $state);
+            $bySlug[$slugs[(int) $id]] = $token;
+        }
+        $normalized = JmapAccountStateCodec::compose($bySlug);
+
+        return ['state' => $normalized, 'hash' => JmapPushEventId::hash('Team', $normalized)];
     }
 
     /**
