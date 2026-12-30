@@ -15,9 +15,22 @@ import {
   revokeAllDrivePublicShares,
   searchDriveSharePrincipals,
 } from "@/lib/api/wgw/drive-share-jmap";
-import { CORE_CAPABILITY, FILESHARE_CAPABILITY, type JmapRequest } from "@/lib/jmap-client";
+import {
+  CORE_CAPABILITY,
+  FILESHARE_CAPABILITY,
+  JmapClient,
+  type JmapRequest,
+} from "@/lib/jmap-client";
 
-const { wgwFetch } = vi.hoisted(() => ({ wgwFetch: vi.fn() }));
+const { wgwFetch, connectingDriveJmapClient } = vi.hoisted(() => ({
+  wgwFetch: vi.fn(),
+  connectingDriveJmapClient: vi.fn<() => Promise<unknown> | null>(() => null),
+}));
+
+vi.mock("@/lib/api/wgw/drive-jmap", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api/wgw/drive-jmap")>()),
+  connectingDriveJmapClient,
+}));
 
 vi.mock("@/lib/api/wgw/http", () => ({
   wgwFetch,
@@ -114,6 +127,7 @@ function calls(requests: JmapRequest[]) {
 describe("drive-shares client over JMAP", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    connectingDriveJmapClient.mockReturnValue(null);
     resetDriveSharesJmapClientForTests();
   });
 
@@ -244,6 +258,44 @@ describe("drive-shares client over JMAP", () => {
     expect(calls(requests)).toEqual([
       ["FileSharePath/get", { accountId: ACCOUNT, ids: ["/users/demo.user/report.md"] }],
     ]);
+  });
+
+  it("at-path goes over Drive's JMAP client when Drive has the Session: no second Session fetch", async () => {
+    const requests = serve({
+      "FileSharePath/get": (args) => [
+        "FileSharePath/get",
+        { list: [{ id: (args.ids as string[])[0], path: "/users/demo.user/report.md" }] },
+      ],
+    });
+    const drive = new JmapClient({
+      sessionUrl: "/jmap/session",
+      fetch: (input, init) =>
+        wgwFetch(
+          new URL(String(input), "http://localhost").pathname.replace(/^\/api\/v1/, ""),
+          init ?? {},
+        ),
+    });
+    await drive.connect();
+    connectingDriveJmapClient.mockReturnValue(Promise.resolve(drive));
+    wgwFetch.mockClear();
+
+    await expect(fetchDriveShareAtPath("/users/demo.user/report.md")).resolves.toEqual({
+      path: "/users/demo.user/report.md",
+    });
+    expect(wgwFetch.mock.calls.map(([path]) => path)).toEqual(["/jmap"]);
+    expect(requests).toHaveLength(1);
+  });
+
+  it("at-path fetches its own Session when Drive has none yet", async () => {
+    serve({
+      "FileSharePath/get": (args) => [
+        "FileSharePath/get",
+        { list: [{ id: (args.ids as string[])[0], path: "/users/demo.user/report.md" }] },
+      ],
+    });
+
+    await fetchDriveShareAtPath("/users/demo.user/report.md");
+    expect(wgwFetch.mock.calls.map(([path]) => path)).toEqual(["/jmap/session", "/jmap"]);
   });
 
   it("at-path answers 403 for a path the caller may not share", async () => {

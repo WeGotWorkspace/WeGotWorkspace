@@ -1,0 +1,94 @@
+import { describe, expect, it, vi } from "vitest";
+import { act, renderHook, waitFor } from "@testing-library/react";
+import type { DriveShareAtPath } from "@wgw/openapi-types/drive-types";
+import type { DriveShareOperations } from "@/lib/files/drive-types";
+import { mockDriveShareAtPath } from "@/lib/api/mock/drive-share-fixtures";
+import { useShareAtPath } from "./use-share-at-path";
+
+const PATH = "/users/bob/plan.md";
+
+function rights(mayEditContent: boolean): DriveShareAtPath["myRights"] {
+  return {
+    mayView: true,
+    mayComment: mayEditContent,
+    mayReview: mayEditContent,
+    mayEditContent,
+    mayManageStructure: false,
+    mayShare: false,
+  };
+}
+
+function answerFor(mayEditContent: boolean): DriveShareAtPath {
+  return { ...mockDriveShareAtPath, path: PATH, myRights: rights(mayEditContent) };
+}
+
+/** getAtPath whose answers the test hands out, one per call. */
+function heldReads() {
+  const resolvers: ((value: DriveShareAtPath) => void)[] = [];
+  const getAtPath = vi.fn(
+    () =>
+      new Promise<DriveShareAtPath>((resolve) => {
+        resolvers.push(resolve);
+      }),
+  );
+  return { operations: { getAtPath } as unknown as DriveShareOperations, getAtPath, resolvers };
+}
+
+describe("useShareAtPath", () => {
+  it("is loading on the first render, before its effect has asked", () => {
+    const { operations } = heldReads();
+    const { result } = renderHook(() => useShareAtPath({ path: PATH, operations }));
+    expect(result.current.data).toBeNull();
+    expect(result.current.loading).toBe(true);
+  });
+
+  it("shows the first answer in while a second read (a push ring) still runs", async () => {
+    const { operations, getAtPath, resolvers } = heldReads();
+    const { result } = renderHook(() => useShareAtPath({ path: PATH, operations }));
+    await waitFor(() => expect(getAtPath).toHaveBeenCalledTimes(1));
+
+    void result.current.refetch();
+    expect(getAtPath).toHaveBeenCalledTimes(2);
+
+    await act(async () => resolvers[0]!(answerFor(true)));
+    expect(result.current.data?.myRights.mayEditContent).toBe(true);
+
+    await act(async () => resolvers[1]!(answerFor(false)));
+    expect(result.current.data?.myRights.mayEditContent).toBe(false);
+    expect(result.current.loading).toBe(false);
+  });
+
+  it("never lets an older answer replace a newer one", async () => {
+    const { operations, getAtPath, resolvers } = heldReads();
+    const { result } = renderHook(() => useShareAtPath({ path: PATH, operations }));
+    await waitFor(() => expect(getAtPath).toHaveBeenCalledTimes(1));
+    void result.current.refetch();
+
+    await act(async () => resolvers[1]!(answerFor(false)));
+    await act(async () => resolvers[0]!(answerFor(true)));
+    expect(result.current.data?.myRights.mayEditContent).toBe(false);
+  });
+
+  it("keeps the answer shown when a re-read fails", async () => {
+    const getAtPath = vi
+      .fn()
+      .mockResolvedValueOnce(answerFor(true))
+      .mockRejectedValueOnce(new Error("offline"));
+    const operations = { getAtPath } as unknown as DriveShareOperations;
+    const { result } = renderHook(() => useShareAtPath({ path: PATH, operations }));
+    await waitFor(() => expect(result.current.data).not.toBeNull());
+
+    await act(async () => {
+      await result.current.refetch();
+    });
+    expect(result.current.data?.myRights.mayEditContent).toBe(true);
+    expect(result.current.error).toBe("offline");
+  });
+
+  it("is idle and empty when disabled", () => {
+    const { operations, getAtPath } = heldReads();
+    const { result } = renderHook(() => useShareAtPath({ path: PATH, operations, enabled: false }));
+    expect(result.current).toMatchObject({ data: null, loading: false, error: null });
+    expect(getAtPath).not.toHaveBeenCalled();
+  });
+});

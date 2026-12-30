@@ -128,6 +128,7 @@ export function SheetsApp({ apiSource }: DocsAppProps = {}) {
     path: filePath ?? "",
     operations: shareOperations,
     enabled: Boolean(filePath?.trim() && !isGuestSession),
+    username: session.user.username,
   });
 
   const createSpreadsheet = useCallback(

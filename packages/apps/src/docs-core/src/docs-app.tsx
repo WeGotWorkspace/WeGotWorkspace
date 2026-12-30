@@ -170,6 +170,7 @@ export function DocsApp({ apiSource }: DocsAppProps = {}) {
     path: filePath ?? "",
     operations: shareOperations,
     enabled: Boolean(shareOperations && filePath?.trim() && showCollab),
+    username: session.user.username,
   });
   const collabPermissions = resolveDocsCollabPermissionsWhileLoading(
     collabMyRights

@@ -1,4 +1,5 @@
 import { secondsFromModifiedAt } from "@/lib/api/wgw/drive";
+import { connectingDriveJmapClient } from "@/lib/api/wgw/drive-jmap";
 import { WgwRequestError } from "@/lib/api/wgw/request-error";
 import { wgwApiBaseUrl, wgwFetch } from "@/lib/api/wgw/http";
 import { normalizeApiVirtualPath as normalizePath } from "@/lib/files/api-path";
@@ -52,7 +53,7 @@ type SetResult = {
   notDestroyed?: Record<string, JmapSetError> | null;
 };
 
-// Not imported from drive-jmap: that module imports drive-shares, which loads this file.
+// Its own copy: the client below is the fallback when Drive has no Session yet.
 function toApiRelativePath(input: string): string {
   const base = wgwApiBaseUrl();
   const url = new URL(input, globalThis.location?.origin ?? "http://localhost");
@@ -68,6 +69,17 @@ function shareClient(): JmapClient {
     fetch: (input, init) => wgwFetch(toApiRelativePath(input), init ?? {}),
   });
   return cachedClient;
+}
+
+/**
+ * The client a share request goes over: Drive's, when this page already fetched (or is fetching)
+ * the JMAP Session and it names FileShare, so opening a file does not wait for a second Session
+ * before its rights arrive; otherwise this module's own memoized client.
+ */
+async function connectedShareClient(): Promise<JmapClient> {
+  const drive = await connectingDriveJmapClient()?.catch(() => null);
+  if (drive?.isConnected && FILESHARE_CAPABILITY in drive.session.capabilities) return drive;
+  return shareClient();
 }
 
 /** Test-only: drop the memoized client (and its session). */
@@ -110,8 +122,8 @@ async function shareRequest(
   calls: (accountId: string) => JmapInvocation[],
   signal?: AbortSignal,
 ): Promise<Record<string, unknown>[]> {
-  const client = shareClient();
   try {
+    const client = await connectedShareClient();
     if (!client.isConnected) await client.connect();
     const accountId = client.primaryAccountId(FILESHARE_CAPABILITY);
     // Read here, not at module load: modules that only import this one may mock the client.
