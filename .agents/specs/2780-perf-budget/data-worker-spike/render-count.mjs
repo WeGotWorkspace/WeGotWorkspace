@@ -82,6 +82,20 @@ await tab.goto(page.route(seed));
 await tab.locator(page.ready).filter({ visible: true }).first().waitFor({ state: "visible", timeout: 120_000 });
 const readyMs = Date.now() - t0;
 await tab.waitForTimeout(SETTLE_MS);
+// Per click: renders and commits caused by 3 clicks after the load settled.
+const CLICK = {
+  contacts: (i) => tab.locator("button[data-list-item-id]").nth(2 + i * 2).click(),
+  mail: (i) => tab.getByText(/Big (thread|message) \d+/).nth(i).click(),
+  calendar: (i) => tab.getByRole("button", { name: /Perf / }).nth(i).click(),
+  home: (i) => tab.getByRole("region", { name: /^Pick up where you left off$/ }).getByRole("link").nth(i).hover(),
+}[pageKey];
+let perClick = null;
+if (CLICK) {
+  const before = await tab.evaluate(() => ({ c: window.__rc.commits.length, r: window.__rc.commits.reduce((n, x) => n + x.rendered, 0) }));
+  for (let i = 0; i < 3; i++) { await CLICK(i).catch(() => undefined); await tab.waitForTimeout(800); }
+  const after = await tab.evaluate(() => ({ c: window.__rc.commits.length, r: window.__rc.commits.reduce((n, x) => n + x.rendered, 0) }));
+  perClick = { commits: (after.c - before.c) / 3, renders: Math.round((after.r - before.r) / 3) };
+}
 await tab.evaluate(() => { window.__rcTop = [...window.__rc.byType.entries()].sort((a, b) => b[1] - a[1]).slice(0, 30).concat([...window.__rc.byOrigin.entries()].sort((a, b) => b[1].renders - a[1].renders).slice(0, 15).map(([f, o]) => [f, `origin ${o.n}x, ${o.renders} re-renders under it`])); });
 const cdp = await context.newCDPSession(tab);
 await cdp.send("Debugger.enable");
@@ -105,7 +119,7 @@ const { existsSync } = await import("node:fs");
 const maps = new Map();
 for (const t of topTypes) {
   const m = t.url?.match(/\/assets\/([^/?#]+\.js)/);
-  const f = m && path.join(repo, "packages/apps/dist/assets", `${m[1]}.map`);
+  const f = m && path.join(process.env.DIST ?? path.join(repo, "packages/apps/dist"), "assets", `${m[1]}.map`);
   if (!f || !existsSync(f)) { t.where = t.url; continue; }
   if (!maps.has(f)) maps.set(f, new SourceMapConsumer(JSON.parse(readFileSync(f, "utf8"))));
   const c = maps.get(f);
@@ -114,10 +128,13 @@ for (const t of topTypes) {
   const name = o.name ?? text.match(/function\s+([\w$]+)/)?.[1] ?? text.match(/(?:const|let|var)\s+([\w$]+)\s*=/)?.[1] ?? "?";
   t.where = `${(o.source ?? "").replace(/^(\.\.\/)+/, "").replace(/.*node_modules\/(\.pnpm\/[^/]+\/node_modules\/)?/, "npm:")}:${o.line} ${name}`;
 }
-const rendered = r.commits.reduce((n, c) => n + c.rendered, 0);
-const out = { page: pageKey, readyMs, commits: r.commits.length, rendered, mounted: r.mounts, rerendered: rendered - r.mounts, commitsBeforeReady: r.commits.filter((c) => c.t <= readyMs).length, biggest: [...r.commits].sort((a, b) => b.rendered - a.rendered).slice(0, 8), byName: r.byName, topComponents: topTypes.map((t) => ({ count: t.count, where: t.where })), timeline: r.commits.map((c) => [c.t, c.rendered]) };
-writeFileSync(path.join(outDir, `renders-${pageKey}.json`), JSON.stringify(out, null, 1));
-console.log(`${pageKey}: ready ${readyMs}; commits ${out.commits} (${out.commitsBeforeReady} before ready); component renders ${rendered} = ${r.mounts} mounts + ${out.rerendered} re-renders`);
+const loadEnd = readyMs + SETTLE_MS;
+const loadCommits = r.commits.filter((c) => c.t <= loadEnd);
+const rendered = loadCommits.reduce((n, c) => n + c.rendered, 0);
+const loadMounts = loadCommits.reduce((n, c) => n + c.mounted, 0);
+const out = { page: pageKey, perClick, readyMs, commits: loadCommits.length, rendered, mounted: loadMounts, rerendered: rendered - loadMounts, commitsBeforeReady: r.commits.filter((c) => c.t <= readyMs).length, biggest: [...r.commits].sort((a, b) => b.rendered - a.rendered).slice(0, 8), byName: r.byName, topComponents: topTypes.map((t) => ({ count: t.count, where: t.where })), timeline: r.commits.map((c) => [c.t, c.rendered]) };
+writeFileSync(path.join(outDir, `renders-${pageKey}${process.env.TAG ?? ""}.json`), JSON.stringify(out, null, 1));
+console.log(`${pageKey}${process.env.TAG ?? ""}: per click ${JSON.stringify(perClick)}; ready ${readyMs}; commits ${out.commits} (${out.commitsBeforeReady} before ready); component renders ${rendered} = ${loadMounts} mounts + ${out.rerendered} re-renders`);
 for (const t of topTypes.slice(30)) console.log(`  ORIGIN ${t.count}  ${t.where}`);
 for (const t of topTypes.slice(0, 18)) console.log(`  ${String(t.count).padStart(5)}  ${t.where}`);
 console.log("  biggest commits:", out.biggest.slice(0, 5).map((c) => `@${c.t}ms ${c.rendered} (${c.top.slice(0, 3).map(([n, k]) => `${n}×${k}`).join(" ")})`).join(" | "));

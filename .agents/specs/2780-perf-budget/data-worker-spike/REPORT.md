@@ -261,10 +261,74 @@ behind `WGW_REACT_COMPILER=1`, with `panicThreshold: "none"` and a JSONL logger
 
 **Bundle.** All JS gzipped: 3.08 MB → 3.40 MB (+10%). Main entry raw: 1,590 KB → 1,664 KB (+5%).
 
-**Not done yet:**
-- the smoke test (typecheck, unit tests, click-through);
-- render counts per load and per click;
-- the interleaved A/B (TBT, Contacts interaction p50/p95).
+**Smoke test.**
+- Typecheck passes.
+- Unit and jsdom tests on compiler output (`WGW_REACT_COMPILER=1` also switches the plugin on in
+  `vitest.config.ts`): 3 of about 1,140 test files fail, 6 tests in total. The same 3 files
+  pass without the compiler.
+  - `drive-list-row.test.tsx` (2 tests): render-count assertions that now see fewer renders. A
+    test artefact, not a bug.
+  - `notifications-host.test.tsx`, "subscribes after SPA login when the host mounted on
+    /login": the subscribe no longer happens. A real behaviour change.
+  - `settings-security-pane.test.tsx`, the three "with two-factor on" tests: the two-factor
+    variant of the app-password dialog no longer shows. A real behaviour change. Likely cause,
+    not verified: `use-settings-app-passwords.ts` writes a ref during render
+    (`twoFactorRef.current = twoFactorOn`) while the compiler memoises the pane around it.
+- Click-through of Contacts, Calendar, Mail, Docs and Home: both builds behave the same, with
+  no new errors.
 
-The Mac's battery reached 6% during the builds. Both builds are kept in the scratchpad
-(`dist-base`, `dist-rc`) and can be served side by side on two ports.
+**Renders** (`render-count.mjs`, one run per build, not timed):
+
+| page | component renders per cold load, base → compiler | re-renders | renders per click, base → compiler |
+|---|---|---|---|
+| Contacts | 4,443 → 2,414 | 3,222 → 1,193 (−63%) | 1,548 → 573 (open contact) |
+| Calendar week | 7,833 → 3,156 | 6,615 → 1,938 (−71%) | not triggered by the script |
+| Home | 3,230 → 1,304 | 2,774 → 848 (−69%) | not triggered by the script |
+| Mail | 4,414 → 2,409 | 3,312 → 1,307 (−61%) | 1,739 → 588 (open message) |
+
+Mounts are the same on both sides (Contacts 1,221, Calendar 1,218, Home 456, Mail 1,102).
+
+**Timing.** Two builds served side by side, base and compiler interleaved, 6 rounds each, on AC
+(the battery was charging from 13% to 18%).
+
+| | ready | TBT | long-task ms | interactions p50 / p95 | search p95 | open p95 | switch p95 |
+|---|---|---|---|---|---|---|---|
+| Contacts 6x, base | 1367 | 281 | 531 | 32 / 64 ms (n=305) | 64 | 48 | 64 |
+| Contacts 6x, compiler | 1378 | 288 | 538 | 32 / 64 ms (n=324) | 64 | 48 | 64 |
+| Calendar 4x, base | 2447 | 1030 | 1554 | – | – | – | – |
+| Calendar 4x, compiler | 2449 | 1092 | 1623 | – | – | – | – |
+
+Calendar React time over *all* main-thread tasks: 398 → 357 ms (−10%). Long tasks show no
+change.
+
+**Bundle.** All JS gzipped: 3.08 MB → 3.40 MB (+10%). Main entry raw: +5%.
+
+**This corrects Follow-up 1.** Removing 4,700 component renders on Calendar saves about 40 ms
+at 4x. Re-rendering the shell chrome is cheap per component: most of those renders are small
+wrappers such as `Slot`, `Icon` and `Tooltip`. The time that blocks goes elsewhere:
+- mounting, which is the same on both sides;
+- the big components the compiler skips (the app controllers);
+- view-model code that runs during render;
+- layout: 43% of Calendar's long tasks.
+
+The whole-app re-render count was a real pattern, but not the main cost.
+
+**Go / no-go: no-go on landing the compiler for speed now.**
+- No measurable gain in TBT, ready or interaction latency.
+- +10% JS.
+- 2 real behaviour breaks.
+- The components that start the re-renders are exactly the ones it skips.
+
+To land it later anyway (it is cheap to keep and does no harm once correct):
+1. Upgrade `eslint-plugin-react-hooks` to v6, so its compiler rules flag ref reads and writes
+   during render (338 functions), mutation and suppressions.
+2. Fix the two behaviour breaks.
+3. Get `useContactsController`, `CalendarWorkspace` and `MailApp` to compile: preserved memos,
+   `try`/`finally`.
+4. Re-measure then.
+
+**Where the time is, given everything measured in this spike:**
+- mounts: closed menus and dialogs mounted, on the order of 1,100–1,200 mounts per app;
+- Calendar's layout and Lit timeline;
+- the event-model work done during render on Calendar and Home;
+- Home's mirror write.

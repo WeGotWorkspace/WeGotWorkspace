@@ -1,0 +1,902 @@
+{
+ "page": "calendar",
+ "rate": 4,
+ "power": "AC",
+ "round": 5,
+ "readyMs": 2468,
+ "settleMs": 10000,
+ "json": {
+  "n": 36,
+  "ms": 73,
+  "bytes": 16818243
+ },
+ "samples": 59014,
+ "toReady": {
+  "tasks": 5,
+  "longMs": 527,
+  "tbt": 277,
+  "data": 30,
+  "derive": 5,
+  "react": 166,
+  "layout": 95,
+  "gc": 7,
+  "otherApp": 198,
+  "other": 25,
+  "dataDetail": [
+   {
+    "ms": 4,
+    "what": "src/lib/api/wgw/jwt-exp.ts <- src/lib/api/wgw/jwt-exp.ts"
+   },
+   {
+    "ms": 3,
+    "what": "dexie <- src/lib/offline/core/shared-device-local-storage.ts"
+   },
+   {
+    "ms": 2,
+    "what": "src/lib/jmap-client/push/jmap-push-hub.ts <- src/lib/jmap-client/push/jmap-push-hub.ts"
+   },
+   {
+    "ms": 2,
+    "what": "(fetch) <- src/lib/offline/core/browser-online.ts"
+   },
+   {
+    "ms": 1,
+    "what": "(fetch) <- src/lib/api/wgw/page-exit-keepalive.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/offline/core/cross-tab-topic.ts <- src/lib/offline/core/cross-tab-topic.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/projects/projects-store.ts <- src/lib/projects/projects-store.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/presence-core/src/presence-store.ts <- src/presence-core/src/presence-store.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/offline/core/browser-online.ts <- src/lib/offline/core/browser-online.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/calendar-core/src/calendar-route-search.ts <- src/calendar-core/src/calendar-route-search.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/view-prefs-store.ts <- src/lib/view-prefs-store.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/api/wgw/jmap-push.ts <- src/lib/api/wgw/jmap-push.ts"
+   },
+   {
+    "ms": 1,
+    "what": "(setTimeout) <- src/lib/offline/core/browser-online.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/offline/core/offline-account.ts <- src/lib/offline/core/offline-account.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/jmap-client/availability/availability-weeks.ts <- src/lib/jmap-client/availability/availability-weeks.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/presence-core/src/principal-tab-sync.ts <- src/presence-core/src/principal-tab-sync.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/api/wgw/shared-account-read.ts <- src/lib/api/wgw/shared-account-read.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/offline/calendars/calendars-hybrid-operations.ts <- src/lib/offline/calendars/calendars-hybrid-operations.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/offline/core/offline-version-allocation.ts <- src/lib/offline/core/offline-version-allocation.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/api/wgw/http.ts <- src/lib/api/wgw/http.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/meet-core/src/meet-call-store.ts <- src/meet-core/src/meet-call-store.ts"
+   },
+   {
+    "ms": 0,
+    "what": "src/lib/api/create-workspace-source.ts <- src/lib/api/create-workspace-source.ts"
+   },
+   {
+    "ms": 0,
+    "what": "src/lib/api/wgw/logged-out-marker.ts <- src/lib/api/wgw/logged-out-marker.ts"
+   },
+   {
+    "ms": 0,
+    "what": "src/calendar-core/src/use-calendar-birthdays.ts <- src/calendar-core/src/use-calendar-birthdays.ts"
+   },
+   {
+    "ms": 0,
+    "what": "src/lib/offline/core/use-offline-conflict-queue.ts <- src/lib/offline/core/use-offline-conflict-queue.ts"
+   },
+   {
+    "ms": 0,
+    "what": "src/lib/api/wgw/send-with-upload-progress.ts <- src/lib/api/wgw/send-with-upload-progress.ts"
+   },
+   {
+    "ms": 0,
+    "what": "src/lib/offline/contacts/contacts-hybrid-operations.ts <- src/lib/offline/contacts/contacts-hybrid-operations.ts"
+   },
+   {
+    "ms": 0,
+    "what": "src/lib/live/ring-coalescer.ts <- src/lib/live/ring-coalescer.ts"
+   },
+   {
+    "ms": 0,
+    "what": "src/lib/offline/tasks/tasks-hybrid-operations.ts <- src/lib/offline/tasks/tasks-hybrid-operations.ts"
+   },
+   {
+    "ms": 0,
+    "what": "src/lib/cross-tab/cross-tab-lock.ts <- src/lib/cross-tab/cross-tab-lock.ts"
+   }
+  ],
+  "topModules": [
+   {
+    "ms": 61,
+    "what": "other-app\tsrc/lib/rtc/session/peer-mesh.ts"
+   },
+   {
+    "ms": 58,
+    "what": "react\tnpm:react-dom/cjs/react-dom-client.production.js"
+   },
+   {
+    "ms": 22,
+    "what": "other-app\tnpm:@js-temporal/polyfill/dist/index.esm.js"
+   },
+   {
+    "ms": 18,
+    "what": "other-app\tnpm:@lit/reactive-element/reactive-element.js"
+   },
+   {
+    "ms": 18,
+    "what": "react\t(appendChild)"
+   },
+   {
+    "ms": 16,
+    "what": "other-app\tnpm:lit-html/lit-html.js"
+   },
+   {
+    "ms": 15,
+    "what": "other-app\tnpm:@lit/reactive-element/css-tag.js"
+   },
+   {
+    "ms": 10,
+    "what": "react\tnpm:tailwind-merge/dist/bundle-mjs.mjs"
+   },
+   {
+    "ms": 10,
+    "what": "other-app\tsrc/lib/calendar-elements/CalendarTimelineView/CalendarTimelineView.ts"
+   },
+   {
+    "ms": 7,
+    "what": "other-app\tsrc/lib/calendar-elements/utils/TimeFormatting.ts"
+   },
+   {
+    "ms": 7,
+    "what": "other-app\t(insertBefore)"
+   },
+   {
+    "ms": 7,
+    "what": "other-app\t(importNode)"
+   },
+   {
+    "ms": 6,
+    "what": "react\tnpm:react/cjs/react.production.js"
+   },
+   {
+    "ms": 6,
+    "what": "react\tnpm:@tanstack/router-core/dist/esm/router.js"
+   },
+   {
+    "ms": 6,
+    "what": "other-app\tsrc/lib/calendar-elements/TimeLine/TimeLine.ts"
+   },
+   {
+    "ms": 4,
+    "what": "data\tsrc/lib/api/wgw/jwt-exp.ts"
+   },
+   {
+    "ms": 4,
+    "what": "react\tsrc/lib/calendar-elements/CalendarViewGroup/calendar-range-label.ts"
+   },
+   {
+    "ms": 3,
+    "what": "data\t(fetch)"
+   },
+   {
+    "ms": 3,
+    "what": "other-app\tsrc/lib/calendar-elements/CalendarWeekdayHeader/CalendarWeekdayHeader.ts"
+   },
+   {
+    "ms": 3,
+    "what": "react\t(querySelector)"
+   },
+   {
+    "ms": 3,
+    "what": "data\tnpm:dexie/dist/dexie.js"
+   },
+   {
+    "ms": 3,
+    "what": "react\t/assets/index-B1QKJ8Pc.js"
+   },
+   {
+    "ms": 2,
+    "what": "react\tsrc/calendar-core/src/calendar-workspace.tsx"
+   },
+   {
+    "ms": 2,
+    "what": "react\tnpm:@tanstack/router-core/dist/esm/load-matches.js"
+   },
+   {
+    "ms": 2,
+    "what": "data\tsrc/lib/jmap-client/push/jmap-push-hub.ts"
+   },
+   {
+    "ms": 2,
+    "what": "derive\tsrc/lib/calendar-engine/utils/recurrence.ts"
+   },
+   {
+    "ms": 2,
+    "what": "other-app\tsrc/lib/calendar-elements/CalendarViewBase/renderedEvents.ts"
+   },
+   {
+    "ms": 2,
+    "what": "react\tnpm:react-dom/index.js"
+   },
+   {
+    "ms": 2,
+    "what": "react\tsrc/notifications-core/src/notifications-provider.tsx"
+   },
+   {
+    "ms": 2,
+    "what": "react\tnpm:@tanstack/react-router/dist/esm/Transitioner.js"
+   },
+   {
+    "ms": 2,
+    "what": "react\tnpm:@tanstack/router-core/dist/esm/new-process-route-tree.js"
+   },
+   {
+    "ms": 1,
+    "what": "react\tsrc/calendar-core/src/calendar-app.tsx"
+   },
+   {
+    "ms": 1,
+    "what": "react\tnpm:@tanstack/store/dist/esm/atom.js"
+   },
+   {
+    "ms": 1,
+    "what": "other-app\tsrc/lib/calendar-elements/EventCard/EventCard.ts"
+   },
+   {
+    "ms": 1,
+    "what": "other-app\tnpm:@tanstack/router-core/dist/esm/router.js"
+   },
+   {
+    "ms": 1,
+    "what": "react\tnpm:scheduler/cjs/scheduler.production.js"
+   },
+   {
+    "ms": 1,
+    "what": "derive\tsrc/lib/calendar-engine/core/expandEvents.ts"
+   },
+   {
+    "ms": 1,
+    "what": "react\t(createElement)"
+   },
+   {
+    "ms": 1,
+    "what": "other-app\tsrc/lib/calendar-elements/SwipeContainer/SwipeContainer.ts"
+   },
+   {
+    "ms": 1,
+    "what": "data\tsrc/lib/offline/core/cross-tab-topic.ts"
+   }
+  ]
+ },
+ "whole": {
+  "tasks": 11,
+  "longMs": 1590,
+  "tbt": 1040,
+  "data": 105,
+  "derive": 120,
+  "react": 233,
+  "layout": 697,
+  "gc": 13,
+  "otherApp": 382,
+  "other": 39,
+  "dataDetail": [
+   {
+    "ms": 60,
+    "what": "dexie <- src/lib/offline/core/mirror-cache.ts"
+   },
+   {
+    "ms": 4,
+    "what": "src/lib/api/wgw/jwt-exp.ts <- src/lib/api/wgw/jwt-exp.ts"
+   },
+   {
+    "ms": 3,
+    "what": "src/lib/contacts-birthdays/contact-birthdays.ts <- src/lib/contacts-birthdays/contact-birthdays.ts"
+   },
+   {
+    "ms": 3,
+    "what": "(fetch) <- src/lib/api/wgw/page-exit-keepalive.ts"
+   },
+   {
+    "ms": 3,
+    "what": "dexie <- src/lib/offline/core/shared-device-local-storage.ts"
+   },
+   {
+    "ms": 3,
+    "what": "src/lib/jmap-client/push/jmap-push-hub.ts <- src/lib/jmap-client/push/jmap-push-hub.ts"
+   },
+   {
+    "ms": 2,
+    "what": "src/lib/offline/core/stable-rows.ts <- src/lib/offline/core/stable-rows.ts"
+   },
+   {
+    "ms": 2,
+    "what": "(fetch) <- src/lib/offline/core/browser-online.ts"
+   },
+   {
+    "ms": 2,
+    "what": "src/lib/projects/projects-store.ts <- src/lib/projects/projects-store.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/offline/core/cross-tab-topic.ts <- src/lib/offline/core/cross-tab-topic.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/view-prefs-store.ts <- src/lib/view-prefs-store.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/api/wgw/jmap-push.ts <- src/lib/api/wgw/jmap-push.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/presence-core/src/presence-store.ts <- src/presence-core/src/presence-store.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/calendar-core/src/calendar-route-search.ts <- src/calendar-core/src/calendar-route-search.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/calendar-core/src/use-calendar-birthdays.ts <- src/calendar-core/src/use-calendar-birthdays.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/offline/core/browser-online.ts <- src/lib/offline/core/browser-online.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/jmap-client/availability/availability-weeks.ts <- src/lib/jmap-client/availability/availability-weeks.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/cross-tab/cross-tab-lock.ts <- src/lib/cross-tab/cross-tab-lock.ts"
+   },
+   {
+    "ms": 1,
+    "what": "(setTimeout) <- src/lib/offline/core/browser-online.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/offline/core/offline-account.ts <- src/lib/offline/core/offline-account.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/presence-core/src/principal-tab-sync.ts <- src/presence-core/src/principal-tab-sync.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/api/wgw/http.ts <- src/lib/api/wgw/http.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/api/wgw/shared-account-read.ts <- src/lib/api/wgw/shared-account-read.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/offline/calendars/calendars-hybrid-operations.ts <- src/lib/offline/calendars/calendars-hybrid-operations.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/api/wgw/external-account.ts <- src/lib/api/wgw/external-account.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/offline/core/offline-version-allocation.ts <- src/lib/offline/core/offline-version-allocation.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/jmap-client/push/web-locks-leader.ts <- src/lib/jmap-client/push/web-locks-leader.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/jmap-client/adapter/inbound-sync-share.ts <- src/lib/jmap-client/adapter/inbound-sync-share.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/meet-core/src/meet-call-store.ts <- src/meet-core/src/meet-call-store.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/calendar-core/src/use-team-availability-refresh.ts <- src/calendar-core/src/use-team-availability-refresh.ts"
+   }
+  ],
+  "topModules": [
+   {
+    "ms": 77,
+    "what": "react\tnpm:react-dom/cjs/react-dom-client.production.js"
+   },
+   {
+    "ms": 72,
+    "what": "other-app\tnpm:@lit/reactive-element/reactive-element.js"
+   },
+   {
+    "ms": 63,
+    "what": "data\tnpm:dexie/dist/dexie.js"
+   },
+   {
+    "ms": 61,
+    "what": "other-app\tsrc/lib/rtc/session/peer-mesh.ts"
+   },
+   {
+    "ms": 46,
+    "what": "other-app\tnpm:lit-html/lit-html.js"
+   },
+   {
+    "ms": 32,
+    "what": "derive\tsrc/calendar-core/src/calendar-event-model.ts"
+   },
+   {
+    "ms": 30,
+    "what": "other-app\t(insertBefore)"
+   },
+   {
+    "ms": 23,
+    "what": "derive\tsrc/lib/calendar-engine/utils/recurrence.ts"
+   },
+   {
+    "ms": 22,
+    "what": "other-app\t(importNode)"
+   },
+   {
+    "ms": 22,
+    "what": "other-app\tnpm:@js-temporal/polyfill/dist/index.esm.js"
+   },
+   {
+    "ms": 20,
+    "what": "derive\tsrc/lib/jmap-client/mapping/event.ts"
+   },
+   {
+    "ms": 19,
+    "what": "other-app\tsrc/lib/calendar-elements/utils/TimeFormatting.ts"
+   },
+   {
+    "ms": 19,
+    "what": "other-app\tsrc/lib/calendar-elements/CalendarTimelineView/CalendarTimelineView.ts"
+   },
+   {
+    "ms": 18,
+    "what": "react\t(appendChild)"
+   },
+   {
+    "ms": 16,
+    "what": "other-app\tnpm:@lit/reactive-element/css-tag.js"
+   },
+   {
+    "ms": 15,
+    "what": "react\tsrc/calendar-core/src/calendar-events-api.ts"
+   },
+   {
+    "ms": 14,
+    "what": "other-app\tsrc/lib/calendar-elements/TimeLine/TimeLine.ts"
+   },
+   {
+    "ms": 12,
+    "what": "derive\tsrc/lib/jmap-client/mapping/datetime.ts"
+   },
+   {
+    "ms": 11,
+    "what": "react\tnpm:tailwind-merge/dist/bundle-mjs.mjs"
+   },
+   {
+    "ms": 9,
+    "what": "other-app\tsrc/lib/calendar-elements/CalendarTimelineView/CalendarTimelineScale.ts"
+   },
+   {
+    "ms": 8,
+    "what": "react\tsrc/lib/calendar-elements/CalendarViewGroup/calendar-range-label.ts"
+   },
+   {
+    "ms": 7,
+    "what": "react\tnpm:react/cjs/react.production.js"
+   },
+   {
+    "ms": 7,
+    "what": "derive\tsrc/lib/calendar-engine/utils/epoch.ts"
+   },
+   {
+    "ms": 6,
+    "what": "react\tnpm:@tanstack/router-core/dist/esm/router.js"
+   },
+   {
+    "ms": 5,
+    "what": "other-app\tsrc/lib/calendar-elements/CalendarWeekdayHeader/CalendarWeekdayHeader.ts"
+   },
+   {
+    "ms": 5,
+    "what": "derive\tsrc/lib/calendar-engine/core/expandEvents.ts"
+   },
+   {
+    "ms": 5,
+    "what": "data\t(fetch)"
+   },
+   {
+    "ms": 5,
+    "what": "other-app\tsrc/lib/calendar-elements/CalendarViewBase/renderedEvents.ts"
+   },
+   {
+    "ms": 5,
+    "what": "other-app\tsrc/lib/calendar/calendar-render-overlay.ts"
+   },
+   {
+    "ms": 5,
+    "what": "other-app\tsrc/lib/calendar-elements/utils/event-display-time.ts"
+   },
+   {
+    "ms": 4,
+    "what": "data\tsrc/lib/api/wgw/jwt-exp.ts"
+   },
+   {
+    "ms": 4,
+    "what": "derive\tnpm:rrule/dist/esm/datetime.js"
+   },
+   {
+    "ms": 3,
+    "what": "data\tsrc/lib/contacts-birthdays/contact-birthdays.ts"
+   },
+   {
+    "ms": 3,
+    "what": "react\tsrc/calendar-core/src/calendar-workspace.tsx"
+   },
+   {
+    "ms": 3,
+    "what": "react\t(removeChild)"
+   },
+   {
+    "ms": 3,
+    "what": "derive\tsrc/lib/calendar-engine/utils/rrule-adapter.ts"
+   },
+   {
+    "ms": 3,
+    "what": "react\t(querySelector)"
+   },
+   {
+    "ms": 3,
+    "what": "other-app\tsrc/lib/calendar-elements/EventCard/EventCard.ts"
+   },
+   {
+    "ms": 3,
+    "what": "data\tsrc/lib/jmap-client/push/jmap-push-hub.ts"
+   },
+   {
+    "ms": 3,
+    "what": "react\t/assets/index-B1QKJ8Pc.js"
+   }
+  ]
+ },
+ "allTasksWhole": {
+  "tasks": 25023,
+  "longMs": 3723,
+  "tbt": 1040,
+  "data": 645,
+  "derive": 238,
+  "react": 398,
+  "layout": 880,
+  "gc": 68,
+  "otherApp": 529,
+  "other": 966,
+  "dataDetail": [
+   {
+    "ms": 115,
+    "what": "dexie <- src/lib/offline/core/mirror-cache.ts"
+   },
+   {
+    "ms": 78,
+    "what": "dexie <- null"
+   },
+   {
+    "ms": 74,
+    "what": "json-wrapper <- null"
+   },
+   {
+    "ms": 70,
+    "what": "dexie <- src/lib/offline/contacts/contacts-offline-store.ts"
+   },
+   {
+    "ms": 64,
+    "what": "src/lib/offline/core/stable-rows.ts <- src/lib/offline/core/stable-rows.ts"
+   },
+   {
+    "ms": 50,
+    "what": "(fetch) <- src/lib/api/wgw/page-exit-keepalive.ts"
+   },
+   {
+    "ms": 28,
+    "what": "src/lib/offline/calendars/calendars-offline-store.ts <- src/lib/offline/calendars/calendars-offline-store.ts"
+   },
+   {
+    "ms": 10,
+    "what": "src/lib/jmap-client/tasks/JmapTasksAdapter.ts <- src/lib/jmap-client/tasks/JmapTasksAdapter.ts"
+   },
+   {
+    "ms": 10,
+    "what": "src/lib/offline/contacts/contacts-offline-store.ts <- src/lib/offline/contacts/contacts-offline-store.ts"
+   },
+   {
+    "ms": 10,
+    "what": "src/lib/api/wgw/jwt-exp.ts <- src/lib/api/wgw/jwt-exp.ts"
+   },
+   {
+    "ms": 6,
+    "what": "dexie <- src/lib/offline/core/offline-db.ts"
+   },
+   {
+    "ms": 6,
+    "what": "src/lib/contacts-birthdays/contact-birthdays.ts <- src/lib/contacts-birthdays/contact-birthdays.ts"
+   },
+   {
+    "ms": 5,
+    "what": "src/lib/offline/core/mirror-cache.ts <- src/lib/offline/core/mirror-cache.ts"
+   },
+   {
+    "ms": 5,
+    "what": "src/lib/jmap-client/push/jmap-push-hub.ts <- src/lib/jmap-client/push/jmap-push-hub.ts"
+   },
+   {
+    "ms": 5,
+    "what": "src/lib/offline/tasks/tasks-offline-store.ts <- src/lib/offline/tasks/tasks-offline-store.ts"
+   },
+   {
+    "ms": 5,
+    "what": "src/lib/api/wgw/http.ts <- src/lib/api/wgw/http.ts"
+   },
+   {
+    "ms": 4,
+    "what": "src/lib/jmap-client/tasks/JmapTasksClient.ts <- src/lib/jmap-client/tasks/JmapTasksClient.ts"
+   },
+   {
+    "ms": 4,
+    "what": "src/lib/jmap-client/core/JmapClient.ts <- src/lib/jmap-client/core/JmapClient.ts"
+   },
+   {
+    "ms": 4,
+    "what": "src/lib/offline/core/browser-online.ts <- src/lib/offline/core/browser-online.ts"
+   },
+   {
+    "ms": 3,
+    "what": "src/lib/jmap-client/contacts/JmapContactsClient.ts <- src/lib/jmap-client/contacts/JmapContactsClient.ts"
+   },
+   {
+    "ms": 3,
+    "what": "src/presence-core/src/presence-store.ts <- src/presence-core/src/presence-store.ts"
+   },
+   {
+    "ms": 3,
+    "what": "src/lib/offline/core/offline-db.ts <- src/lib/offline/core/offline-db.ts"
+   },
+   {
+    "ms": 3,
+    "what": "dexie <- src/lib/offline/core/shared-device-local-storage.ts"
+   },
+   {
+    "ms": 2,
+    "what": "dexie <- src/lib/offline/calendars/calendars-scheduling-offline-store.ts"
+   },
+   {
+    "ms": 2,
+    "what": "src/presence-core/src/principal-tab-sync.ts <- src/presence-core/src/principal-tab-sync.ts"
+   },
+   {
+    "ms": 2,
+    "what": "src/lib/jmap-client/push/state-change-subscription.ts <- src/lib/jmap-client/push/state-change-subscription.ts"
+   },
+   {
+    "ms": 2,
+    "what": "src/lib/cross-tab/cross-tab-lock.ts <- src/lib/cross-tab/cross-tab-lock.ts"
+   },
+   {
+    "ms": 2,
+    "what": "src/lib/jmap-client/push/event-source-transport.ts <- src/lib/jmap-client/push/event-source-transport.ts"
+   },
+   {
+    "ms": 2,
+    "what": "(fetch) <- src/lib/offline/core/browser-online.ts"
+   },
+   {
+    "ms": 2,
+    "what": "src/lib/offline/core/cross-tab-topic.ts <- src/lib/offline/core/cross-tab-topic.ts"
+   }
+  ],
+  "topModules": [
+   {
+    "ms": 279,
+    "what": "data\tnpm:dexie/dist/dexie.js"
+   },
+   {
+    "ms": 138,
+    "what": "react\tnpm:react-dom/cjs/react-dom-client.production.js"
+   },
+   {
+    "ms": 90,
+    "what": "derive\tsrc/lib/calendar-engine/utils/recurrence.ts"
+   },
+   {
+    "ms": 74,
+    "what": "data\tjson-wrapper"
+   },
+   {
+    "ms": 73,
+    "what": "other-app\tnpm:@lit/reactive-element/reactive-element.js"
+   },
+   {
+    "ms": 64,
+    "what": "data\tsrc/lib/offline/core/stable-rows.ts"
+   },
+   {
+    "ms": 64,
+    "what": "other-app\tsrc/lib/rtc/session/peer-mesh.ts"
+   },
+   {
+    "ms": 61,
+    "what": "other-app\tnpm:lit-html/lit-html.js"
+   },
+   {
+    "ms": 52,
+    "what": "data\t(fetch)"
+   },
+   {
+    "ms": 40,
+    "what": "other-app\tsrc/lib/calendar-elements/CalendarTimelineView/CalendarTimelineView.ts"
+   },
+   {
+    "ms": 34,
+    "what": "other-app\tsrc/lib/calendar-elements/utils/TimeFormatting.ts"
+   },
+   {
+    "ms": 33,
+    "what": "derive\tsrc/calendar-core/src/calendar-event-model.ts"
+   },
+   {
+    "ms": 32,
+    "what": "derive\tsrc/lib/calendar-engine/utils/epoch.ts"
+   },
+   {
+    "ms": 30,
+    "what": "other-app\t(insertBefore)"
+   },
+   {
+    "ms": 28,
+    "what": "data\tsrc/lib/offline/calendars/calendars-offline-store.ts"
+   },
+   {
+    "ms": 24,
+    "what": "other-app\tsrc/lib/calendar-elements/TimeLine/TimeLine.ts"
+   },
+   {
+    "ms": 22,
+    "what": "other-app\t(importNode)"
+   },
+   {
+    "ms": 22,
+    "what": "other-app\tnpm:@js-temporal/polyfill/dist/index.esm.js"
+   },
+   {
+    "ms": 21,
+    "what": "other-app\tsrc/lib/calendar-elements/CalendarTimelineView/CalendarTimelineScale.ts"
+   },
+   {
+    "ms": 20,
+    "what": "derive\tsrc/lib/jmap-client/mapping/event.ts"
+   },
+   {
+    "ms": 18,
+    "what": "react\tsrc/lib/calendar-elements/CalendarViewGroup/calendar-range-label.ts"
+   },
+   {
+    "ms": 18,
+    "what": "react\t(appendChild)"
+   },
+   {
+    "ms": 17,
+    "what": "derive\tsrc/lib/calendar-engine/core/expandEvents.ts"
+   },
+   {
+    "ms": 16,
+    "what": "other-app\tsrc/lib/calendar-elements/utils/event-display-time.ts"
+   },
+   {
+    "ms": 16,
+    "what": "other-app\tnpm:@lit/reactive-element/css-tag.js"
+   },
+   {
+    "ms": 15,
+    "what": "react\tsrc/calendar-core/src/calendar-events-api.ts"
+   },
+   {
+    "ms": 14,
+    "what": "react\tnpm:react/cjs/react.production.js"
+   },
+   {
+    "ms": 12,
+    "what": "other-app\tsrc/lib/calendar/calendar-render-overlay.ts"
+   },
+   {
+    "ms": 12,
+    "what": "derive\tsrc/lib/jmap-client/mapping/datetime.ts"
+   },
+   {
+    "ms": 11,
+    "what": "react\tnpm:tailwind-merge/dist/bundle-mjs.mjs"
+   },
+   {
+    "ms": 11,
+    "what": "other-app\tsrc/lib/calendar-elements/CalendarViewBase/renderedEvents.ts"
+   },
+   {
+    "ms": 10,
+    "what": "data\tsrc/lib/jmap-client/tasks/JmapTasksAdapter.ts"
+   },
+   {
+    "ms": 10,
+    "what": "other-app\tsrc/lib/calendar-elements/CalendarTimelineView/map-timeline-events.ts"
+   },
+   {
+    "ms": 10,
+    "what": "data\tsrc/lib/offline/contacts/contacts-offline-store.ts"
+   },
+   {
+    "ms": 10,
+    "what": "data\tsrc/lib/api/wgw/jwt-exp.ts"
+   },
+   {
+    "ms": 9,
+    "what": "react\tsrc/calendar-core/src/calendar-task-due-overlay.ts"
+   },
+   {
+    "ms": 8,
+    "what": "derive\tsrc/lib/calendar-engine/utils/rrule-adapter.ts"
+   },
+   {
+    "ms": 6,
+    "what": "data\tsrc/lib/contacts-birthdays/contact-birthdays.ts"
+   },
+   {
+    "ms": 6,
+    "what": "react\tnpm:@radix-ui/react-select/dist/index.mjs"
+   },
+   {
+    "ms": 6,
+    "what": "other-app\tsrc/lib/calendar-elements/wgw/wgw-calendar-surface.ts"
+   }
+  ]
+ }
+}

@@ -1,0 +1,729 @@
+{
+ "page": "home",
+ "perClick": {
+  "commits": 0.3333333333333333,
+  "renders": 0
+ },
+ "readyMs": 877,
+ "commits": 27,
+ "rendered": 1304,
+ "mounted": 456,
+ "rerendered": 848,
+ "commitsBeforeReady": 21,
+ "biggest": [
+  {
+   "t": 71,
+   "rendered": 252,
+   "mounted": 248,
+   "fibers": 482,
+   "top": [
+    [
+     "?",
+     109
+    ],
+    [
+     "ed",
+     18
+    ],
+    [
+     "P5",
+     10
+    ],
+    [
+     "wse",
+     6
+    ],
+    [
+     "sm",
+     5
+    ],
+    [
+     "Ul",
+     5
+    ]
+   ]
+  },
+  {
+   "t": 202,
+   "rendered": 116,
+   "mounted": 0,
+   "fibers": 722,
+   "top": [
+    [
+     "?",
+     48
+    ],
+    [
+     "Ul",
+     5
+    ],
+    [
+     "SelectProvider",
+     3
+    ],
+    [
+     "SelectItem",
+     3
+    ],
+    [
+     "SelectItemProvider",
+     3
+    ],
+    [
+     "SelectItemText",
+     3
+    ]
+   ]
+  },
+  {
+   "t": 112,
+   "rendered": 101,
+   "mounted": 6,
+   "fibers": 512,
+   "top": [
+    [
+     "?",
+     28
+    ],
+    [
+     "MenuProvider",
+     6
+    ],
+    [
+     "Ul",
+     5
+    ],
+    [
+     "ed",
+     3
+    ],
+    [
+     "xw",
+     3
+    ],
+    [
+     "DropdownMenu",
+     3
+    ]
+   ]
+  },
+  {
+   "t": 82,
+   "rendered": 95,
+   "mounted": 54,
+   "fibers": 502,
+   "top": [
+    [
+     "?",
+     26
+    ],
+    [
+     "Ul",
+     5
+    ],
+    [
+     "MenuProvider",
+     4
+    ],
+    [
+     "Popper",
+     3
+    ],
+    [
+     "PopperProvider",
+     3
+    ],
+    [
+     "PopperAnchor",
+     3
+    ]
+   ]
+  },
+  {
+   "t": 152,
+   "rendered": 78,
+   "mounted": 63,
+   "fibers": 676,
+   "top": [
+    [
+     "?",
+     42
+    ],
+    [
+     "SelectProvider",
+     3
+    ],
+    [
+     "SelectItem",
+     3
+    ],
+    [
+     "SelectItemProvider",
+     3
+    ],
+    [
+     "SelectItemIndicator",
+     3
+    ],
+    [
+     "SelectItemText",
+     3
+    ]
+   ]
+  },
+  {
+   "t": 199,
+   "rendered": 75,
+   "mounted": 0,
+   "fibers": 722,
+   "top": [
+    [
+     "?",
+     18
+    ],
+    [
+     "P5",
+     11
+    ],
+    [
+     "Ul",
+     5
+    ],
+    [
+     "Popper",
+     2
+    ],
+    [
+     "PopperProvider",
+     2
+    ],
+    [
+     "PopperAnchor",
+     2
+    ]
+   ]
+  },
+  {
+   "t": 151,
+   "rendered": 68,
+   "mounted": 30,
+   "fibers": 574,
+   "top": [
+    [
+     "?",
+     19
+    ],
+    [
+     "Ul",
+     5
+    ],
+    [
+     "SelectProvider",
+     3
+    ],
+    [
+     "Popper",
+     2
+    ],
+    [
+     "PopperProvider",
+     2
+    ],
+    [
+     "PopperAnchor",
+     2
+    ]
+   ]
+  },
+  {
+   "t": 245,
+   "rendered": 65,
+   "mounted": 0,
+   "fibers": 722,
+   "top": [
+    [
+     "?",
+     11
+    ],
+    [
+     "P5",
+     11
+    ],
+    [
+     "Ul",
+     5
+    ],
+    [
+     "Popper",
+     2
+    ],
+    [
+     "PopperProvider",
+     2
+    ],
+    [
+     "Presence",
+     2
+    ]
+   ]
+  }
+ ],
+ "byName": [
+  [
+   "?",
+   414
+  ],
+  [
+   "Ul",
+   75
+  ],
+  [
+   "MenuProvider",
+   38
+  ],
+  [
+   "oOe",
+   38
+  ],
+  [
+   "ed",
+   36
+  ],
+  [
+   "P5",
+   34
+  ],
+  [
+   "Presence",
+   30
+  ],
+  [
+   "Popper",
+   28
+  ],
+  [
+   "PopperProvider",
+   28
+  ],
+  [
+   "PopperAnchor",
+   27
+  ],
+  [
+   "xw",
+   19
+  ],
+  [
+   "DropdownMenu",
+   19
+  ],
+  [
+   "DropdownMenuProvider",
+   19
+  ],
+  [
+   "Menu",
+   19
+  ],
+  [
+   "DropdownMenuTrigger",
+   19
+  ],
+  [
+   "MenuAnchor",
+   19
+  ],
+  [
+   "DropdownMenuPortal",
+   19
+  ],
+  [
+   "MenuPortal",
+   19
+  ],
+  [
+   "MenuPortalProvider",
+   19
+  ],
+  [
+   "aOe",
+   15
+  ],
+  [
+   "TCe",
+   15
+  ],
+  [
+   "iCe",
+   15
+  ],
+  [
+   "dCe",
+   15
+  ],
+  [
+   "OCe",
+   15
+  ],
+  [
+   "sCe",
+   15
+  ],
+  [
+   "SelectProvider",
+   15
+  ],
+  [
+   "SelectItem",
+   12
+  ],
+  [
+   "SelectItemProvider",
+   12
+  ],
+  [
+   "SelectItemText",
+   12
+  ],
+  [
+   "eI",
+   8
+  ],
+  [
+   "LM",
+   7
+  ],
+  [
+   "TooltipProvider",
+   7
+  ],
+  [
+   "TooltipProviderProvider",
+   7
+  ],
+  [
+   "VPe",
+   7
+  ],
+  [
+   "oM",
+   6
+  ],
+  [
+   "Aie",
+   6
+  ],
+  [
+   "wse",
+   6
+  ],
+  [
+   "HTe",
+   6
+  ],
+  [
+   "sm",
+   5
+  ],
+  [
+   "yp",
+   5
+  ]
+ ],
+ "topComponents": [
+  {
+   "count": 75,
+   "where": "src/wegotworkspace/src/dashboard/dashboard.tsx:105 DashboardSection"
+  },
+  {
+   "count": 55,
+   "where": "npm:@radix-ui/react-primitive/dist/index.mjs:31 Primitive"
+  },
+  {
+   "count": 38,
+   "where": "src/wegotworkspace/src/dashboard/dashboard.tsx:65 DashboardRowItem"
+  },
+  {
+   "count": 36,
+   "where": "src/ui/tooltip.tsx:78 Tooltip"
+  },
+  {
+   "count": 36,
+   "where": "src/ui/tooltip.tsx:208 TooltipTrigger"
+  },
+  {
+   "count": 36,
+   "where": "npm:@radix-ui/react-slot/dist/index.mjs:11 createSlot"
+  },
+  {
+   "count": 34,
+   "where": "src/app-rail/src/app-rail.tsx:46 AppRailItem"
+  },
+  {
+   "count": 30,
+   "where": "npm:@radix-ui/react-presence/dist/index.mjs:30 props"
+  },
+  {
+   "count": 29,
+   "where": "npm:@radix-ui/react-slot/dist/index.mjs:11 createSlot"
+  },
+  {
+   "count": 28,
+   "where": "npm:@radix-ui/react-popper/dist/index.mjs:43 props"
+  },
+  {
+   "count": 28,
+   "where": "npm:@radix-ui/react-context/dist/index.mjs:37 props"
+  },
+  {
+   "count": 27,
+   "where": "npm:@radix-ui/react-popper/dist/index.mjs:81 PopperAnchor2"
+  },
+  {
+   "count": 27,
+   "where": "npm:@radix-ui/react-primitive/dist/index.mjs:31 Primitive"
+  },
+  {
+   "count": 23,
+   "where": "src/lib/workspace-app-icon.tsx:78 WorkspaceAppIcon"
+  },
+  {
+   "count": 22,
+   "where": "npm:@radix-ui/react-slot/dist/index.mjs:11 createSlot"
+  },
+  {
+   "count": 20,
+   "where": "src/button/src/icon-button.tsx:37 IconButton"
+  },
+  {
+   "count": 19,
+   "where": "src/menu-dropdown/src/dropdown-menu.tsx:113 DropdownMenu"
+  },
+  {
+   "count": 19,
+   "where": "npm:@radix-ui/react-dropdown-menu/dist/index.mjs:23 props"
+  },
+  {
+   "count": 19,
+   "where": "npm:@radix-ui/react-context/dist/index.mjs:37 props"
+  },
+  {
+   "count": 19,
+   "where": "npm:@radix-ui/react-menu/dist/index.mjs:64 props"
+  },
+  {
+   "count": 19,
+   "where": "npm:@radix-ui/react-context/dist/index.mjs:37 props"
+  },
+  {
+   "count": 19,
+   "where": "npm:@radix-ui/react-context/dist/index.mjs:37 props"
+  },
+  {
+   "count": 19,
+   "where": "npm:@radix-ui/react-dropdown-menu/dist/index.mjs:59 DropdownMenuTrigger2"
+  },
+  {
+   "count": 19,
+   "where": "npm:@radix-ui/react-menu/dist/index.mjs:116 MenuAnchor2"
+  },
+  {
+   "count": 19,
+   "where": "src/ui/dropdown-menu.tsx:81 contentRef"
+  },
+  {
+   "count": 19,
+   "where": "npm:@radix-ui/react-dropdown-menu/dist/index.mjs:93 props"
+  },
+  {
+   "count": 19,
+   "where": "npm:@radix-ui/react-menu/dist/index.mjs:126 props"
+  },
+  {
+   "count": 19,
+   "where": "npm:@radix-ui/react-context/dist/index.mjs:37 props"
+  },
+  {
+   "count": 18,
+   "where": "src/ui/tooltip.tsx:286 ctx"
+  },
+  {
+   "count": 17,
+   "where": "npm:lucide-react/dist/esm/Icon.mjs:17 Icon"
+  },
+  {
+   "count": "origin 13x, 555 re-renders under it",
+   "where": "src/wegotworkspace/src/dashboard/dashboard.tsx:154 Dashboard"
+  },
+  {
+   "count": "origin 1x, 95 re-renders under it",
+   "where": "src/wegotworkspace/src/wegotworkspace-live-home.tsx:11 WeGotWorkspaceLiveHome"
+  },
+  {
+   "count": "origin 3x, 79 re-renders under it",
+   "where": "src/projects-ui/src/project-filter-select.tsx:51 ProjectFilterSelect"
+  },
+  {
+   "count": "origin 6x, 42 re-renders under it",
+   "where": "npm:@radix-ui/react-select/dist/index.mjs:869 SelectItem2"
+  },
+  {
+   "count": "origin 3x, 36 re-renders under it",
+   "where": "npm:@radix-ui/react-select/dist/index.mjs:54 SelectProvider"
+  },
+  {
+   "count": "origin 3x, 15 re-renders under it",
+   "where": "npm:@radix-ui/react-select/dist/index.mjs:299 SelectContent2"
+  },
+  {
+   "count": "origin 6x, 8 re-renders under it",
+   "where": "src/notifications-core/src/notifications-provider.tsx:470 NotificationsProvider"
+  },
+  {
+   "count": "origin 3x, 3 re-renders under it",
+   "where": "npm:@tanstack/react-router/dist/esm/Transitioner.js:8 Transitioner"
+  },
+  {
+   "count": "origin 1x, 3 re-renders under it",
+   "where": "npm:@tanstack/react-router/dist/esm/Matches.js:28 MatchesInner"
+  },
+  {
+   "count": "origin 1x, 3 re-renders under it",
+   "where": "npm:@tanstack/react-router/dist/esm/not-found.js:9 CatchNotFound"
+  },
+  {
+   "count": "origin 1x, 2 re-renders under it",
+   "where": "src/workspace-shell/src/workspace-app-layout.tsx:147 WorkspaceUserFooter"
+  },
+  {
+   "count": "origin 1x, 2 re-renders under it",
+   "where": "src/presence-core/src/presence-provider.tsx:88 PresenceProvider"
+  },
+  {
+   "count": "origin 2x, 2 re-renders under it",
+   "where": "src/notifications-core/src/notification-inbox-tray.tsx:67 NotificationInboxTray"
+  },
+  {
+   "count": "origin 1x, 1 re-renders under it",
+   "where": "src/meet-core/src/meet-call-mini-player.tsx:47 MeetCallMiniPlayerCard"
+  },
+  {
+   "count": "origin 1x, 1 re-renders under it",
+   "where": "src/ui/sonner.tsx:62 AppToaster"
+  }
+ ],
+ "timeline": [
+  [
+   60,
+   14
+  ],
+  [
+   61,
+   1
+  ],
+  [
+   71,
+   252
+  ],
+  [
+   82,
+   95
+  ],
+  [
+   89,
+   1
+  ],
+  [
+   89,
+   3
+  ],
+  [
+   104,
+   35
+  ],
+  [
+   112,
+   101
+  ],
+  [
+   139,
+   13
+  ],
+  [
+   151,
+   68
+  ],
+  [
+   152,
+   78
+  ],
+  [
+   152,
+   39
+  ],
+  [
+   152,
+   39
+  ],
+  [
+   177,
+   46
+  ],
+  [
+   199,
+   75
+  ],
+  [
+   202,
+   116
+  ],
+  [
+   233,
+   0
+  ],
+  [
+   245,
+   65
+  ],
+  [
+   272,
+   0
+  ],
+  [
+   410,
+   46
+  ],
+  [
+   624,
+   35
+  ],
+  [
+   1077,
+   53
+  ],
+  [
+   1342,
+   47
+  ],
+  [
+   3246,
+   0
+  ],
+  [
+   4130,
+   47
+  ],
+  [
+   6276,
+   0
+  ],
+  [
+   8054,
+   35
+  ],
+  [
+   12012,
+   0
+  ]
+ ]
+}

@@ -1,0 +1,877 @@
+{
+ "page": "contacts",
+ "perClick": {
+  "commits": 10.333333333333334,
+  "renders": 1548
+ },
+ "readyMs": 359,
+ "commits": 34,
+ "rendered": 4443,
+ "mounted": 1221,
+ "rerendered": 3222,
+ "commitsBeforeReady": 22,
+ "biggest": [
+  {
+   "t": 345,
+   "rendered": 519,
+   "mounted": 508,
+   "fibers": 1308,
+   "top": [
+    [
+     "?",
+     193
+    ],
+    [
+     "pp",
+     25
+    ],
+    [
+     "Ju",
+     24
+    ],
+    [
+     "un",
+     23
+    ],
+    [
+     "Ar",
+     23
+    ],
+    [
+     "Hl",
+     23
+    ]
+   ]
+  },
+  {
+   "t": 10425,
+   "rendered": 468,
+   "mounted": 0,
+   "fibers": 1434,
+   "top": [
+    [
+     "?",
+     186
+    ],
+    [
+     "Presence",
+     17
+    ],
+    [
+     "SelectProvider",
+     9
+    ],
+    [
+     "SelectItem",
+     9
+    ],
+    [
+     "SelectItemProvider",
+     9
+    ],
+    [
+     "SelectItemIndicator",
+     9
+    ]
+   ]
+  },
+  {
+   "t": 11253,
+   "rendered": 468,
+   "mounted": 0,
+   "fibers": 1434,
+   "top": [
+    [
+     "?",
+     186
+    ],
+    [
+     "Presence",
+     17
+    ],
+    [
+     "SelectProvider",
+     9
+    ],
+    [
+     "SelectItem",
+     9
+    ],
+    [
+     "SelectItemProvider",
+     9
+    ],
+    [
+     "SelectItemIndicator",
+     9
+    ]
+   ]
+  },
+  {
+   "t": 12087,
+   "rendered": 468,
+   "mounted": 0,
+   "fibers": 1434,
+   "top": [
+    [
+     "?",
+     186
+    ],
+    [
+     "Presence",
+     17
+    ],
+    [
+     "SelectProvider",
+     9
+    ],
+    [
+     "SelectItem",
+     9
+    ],
+    [
+     "SelectItemProvider",
+     9
+    ],
+    [
+     "SelectItemIndicator",
+     9
+    ]
+   ]
+  },
+  {
+   "t": 11233,
+   "rendered": 433,
+   "mounted": 0,
+   "fibers": 1434,
+   "top": [
+    [
+     "?",
+     180
+    ],
+    [
+     "Presence",
+     15
+    ],
+    [
+     "SelectProvider",
+     9
+    ],
+    [
+     "SelectItem",
+     9
+    ],
+    [
+     "SelectItemProvider",
+     9
+    ],
+    [
+     "SelectItemIndicator",
+     9
+    ]
+   ]
+  },
+  {
+   "t": 12067,
+   "rendered": 433,
+   "mounted": 0,
+   "fibers": 1434,
+   "top": [
+    [
+     "?",
+     180
+    ],
+    [
+     "Presence",
+     15
+    ],
+    [
+     "SelectProvider",
+     9
+    ],
+    [
+     "SelectItem",
+     9
+    ],
+    [
+     "SelectItemProvider",
+     9
+    ],
+    [
+     "SelectItemIndicator",
+     9
+    ]
+   ]
+  },
+  {
+   "t": 11249,
+   "rendered": 385,
+   "mounted": 44,
+   "fibers": 1364,
+   "top": [
+    [
+     "?",
+     151
+    ],
+    [
+     "Presence",
+     15
+    ],
+    [
+     "SelectProvider",
+     9
+    ],
+    [
+     "Ju",
+     7
+    ],
+    [
+     "Dialog",
+     6
+    ],
+    [
+     "DialogProvider",
+     6
+    ]
+   ]
+  },
+  {
+   "t": 12083,
+   "rendered": 385,
+   "mounted": 44,
+   "fibers": 1364,
+   "top": [
+    [
+     "?",
+     151
+    ],
+    [
+     "Presence",
+     15
+    ],
+    [
+     "SelectProvider",
+     9
+    ],
+    [
+     "Ju",
+     7
+    ],
+    [
+     "Dialog",
+     6
+    ],
+    [
+     "DialogProvider",
+     6
+    ]
+   ]
+  }
+ ],
+ "byName": [
+  [
+   "?",
+   3591
+  ],
+  [
+   "Presence",
+   368
+  ],
+  [
+   "Ju",
+   236
+  ],
+  [
+   "SelectProvider",
+   162
+  ],
+  [
+   "Dialog",
+   153
+  ],
+  [
+   "DialogProvider",
+   153
+  ],
+  [
+   "SelectItem",
+   148
+  ],
+  [
+   "SelectItemProvider",
+   148
+  ],
+  [
+   "SelectItemText",
+   148
+  ],
+  [
+   "DialogPortal",
+   129
+  ],
+  [
+   "DialogPortalProvider",
+   129
+  ],
+  [
+   "Popper",
+   110
+  ],
+  [
+   "PopperProvider",
+   110
+  ],
+  [
+   "PopperAnchor",
+   110
+  ],
+  [
+   "SelectItemIndicator",
+   108
+  ],
+  [
+   "OU",
+   87
+  ],
+  [
+   "pp",
+   84
+  ],
+  [
+   "LO",
+   73
+  ],
+  [
+   "TooltipProvider",
+   73
+  ],
+  [
+   "TooltipProviderProvider",
+   73
+  ],
+  [
+   "AlertDialog",
+   73
+  ],
+  [
+   "N1e",
+   60
+  ],
+  [
+   "MenuProvider",
+   56
+  ],
+  [
+   "SelectCollectionProvider",
+   54
+  ],
+  [
+   "SelectCollectionProviderProvider",
+   54
+  ],
+  [
+   "SelectTrigger",
+   54
+  ],
+  [
+   "SelectContent",
+   54
+  ],
+  [
+   "SelectContentFragment",
+   54
+  ],
+  [
+   "AlertDialogPortal",
+   50
+  ],
+  [
+   "SelectContentProvider",
+   48
+  ],
+  [
+   "un",
+   46
+  ],
+  [
+   "Ar",
+   44
+  ],
+  [
+   "I1e",
+   42
+  ],
+  [
+   "OEe",
+   40
+  ],
+  [
+   "SelectSeparator",
+   40
+  ],
+  [
+   "SelectGroup",
+   40
+  ],
+  [
+   "SelectGroupProvider",
+   40
+  ],
+  [
+   "SelectLabel",
+   40
+  ],
+  [
+   "on",
+   39
+  ],
+  [
+   "X",
+   38
+  ]
+ ],
+ "topComponents": [
+  {
+   "count": 451,
+   "where": "npm:@radix-ui/react-primitive/dist/index.mjs:31 Primitive"
+  },
+  {
+   "count": 368,
+   "where": "npm:@radix-ui/react-presence/dist/index.mjs:30 props"
+  },
+  {
+   "count": 333,
+   "where": "npm:lucide-react/dist/esm/Icon.mjs:17 Icon"
+  },
+  {
+   "count": 236,
+   "where": "src/ui/tooltip.tsx:78 Tooltip"
+  },
+  {
+   "count": 236,
+   "where": "src/ui/tooltip.tsx:208 TooltipTrigger"
+  },
+  {
+   "count": 236,
+   "where": "npm:@radix-ui/react-slot/dist/index.mjs:11 createSlot"
+  },
+  {
+   "count": 196,
+   "where": "src/ui/tooltip.tsx:286 ctx"
+  },
+  {
+   "count": 184,
+   "where": "npm:@radix-ui/react-primitive/dist/index.mjs:31 Primitive"
+  },
+  {
+   "count": 153,
+   "where": "npm:@radix-ui/react-dialog/dist/index.mjs:36 props"
+  },
+  {
+   "count": 153,
+   "where": "npm:@radix-ui/react-context/dist/index.mjs:37 props"
+  },
+  {
+   "count": 148,
+   "where": "npm:@radix-ui/react-select/dist/index.mjs:869 SelectItem2"
+  },
+  {
+   "count": 148,
+   "where": "npm:@radix-ui/react-context/dist/index.mjs:37 props"
+  },
+  {
+   "count": 148,
+   "where": "npm:@radix-ui/react-collection/dist/index.mjs:41 CollectionItemSlotImpl"
+  },
+  {
+   "count": 148,
+   "where": "npm:@radix-ui/react-slot/dist/index.mjs:11 createSlot"
+  },
+  {
+   "count": 148,
+   "where": "npm:@radix-ui/react-select/dist/index.mjs:985 SelectItemText2"
+  },
+  {
+   "count": 147,
+   "where": "npm:@radix-ui/react-slot/dist/index.mjs:11 createSlot"
+  },
+  {
+   "count": 129,
+   "where": "npm:@radix-ui/react-dialog/dist/index.mjs:119 props"
+  },
+  {
+   "count": 129,
+   "where": "npm:@radix-ui/react-context/dist/index.mjs:37 props"
+  },
+  {
+   "count": 112,
+   "where": "src/button/src/icon-button.tsx:37 IconButton"
+  },
+  {
+   "count": 110,
+   "where": "npm:@radix-ui/react-popper/dist/index.mjs:43 props"
+  },
+  {
+   "count": 110,
+   "where": "npm:@radix-ui/react-context/dist/index.mjs:37 props"
+  },
+  {
+   "count": 110,
+   "where": "npm:@radix-ui/react-popper/dist/index.mjs:81 PopperAnchor2"
+  },
+  {
+   "count": 110,
+   "where": "npm:@radix-ui/react-primitive/dist/index.mjs:31 Primitive"
+  },
+  {
+   "count": 108,
+   "where": "src/ui/select.tsx:156 ?"
+  },
+  {
+   "count": 108,
+   "where": "npm:@radix-ui/react-select/dist/index.mjs:1020 SelectItemIndicator2"
+  },
+  {
+   "count": 87,
+   "where": "src/app-rail/src/app-rail.tsx:46 AppRailItem"
+  },
+  {
+   "count": 84,
+   "where": "src/user-avatar/src/user-avatar.tsx:116 UserAvatar"
+  },
+  {
+   "count": 84,
+   "where": "npm:@radix-ui/react-collection/dist/index.mjs:29 CollectionSlotImpl"
+  },
+  {
+   "count": 84,
+   "where": "npm:@radix-ui/react-slot/dist/index.mjs:11 createSlot"
+  },
+  {
+   "count": 79,
+   "where": "src/ui/dialog.tsx:52 ?"
+  },
+  {
+   "count": "origin 13x, 3490 re-renders under it",
+   "where": "src/contacts-core/src/contacts-workspace.tsx:74 ContactsWorkspace"
+  },
+  {
+   "count": "origin 9x, 2665 re-renders under it",
+   "where": "src/contacts-core/src/contacts-app.tsx:41 ContactsApp"
+  },
+  {
+   "count": "origin 40x, 280 re-renders under it",
+   "where": "npm:@radix-ui/react-select/dist/index.mjs:869 SelectItem2"
+  },
+  {
+   "count": "origin 4x, 251 re-renders under it",
+   "where": "src/app-rail/src/app-rail.tsx:127 AppRail"
+  },
+  {
+   "count": "origin 2x, 172 re-renders under it",
+   "where": "src/app-sidebar/src/app-sidebar.tsx:130 AppSidebar"
+  },
+  {
+   "count": "origin 17x, 144 re-renders under it",
+   "where": "npm:@radix-ui/react-select/dist/index.mjs:54 SelectProvider"
+  },
+  {
+   "count": "origin 17x, 87 re-renders under it",
+   "where": "npm:@radix-ui/react-select/dist/index.mjs:299 SelectContent2"
+  },
+  {
+   "count": "origin 4x, 84 re-renders under it",
+   "where": "src/app-switch-button/src/app-switch-button.tsx:48 AppSwitchButton"
+  },
+  {
+   "count": "origin 12x, 60 re-renders under it",
+   "where": "npm:@radix-ui/react-select/dist/index.mjs:181 SelectTrigger2"
+  },
+  {
+   "count": "origin 3x, 57 re-renders under it",
+   "where": "src/app-sidebar/src/app-sidebar.tsx:75 AppSidebarInboxTray"
+  },
+  {
+   "count": "origin 4x, 42 re-renders under it",
+   "where": "npm:@tanstack/react-router/dist/esm/Matches.js:28 MatchesInner"
+  },
+  {
+   "count": "origin 3x, 33 re-renders under it",
+   "where": "src/wegotworkspace/src/wegotworkspace-require-auth.tsx:30 WeGotWorkspaceRequireAuth"
+  },
+  {
+   "count": "origin 3x, 30 re-renders under it",
+   "where": "npm:@tanstack/react-router/dist/esm/Match.js:256 OutletImpl"
+  },
+  {
+   "count": "origin 5x, 25 re-renders under it",
+   "where": "src/workspace-list/src/workspace-list.tsx:26 WorkspaceList"
+  },
+  {
+   "count": "origin 7x, 21 re-renders under it",
+   "where": "npm:@tanstack/react-router/dist/esm/not-found.js:9 CatchNotFound"
+  }
+ ],
+ "timeline": [
+  [
+   63,
+   14
+  ],
+  [
+   64,
+   1
+  ],
+  [
+   69,
+   1
+  ],
+  [
+   121,
+   353
+  ],
+  [
+   136,
+   127
+  ],
+  [
+   137,
+   1
+  ],
+  [
+   138,
+   3
+  ],
+  [
+   147,
+   86
+  ],
+  [
+   172,
+   14
+  ],
+  [
+   190,
+   98
+  ],
+  [
+   204,
+   144
+  ],
+  [
+   205,
+   78
+  ],
+  [
+   206,
+   39
+  ],
+  [
+   206,
+   39
+  ],
+  [
+   209,
+   216
+  ],
+  [
+   209,
+   0
+  ],
+  [
+   240,
+   98
+  ],
+  [
+   345,
+   519
+  ],
+  [
+   349,
+   274
+  ],
+  [
+   350,
+   44
+  ],
+  [
+   350,
+   44
+  ],
+  [
+   356,
+   0
+  ],
+  [
+   444,
+   277
+  ],
+  [
+   447,
+   302
+  ],
+  [
+   449,
+   0
+  ],
+  [
+   3429,
+   277
+  ],
+  [
+   3432,
+   290
+  ],
+  [
+   3432,
+   0
+  ],
+  [
+   6431,
+   277
+  ],
+  [
+   6434,
+   266
+  ],
+  [
+   6434,
+   0
+  ],
+  [
+   9423,
+   277
+  ],
+  [
+   9426,
+   284
+  ],
+  [
+   9426,
+   0
+  ],
+  [
+   10400,
+   5
+  ],
+  [
+   10401,
+   266
+  ],
+  [
+   10402,
+   1
+  ],
+  [
+   10418,
+   353
+  ],
+  [
+   10422,
+   236
+  ],
+  [
+   10422,
+   78
+  ],
+  [
+   10422,
+   78
+  ],
+  [
+   10423,
+   0
+  ],
+  [
+   10425,
+   468
+  ],
+  [
+   10425,
+   1
+  ],
+  [
+   10425,
+   3
+  ],
+  [
+   11231,
+   5
+  ],
+  [
+   11233,
+   433
+  ],
+  [
+   11233,
+   2
+  ],
+  [
+   11249,
+   385
+  ],
+  [
+   11251,
+   188
+  ],
+  [
+   11252,
+   46
+  ],
+  [
+   11252,
+   46
+  ],
+  [
+   11253,
+   468
+  ],
+  [
+   11254,
+   1
+  ],
+  [
+   11254,
+   3
+  ],
+  [
+   12065,
+   5
+  ],
+  [
+   12067,
+   433
+  ],
+  [
+   12067,
+   2
+  ],
+  [
+   12083,
+   385
+  ],
+  [
+   12085,
+   188
+  ],
+  [
+   12086,
+   46
+  ],
+  [
+   12086,
+   46
+  ],
+  [
+   12087,
+   468
+  ],
+  [
+   12087,
+   1
+  ],
+  [
+   12088,
+   3
+  ]
+ ]
+}

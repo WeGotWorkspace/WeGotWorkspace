@@ -1,0 +1,869 @@
+{
+ "page": "mail",
+ "perClick": {
+  "commits": 10.333333333333334,
+  "renders": 1739
+ },
+ "readyMs": 350,
+ "commits": 32,
+ "rendered": 4414,
+ "mounted": 1102,
+ "rerendered": 3312,
+ "commitsBeforeReady": 21,
+ "biggest": [
+  {
+   "t": 12396,
+   "rendered": 566,
+   "mounted": 54,
+   "fibers": 3198,
+   "top": [
+    [
+     "?",
+     245
+    ],
+    [
+     "un",
+     66
+    ],
+    [
+     "pp",
+     66
+    ],
+    [
+     "Ju",
+     34
+    ],
+    [
+     "MenuItem",
+     33
+    ],
+    [
+     "OEe",
+     33
+    ]
+   ]
+  },
+  {
+   "t": 31550,
+   "rendered": 500,
+   "mounted": 0,
+   "fibers": 3004,
+   "top": [
+    [
+     "?",
+     153
+    ],
+    [
+     "pp",
+     76
+    ],
+    [
+     "td",
+     60
+    ],
+    [
+     "un",
+     14
+    ],
+    [
+     "Presence",
+     12
+    ],
+    [
+     "MenuProvider",
+     8
+    ]
+   ]
+  },
+  {
+   "t": 32536,
+   "rendered": 500,
+   "mounted": 0,
+   "fibers": 3002,
+   "top": [
+    [
+     "?",
+     153
+    ],
+    [
+     "pp",
+     76
+    ],
+    [
+     "td",
+     60
+    ],
+    [
+     "un",
+     14
+    ],
+    [
+     "Presence",
+     12
+    ],
+    [
+     "MenuProvider",
+     8
+    ]
+   ]
+  },
+  {
+   "t": 3362,
+   "rendered": 480,
+   "mounted": 101,
+   "fibers": 2821,
+   "top": [
+    [
+     "?",
+     196
+    ],
+    [
+     "un",
+     49
+    ],
+    [
+     "pp",
+     49
+    ],
+    [
+     "Ju",
+     34
+    ],
+    [
+     "MenuItem",
+     33
+    ],
+    [
+     "OEe",
+     33
+    ]
+   ]
+  },
+  {
+   "t": 12390,
+   "rendered": 470,
+   "mounted": 0,
+   "fibers": 2821,
+   "top": [
+    [
+     "?",
+     198
+    ],
+    [
+     "pp",
+     51
+    ],
+    [
+     "un",
+     49
+    ],
+    [
+     "u",
+     13
+    ],
+    [
+     "Presence",
+     9
+    ],
+    [
+     "MenuProvider",
+     6
+    ]
+   ]
+  },
+  {
+   "t": 325,
+   "rendered": 468,
+   "mounted": 343,
+   "fibers": 2114,
+   "top": [
+    [
+     "?",
+     260
+    ],
+    [
+     "Ju",
+     45
+    ],
+    [
+     "OEe",
+     44
+    ],
+    [
+     "un",
+     17
+    ],
+    [
+     "pp",
+     17
+    ],
+    [
+     "u",
+     8
+    ]
+   ]
+  },
+  {
+   "t": 30396,
+   "rendered": 391,
+   "mounted": 282,
+   "fibers": 2942,
+   "top": [
+    [
+     "?",
+     120
+    ],
+    [
+     "td",
+     60
+    ],
+    [
+     "pp",
+     60
+    ],
+    [
+     "Presence",
+     11
+    ],
+    [
+     "Ju",
+     10
+    ],
+    [
+     "MenuProvider",
+     8
+    ]
+   ]
+  },
+  {
+   "t": 114,
+   "rendered": 381,
+   "mounted": 377,
+   "fibers": 721,
+   "top": [
+    [
+     "?",
+     163
+    ],
+    [
+     "Ju",
+     23
+    ],
+    [
+     "OU",
+     10
+    ],
+    [
+     "Presence",
+     9
+    ],
+    [
+     "OEe",
+     9
+    ],
+    [
+     "MenuProvider",
+     8
+    ]
+   ]
+  }
+ ],
+ "byName": [
+  [
+   "?",
+   3138
+  ],
+  [
+   "pp",
+   1141
+  ],
+  [
+   "td",
+   840
+  ],
+  [
+   "un",
+   293
+  ],
+  [
+   "Ju",
+   270
+  ],
+  [
+   "Presence",
+   243
+  ],
+  [
+   "u",
+   238
+  ],
+  [
+   "OEe",
+   127
+  ],
+  [
+   "Dialog",
+   127
+  ],
+  [
+   "DialogProvider",
+   127
+  ],
+  [
+   "MenuProvider",
+   118
+  ],
+  [
+   "Popper",
+   99
+  ],
+  [
+   "PopperProvider",
+   99
+  ],
+  [
+   "PopperAnchor",
+   99
+  ],
+  [
+   "MenuItem",
+   78
+  ],
+  [
+   "OU",
+   76
+  ],
+  [
+   "DialogPortal",
+   72
+  ],
+  [
+   "DialogPortalProvider",
+   72
+  ],
+  [
+   "LO",
+   68
+  ],
+  [
+   "TooltipProvider",
+   68
+  ],
+  [
+   "TooltipProviderProvider",
+   68
+  ],
+  [
+   "Cw",
+   59
+  ],
+  [
+   "DropdownMenu",
+   59
+  ],
+  [
+   "DropdownMenuProvider",
+   59
+  ],
+  [
+   "Menu",
+   59
+  ],
+  [
+   "DropdownMenuTrigger",
+   59
+  ],
+  [
+   "MenuAnchor",
+   59
+  ],
+  [
+   "DropdownMenuPortal",
+   59
+  ],
+  [
+   "MenuPortal",
+   59
+  ],
+  [
+   "MenuPortalProvider",
+   59
+  ],
+  [
+   "AlertDialog",
+   58
+  ],
+  [
+   "I1e",
+   50
+  ],
+  [
+   "Ft",
+   42
+  ],
+  [
+   "SelectProvider",
+   33
+  ],
+  [
+   "dn",
+   31
+  ],
+  [
+   "en",
+   31
+  ],
+  [
+   "Ut",
+   31
+  ],
+  [
+   "SelectItem",
+   30
+  ],
+  [
+   "SelectItemProvider",
+   30
+  ],
+  [
+   "SelectItemText",
+   30
+  ]
+ ],
+ "topComponents": [
+  {
+   "count": 1141,
+   "where": "src/user-avatar/src/user-avatar.tsx:116 UserAvatar"
+  },
+  {
+   "count": 840,
+   "where": "src/mail-core/src/mail-message-card.tsx:54 MailMessageCard"
+  },
+  {
+   "count": 504,
+   "where": "src/mail-core/src/mail-list-row.tsx:40 MailListRow"
+  },
+  {
+   "count": 339,
+   "where": "npm:lucide-react/dist/esm/Icon.mjs:17 Icon"
+  },
+  {
+   "count": 293,
+   "where": "src/list-item/src/list-item.tsx:141 ListItem"
+  },
+  {
+   "count": 270,
+   "where": "src/ui/tooltip.tsx:78 Tooltip"
+  },
+  {
+   "count": 270,
+   "where": "src/ui/tooltip.tsx:208 TooltipTrigger"
+  },
+  {
+   "count": 270,
+   "where": "npm:@radix-ui/react-slot/dist/index.mjs:11 createSlot"
+  },
+  {
+   "count": 243,
+   "where": "npm:@radix-ui/react-presence/dist/index.mjs:30 props"
+  },
+  {
+   "count": 211,
+   "where": "src/list-sticky-header/src/list-sticky-header.tsx:26 ListStickyHeader"
+  },
+  {
+   "count": 193,
+   "where": "npm:@radix-ui/react-primitive/dist/index.mjs:31 Primitive"
+  },
+  {
+   "count": 143,
+   "where": "src/ui/tooltip.tsx:286 ctx"
+  },
+  {
+   "count": 127,
+   "where": "src/menu-item/src/menu-item.tsx:36 MenuItem"
+  },
+  {
+   "count": 127,
+   "where": "src/ui/truncated-label.tsx:19 TruncatedLabel"
+  },
+  {
+   "count": 127,
+   "where": "npm:@radix-ui/react-dialog/dist/index.mjs:36 props"
+  },
+  {
+   "count": 127,
+   "where": "npm:@radix-ui/react-context/dist/index.mjs:37 props"
+  },
+  {
+   "count": 107,
+   "where": "npm:@radix-ui/react-slot/dist/index.mjs:11 createSlot"
+  },
+  {
+   "count": 99,
+   "where": "npm:@radix-ui/react-popper/dist/index.mjs:43 props"
+  },
+  {
+   "count": 99,
+   "where": "npm:@radix-ui/react-context/dist/index.mjs:37 props"
+  },
+  {
+   "count": 99,
+   "where": "npm:@radix-ui/react-popper/dist/index.mjs:81 PopperAnchor2"
+  },
+  {
+   "count": 99,
+   "where": "npm:@radix-ui/react-primitive/dist/index.mjs:31 Primitive"
+  },
+  {
+   "count": 89,
+   "where": "src/button/src/icon-button.tsx:37 IconButton"
+  },
+  {
+   "count": 88,
+   "where": "npm:@radix-ui/react-slot/dist/index.mjs:11 createSlot"
+  },
+  {
+   "count": 76,
+   "where": "src/app-rail/src/app-rail.tsx:46 AppRailItem"
+  },
+  {
+   "count": 72,
+   "where": "npm:@radix-ui/react-dialog/dist/index.mjs:119 props"
+  },
+  {
+   "count": 72,
+   "where": "npm:@radix-ui/react-context/dist/index.mjs:37 props"
+  },
+  {
+   "count": 68,
+   "where": "src/ui/tooltip.tsx:70 TooltipProvider"
+  },
+  {
+   "count": 68,
+   "where": "npm:@radix-ui/react-tooltip/dist/index.mjs:31 props"
+  },
+  {
+   "count": 68,
+   "where": "npm:@radix-ui/react-context/dist/index.mjs:37 props"
+  },
+  {
+   "count": 68,
+   "where": "src/ui/dialog.tsx:52 ?"
+  },
+  {
+   "count": "origin 17x, 4648 re-renders under it",
+   "where": "src/mail-core/src/mail-workspace.tsx:66 MailWorkspaceScoped"
+  },
+  {
+   "count": "origin 6x, 2316 re-renders under it",
+   "where": "src/mail-core/src/mail-app.tsx:82 MailApp"
+  },
+  {
+   "count": "origin 3x, 286 re-renders under it",
+   "where": "src/mail-core/src/mail-workspace.tsx:44 MailWorkspace"
+  },
+  {
+   "count": "origin 2x, 172 re-renders under it",
+   "where": "src/app-sidebar/src/app-sidebar.tsx:130 AppSidebar"
+  },
+  {
+   "count": "origin 3x, 94 re-renders under it",
+   "where": "src/projects-ui/src/project-filter-select.tsx:51 ProjectFilterSelect"
+  },
+  {
+   "count": "origin 9x, 89 re-renders under it",
+   "where": "src/workspace-list/src/workspace-list.tsx:26 WorkspaceList"
+  },
+  {
+   "count": "origin 1x, 59 re-renders under it",
+   "where": "src/app-rail/src/app-rail.tsx:127 AppRail"
+  },
+  {
+   "count": "origin 4x, 42 re-renders under it",
+   "where": "npm:@tanstack/react-router/dist/esm/Matches.js:28 MatchesInner"
+  },
+  {
+   "count": "origin 6x, 42 re-renders under it",
+   "where": "npm:@radix-ui/react-select/dist/index.mjs:869 SelectItem2"
+  },
+  {
+   "count": "origin 3x, 36 re-renders under it",
+   "where": "npm:@radix-ui/react-select/dist/index.mjs:54 SelectProvider"
+  },
+  {
+   "count": "origin 3x, 33 re-renders under it",
+   "where": "src/wegotworkspace/src/wegotworkspace-require-auth.tsx:30 WeGotWorkspaceRequireAuth"
+  },
+  {
+   "count": "origin 3x, 30 re-renders under it",
+   "where": "npm:@tanstack/react-router/dist/esm/Match.js:256 OutletImpl"
+  },
+  {
+   "count": "origin 7x, 21 re-renders under it",
+   "where": "npm:@tanstack/react-router/dist/esm/not-found.js:9 CatchNotFound"
+  },
+  {
+   "count": "origin 1x, 21 re-renders under it",
+   "where": "src/app-switch-button/src/app-switch-button.tsx:48 AppSwitchButton"
+  },
+  {
+   "count": "origin 2x, 20 re-renders under it",
+   "where": "src/workspace-shell/src/workspace-app-layout.tsx:278 WorkspaceSidebarToggle"
+  }
+ ],
+ "timeline": [
+  [
+   63,
+   14
+  ],
+  [
+   65,
+   1
+  ],
+  [
+   69,
+   1
+  ],
+  [
+   114,
+   381
+  ],
+  [
+   120,
+   123
+  ],
+  [
+   121,
+   1
+  ],
+  [
+   121,
+   3
+  ],
+  [
+   128,
+   86
+  ],
+  [
+   154,
+   14
+  ],
+  [
+   177,
+   98
+  ],
+  [
+   188,
+   135
+  ],
+  [
+   189,
+   78
+  ],
+  [
+   190,
+   39
+  ],
+  [
+   190,
+   39
+  ],
+  [
+   214,
+   196
+  ],
+  [
+   215,
+   2
+  ],
+  [
+   247,
+   98
+  ],
+  [
+   316,
+   260
+  ],
+  [
+   325,
+   468
+  ],
+  [
+   326,
+   10
+  ],
+  [
+   326,
+   0
+  ],
+  [
+   3358,
+   337
+  ],
+  [
+   3362,
+   480
+  ],
+  [
+   12390,
+   470
+  ],
+  [
+   12396,
+   566
+  ],
+  [
+   12397,
+   11
+  ],
+  [
+   12398,
+   10
+  ],
+  [
+   12399,
+   10
+  ],
+  [
+   12400,
+   13
+  ],
+  [
+   27413,
+   313
+  ],
+  [
+   27417,
+   157
+  ],
+  [
+   27417,
+   0
+  ],
+  [
+   30373,
+   10
+  ],
+  [
+   30378,
+   191
+  ],
+  [
+   30378,
+   1
+  ],
+  [
+   30378,
+   24
+  ],
+  [
+   30396,
+   391
+  ],
+  [
+   30397,
+   4
+  ],
+  [
+   30427,
+   290
+  ],
+  [
+   31272,
+   10
+  ],
+  [
+   31276,
+   366
+  ],
+  [
+   31276,
+   21
+  ],
+  [
+   31277,
+   24
+  ],
+  [
+   31288,
+   0
+  ],
+  [
+   31295,
+   309
+  ],
+  [
+   31296,
+   3
+  ],
+  [
+   31320,
+   290
+  ],
+  [
+   31320,
+   0
+  ],
+  [
+   31550,
+   500
+  ],
+  [
+   31553,
+   344
+  ],
+  [
+   31554,
+   0
+  ],
+  [
+   31575,
+   290
+  ],
+  [
+   32087,
+   10
+  ],
+  [
+   32090,
+   366
+  ],
+  [
+   32091,
+   2
+  ],
+  [
+   32091,
+   24
+  ],
+  [
+   32108,
+   309
+  ],
+  [
+   32109,
+   3
+  ],
+  [
+   32131,
+   290
+  ],
+  [
+   32536,
+   500
+  ],
+  [
+   32540,
+   356
+  ],
+  [
+   32540,
+   0
+  ],
+  [
+   32562,
+   290
+  ]
+ ]
+}

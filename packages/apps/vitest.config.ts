@@ -5,6 +5,20 @@ import { storybookTest } from "@storybook/addon-vitest/vitest-plugin";
 import { playwright } from "@vitest/browser-playwright";
 import tailwindcss from "@tailwindcss/vite";
 import tsconfigPaths from "vite-tsconfig-paths";
+import react from "@vitejs/plugin-react";
+
+/** SPIKE (#2780): WGW_REACT_COMPILER=1 runs the unit and jsdom tests on compiler output. */
+const compilerTestPlugins =
+  process.env.WGW_REACT_COMPILER === "1"
+    ? [
+        react({
+          babel: {
+            plugins: [["babel-plugin-react-compiler", { panicThreshold: "none" }]],
+            parserOpts: { plugins: [["decorators", { version: "2023-11" }], "decoratorAutoAccessors"] as never },
+          },
+        }),
+      ]
+    : [];
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 /**
@@ -57,6 +71,7 @@ export default defineConfig({
             "@": path.resolve(__dirname, "src"),
           },
         },
+        plugins: compilerTestPlugins,
         test: {
           name: "unit",
           environment: "node",
@@ -77,6 +92,7 @@ export default defineConfig({
             "@": path.resolve(__dirname, "src"),
           },
         },
+        plugins: compilerTestPlugins,
         test: {
           name: "jsdom",
           environment: "jsdom",
