@@ -11,11 +11,18 @@ namespace App\Services\Threads;
  */
 interface ThreadSubjectType
 {
-    /** The short name in routes and in `X-WGW-SUBJECT-TYPE`, such as `task`. */
+    /** The `subjectType` of a ThreadEntry and the `X-WGW-SUBJECT-TYPE` value, such as `task`. */
     public function type(): string;
 
-    /** Null when $username cannot see the subject; the route then answers 404. */
+    /** Null when $username cannot see the subject; ThreadEntry then answers notFound. */
     public function resolve(string $username, string $subjectId): ?ThreadSubject;
+
+    /**
+     * The subject stored under `$scope` and `$localKey`, resolved for $username like
+     * {@see resolve()}: null when $username cannot see it now, or when no subject is
+     * there any more. ThreadEntry/get and /set find an entry's subject this way (#3224).
+     */
+    public function resolveByKey(string $username, string $scope, string $localKey): ?ThreadSubject;
 
     /**
      * Everyone who can see the subject now. Mentions outside it are not stored,

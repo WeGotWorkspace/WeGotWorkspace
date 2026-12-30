@@ -106,7 +106,7 @@ describe("signaling lane (#2419)", () => {
     const h = harness();
     await emptyBucket(h);
     h.governor.signalLane("join");
-    const others = ["/files/threads/changes", "/notifications", "/files/x/changes"];
+    const others = ["/notifications", "/files/x/changes"];
     for (const path of others) {
       expect(await waited(h, member(path))).toBeGreaterThan(0);
       await emptyBucket(h);

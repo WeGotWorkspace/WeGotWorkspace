@@ -35,6 +35,7 @@ final class JmapCliHints
         'ProjectPerson' => ['name' => 'projects people', 'columns' => ['displayName', 'origin', 'id']],
         'Notification' => ['name' => 'notifications', 'columns' => ['createdAt', 'title', 'readAt', 'id']],
         'Quota' => ['name' => 'files quota', 'columns' => ['name', 'used', 'hardLimit', 'id']],
+        'ThreadEntry' => ['name' => 'threads entries', 'columns' => ['createdAt', 'kind', 'body', 'id']],
         // Read mirrors for sync; REST owns these (wgw notes, wgw chat).
         'Note' => ['hidden' => true],
         'Notebook' => ['hidden' => true],

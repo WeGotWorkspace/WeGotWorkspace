@@ -1,38 +1,42 @@
 import { describe, expect, it } from "vitest";
+import { asThreadsError } from "@/lib/api/wgw/threads-jmap";
+import { JmapMethodError, JmapRequestError } from "@/lib/jmap-client";
 import {
-  docsThreadsRequestError,
+  DocsThreadsRequestError,
+  docsThreadsError,
   isDocsThreadsCannotCalculateChanges,
 } from "./docs-threads-errors";
 
-describe("docsThreadsRequestError", () => {
-  it("keeps the status and the API error code", async () => {
-    const res = new Response(
-      JSON.stringify({
-        error: "Sync state is invalid or expired.",
-        code: "cannotCalculateChanges",
-      }),
-      { status: 400 },
-    );
-    const error = await docsThreadsRequestError(res, "GET /files/threads/changes");
+const methodError = (type: string) =>
+  new JmapMethodError("ThreadEntry/queryChanges", "c1", { type, description: "gone" });
 
-    expect(error.status).toBe(400);
-    expect(error.code).toBe("cannotCalculateChanges");
-    expect(error.message).toBe("GET /files/threads/changes failed (400)");
+describe("Docs threads errors over JMAP (#3224)", () => {
+  it("keeps cannotCalculateChanges as the code, with a 400", () => {
+    const error = asThreadsError(methodError("cannotCalculateChanges"), docsThreadsError);
+
+    expect(error).toBeInstanceOf(DocsThreadsRequestError);
+    expect(error).toMatchObject({ status: 400, code: "cannotCalculateChanges", detail: "gone" });
     expect(isDocsThreadsCannotCalculateChanges(error)).toBe(true);
   });
 
-  it("has no code when the body is not JSON", async () => {
-    const error = await docsThreadsRequestError(
-      new Response("<html>Bad gateway</html>", { status: 502 }),
-      "GET /files/threads",
+  it("starts over on tooManyChanges too", () => {
+    const error = asThreadsError(methodError("tooManyChanges"), docsThreadsError);
+
+    expect(isDocsThreadsCannotCalculateChanges(error)).toBe(true);
+  });
+
+  it("keeps the HTTP status of a failed request, without a code from a body that has none", () => {
+    const error = asThreadsError(
+      new JmapRequestError("JMAP request failed (502)", { status: 502 }),
+      docsThreadsError,
     );
 
-    expect(error.status).toBe(502);
-    expect(error.code).toBeUndefined();
+    expect(error).toMatchObject({ status: 502 });
     expect(isDocsThreadsCannotCalculateChanges(error)).toBe(false);
   });
 
   it("does not treat other errors as an expired state", () => {
     expect(isDocsThreadsCannotCalculateChanges(new Error("cannotCalculateChanges"))).toBe(false);
+    expect(isDocsThreadsCannotCalculateChanges(new DocsThreadsRequestError("m", 404))).toBe(false);
   });
 });

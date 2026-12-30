@@ -84,12 +84,6 @@ final class ExternalRouteInventoryTest extends TestCase
         'POST files/star' => 'own stars on readable files (deprecated, #3222)',
         'DELETE files/star' => 'own stars (deprecated, #3222)',
         'GET files/starred' => 'own stars (deprecated, #3222)',
-        'GET files/threads' => 'Docs comments, grant-checked',
-        'POST files/threads' => 'Docs comments, grant-checked (comment access)',
-        'GET files/threads/changes' => 'Docs comments, grant-checked',
-        'PATCH files/threads/{threadId}' => 'Docs comments, grant-checked',
-        'POST files/threads/{threadId}/reactions' => 'Docs comments, grant-checked',
-        'POST files/threads/{threadId}/replies' => 'Docs comments, grant-checked',
         'GET link-previews/images/{imageId}' => 'images inside documents the guest reads',
         'POST link-previews' => 'paste a link while editing a shared document',
         // JMAP: one route for every method. The Session and `using` leave out Mail, Contacts,
@@ -146,13 +140,6 @@ final class ExternalRouteInventoryTest extends TestCase
         'PATCH chat/messages/{messageId}' => 'author only',
         'DELETE chat/messages/{messageId}' => 'author only',
         'POST chat/messages/{messageId}/reactions' => 'access-checked',
-        // Shared threads (#2173): the subject type checks access.
-        'GET threads/{subjectType}/{subjectId}/changes' => 'subject access-checked',
-        'GET threads/{subjectType}/{subjectId}/entries' => 'subject access-checked',
-        'POST threads/{subjectType}/{subjectId}/entries' => 'subject access-checked',
-        'PATCH threads/{subjectType}/{subjectId}/entries/{entryId}' => 'author only',
-        'DELETE threads/{subjectType}/{subjectId}/entries/{entryId}' => 'author only',
-        'POST threads/{subjectType}/{subjectId}/entries/{entryId}/reactions' => 'subject access-checked',
         // Projects of the caller's Teams: a guest is in none, so the list is empty. Writes are gated.
     ];
 

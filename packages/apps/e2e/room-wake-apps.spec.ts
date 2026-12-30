@@ -12,6 +12,7 @@ import {
   type Person,
   type WakeWorld,
 } from "./helpers/room-wake-world";
+import { expectThreadCreated, waitForThreadCreate } from "./helpers/threads-jmap";
 
 /**
  * Latency cell of #2983 (Epic #2980): the apps wake the right room after a write, so a member,
@@ -79,15 +80,11 @@ function summarize(samples: Sample[], receiver: string, kind: string): string {
 
 async function collaboratorComments(world: WakeWorld, text: string): Promise<number> {
   const tab = world.collaboratorTask;
-  const done = tab.waitForResponse(
-    (response) =>
-      response.request().method() === "POST" &&
-      /\/threads\/task\/[^/]+\/entries$/.test(new URL(response.url()).pathname),
-  );
+  const done = waitForThreadCreate(tab, "task");
   await commentsPanel(tab).locator(".ProseMirror").click();
   await tab.keyboard.type(text);
   await tab.keyboard.press("Enter");
-  expect((await done).status()).toBeLessThan(300);
+  await expectThreadCreated(await done);
   return Date.now();
 }
 

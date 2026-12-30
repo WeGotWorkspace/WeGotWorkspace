@@ -6,6 +6,8 @@ namespace App\Services\Jmap;
 
 use App\Services\Jmap\Blobs\JmapBlobLimits;
 use App\Services\Projects\ProjectService;
+use App\Services\Threads\ThreadEntryJournal;
+use App\Services\Threads\ThreadRepository;
 
 /**
  * JMAP capability URNs, advertised limits, and the session state constant
@@ -96,6 +98,13 @@ final class JmapCapabilities
      * (chat-/dm- collections). Like notes: no IETF datatype, vendor URN only.
      */
     public const CHAT = 'urn:wgw:jmap:chat';
+
+    /**
+     * Vendor comment threads (#3224): one ThreadEntry type for every subject
+     * (Docs files, tasks), over the Docs thread pools and the shared thread
+     * service. No IETF datatype, vendor URN only.
+     */
+    public const THREADS = 'urn:wgw:jmap:threads';
 
     /**
      * Vendor Team availability (#1909): TeamMember/get and
@@ -317,6 +326,22 @@ final class JmapCapabilities
         return [
             'maxChannelsPerMessage' => 1,
             'mayCreateChannel' => true,
+        ];
+    }
+
+    /**
+     * Vendor threads account-level capability (#3224). Session-level value is
+     * the empty object.
+     *
+     * @param  list<string>  $subjectTypes
+     * @return array{subjectTypes: list<string>, maxEntriesPerThread: int, maxBodySize: int}
+     */
+    public static function threadsAccountCapability(array $subjectTypes): array
+    {
+        return [
+            'subjectTypes' => $subjectTypes,
+            'maxEntriesPerThread' => ThreadRepository::MAX_ENTRIES,
+            'maxBodySize' => ThreadEntryJournal::MAX_BODY_BYTES,
         ];
     }
 

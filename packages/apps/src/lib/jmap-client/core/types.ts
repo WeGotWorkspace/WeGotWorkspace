@@ -17,6 +17,8 @@ export const NOTES_CAPABILITY = "urn:wgw:jmap:notes";
 /** draft-ietf-jmap-tasks-07 (#3170): TaskList/* and Task/*. */
 export const TASKS_CAPABILITY = "urn:ietf:params:jmap:tasks";
 export const CHAT_CAPABILITY = "urn:wgw:jmap:chat";
+/** WGW vendor capability (#3224): ThreadEntry/* — comment threads on Docs files, tasks and other subjects. */
+export const THREADS_CAPABILITY = "urn:wgw:jmap:threads";
 /** WGW vendor capability (#1909): TeamMember/get and TeamMember/getAvailability. */
 export const AVAILABILITY_CAPABILITY = "urn:wgw:jmap:availability";
 /**
