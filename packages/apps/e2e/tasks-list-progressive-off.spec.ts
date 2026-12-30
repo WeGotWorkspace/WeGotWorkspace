@@ -38,12 +38,14 @@ test.describe("Tasks progressive load in storage mode off", () => {
       resetApiBudgetAfterSetup();
 
       // The queries of list B answer late, so the window for the edits is wide.
+      let queriesOfB = 0;
       await page.route(JMAP_ROUTE, async (route) => {
         const holdsB = jmapCallsIn(route.request()).some(
           ([name, args]) =>
             name === "Task/query" &&
             (args.filter as { inTaskList?: string } | undefined)?.inTaskList === listB,
         );
+        if (holdsB) queriesOfB += 1;
         if (holdsB) await new Promise((resolve) => setTimeout(resolve, HOLD_MS));
         await route.continue();
       });
@@ -65,6 +67,16 @@ test.describe("Tasks progressive load in storage mode off", () => {
       await expect(page.getByText(added, { exact: true })).toBeVisible();
       await expect(refresh).toBeDisabled();
 
+      // The edits made the load read again; that read is held too. A third edit lands in it.
+      await expect.poll(() => queriesOfB, { timeout: 60_000 }).toBeGreaterThanOrEqual(2);
+      await expect(refresh).toBeDisabled();
+      const otherTitle = `${LIST_A} other`;
+      const otherRow = page.locator(".tasks-list-row").filter({
+        has: page.locator(".list-item__title").getByText(otherTitle, { exact: true }),
+      });
+      await otherRow.getByRole("checkbox", { name: "Mark complete" }).click();
+      await expect(otherRow).toHaveCount(0);
+
       await expect(refresh).toBeEnabled({ timeout: 90_000 });
       // The finished load did not put the older copy back.
       await expect(page.getByText(added, { exact: true })).toBeVisible();
@@ -74,6 +86,11 @@ test.describe("Tasks progressive load in storage mode off", () => {
       expect(tickedId, "the ticked task exists on the server").toBeTruthy();
       expect((await serverTask(tickedId as string))?.status).toBe("completed");
       expect(state.tasks.some((t) => t.title === added)).toBe(true);
+      // The edit made during the re-read is not undone either.
+      await expect(otherRow).toHaveCount(0);
+      const otherId = state.tasks.find((t) => t.title === otherTitle)?.id;
+      expect(otherId, "the second task exists on the server").toBeTruthy();
+      expect((await serverTask(otherId as string))?.status).toBe("completed");
     } finally {
       await context.close();
       await deleteList(listA);

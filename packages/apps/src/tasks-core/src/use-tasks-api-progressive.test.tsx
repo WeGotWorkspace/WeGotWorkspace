@@ -104,4 +104,42 @@ describe("useTasksAPI on a cold load (#3271)", () => {
     await waitFor(() => expect(result.current.data.tasks).toHaveLength(edited.data.tasks.length));
     expect(calls).toBe(2);
   });
+  it("reads again when a task is edited during the re-read", async () => {
+    const afterFirst: TasksAppBootstrap = {
+      ...full,
+      data: { ...full.data, tasks: full.data.tasks.slice(1) },
+    };
+    const last: TasksAppBootstrap = {
+      ...full,
+      data: { ...full.data, tasks: full.data.tasks.slice(2) },
+    };
+    const releases: (() => void)[] = [];
+    let calls = 0;
+    const source: TasksApiSource = {
+      loadBootstrap: (options) => {
+        calls += 1;
+        if (calls === 1) {
+          options?.onProgress?.(partial);
+          return new Promise((resolve) => releases.push(() => resolve(full)));
+        }
+        if (calls === 2) return new Promise((resolve) => releases.push(() => resolve(afterFirst)));
+        return Promise.resolve(last);
+      },
+      createOperations: () => ({ deleteTask: vi.fn(() => Promise.resolve()) }) as never,
+    };
+    const { result } = renderHook(() => useTasksAPI(source, { firstListId: listId }));
+    await waitFor(() => expect(result.current.phase).toBe("ready"));
+    await act(async () => {
+      await result.current.operations?.deleteTask?.("x");
+    });
+    await act(async () => releases[0]!());
+    await waitFor(() => expect(calls).toBe(2));
+    // A second edit while the re-read is held: its snapshot is older than the edit.
+    await act(async () => {
+      await result.current.operations?.deleteTask?.("y");
+    });
+    await act(async () => releases[1]!());
+    await waitFor(() => expect(result.current.data.tasks).toHaveLength(last.data.tasks.length));
+    expect(calls).toBe(3);
+  });
 });
