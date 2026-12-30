@@ -45,10 +45,32 @@ function oversizeRows(view: EditorView, options: PageRowsOptions): number[] {
   if (!(limit > 0)) return [];
   // Fit to width scales the page column on screen; the limit is in layout px.
   const scale = textEditorScreenScale(view.dom);
-  return tableRowPositions(view.state.doc).filter((pos) => {
-    const dom = view.nodeDOM(pos);
-    return dom instanceof HTMLElement && dom.getBoundingClientRect().height / scale > limit;
-  });
+  const rows: number[] = [];
+  for (const { pos, node } of documentTables(view.state.doc)) {
+    const elements = rowElements(view, pos, node);
+    node.forEach((_row, rowOffset, index) => {
+      const rowPos = pos + 1 + rowOffset;
+      const dom = elements ? elements[index] : view.nodeDOM(rowPos);
+      if (dom instanceof HTMLElement && dom.getBoundingClientRect().height / scale > limit) {
+        rows.push(rowPos);
+      }
+    });
+  }
+  return rows;
+}
+
+/**
+ * The `<tr>`s of the table at `pos`, in document order: one lookup per table instead of
+ * one per row, which in a long document walks from the root each time. Null when they do
+ * not line up one to one with the table's rows; the caller then looks each row up.
+ */
+function rowElements(view: EditorView, pos: number, node: ProseMirrorNode): Element[] | null {
+  const dom = view.nodeDOM(pos);
+  if (!(dom instanceof HTMLElement)) return null;
+  const table = dom instanceof HTMLTableElement ? dom : dom.querySelector("table");
+  if (!table) return null;
+  const elements = Array.from(table.querySelectorAll(":scope > tbody > tr"));
+  return elements.length === node.childCount ? elements : null;
 }
 
 function stackedRows(view: EditorView): number[] {
