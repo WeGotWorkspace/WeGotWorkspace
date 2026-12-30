@@ -37,9 +37,12 @@ export type PageColumnsOptions = {
 export function documentTables(doc: ProseMirrorNode): { pos: number; node: ProseMirrorNode }[] {
   const tables: { pos: number; node: ProseMirrorNode }[] = [];
   doc.descendants((node, pos) => {
-    if (node.type.name !== "table") return true;
-    tables.push({ pos, node });
-    return false;
+    if (node.type.name === "table") {
+      tables.push({ pos, node });
+      return false;
+    }
+    // No table sits inside a paragraph or heading: skip their text.
+    return !node.isTextblock;
   });
   return tables;
 }
