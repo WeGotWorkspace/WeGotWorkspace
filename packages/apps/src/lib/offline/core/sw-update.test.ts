@@ -150,6 +150,18 @@ describe("service worker updates", () => {
     expect(window.sessionStorage.getItem(SW_REFRESHING_KEY)).toBe("1");
   });
 
+  it("still activates a later waiting worker while a reload waits for the call to end", () => {
+    const page = fakePage();
+    const { options, updateSW } = start(page);
+    page.setGuarded(true);
+    options.onNeedRefresh!();
+    options.onNeedReload!();
+    expect(updateSW).toHaveBeenCalledTimes(1);
+    options.onNeedRefresh!();
+    expect(updateSW).toHaveBeenCalledTimes(2);
+    expect(page.reload).not.toHaveBeenCalled();
+  });
+
   it("clears the activation flag after the next load settles", () => {
     window.sessionStorage.setItem(SW_REFRESHING_KEY, "1");
     start(fakePage());

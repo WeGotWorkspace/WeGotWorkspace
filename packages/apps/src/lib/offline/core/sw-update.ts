@@ -38,6 +38,8 @@ export type ServiceWorkerUpdateEnv = {
  * True when a `beforeunload` listener would ask the user before leaving. Asks the
  * listeners with an untrusted event; call it only right before reloading, since an
  * unguarded page also runs its exit listeners (`page-exit.ts`), which must be idempotent.
+ * Guard listeners must run before `page-exit.ts`'s `handleBeforeUnload`; otherwise each
+ * probe of a guarded page would also run its exit work. Nothing enforces that order.
  */
 export function pageGuardsExit(win: Window): boolean {
   let event: Event;
@@ -142,7 +144,8 @@ export function startServiceWorkerUpdates(env: ServiceWorkerUpdateEnv): void {
      */
     onNeedRefresh() {
       if (isLocalPreview) return;
-      if (readStorage(win, SW_REFRESHING_KEY) === "1") return;
+      // While a reload waits, the flag is stale: a later deploy must still activate.
+      if (waitingTimer === null && readStorage(win, SW_REFRESHING_KEY) === "1") return;
       writeStorage(win, SW_REFRESHING_KEY, "1");
       void updateSW(true);
     },

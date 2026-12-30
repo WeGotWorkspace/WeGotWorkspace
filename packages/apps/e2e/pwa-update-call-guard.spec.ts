@@ -45,7 +45,7 @@ async function guardExit(page: Page): Promise<void> {
 
 /**
  * Stand in for a deploy: a new script URL installs a new worker. The page asks it
- * to take over itself; the test also does, as another open tab would.
+ * to take over itself; the test only waits for that.
  */
 async function deploy(page: Page, version: string): Promise<void> {
   await page.evaluate(async (v) => {
@@ -57,14 +57,7 @@ async function deploy(page: Page, version: string): Promise<void> {
     .poll(
       () =>
         page
-          .evaluate(async (v) => {
-            const registration = await navigator.serviceWorker.getRegistration("/");
-            const waiting = registration?.waiting;
-            if (waiting?.scriptURL.endsWith(`?v=${v}`)) {
-              waiting.postMessage({ type: "SKIP_WAITING" });
-            }
-            return navigator.serviceWorker.controller?.scriptURL ?? "";
-          }, version)
+          .evaluate(() => navigator.serviceWorker.controller?.scriptURL ?? "")
           // The update may reload the page while this runs.
           .catch(() => ""),
       { timeout: 60_000 },
