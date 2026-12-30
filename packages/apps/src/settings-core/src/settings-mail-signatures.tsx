@@ -1,10 +1,11 @@
 import { useId, useState } from "react";
-import { EllipsisVertical } from "lucide-react";
+import { Circle, EllipsisVertical } from "lucide-react";
 import { Button } from "@/button/src/button";
 import { IconButton } from "@/button/src/icon-button";
 import { useConfirmDialog } from "@/hooks/use-confirm-dialog";
 import { useResetOnOpen } from "@/hooks/use-reset-on-open";
 import { mailPrefsLabels as T } from "@/lib/mail-prefs";
+import { workspaceLabels } from "@/lib/workspace/workspace-labels";
 import type { MailSignature } from "@/lib/mail/mail-signatures";
 import type { MailAccount } from "@/lib/models/mail-types";
 import {
@@ -30,12 +31,15 @@ function newSignatureId(): string {
   return `sig-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
+const NONE: readonly string[] = [];
+
 type Editing = { signature: MailSignature; isNew: boolean } | null;
 
 /**
  * Settings → Mail → Signatures: the signatures you wrote, each with the mailboxes compose offers
  * it for. The first that fits a mailbox is the one compose starts with; compose can switch.
- * They live in your account, so `readOnly` (offline) shows them without Edit or Delete.
+ * They live in your account and change offline too: one waiting to sync gets the quiet pending
+ * dot, one the server refused says so in its row.
  */
 export function SettingsMailSignatures({
   value,
@@ -43,13 +47,16 @@ export function SettingsMailSignatures({
   accounts,
   editing,
   onEditingChange,
-  readOnly = false,
+  pendingIds = NONE,
+  failedIds = NONE,
 }: {
   value: readonly MailSignature[];
   onChange: (signatures: MailSignature[]) => void;
   accounts: readonly MailAccount[];
-  /** Offline: changing them needs a connection. */
-  readOnly?: boolean;
+  /** Changed on this device, not on the server yet. */
+  pendingIds?: readonly string[];
+  /** Refused by the server (a size limit). */
+  failedIds?: readonly string[];
   /** Kept by the pane: its New signature button opens the same dialog. */
   editing: Editing;
   onEditingChange: (editing: Editing) => void;
@@ -64,9 +71,7 @@ export function SettingsMailSignatures({
 
   return (
     <>
-      {readOnly ? (
-        <p className="settings-mail-signatures__empty">{T.signaturesOffline}</p>
-      ) : value.length === 0 ? (
+      {value.length === 0 ? (
         <p className="settings-mail-signatures__empty">{T.signaturesEmpty}</p>
       ) : null}
       {value.map((signature) => (
@@ -74,7 +79,24 @@ export function SettingsMailSignatures({
           key={signature.id}
           layout="inline"
           label={signature.name}
-          description={where(signature)}
+          description={
+            failedIds.includes(signature.id) ? (
+              <span className="settings-mail-signatures__failed">{T.signaturesSaveError}</span>
+            ) : (
+              <span className="settings-mail-signatures__where">
+                {where(signature)}
+                {pendingIds.includes(signature.id) ? (
+                  <span
+                    className="settings-mail-signatures__pending-dot"
+                    role="img"
+                    aria-label={workspaceLabels.sync.pending}
+                  >
+                    <Circle className="size-2.5" fill="currentColor" strokeWidth={0} />
+                  </span>
+                ) : null}
+              </span>
+            )
+          }
         >
           <span className="settings-mail-signatures__actions">
             <Button
@@ -83,7 +105,6 @@ export function SettingsMailSignatures({
               size="sm"
               label={T.signatureEdit}
               aria-label={`${T.signatureEdit}: ${signature.name}`}
-              disabled={readOnly}
               onClick={() => onEditingChange({ signature, isNew: false })}
             />
             <DropdownMenu>
@@ -92,7 +113,6 @@ export function SettingsMailSignatures({
                   type="button"
                   variant="ghost"
                   label={T.signatureMore(signature.name)}
-                  disabled={readOnly}
                   icon={<EllipsisVertical aria-hidden />}
                 />
               </DropdownMenuTrigger>

@@ -16,3 +16,16 @@
   font-weight: 400;
   color: color-mix(in oklab, var(--workspace-foreground) 65%, transparent);
 }
+
+/* Changed offline: the quiet pending dot after the mailboxes, as in the Notes and Contacts lists. */
+.settings-mail-signatures__where {
+  @apply inline-flex items-center gap-1.5;
+}
+
+.settings-mail-signatures__pending-dot {
+  color: var(--color-sync-pending);
+}
+
+.settings-mail-signatures__failed {
+  color: var(--color-destructive);
+}

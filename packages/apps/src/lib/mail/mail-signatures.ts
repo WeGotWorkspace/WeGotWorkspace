@@ -17,44 +17,73 @@ export type MailSignaturesState = {
   signatures: readonly MailSignature[];
   /** False until the list was read (from the device or the server) once. */
   loaded: boolean;
-  /** False until the server answered once: changes wait for it. */
+  /** False until the server answered once. */
   synced: boolean;
+  /** Signatures changed on this device that the server does not have yet. */
+  pendingIds: readonly string[];
+  /** Signatures the server refused (a size limit): shown as saved here until changed again. */
+  failedIds: readonly string[];
 };
 
 /**
  * Your signatures (#401), kept in your account: the same on every device and in every tab. Read
- * once per session, with a copy on the device for offline. Changing them needs a connection;
- * a change shows at once and rolls back when the server refuses.
+ * once per session, with a copy on the device. Offline-first: a change shows and is kept on the
+ * device at once, waits in a queue (which survives a reload) and goes to the server per
+ * signature once there is a connection. The last write wins per signature.
  */
 export type MailSignatures = {
   getSnapshot: () => MailSignaturesState;
   subscribe: (listener: () => void) => () => void;
   /** Reads the list once per session; later calls do nothing. */
   ensureLoaded: () => void;
-  /** Reads the list again (another tab or device saved, or the connection came back). */
+  /** Sends what waits and reads the list again (another tab or device saved, or back online). */
   refresh: () => Promise<boolean>;
-  /** Saves the whole list in this order: new, changed, moved and removed signatures. */
+  /** Saves the whole list in this order on the device, then sends the changes when it can. */
   save: (next: readonly MailSignature[]) => Promise<void>;
 };
 
-/** One write: new signatures by a temporary id, changes by id, in `sortOrder`. */
+type SignatureFields = Omit<MailSignature, "id">;
+
+/** One change to one signature, by id: a new one by its id on this device until the server names it. */
+export type MailSignatureOp =
+  | { kind: "create"; id: string; fields: SignatureFields & { sortOrder: number } }
+  | { kind: "update"; id: string; patch: Partial<SignatureFields> & { sortOrder?: number } }
+  | { kind: "destroy"; id: string };
+
+/** One `MailSignature/set`: per-object changes, no `ifInState` (the last write wins per signature). */
 export type MailSignaturesWrite = {
-  /** The state the change was made on; the server refuses it when the list moved since. */
-  ifInState: string | null;
-  create: Record<string, Omit<MailSignature, "id"> & { sortOrder: number }>;
-  update: Record<string, Partial<Omit<MailSignature, "id">> & { sortOrder?: number }>;
+  create: Record<string, SignatureFields & { sortOrder: number }>;
+  update: Record<string, Partial<SignatureFields> & { sortOrder?: number }>;
   destroy: string[];
 };
 
-/** Where the list lives: the server, plus an optional copy on the device for offline. */
+/** What the server did with each change. */
+export type MailSignaturesWriteResult = {
+  /** Device id => the server's id. */
+  created: Record<string, string>;
+  /** Updates and destroys of signatures that are gone (another device deleted them). */
+  notFound: string[];
+  /** Refused for a reason (a size limit), by id. */
+  refused: Record<string, string>;
+};
+
+/** A signature as the server has it, with its position. */
+export type StoredMailSignature = MailSignature & { sortOrder: number };
+
+/** What the device keeps: the server's list as last read, and the changes not sent yet. */
+export type MailSignaturesOnDeviceCopy = {
+  server: StoredMailSignature[];
+  pending: MailSignatureOp[];
+  failed: MailSignatureOp[];
+};
+
+/** Where the list lives: the server, plus an optional copy on the device. */
 export type MailSignaturesTransport = {
-  read: () => Promise<{ signatures: MailSignature[]; state: string }>;
-  /** Answers the server's ids for the new ones and the new state. */
-  write: (
-    change: MailSignaturesWrite,
-  ) => Promise<{ created: Record<string, string>; state: string }>;
-  readCached?: () => Promise<MailSignature[] | null>;
-  writeCached?: (signatures: readonly MailSignature[]) => Promise<void>;
+  read: () => Promise<{ signatures: StoredMailSignature[]; state: string }>;
+  /** Throws only when the request failed as a whole (offline); per-signature results otherwise. */
+  write: (change: MailSignaturesWrite) => Promise<MailSignaturesWriteResult>;
+  readCached?: () => Promise<MailSignaturesOnDeviceCopy | null>;
+  writeCached?: (copy: MailSignaturesOnDeviceCopy) => Promise<void>;
 };
 
 /** Signatures this device kept before they lived in the account; moved up once, then forgotten. */
@@ -98,94 +127,241 @@ export function signatureInDraft(
 const sameIds = (a: readonly string[], b: readonly string[]) =>
   a.length === b.length && a.every((id, index) => id === b[index]);
 
-/** What turns `before` into `next`: only what changed, positions as `sortOrder`. */
-export function mailSignaturesWrite(
+const positionOf = (signature: MailSignature, index: number) =>
+  typeof (signature as Partial<StoredMailSignature>).sortOrder === "number"
+    ? (signature as StoredMailSignature).sortOrder
+    : index;
+
+/**
+ * The changes that turn `before` into `next`, one per signature. A signature whose position is
+ * not its place in `next` gets that place as `sortOrder`, so the order settles on 0, 1, 2…
+ */
+export function mailSignatureOps(
   before: readonly MailSignature[],
   next: readonly MailSignature[],
-  ifInState: string | null,
-): MailSignaturesWrite {
+): MailSignatureOp[] {
   const known = new Map(before.map((signature, index) => [signature.id, { signature, index }]));
-  const write: MailSignaturesWrite = { ifInState, create: {}, update: {}, destroy: [] };
+  const ops: MailSignatureOp[] = [];
   next.forEach((signature, sortOrder) => {
     const { id, name, text, accountIds } = signature;
     const old = known.get(id);
     if (!old) {
-      write.create[id] = { name, text, accountIds, sortOrder };
+      ops.push({
+        kind: "create",
+        id,
+        fields: { name, text, accountIds: [...accountIds], sortOrder },
+      });
       return;
     }
-    const patch: MailSignaturesWrite["update"][string] = {};
+    const patch: Extract<MailSignatureOp, { kind: "update" }>["patch"] = {};
     if (old.signature.name !== name) patch.name = name;
     if (old.signature.text !== text) patch.text = text;
-    if (!sameIds(old.signature.accountIds, accountIds)) patch.accountIds = accountIds;
-    if (old.index !== sortOrder) patch.sortOrder = sortOrder;
-    if (Object.keys(patch).length > 0) write.update[id] = patch;
+    if (!sameIds(old.signature.accountIds, accountIds)) patch.accountIds = [...accountIds];
+    if (positionOf(old.signature, old.index) !== sortOrder) patch.sortOrder = sortOrder;
+    if (Object.keys(patch).length > 0) ops.push({ kind: "update", id, patch });
   });
   const kept = new Set(next.map((signature) => signature.id));
-  write.destroy = before.filter((signature) => !kept.has(signature.id)).map(({ id }) => id);
+  for (const signature of before) {
+    if (!kept.has(signature.id)) ops.push({ kind: "destroy", id: signature.id });
+  }
+  return ops;
+}
+
+/** Folds a new change into the one already waiting for that signature. Null: nothing is left. */
+function mergeOp(
+  waiting: MailSignatureOp | undefined,
+  op: MailSignatureOp,
+): MailSignatureOp | null {
+  if (!waiting) return op;
+  if (waiting.kind === "create") {
+    if (op.kind === "destroy") return null;
+    if (op.kind === "update") return { ...waiting, fields: { ...waiting.fields, ...op.patch } };
+    return op;
+  }
+  if (waiting.kind === "update" && op.kind === "update") {
+    return { ...waiting, patch: { ...waiting.patch, ...op.patch } };
+  }
+  return op;
+}
+
+/** The server's list with the changes not sent yet, in order. */
+function rebase(
+  server: readonly StoredMailSignature[],
+  ops: readonly MailSignatureOp[],
+): StoredMailSignature[] {
+  const rows = new Map(server.map((signature) => [signature.id, { ...signature }]));
+  for (const op of ops) {
+    if (op.kind === "create") rows.set(op.id, { id: op.id, ...op.fields });
+    else if (op.kind === "destroy") rows.delete(op.id);
+    else {
+      const row = rows.get(op.id);
+      if (row) rows.set(op.id, { ...row, ...op.patch });
+    }
+  }
+  // Stable: equal positions keep the server's order.
+  return [...rows.values()]
+    .map((row, index) => ({ row, index }))
+    .sort((a, b) => a.row.sortOrder - b.row.sortOrder || a.index - b.index)
+    .map(({ row }) => row);
+}
+
+function writeOf(ops: readonly MailSignatureOp[]): MailSignaturesWrite {
+  const write: MailSignaturesWrite = { create: {}, update: {}, destroy: [] };
+  for (const op of ops) {
+    if (op.kind === "create") write.create[op.id] = op.fields;
+    else if (op.kind === "update") write.update[op.id] = op.patch;
+    else write.destroy.push(op.id);
+  }
   return write;
 }
 
-const isEmptyWrite = (write: MailSignaturesWrite) =>
-  Object.keys(write.create).length === 0 &&
-  Object.keys(write.update).length === 0 &&
-  write.destroy.length === 0;
+const withId = (op: MailSignatureOp, ids: Record<string, string>): MailSignatureOp =>
+  ids[op.id] ? { ...op, id: ids[op.id] } : op;
 
 /**
- * The list as a small store: read once (device copy first, then the server), again on a push.
- * The first read also moves signatures this device kept in its prefs up to the account, the ones
- * it lacks; each is forgotten on the device once it is there.
+ * The list as a small store, offline-first. It shows the device copy first and reads the server
+ * once per session (again on a push or when the connection is back). A save changes the list on
+ * the device at once and queues one change per signature; the queue is kept with the device copy
+ * and sent whenever the server can be reached. A change to a signature another device deleted is
+ * dropped; one the server refuses for a reason stays on the device, marked, until changed again.
+ * The first read also queues the signatures this device kept in its prefs that the account lacks.
  */
 export function createMailSignaturesStore(
   transport: MailSignaturesTransport,
   onDevice?: MailSignaturesOnDevice,
 ): MailSignatures {
-  let state: MailSignaturesState = { signatures: [], loaded: false, synced: false };
-  // The list as the server has it, and its JMAP state: what the next write starts from.
-  let server: { signatures: readonly MailSignature[]; state: string | null } = {
+  let server: StoredMailSignature[] = [];
+  let pending: MailSignatureOp[] = [];
+  let failed: MailSignatureOp[] = [];
+  let state: MailSignaturesState = {
     signatures: [],
-    state: null,
+    loaded: false,
+    synced: false,
+    pendingIds: [],
+    failedIds: [],
   };
   let started = false;
+  let flushing: Promise<void> | null = null;
   const listeners = new Set<() => void>();
 
-  const set = (signatures: readonly MailSignature[], loaded = true, synced = state.synced) => {
-    state = { signatures, loaded, synced };
+  const publish = (loaded = true, synced = state.synced) => {
+    state = {
+      signatures: rebase(server, [...failed, ...pending]),
+      loaded,
+      synced,
+      pendingIds: pending.map((op) => op.id),
+      failedIds: failed.map((op) => op.id),
+    };
     for (const listener of listeners) listener();
   };
-  const fromServer = (signatures: readonly MailSignature[], serverState: string) => {
-    server = { signatures, state: serverState };
-    set(signatures, true, true);
-    void transport.writeCached?.(signatures).catch(() => {});
-  };
-  const reread = async () => {
-    const read = await transport.read();
-    fromServer(read.signatures, read.state);
+  const persist = () => {
+    void transport.writeCached?.({ server, pending, failed }).catch(() => {});
   };
 
-  // What the server accepts: a name up to 100, a text up to 10000, 50 signatures in all.
-  const moveFromDevice = async () => {
+  const reread = async () => {
+    const read = await transport.read();
+    server = read.signatures;
+    // A refused change whose signature is gone has nothing left to show.
+    failed = failed.filter((op) => op.kind === "create" || server.some((row) => row.id === op.id));
+    publish(true, true);
+    persist();
+  };
+
+  /** Sends what waits, one request; again while more arrived meanwhile. Throws when offline. */
+  const flushOnce = async () => {
+    const sent = pending;
+    if (sent.length === 0) return;
+    const result = await transport.write(writeOf(sent));
+    const dropped = new Set(result.notFound);
+    const refusedIds = new Set(Object.keys(result.refused));
+    // What arrived while the request ran stays queued, under the server's ids.
+    pending = pending.filter((op) => !sent.includes(op)).map((op) => withId(op, result.created));
+    failed = [
+      ...failed.filter((op) => !refusedIds.has(op.id)),
+      ...sent.filter((op) => refusedIds.has(op.id) && !dropped.has(op.id)),
+    ];
+    // New signatures now carry the server's id in the list on screen too.
+    for (const [deviceId, id] of Object.entries(result.created)) {
+      server = [...server.filter((row) => row.id !== id)];
+      const op = sent.find((item) => item.id === deviceId);
+      if (op?.kind === "create") server.push({ id, ...op.fields });
+    }
+    for (const op of sent) {
+      if (op.kind === "update" && !dropped.has(op.id) && !refusedIds.has(op.id)) {
+        server = server.map((row) => (row.id === op.id ? { ...row, ...op.patch } : row));
+      } else if (op.kind === "destroy") {
+        server = server.filter((row) => row.id !== op.id);
+      }
+    }
+    publish();
+    persist();
+  };
+
+  const flush = (): Promise<void> => {
+    if (!flushing) {
+      const run = (async () => {
+        // Each round takes every waiting change off the queue; edits made meanwhile go next.
+        while (pending.length > 0) await flushOnce();
+      })();
+      // Cleared after the assignment: a run with nothing to send ends before it is assigned.
+      const tracked = run.finally(() => {
+        if (flushing === tracked) flushing = null;
+      });
+      flushing = tracked;
+    }
+    return flushing;
+  };
+
+  /** Sends what waits, then reads the list again; false when the server could not be reached. */
+  const sync = async () => {
+    try {
+      await flush();
+      await reread();
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const queue = (ops: readonly MailSignatureOp[]) => {
+    for (const op of ops) {
+      // A refused change that is changed again goes back to the queue with the new change.
+      const waiting =
+        pending.find((item) => item.id === op.id) ?? failed.find((item) => item.id === op.id);
+      pending = pending.filter((item) => item.id !== op.id);
+      failed = failed.filter((item) => item.id !== op.id);
+      const merged = mergeOp(waiting, op);
+      if (merged) pending.push(merged);
+    }
+  };
+
+  // Signatures in the old prefs that the account lacks are queued like any new signature.
+  const moveFromDevice = () => {
     const local = onDevice?.read() ?? [];
     if (local.length === 0) return;
-    const onServer = (signature: MailSignature) =>
-      server.signatures.some(
-        (kept) => kept.text === signature.text && sameIds(kept.accountIds, signature.accountIds),
-      );
-    const missing = local.filter((signature) => !onServer(signature));
-    const room = Math.max(0, 50 - server.signatures.length);
-    const moving = missing.slice(0, room).map((signature, index) => ({
-      ...signature,
-      id: `device-${index}`,
-      name: signature.name.slice(0, 100),
-      text: signature.text.slice(0, 10000),
-    }));
-    if (moving.length > 0) {
-      await transport.write(
-        mailSignaturesWrite(server.signatures, [...server.signatures, ...moving], server.state),
-      );
-      await reread();
-    }
-    // Only what is now in the account is forgotten; the rest is tried again next load.
-    if (moving.length === missing.length) onDevice?.forget();
+    const shown = state.signatures;
+    const missing = local.filter(
+      (signature) =>
+        !shown.some(
+          (kept) => kept.text === signature.text && sameIds(kept.accountIds, signature.accountIds),
+        ),
+    );
+    const room = Math.max(0, 50 - shown.length);
+    queue(
+      missing.slice(0, room).map((signature, index) => ({
+        kind: "create" as const,
+        id: `device-${Date.now().toString(36)}-${index}`,
+        fields: {
+          name: signature.name.slice(0, 100),
+          text: signature.text.slice(0, 10000),
+          accountIds: [...signature.accountIds],
+          sortOrder: shown.length + index,
+        },
+      })),
+    );
+    publish();
+    persist();
+    onDevice?.forget();
   };
 
   const ensureLoaded = () => {
@@ -193,17 +369,32 @@ export function createMailSignaturesStore(
     started = true;
     void (async () => {
       const cached = await transport.readCached?.().catch(() => null);
-      if (cached && !state.loaded) set(cached);
+      if (cached && !state.synced) {
+        server = cached.server;
+        // Changes made on this device meanwhile go after the ones it kept.
+        const keptIds = new Set([...cached.pending, ...cached.failed].map((op) => op.id));
+        pending = [...cached.pending, ...pending.filter((op) => !keptIds.has(op.id))];
+        failed = cached.failed;
+        publish(true, false);
+      }
       try {
         await reread();
       } catch {
-        // Offline or a failed read: the device copy (or an empty list) stays; asked again next load.
-        if (!state.loaded) set(onDevice?.read() ?? []);
+        // Offline or a failed read: the device copy (or the old prefs list) stays; asked again later.
+        if (!state.loaded) {
+          if (!cached) {
+            server = (onDevice?.read() ?? []).map((signature, index) => ({
+              ...signature,
+              sortOrder: index,
+            }));
+          }
+          publish(true, false);
+        }
         started = false;
         return;
       }
-      // A move that fails is tried again on the next load; the device copy stays until then.
-      await moveFromDevice().catch(() => {});
+      moveFromDevice();
+      await sync();
     })();
   };
 
@@ -212,31 +403,20 @@ export function createMailSignaturesStore(
       ensureLoaded();
       return true;
     }
-    try {
-      await reread();
-      return true;
-    } catch {
-      return false;
-    }
+    return sync();
   };
 
   const save = async (next: readonly MailSignature[]) => {
-    // Nothing to diff against before the server answered: read it first, or refuse.
-    if (server.state === null) await reread();
-    const write = mailSignaturesWrite(server.signatures, next, server.state);
-    if (isEmptyWrite(write)) return;
-    set([...next]);
-    try {
-      const { created } = await transport.write(write);
-      // New signatures take the server's ids; a reread gives the state and what the server kept.
-      set(next.map((signature) => ({ ...signature, id: created[signature.id] ?? signature.id })));
-      await reread();
-    } catch (error) {
-      // Refused, or another device saved first: show the server's list again.
-      set(server.signatures);
-      await reread().catch(() => {});
-      throw error;
-    }
+    const ops = mailSignatureOps(state.signatures, next);
+    // Saved again unchanged: a refused change is tried again.
+    const retried = failed.filter((op) => next.some((signature) => signature.id === op.id));
+    if (ops.length === 0 && retried.length === 0) return;
+    failed = failed.filter((op) => !retried.includes(op));
+    pending = [...pending, ...retried];
+    queue(ops);
+    publish(state.loaded);
+    persist();
+    if (state.synced) await sync();
   };
 
   return {
@@ -251,44 +431,80 @@ export function createMailSignaturesStore(
   };
 }
 
+/** A server in memory: stories, tests and a build without an API. `online` false fails every call. */
+export function createMemoryMailSignaturesServer(initial: readonly MailSignature[] = []) {
+  let rows: StoredMailSignature[] = initial.map((signature, index) => ({
+    ...signature,
+    sortOrder: index,
+  }));
+  let version = 1;
+  let next = 1;
+  const server = {
+    online: true,
+    /** The ids a /set gets refused, by id, with the reason. */
+    refuse: {} as Record<string, string>,
+    rows: () => [...rows].sort((a, b) => a.sortOrder - b.sortOrder),
+    remove: (id: string) => {
+      rows = rows.filter((row) => row.id !== id);
+      version++;
+    },
+    transport: (cache?: { copy: MailSignaturesOnDeviceCopy | null }): MailSignaturesTransport => ({
+      read: async () => {
+        if (!server.online) throw new Error("offline");
+        return { signatures: server.rows(), state: String(version) };
+      },
+      write: async (change) => {
+        if (!server.online) throw new Error("offline");
+        const result: MailSignaturesWriteResult = { created: {}, notFound: [], refused: {} };
+        for (const [deviceId, fields] of Object.entries(change.create)) {
+          if (server.refuse[deviceId]) {
+            result.refused[deviceId] = server.refuse[deviceId];
+            continue;
+          }
+          const id = `m${next++}`;
+          result.created[deviceId] = id;
+          rows.push({ id, ...fields });
+        }
+        for (const [id, patch] of Object.entries(change.update)) {
+          if (server.refuse[id]) result.refused[id] = server.refuse[id];
+          else if (!rows.some((row) => row.id === id)) result.notFound.push(id);
+          else rows = rows.map((row) => (row.id === id ? { ...row, ...patch } : row));
+        }
+        for (const id of change.destroy) {
+          if (!rows.some((row) => row.id === id)) result.notFound.push(id);
+          rows = rows.filter((row) => row.id !== id);
+        }
+        version++;
+        return result;
+      },
+      ...(cache
+        ? {
+            readCached: async () => cache.copy,
+            writeCached: async (copy: MailSignaturesOnDeviceCopy) => {
+              cache.copy = structuredClone(copy);
+            },
+          }
+        : {}),
+    }),
+  };
+  return server;
+}
+
 /** A list kept in memory: stories, tests and a build without an API. */
 export function createMemoryMailSignatures(
   initial: readonly MailSignature[] = [],
   onDevice?: MailSignaturesOnDevice,
 ): MailSignatures {
-  let rows: MailSignature[] = [...initial];
-  let version = 1;
-  let next = 1;
-  return createMailSignaturesStore(
-    {
-      read: async () => ({ signatures: rows, state: String(version) }),
-      write: async (change) => {
-        if (change.ifInState !== null && change.ifInState !== String(version)) {
-          throw new Error("stateMismatch");
-        }
-        const created: Record<string, string> = {};
-        const ordered = rows.map((row, index) => ({ row, sortOrder: index }));
-        for (const [temporary, properties] of Object.entries(change.create)) {
-          const { sortOrder, ...signature } = properties;
-          created[temporary] = `m${next++}`;
-          ordered.push({ row: { id: created[temporary], ...signature }, sortOrder });
-        }
-        const kept = ordered
-          .filter(({ row }) => !change.destroy.includes(row.id))
-          .map(({ row, sortOrder }) => {
-            const { sortOrder: moved, ...patch } = change.update[row.id] ?? {};
-            return { row: { ...row, ...patch }, sortOrder: moved ?? sortOrder };
-          });
-        rows = kept.sort((a, b) => a.sortOrder - b.sortOrder).map(({ row }) => row);
-        version++;
-        return { created, state: String(version) };
-      },
-    },
-    onDevice,
-  );
+  return createMailSignaturesStore(createMemoryMailSignaturesServer(initial).transport(), onDevice);
 }
 
-const EMPTY: MailSignaturesState = { signatures: [], loaded: false, synced: false };
+const EMPTY: MailSignaturesState = {
+  signatures: [],
+  loaded: false,
+  synced: false,
+  pendingIds: [],
+  failedIds: [],
+};
 const NO_SUBSCRIPTION = () => () => {};
 
 /** The list, read once per session when first used. Without a store: empty. */

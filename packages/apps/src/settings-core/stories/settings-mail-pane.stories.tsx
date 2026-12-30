@@ -3,7 +3,11 @@ import { expect, userEvent, waitFor, within } from "storybook/test";
 import { MAIL_PREFS_DEFAULT, writeMailPrefs } from "@/lib/mail-prefs";
 import { createMailSeedData } from "@/lib/api/mock/mail-seed";
 import { createMemoryMailImageSenders } from "@/lib/mail/mail-image-senders";
-import { createMemoryMailSignatures } from "@/lib/mail/mail-signatures";
+import {
+  createMailSignaturesStore,
+  createMemoryMailSignatures,
+  createMemoryMailSignaturesServer,
+} from "@/lib/mail/mail-signatures";
 import { SettingsMailPane } from "@/settings-core/src/settings-mail-pane";
 import { SettingsStoryScope } from "./settings-story-scope";
 
@@ -99,5 +103,33 @@ export const Signatures: Story = {
     const saved = () => args.signatures?.getSnapshot().signatures ?? [];
     await waitFor(() => expect(saved().map((s) => s.name)).toEqual(["Full", "Team"]));
     await expect(saved()[1].accountIds).not.toContain("me");
+  },
+};
+
+const offlineServer = createMemoryMailSignaturesServer([
+  { id: "full", name: "Full", text: "Alex Morgan", accountIds: ["me"] },
+]);
+
+/** Edited offline: the change shows at once, with the quiet pending dot until it syncs. */
+export const SignaturePendingSync: Story = {
+  tags: ["vitest-ci"],
+  args: { signatures: createMailSignaturesStore(offlineServer.transport()) },
+  beforeEach: () => {
+    writeMailPrefs(MAIL_PREFS_DEFAULT);
+    offlineServer.online = true;
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const page = within(canvasElement.ownerDocument.body);
+    await expect(await canvas.findByText("Full")).toBeInTheDocument();
+    offlineServer.online = false;
+    await userEvent.click(canvas.getByRole("button", { name: "Edit: Full" }));
+    const dialog = within(await page.findByRole("dialog", { name: "Edit signature" }));
+    await userEvent.clear(dialog.getByRole("textbox", { name: "Name" }));
+    await userEvent.type(dialog.getByRole("textbox", { name: "Name" }), "Short");
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await expect(await canvas.findByText("Short")).toBeInTheDocument();
+    await expect(canvas.getByRole("img", { name: "Pending sync" })).toBeInTheDocument();
+    await expect(canvas.getByRole("button", { name: "New signature" })).toBeEnabled();
   },
 };

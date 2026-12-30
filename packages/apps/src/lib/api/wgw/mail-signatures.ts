@@ -6,9 +6,11 @@ import { legacyMailSignaturesOnDevice } from "@/lib/mail-prefs";
 import {
   createMailSignaturesStore,
   createMemoryMailSignatures,
-  type MailSignature,
+  type MailSignatureOp,
   type MailSignatures,
+  type MailSignaturesOnDeviceCopy,
   type MailSignaturesTransport,
+  type StoredMailSignature,
 } from "@/lib/mail/mail-signatures";
 import { readMeta, writeMeta } from "@/lib/offline/core/meta-store";
 import { MAIL_DOMAIN } from "@/lib/offline/mail/mail-schema";
@@ -17,12 +19,12 @@ const CACHE_KEY = "mail:signatures";
 
 type Invocation = [string, Record<string, unknown>, string];
 
-/** A signature as the device keeps it; anything else is dropped. */
-function sanitise(value: unknown): MailSignature[] | null {
+/** Signatures as the server or the device gave them; anything else is dropped. */
+function sanitise(value: unknown): StoredMailSignature[] | null {
   if (!Array.isArray(value)) return null;
-  return value.flatMap((row): MailSignature[] => {
+  return value.flatMap((row, index): StoredMailSignature[] => {
     if (!row || typeof row !== "object") return [];
-    const { id, name, text, accountIds } = row as Partial<MailSignature>;
+    const { id, name, text, accountIds, sortOrder } = row as Partial<StoredMailSignature>;
     if (typeof id !== "string" || typeof name !== "string" || typeof text !== "string") return [];
     return [
       {
@@ -32,9 +34,33 @@ function sanitise(value: unknown): MailSignature[] | null {
         accountIds: Array.isArray(accountIds)
           ? accountIds.filter((accountId): accountId is string => typeof accountId === "string")
           : [],
+        sortOrder: typeof sortOrder === "number" ? sortOrder : index,
       },
     ];
   });
+}
+
+function sanitiseOps(value: unknown): MailSignatureOp[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter(
+    (op): op is MailSignatureOp =>
+      !!op &&
+      typeof op === "object" &&
+      typeof (op as MailSignatureOp).id === "string" &&
+      ["create", "update", "destroy"].includes((op as MailSignatureOp).kind),
+  );
+}
+
+/** The device copy; an older copy (the list alone) has nothing queued. */
+function readCopy(value: unknown): MailSignaturesOnDeviceCopy | null {
+  if (Array.isArray(value)) return { server: sanitise(value) ?? [], pending: [], failed: [] };
+  if (!value || typeof value !== "object") return null;
+  const copy = value as Record<string, unknown>;
+  return {
+    server: sanitise(copy.server) ?? [],
+    pending: sanitiseOps(copy.pending),
+    failed: sanitiseOps(copy.failed),
+  };
 }
 
 /** One JMAP call on the signed-in account; its answer, or the failure as an error. */
@@ -66,16 +92,17 @@ async function jmap(
   return answer;
 }
 
-/** The first refusal in a /set answer, if any. */
-function refusal(answer: Record<string, unknown>): string | null {
+/** The ids in a /set answer's `notCreated`/`notUpdated`/`notDestroyed`, by error type. */
+function setErrors(answer: Record<string, unknown>): Record<string, string> {
+  const errors: Record<string, string> = {};
   for (const key of ["notCreated", "notUpdated", "notDestroyed"]) {
-    const errors = answer[key];
-    if (errors && typeof errors === "object") {
-      const first = Object.values(errors as Record<string, { type?: unknown }>)[0];
-      if (first) return typeof first.type === "string" ? first.type : "serverFail";
+    const map = answer[key];
+    if (!map || typeof map !== "object") continue;
+    for (const [id, error] of Object.entries(map as Record<string, { type?: unknown }>)) {
+      errors[id] = typeof error?.type === "string" ? error.type : "serverFail";
     }
   }
-  return null;
+  return errors;
 }
 
 /** `MailSignature/get` and `/set` (urn:wgw:jmap:mail-signatures); a copy in the mail store. */
@@ -85,32 +112,37 @@ export function createWgwMailSignaturesTransport(): MailSignaturesTransport {
       const answer = await jmap("MailSignature/get", { ids: null });
       return { signatures: sanitise(answer.list) ?? [], state: String(answer.state ?? "") };
     },
+    // Per signature, without `ifInState`: a change made offline is not refused because another
+    // device changed another signature meanwhile.
     write: async (change) => {
       const answer = await jmap("MailSignature/set", {
-        ifInState: change.ifInState,
         create: change.create,
         update: change.update,
         destroy: change.destroy,
       });
-      const refused = refusal(answer);
-      if (refused) throw new WgwRequestError(`MailSignature/set refused: ${refused}`, 400, refused);
       const created: Record<string, string> = {};
-      for (const [temporary, row] of Object.entries(
+      for (const [deviceId, row] of Object.entries(
         (answer.created ?? {}) as Record<string, { id?: unknown }>,
       )) {
-        if (typeof row.id === "string") created[temporary] = row.id;
+        if (typeof row?.id === "string") created[deviceId] = row.id;
       }
-      return { created, state: String(answer.newState ?? "") };
+      const notFound: string[] = [];
+      const refused: Record<string, string> = {};
+      for (const [id, type] of Object.entries(setErrors(answer))) {
+        if (type === "notFound") notFound.push(id);
+        else refused[id] = type;
+      }
+      return { created, notFound, refused };
     },
     readCached: async () => {
       const user = wgwSignedInUsername();
       if (!user) return null;
       const raw = await readMeta(user, CACHE_KEY, MAIL_DOMAIN);
-      return raw ? sanitise(JSON.parse(raw)) : null;
+      return raw ? readCopy(JSON.parse(raw)) : null;
     },
-    writeCached: async (signatures) => {
+    writeCached: async (copy) => {
       const user = wgwSignedInUsername();
-      if (user) await writeMeta(user, CACHE_KEY, JSON.stringify(signatures), MAIL_DOMAIN);
+      if (user) await writeMeta(user, CACHE_KEY, JSON.stringify(copy), MAIL_DOMAIN);
     },
   };
 }

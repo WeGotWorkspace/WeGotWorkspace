@@ -2,11 +2,12 @@ import { describe, expect, it, vi } from "vitest";
 import {
   createMailSignaturesStore,
   createMemoryMailSignatures,
-  mailSignaturesWrite,
+  createMemoryMailSignaturesServer,
+  mailSignatureOps,
   signatureInDraft,
   type MailSignature,
   type MailSignatures,
-  type MailSignaturesTransport,
+  type MailSignaturesOnDeviceCopy,
 } from "@/lib/mail/mail-signatures";
 
 const sig = (id: string, text = id, accountIds = ["me"]): MailSignature => ({
@@ -16,11 +17,13 @@ const sig = (id: string, text = id, accountIds = ["me"]): MailSignature => ({
   accountIds,
 });
 
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
 async function loaded(store: MailSignatures) {
   store.ensureLoaded();
   await vi.waitFor(() => expect(store.getSnapshot().loaded).toBe(true));
-  // The read and a move from the device settle.
-  await new Promise((resolve) => setTimeout(resolve, 0));
+  // The read, a move from the device and a flush settle.
+  for (let i = 0; i < 5; i++) await settle();
   return store.getSnapshot().signatures;
 }
 
@@ -34,16 +37,22 @@ function device(signatures: MailSignature[]) {
   };
 }
 
-describe("mailSignaturesWrite", () => {
-  it("sends only what changed, positions as sortOrder", () => {
+const texts = (signatures: readonly MailSignature[]) => signatures.map((s) => s.text);
+
+describe("mailSignatureOps", () => {
+  it("makes one change per signature, only what changed, positions as sortOrder", () => {
     const before = [sig("a"), sig("b"), sig("c")];
     const next = [sig("b"), { ...sig("a"), text: "new" }, sig("tmp")];
-    expect(mailSignaturesWrite(before, next, "s1")).toEqual({
-      ifInState: "s1",
-      create: { tmp: { name: "TMP", text: "tmp", accountIds: ["me"], sortOrder: 2 } },
-      update: { b: { sortOrder: 0 }, a: { text: "new", sortOrder: 1 } },
-      destroy: ["c"],
-    });
+    expect(mailSignatureOps(before, next)).toEqual([
+      { kind: "update", id: "b", patch: { sortOrder: 0 } },
+      { kind: "update", id: "a", patch: { text: "new", sortOrder: 1 } },
+      {
+        kind: "create",
+        id: "tmp",
+        fields: { name: "TMP", text: "tmp", accountIds: ["me"], sortOrder: 2 },
+      },
+      { kind: "destroy", id: "c" },
+    ]);
   });
 });
 
@@ -61,98 +70,146 @@ describe("signatureInDraft", () => {
 });
 
 describe("mail signatures store", () => {
-  it("moves the device's signatures up when the account has none, then forgets them", async () => {
+  it("moves the device's old signatures up when the account lacks them, then forgets them", async () => {
     const onDevice = device([sig("local", "Alex")]);
-    const store = createMemoryMailSignatures([], onDevice);
+    const server = createMemoryMailSignaturesServer([sig("kept", "Desk")]);
+    const store = createMailSignaturesStore(server.transport(), onDevice);
 
-    await vi.waitFor(async () =>
-      expect((await loaded(store)).map((s) => s.text)).toEqual(["Alex"]),
-    );
-    expect(onDevice.forget).toHaveBeenCalledOnce();
-    // The server gave it its own id.
-    expect(store.getSnapshot().signatures[0].id).not.toBe("local");
-  });
-
-  it("moves a device signature the account lacks, and forgets only what is there", async () => {
-    const onDevice = device([sig("local-a", "A"), sig("local-b", "B")]);
-    const store = createMemoryMailSignatures([sig("server", "A")], onDevice);
-
-    await vi.waitFor(async () =>
-      expect((await loaded(store)).map((s) => s.text)).toEqual(["A", "B"]),
-    );
-    expect(onDevice.forget).toHaveBeenCalledOnce();
-  });
-
-  it("does not write before the server list is known", async () => {
-    const write = vi.fn(async () => ({ created: {}, state: "2" }));
-    const store = createMailSignaturesStore({
-      read: async () => {
-        throw new Error("offline");
-      },
-      write,
-      readCached: async () => [sig("cached")],
-    });
     await loaded(store);
-    expect(store.getSnapshot().synced).toBe(false);
-    await expect(store.save([{ ...sig("cached"), text: "edited" }])).rejects.toThrow("offline");
-    expect(write).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(texts(server.rows())).toEqual(["Desk", "Alex"]));
+    expect(onDevice.forget).toHaveBeenCalledOnce();
+    // The server named it.
+    expect(store.getSnapshot().signatures[1].id).toMatch(/^m/);
+    expect(store.getSnapshot().pendingIds).toEqual([]);
   });
 
-  it("reads the list again on refresh", async () => {
-    let rows = [sig("a")];
-    const store = createMailSignaturesStore({
-      read: async () => ({ signatures: rows, state: "1" }),
-      write: async () => ({ created: {}, state: "2" }),
-    });
+  it("does not move an old signature the account already has", async () => {
+    const onDevice = device([sig("local", "Desk")]);
+    const server = createMemoryMailSignaturesServer([sig("kept", "Desk")]);
+    await loaded(createMailSignaturesStore(server.transport(), onDevice));
+    expect(texts(server.rows())).toEqual(["Desk"]);
+    expect(onDevice.forget).toHaveBeenCalledOnce();
+  });
+
+  it("edits offline at once, keeps the queue through a reload, and sends it once back online", async () => {
+    const server = createMemoryMailSignaturesServer([sig("m-a", "A"), sig("m-b", "B")]);
+    const cache = { copy: null as MailSignaturesOnDeviceCopy | null };
+    const first = createMailSignaturesStore(server.transport(cache));
+    const [a, b] = await loaded(first);
+
+    server.online = false;
+    await first.save([{ ...b, text: "B offline" }, sig("new", "Fresh")]);
+    expect(texts(first.getSnapshot().signatures)).toEqual(["B offline", "Fresh"]);
+    expect(first.getSnapshot().pendingIds).toEqual(["m-b", "new", a.id]);
+    expect(texts(server.rows())).toEqual(["A", "B"]);
+
+    // A reload while still offline: the device copy shows the edits, still waiting.
+    const second = createMailSignaturesStore(server.transport(cache));
+    expect(texts(await loaded(second))).toEqual(["B offline", "Fresh"]);
+    expect(second.getSnapshot().pendingIds).toHaveLength(3);
+
+    server.online = true;
+    await expect(second.refresh()).resolves.toBe(true);
+    expect(texts(server.rows())).toEqual(["B offline", "Fresh"]);
+    expect(second.getSnapshot().pendingIds).toEqual([]);
+    expect(cache.copy?.pending).toEqual([]);
+  });
+
+  it("gives a new signature the server's id, and a later change before the flush goes to it", async () => {
+    const server = createMemoryMailSignaturesServer();
+    const store = createMailSignaturesStore(server.transport());
     await loaded(store);
-    rows = [sig("a"), sig("b")];
-    expect(await store.refresh()).toBe(true);
-    expect(store.getSnapshot().signatures.map((s) => s.id)).toEqual(["a", "b"]);
-  });
+    server.online = false;
+    await store.save([sig("device-1", "First")]);
+    await store.save([{ ...sig("device-1", "First"), name: "Renamed" }]);
+    expect(store.getSnapshot().pendingIds).toEqual(["device-1"]);
 
-  it("keeps the device's copy when the upload fails, for the next load", async () => {
-    const onDevice = device([sig("local")]);
-    const transport: MailSignaturesTransport = {
-      read: async () => ({ signatures: [], state: "1" }),
-      write: async () => {
-        throw new Error("offline");
-      },
-    };
-    await loaded(createMailSignaturesStore(transport, onDevice));
-    expect(onDevice.forget).not.toHaveBeenCalled();
-  });
-
-  it("offline, shows the device copy and the old prefs list", async () => {
-    const transport: MailSignaturesTransport = {
-      read: async () => {
-        throw new Error("offline");
-      },
-      write: async () => ({ created: {}, state: "1" }),
-      readCached: async () => [sig("cached")],
-    };
-    expect((await loaded(createMailSignaturesStore(transport))).map((s) => s.id)).toEqual([
-      "cached",
+    server.online = true;
+    await store.refresh();
+    const [only] = store.getSnapshot().signatures;
+    expect(only.id).toMatch(/^m/);
+    expect(server.rows()).toEqual([
+      { id: only.id, name: "Renamed", text: "First", accountIds: ["me"], sortOrder: 0 },
     ]);
   });
 
-  it("saves new, changed and removed signatures in order, and rolls back when refused", async () => {
-    const store = createMemoryMailSignatures([sig("m-a"), sig("m-b")]);
+  it("drops a change to a signature another device deleted, quietly", async () => {
+    const server = createMemoryMailSignaturesServer([sig("m-a", "A"), sig("m-b", "B")]);
+    const store = createMailSignaturesStore(server.transport());
     const [a, b] = await loaded(store);
+    server.online = false;
+    await store.save([{ ...a, text: "A offline" }, b]);
 
+    server.remove(a.id);
+    server.online = true;
+    await expect(store.refresh()).resolves.toBe(true);
+    expect(texts(store.getSnapshot().signatures)).toEqual(["B"]);
+    expect(store.getSnapshot().pendingIds).toEqual([]);
+    expect(store.getSnapshot().failedIds).toEqual([]);
+  });
+
+  it("keeps both when two devices change different signatures", async () => {
+    const server = createMemoryMailSignaturesServer([sig("m-a", "A"), sig("m-b", "B")]);
+    const laptop = createMailSignaturesStore(server.transport());
+    const phone = createMailSignaturesStore(server.transport());
+    const [a, b] = await loaded(laptop);
+    await loaded(phone);
+
+    server.online = false;
+    await laptop.save([{ ...a, text: "A laptop" }, b]);
+    await phone.save([a, { ...b, text: "B phone" }]);
+    server.online = true;
+    await laptop.refresh();
+    await phone.refresh();
+    await laptop.refresh();
+
+    expect(texts(server.rows())).toEqual(["A laptop", "B phone"]);
+    expect(texts(laptop.getSnapshot().signatures)).toEqual(["A laptop", "B phone"]);
+    expect(texts(phone.getSnapshot().signatures)).toEqual(["A laptop", "B phone"]);
+  });
+
+  it("marks a change the server refuses, keeps it on the device, and tries again when saved", async () => {
+    const server = createMemoryMailSignaturesServer();
+    const store = createMailSignaturesStore(server.transport());
+    await loaded(store);
+    server.refuse["device-1"] = "invalidProperties";
+    await store.save([sig("device-1", "Too long")]);
+    expect(store.getSnapshot().failedIds).toEqual(["device-1"]);
+    expect(texts(store.getSnapshot().signatures)).toEqual(["Too long"]);
+
+    delete server.refuse["device-1"];
+    await store.save([{ ...sig("device-1", "Short") }]);
+    expect(store.getSnapshot().failedIds).toEqual([]);
+    expect(texts(server.rows())).toEqual(["Short"]);
+  });
+
+  it("offline at the first load, shows the device copy, else the old prefs list", async () => {
+    const server = createMemoryMailSignaturesServer();
+    server.online = false;
+    const cache = {
+      copy: { server: [{ ...sig("cached"), sortOrder: 0 }], pending: [], failed: [] },
+    };
+    expect(
+      (await loaded(createMailSignaturesStore(server.transport(cache)))).map((s) => s.id),
+    ).toEqual(["cached"]);
+    const old = createMailSignaturesStore(server.transport(), device([sig("old")]));
+    expect((await loaded(old)).map((s) => s.id)).toEqual(["old"]);
+  });
+
+  it("reads the list again on refresh", async () => {
+    const server = createMemoryMailSignaturesServer([sig("m-a")]);
+    const store = createMailSignaturesStore(server.transport());
+    await loaded(store);
+    server.remove("m-a");
+    await store.refresh();
+    expect(store.getSnapshot().signatures).toEqual([]);
+  });
+
+  it("a memory list saves new, changed, moved and removed signatures", async () => {
+    const store = createMemoryMailSignatures([sig("m-a"), sig("m-b")]);
+    const [, b] = await loaded(store);
     await store.save([{ ...b, text: "changed" }, sig("tmp", "new")]);
-    const after = store.getSnapshot().signatures;
-    expect(after.map((s) => s.text)).toEqual(["changed", "new"]);
-    expect(after[1].id).not.toBe("tmp");
-    expect(after.some((s) => s.id === a.id)).toBe(false);
-
-    const refusing = createMailSignaturesStore({
-      read: async () => ({ signatures: [sig("x")], state: "1" }),
-      write: async () => {
-        throw new Error("refused");
-      },
-    });
-    await loaded(refusing);
-    await expect(refusing.save([])).rejects.toThrow("refused");
-    expect(refusing.getSnapshot().signatures.map((s) => s.id)).toEqual(["x"]);
+    expect(texts(store.getSnapshot().signatures)).toEqual(["changed", "new"]);
+    expect(store.getSnapshot().signatures[1].id).not.toBe("tmp");
   });
 });

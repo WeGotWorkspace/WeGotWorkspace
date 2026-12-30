@@ -16,7 +16,6 @@ import {
 import { defaultMailImageSenders } from "@/lib/api/wgw/mail-image-senders";
 import { defaultMailSignatures } from "@/lib/api/wgw/mail-signatures";
 import { useAppToast } from "@/hooks/use-app-toast";
-import { useConnectivity } from "@/hooks/use-connectivity";
 import {
   useMailSignatures,
   type MailSignature,
@@ -65,8 +64,8 @@ export function SettingsMailPane({
   const accounts = useSettingsMailAccounts(givenAccounts) ?? [];
   const [senders] = useState(() => imageSenders ?? defaultMailImageSenders());
   const [signatureStore] = useState(() => signatures ?? defaultMailSignatures());
-  const { signatures: signatureList, synced } = useMailSignatures(signatureStore);
-  const { online } = useConnectivity();
+  // Offline-first: changes show at once and sync when the server can be reached.
+  const { signatures: signatureList, pendingIds, failedIds } = useMailSignatures(signatureStore);
   const { showError } = useAppToast();
   const saveSignatures = (next: MailSignature[]) => {
     signatureStore.save(next).catch(() => showError(T.signaturesSaveError));
@@ -180,7 +179,6 @@ export function SettingsMailPane({
             variant="outline"
             size="sm"
             label={T.signatureNew}
-            disabled={!online || !synced}
             onClick={() =>
               setEditing({ signature: newMailSignature(signatureList, accounts), isNew: true })
             }
@@ -193,7 +191,8 @@ export function SettingsMailPane({
           accounts={accounts}
           editing={editing}
           onEditingChange={setEditing}
-          readOnly={!online || !synced}
+          pendingIds={pendingIds}
+          failedIds={failedIds}
         />
         <FormField
           control={control}

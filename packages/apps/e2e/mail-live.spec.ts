@@ -1896,7 +1896,7 @@ test.describe("Mail against Dovecot (#401)", () => {
     }
   });
 
-  test("signatures live in the account: shared across tabs by push, kept offline, no duplicate after a reload", async ({
+  test("signatures live in the account: shared across tabs by push, edited offline, no duplicate after a reload", async ({
     browser,
   }) => {
     test.setTimeout(180_000);
@@ -1966,7 +1966,7 @@ test.describe("Mail against Dovecot (#401)", () => {
       await expect(tabA.getByRole("dialog").getByText("Desk")).toHaveCount(1, { timeout: 30_000 });
       expect(result<{ list: unknown[] }>(await signatures(), "s").list).toHaveLength(1);
 
-      // Offline: the device copy lists it, and the controls are disabled.
+      // Offline: the device copy lists it, and an edit shows at once, waiting to sync.
       // The dev server has no service worker: block the API, not the shell, for the reload.
       await context.route("**/api/v1/**", (route) => route.abort("failed"));
       await tabA.reload();
@@ -1974,30 +1974,41 @@ test.describe("Mail against Dovecot (#401)", () => {
       await tabA.getByRole("button", { name: "Settings", exact: true }).click();
       const offline = tabA.getByRole("dialog");
       await expect(offline.getByText("Desk")).toBeVisible({ timeout: 30_000 });
-      await expect(offline.getByRole("button", { name: "New signature" })).toBeDisabled();
-      await expect(offline.getByRole("button", { name: "Edit: Desk" })).toBeDisabled();
-
-      // Back online: enabled again, and a save works.
-      await context.unroute("**/api/v1/**");
-      await setTabOffline(tabA, false);
-      await expect(offline.getByRole("button", { name: "New signature" })).toBeEnabled({
-        timeout: 30_000,
-      });
       await offline.getByRole("button", { name: "Edit: Desk" }).click();
       await tabA.getByLabel("Text").fill("Support desk 3");
       await tabA
         .getByRole("dialog", { name: "Edit signature" })
         .getByRole("button", { name: "Save" })
         .click();
+      await expect(offline.getByRole("img", { name: "Pending sync" })).toBeVisible();
+
+      // A reload while still offline keeps the edit and its place in the queue.
+      await tabA.reload();
+      await tabA.getByRole("button", { name: "Settings", exact: true }).click();
+      await expect(tabA.getByRole("dialog").getByRole("img", { name: "Pending sync" })).toBeVisible(
+        {
+          timeout: 30_000,
+        },
+      );
+
+      // Back online: the queue goes to the server and the dot goes away.
+      await context.unroute("**/api/v1/**");
+      await setTabOffline(tabA, false);
       await expect
         .poll(
           async () =>
             result<{ list: Array<{ text: string }> }>(await signatures(), "s").list.map(
               (row) => row.text,
             ),
-          { timeout: 20_000 },
+          { timeout: 30_000 },
         )
         .toEqual(["Support desk 3"]);
+      await expect(tabA.getByRole("dialog").getByRole("img", { name: "Pending sync" })).toHaveCount(
+        0,
+        {
+          timeout: 30_000,
+        },
+      );
     } finally {
       const rows = result<{ list: Array<{ id: string }> }>(await signatures(), "s").list;
       if (rows.length > 0) {

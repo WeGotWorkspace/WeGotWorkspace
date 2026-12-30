@@ -68,7 +68,6 @@ export const mailPrefsLabels = {
   imageSendersRemove: (address: string) => `Stop loading images from ${address}`,
   imageSendersRemoveFailed: "Could not remove this sender. Try again.",
   saveError: "Could not save your mail settings on this device.",
-  signaturesOffline: "Changing signatures needs a connection.",
   signaturesSaveError: "Could not save your signatures. Try again.",
 } as const;
 

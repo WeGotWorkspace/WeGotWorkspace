@@ -307,11 +307,13 @@ describe("Mail: signatures in compose", () => {
       read: async () => {
         await gate;
         return {
-          signatures: [{ id: "full", name: "Full", text: "Northwind desk", accountIds: ["me"] }],
+          signatures: [
+            { id: "full", name: "Full", text: "Northwind desk", accountIds: ["me"], sortOrder: 0 },
+          ],
           state: "1",
         };
       },
-      write: async () => ({ created: {}, state: "2" }),
+      write: async () => ({ created: {}, notFound: [], refused: {} }),
     });
     await renderMail({ signatures });
     answer("Reply");
@@ -324,10 +326,16 @@ describe("Mail: signatures in compose", () => {
   });
 
   it("adds a signature that arrives after the list was already read empty", async () => {
-    let list: { id: string; name: string; text: string; accountIds: string[] }[] = [];
+    let list: {
+      id: string;
+      name: string;
+      text: string;
+      accountIds: string[];
+      sortOrder: number;
+    }[] = [];
     const signatures = createMailSignaturesStore({
       read: async () => ({ signatures: list, state: String(list.length) }),
-      write: async () => ({ created: {}, state: "9" }),
+      write: async () => ({ created: {}, notFound: [], refused: {} }),
     });
     await renderMail({ signatures });
     await waitFor(() => expect(signatures.getSnapshot().loaded).toBe(true));
@@ -335,7 +343,7 @@ describe("Mail: signatures in compose", () => {
     const dialog = await composer();
     const body = dialog.getByRole("textbox", { name: "Message" });
     expect(body.textContent).not.toContain("Northwind");
-    list = [{ id: "full", name: "Full", text: "Northwind desk", accountIds: ["me"] }];
+    list = [{ id: "full", name: "Full", text: "Northwind desk", accountIds: ["me"], sortOrder: 0 }];
     await signatures.refresh();
     await waitFor(() => expect(body.textContent).toContain("Northwind desk"));
   });
