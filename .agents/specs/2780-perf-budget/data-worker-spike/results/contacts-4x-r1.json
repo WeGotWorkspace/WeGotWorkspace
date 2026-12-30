@@ -1,0 +1,902 @@
+{
+ "page": "contacts",
+ "rate": 4,
+ "power": "battery",
+ "round": 1,
+ "readyMs": 1354,
+ "settleMs": 10000,
+ "json": {
+  "n": 12,
+  "ms": 14,
+  "bytes": 1607444
+ },
+ "samples": 48080,
+ "toReady": {
+  "tasks": 4,
+  "longMs": 456,
+  "tbt": 256,
+  "data": 46,
+  "derive": 6,
+  "react": 217,
+  "layout": 96,
+  "gc": 6,
+  "otherApp": 54,
+  "other": 30,
+  "dataDetail": [
+   {
+    "ms": 18,
+    "what": "dexie <- src/lib/offline/core/shared-device-local-storage.ts"
+   },
+   {
+    "ms": 5,
+    "what": "src/lib/cross-tab/cross-tab-lock.ts <- src/lib/cross-tab/cross-tab-lock.ts"
+   },
+   {
+    "ms": 4,
+    "what": "src/lib/api/wgw/jwt-exp.ts <- src/lib/api/wgw/jwt-exp.ts"
+   },
+   {
+    "ms": 2,
+    "what": "src/lib/api/wgw/http.ts <- src/lib/api/wgw/http.ts"
+   },
+   {
+    "ms": 2,
+    "what": "(fetch) <- src/lib/offline/core/browser-online.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/jmap-client/push/web-locks-leader.ts <- src/lib/jmap-client/push/web-locks-leader.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/offline/core/browser-online.ts <- src/lib/offline/core/browser-online.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/api/wgw/shared-account-read.ts <- src/lib/api/wgw/shared-account-read.ts"
+   },
+   {
+    "ms": 1,
+    "what": "(fetch) <- src/lib/api/wgw/page-exit-keepalive.ts"
+   },
+   {
+    "ms": 1,
+    "what": "dexie <- src/lib/offline/core/outbox-store.ts"
+   },
+   {
+    "ms": 1,
+    "what": "(get FileSystemFileHandle) <- src/lib/offline/core/shared-device-local-storage.ts"
+   },
+   {
+    "ms": 1,
+    "what": "dexie <- src/lib/offline/contacts/contacts-offline-store.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/projects/projects-store.ts <- src/lib/projects/projects-store.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/offline/core/cache-changed-topic.ts <- src/lib/offline/core/cache-changed-topic.ts"
+   },
+   {
+    "ms": 1,
+    "what": "(addEventListener) <- src/lib/offline/core/shared-device-local-storage.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/list-item/src/list-item-selection-store.ts <- src/list-item/src/list-item-selection-store.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/offline/core/cross-tab-topic.ts <- src/lib/offline/core/cross-tab-topic.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/jmap-client/push/jmap-push-hub.ts <- src/lib/jmap-client/push/jmap-push-hub.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/api/wgw/jmap-push.ts <- src/lib/api/wgw/jmap-push.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/live/sources.ts <- src/lib/live/sources.ts"
+   },
+   {
+    "ms": 0,
+    "what": "src/lib/offline/core/use-polled-pending-ids.ts <- src/lib/offline/core/use-polled-pending-ids.ts"
+   },
+   {
+    "ms": 0,
+    "what": "src/lib/offline/core/offline-version-allocation.ts <- src/lib/offline/core/offline-version-allocation.ts"
+   },
+   {
+    "ms": 0,
+    "what": "src/lib/offline/core/stable-rows.ts <- src/lib/offline/core/stable-rows.ts"
+   },
+   {
+    "ms": 0,
+    "what": "src/lib/api/wgw/notifications.ts <- src/lib/api/wgw/notifications.ts"
+   },
+   {
+    "ms": 0,
+    "what": "src/lib/view-prefs-store.ts <- src/lib/view-prefs-store.ts"
+   },
+   {
+    "ms": 0,
+    "what": "src/meet-core/src/meet-call-store.ts <- src/meet-core/src/meet-call-store.ts"
+   },
+   {
+    "ms": 0,
+    "what": "(addEventListener) <- src/lib/api/wgw/session-keeper.ts"
+   },
+   {
+    "ms": 0,
+    "what": "src/lib/offline/core/offline-db.ts <- src/lib/offline/core/offline-db.ts"
+   },
+   {
+    "ms": 0,
+    "what": "(setInterval) <- src/lib/offline/core/use-polled-pending-ids.ts"
+   },
+   {
+    "ms": 0,
+    "what": "src/lib/offline/contacts/use-contacts-live-inbound.ts <- src/lib/offline/contacts/use-contacts-live-inbound.ts"
+   }
+  ],
+  "topModules": [
+   {
+    "ms": 94,
+    "what": "react\tnpm:react-dom/cjs/react-dom-client.production.js"
+   },
+   {
+    "ms": 37,
+    "what": "other-app\tnpm:@js-temporal/polyfill/dist/index.esm.js"
+   },
+   {
+    "ms": 20,
+    "what": "data\tnpm:dexie/dist/dexie.js"
+   },
+   {
+    "ms": 16,
+    "what": "react\t(appendChild)"
+   },
+   {
+    "ms": 12,
+    "what": "react\tnpm:tailwind-merge/dist/bundle-mjs.mjs"
+   },
+   {
+    "ms": 6,
+    "what": "react\tnpm:@tanstack/router-core/dist/esm/router.js"
+   },
+   {
+    "ms": 5,
+    "what": "derive\tsrc/contacts-core/src/contacts-display-utils.ts"
+   },
+   {
+    "ms": 5,
+    "what": "react\t/assets/index-CkKXmL8x.js"
+   },
+   {
+    "ms": 5,
+    "what": "data\tsrc/lib/cross-tab/cross-tab-lock.ts"
+   },
+   {
+    "ms": 4,
+    "what": "react\tnpm:react/cjs/react.production.js"
+   },
+   {
+    "ms": 4,
+    "what": "data\tsrc/lib/api/wgw/jwt-exp.ts"
+   },
+   {
+    "ms": 3,
+    "what": "react\tsrc/notifications-core/src/notifications-provider.tsx"
+   },
+   {
+    "ms": 3,
+    "what": "react\tnpm:@tanstack/router-core/dist/esm/new-process-route-tree.js"
+   },
+   {
+    "ms": 3,
+    "what": "other-app\tsrc/app-switch-button/src/app-switch-menu-apps.ts"
+   },
+   {
+    "ms": 3,
+    "what": "react\tnpm:@radix-ui/react-slot/dist/index.mjs"
+   },
+   {
+    "ms": 3,
+    "what": "react\tsrc/contacts-core/src/use-contacts-controller.tsx"
+   },
+   {
+    "ms": 3,
+    "what": "data\t(fetch)"
+   },
+   {
+    "ms": 3,
+    "what": "react\tsrc/contacts-core/src/contacts-workspace.tsx"
+   },
+   {
+    "ms": 2,
+    "what": "data\tsrc/lib/api/wgw/http.ts"
+   },
+   {
+    "ms": 2,
+    "what": "react\t(createElement)"
+   },
+   {
+    "ms": 2,
+    "what": "react\tsrc/contacts-core/src/contacts-group-utils.ts"
+   },
+   {
+    "ms": 2,
+    "what": "react\t(removeChild)"
+   },
+   {
+    "ms": 2,
+    "what": "other-app\tsrc/main.tsx"
+   },
+   {
+    "ms": 2,
+    "what": "react\t(get Notification)"
+   },
+   {
+    "ms": 2,
+    "what": "react\tsrc/hooks/use-list-reorder-animation.ts"
+   },
+   {
+    "ms": 2,
+    "what": "react\tsrc/workspace-list/src/use-workspace-list-rows.ts"
+   },
+   {
+    "ms": 2,
+    "what": "react\tnpm:react-dom/index.js"
+   },
+   {
+    "ms": 2,
+    "what": "other-app\t(get Temporal)"
+   },
+   {
+    "ms": 2,
+    "what": "react\tsrc/app-sidebar/src/sidebar-status-bar.ts"
+   },
+   {
+    "ms": 2,
+    "what": "other-app\tnpm:lucide-react/dist/esm/shared/src/utils/toCamelCase.mjs"
+   },
+   {
+    "ms": 2,
+    "what": "react\tsrc/wegotworkspace/src/wegotworkspace-routes.tsx"
+   },
+   {
+    "ms": 2,
+    "what": "react\tnpm:@tanstack/store/dist/esm/atom.js"
+   },
+   {
+    "ms": 2,
+    "what": "react\tnpm:@tanstack/router-core/dist/esm/load-matches.js"
+   },
+   {
+    "ms": 2,
+    "what": "react\tsrc/lib/publish-element-height.ts"
+   },
+   {
+    "ms": 1,
+    "what": "other-app\t(appendChild)"
+   },
+   {
+    "ms": 1,
+    "what": "react\t(matchMedia)"
+   },
+   {
+    "ms": 1,
+    "what": "react\tnpm:@radix-ui/react-dialog/dist/index.mjs"
+   },
+   {
+    "ms": 1,
+    "what": "data\tsrc/lib/jmap-client/push/web-locks-leader.ts"
+   },
+   {
+    "ms": 1,
+    "what": "react\tsrc/settings-core/src/settings-registry.ts"
+   },
+   {
+    "ms": 1,
+    "what": "react\tnpm:@tanstack/router-core/dist/esm/utils.js"
+   }
+  ]
+ },
+ "whole": {
+  "tasks": 4,
+  "longMs": 456,
+  "tbt": 256,
+  "data": 46,
+  "derive": 6,
+  "react": 217,
+  "layout": 96,
+  "gc": 6,
+  "otherApp": 54,
+  "other": 30,
+  "dataDetail": [
+   {
+    "ms": 18,
+    "what": "dexie <- src/lib/offline/core/shared-device-local-storage.ts"
+   },
+   {
+    "ms": 5,
+    "what": "src/lib/cross-tab/cross-tab-lock.ts <- src/lib/cross-tab/cross-tab-lock.ts"
+   },
+   {
+    "ms": 4,
+    "what": "src/lib/api/wgw/jwt-exp.ts <- src/lib/api/wgw/jwt-exp.ts"
+   },
+   {
+    "ms": 2,
+    "what": "src/lib/api/wgw/http.ts <- src/lib/api/wgw/http.ts"
+   },
+   {
+    "ms": 2,
+    "what": "(fetch) <- src/lib/offline/core/browser-online.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/jmap-client/push/web-locks-leader.ts <- src/lib/jmap-client/push/web-locks-leader.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/offline/core/browser-online.ts <- src/lib/offline/core/browser-online.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/api/wgw/shared-account-read.ts <- src/lib/api/wgw/shared-account-read.ts"
+   },
+   {
+    "ms": 1,
+    "what": "(fetch) <- src/lib/api/wgw/page-exit-keepalive.ts"
+   },
+   {
+    "ms": 1,
+    "what": "dexie <- src/lib/offline/core/outbox-store.ts"
+   },
+   {
+    "ms": 1,
+    "what": "(get FileSystemFileHandle) <- src/lib/offline/core/shared-device-local-storage.ts"
+   },
+   {
+    "ms": 1,
+    "what": "dexie <- src/lib/offline/contacts/contacts-offline-store.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/projects/projects-store.ts <- src/lib/projects/projects-store.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/offline/core/cache-changed-topic.ts <- src/lib/offline/core/cache-changed-topic.ts"
+   },
+   {
+    "ms": 1,
+    "what": "(addEventListener) <- src/lib/offline/core/shared-device-local-storage.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/list-item/src/list-item-selection-store.ts <- src/list-item/src/list-item-selection-store.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/offline/core/cross-tab-topic.ts <- src/lib/offline/core/cross-tab-topic.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/jmap-client/push/jmap-push-hub.ts <- src/lib/jmap-client/push/jmap-push-hub.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/api/wgw/jmap-push.ts <- src/lib/api/wgw/jmap-push.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/live/sources.ts <- src/lib/live/sources.ts"
+   },
+   {
+    "ms": 0,
+    "what": "src/lib/offline/core/use-polled-pending-ids.ts <- src/lib/offline/core/use-polled-pending-ids.ts"
+   },
+   {
+    "ms": 0,
+    "what": "src/lib/offline/core/offline-version-allocation.ts <- src/lib/offline/core/offline-version-allocation.ts"
+   },
+   {
+    "ms": 0,
+    "what": "src/lib/offline/core/stable-rows.ts <- src/lib/offline/core/stable-rows.ts"
+   },
+   {
+    "ms": 0,
+    "what": "src/lib/api/wgw/notifications.ts <- src/lib/api/wgw/notifications.ts"
+   },
+   {
+    "ms": 0,
+    "what": "src/lib/view-prefs-store.ts <- src/lib/view-prefs-store.ts"
+   },
+   {
+    "ms": 0,
+    "what": "src/meet-core/src/meet-call-store.ts <- src/meet-core/src/meet-call-store.ts"
+   },
+   {
+    "ms": 0,
+    "what": "(addEventListener) <- src/lib/api/wgw/session-keeper.ts"
+   },
+   {
+    "ms": 0,
+    "what": "src/lib/offline/core/offline-db.ts <- src/lib/offline/core/offline-db.ts"
+   },
+   {
+    "ms": 0,
+    "what": "(setInterval) <- src/lib/offline/core/use-polled-pending-ids.ts"
+   },
+   {
+    "ms": 0,
+    "what": "src/lib/offline/contacts/use-contacts-live-inbound.ts <- src/lib/offline/contacts/use-contacts-live-inbound.ts"
+   }
+  ],
+  "topModules": [
+   {
+    "ms": 94,
+    "what": "react\tnpm:react-dom/cjs/react-dom-client.production.js"
+   },
+   {
+    "ms": 37,
+    "what": "other-app\tnpm:@js-temporal/polyfill/dist/index.esm.js"
+   },
+   {
+    "ms": 20,
+    "what": "data\tnpm:dexie/dist/dexie.js"
+   },
+   {
+    "ms": 16,
+    "what": "react\t(appendChild)"
+   },
+   {
+    "ms": 12,
+    "what": "react\tnpm:tailwind-merge/dist/bundle-mjs.mjs"
+   },
+   {
+    "ms": 6,
+    "what": "react\tnpm:@tanstack/router-core/dist/esm/router.js"
+   },
+   {
+    "ms": 5,
+    "what": "derive\tsrc/contacts-core/src/contacts-display-utils.ts"
+   },
+   {
+    "ms": 5,
+    "what": "react\t/assets/index-CkKXmL8x.js"
+   },
+   {
+    "ms": 5,
+    "what": "data\tsrc/lib/cross-tab/cross-tab-lock.ts"
+   },
+   {
+    "ms": 4,
+    "what": "react\tnpm:react/cjs/react.production.js"
+   },
+   {
+    "ms": 4,
+    "what": "data\tsrc/lib/api/wgw/jwt-exp.ts"
+   },
+   {
+    "ms": 3,
+    "what": "react\tsrc/notifications-core/src/notifications-provider.tsx"
+   },
+   {
+    "ms": 3,
+    "what": "react\tnpm:@tanstack/router-core/dist/esm/new-process-route-tree.js"
+   },
+   {
+    "ms": 3,
+    "what": "other-app\tsrc/app-switch-button/src/app-switch-menu-apps.ts"
+   },
+   {
+    "ms": 3,
+    "what": "react\tnpm:@radix-ui/react-slot/dist/index.mjs"
+   },
+   {
+    "ms": 3,
+    "what": "react\tsrc/contacts-core/src/use-contacts-controller.tsx"
+   },
+   {
+    "ms": 3,
+    "what": "data\t(fetch)"
+   },
+   {
+    "ms": 3,
+    "what": "react\tsrc/contacts-core/src/contacts-workspace.tsx"
+   },
+   {
+    "ms": 2,
+    "what": "data\tsrc/lib/api/wgw/http.ts"
+   },
+   {
+    "ms": 2,
+    "what": "react\t(createElement)"
+   },
+   {
+    "ms": 2,
+    "what": "react\tsrc/contacts-core/src/contacts-group-utils.ts"
+   },
+   {
+    "ms": 2,
+    "what": "react\t(removeChild)"
+   },
+   {
+    "ms": 2,
+    "what": "other-app\tsrc/main.tsx"
+   },
+   {
+    "ms": 2,
+    "what": "react\t(get Notification)"
+   },
+   {
+    "ms": 2,
+    "what": "react\tsrc/hooks/use-list-reorder-animation.ts"
+   },
+   {
+    "ms": 2,
+    "what": "react\tsrc/workspace-list/src/use-workspace-list-rows.ts"
+   },
+   {
+    "ms": 2,
+    "what": "react\tnpm:react-dom/index.js"
+   },
+   {
+    "ms": 2,
+    "what": "other-app\t(get Temporal)"
+   },
+   {
+    "ms": 2,
+    "what": "react\tsrc/app-sidebar/src/sidebar-status-bar.ts"
+   },
+   {
+    "ms": 2,
+    "what": "other-app\tnpm:lucide-react/dist/esm/shared/src/utils/toCamelCase.mjs"
+   },
+   {
+    "ms": 2,
+    "what": "react\tsrc/wegotworkspace/src/wegotworkspace-routes.tsx"
+   },
+   {
+    "ms": 2,
+    "what": "react\tnpm:@tanstack/store/dist/esm/atom.js"
+   },
+   {
+    "ms": 2,
+    "what": "react\tnpm:@tanstack/router-core/dist/esm/load-matches.js"
+   },
+   {
+    "ms": 2,
+    "what": "react\tsrc/lib/publish-element-height.ts"
+   },
+   {
+    "ms": 1,
+    "what": "other-app\t(appendChild)"
+   },
+   {
+    "ms": 1,
+    "what": "react\t(matchMedia)"
+   },
+   {
+    "ms": 1,
+    "what": "react\tnpm:@radix-ui/react-dialog/dist/index.mjs"
+   },
+   {
+    "ms": 1,
+    "what": "data\tsrc/lib/jmap-client/push/web-locks-leader.ts"
+   },
+   {
+    "ms": 1,
+    "what": "react\tsrc/settings-core/src/settings-registry.ts"
+   },
+   {
+    "ms": 1,
+    "what": "react\tnpm:@tanstack/router-core/dist/esm/utils.js"
+   }
+  ]
+ },
+ "allTasksWhole": {
+  "tasks": 15592,
+  "longMs": 1498,
+  "tbt": 256,
+  "data": 262,
+  "derive": 22,
+  "react": 338,
+  "layout": 228,
+  "gc": 28,
+  "otherApp": 76,
+  "other": 545,
+  "dataDetail": [
+   {
+    "ms": 72,
+    "what": "dexie <- src/lib/offline/contacts/contacts-offline-store.ts"
+   },
+   {
+    "ms": 24,
+    "what": "(fetch) <- src/lib/api/wgw/page-exit-keepalive.ts"
+   },
+   {
+    "ms": 24,
+    "what": "dexie <- null"
+   },
+   {
+    "ms": 18,
+    "what": "dexie <- src/lib/offline/core/shared-device-local-storage.ts"
+   },
+   {
+    "ms": 14,
+    "what": "json-wrapper <- null"
+   },
+   {
+    "ms": 9,
+    "what": "src/lib/offline/contacts/contacts-offline-store.ts <- src/lib/offline/contacts/contacts-offline-store.ts"
+   },
+   {
+    "ms": 8,
+    "what": "src/lib/api/wgw/jwt-exp.ts <- src/lib/api/wgw/jwt-exp.ts"
+   },
+   {
+    "ms": 8,
+    "what": "src/lib/offline/core/stable-rows.ts <- src/lib/offline/core/stable-rows.ts"
+   },
+   {
+    "ms": 6,
+    "what": "dexie <- src/lib/offline/core/offline-db.ts"
+   },
+   {
+    "ms": 6,
+    "what": "src/lib/api/wgw/http.ts <- src/lib/api/wgw/http.ts"
+   },
+   {
+    "ms": 5,
+    "what": "src/lib/jmap-client/contacts/JmapContactsClient.ts <- src/lib/jmap-client/contacts/JmapContactsClient.ts"
+   },
+   {
+    "ms": 5,
+    "what": "src/lib/cross-tab/cross-tab-lock.ts <- src/lib/cross-tab/cross-tab-lock.ts"
+   },
+   {
+    "ms": 4,
+    "what": "src/lib/api/wgw/external-account.ts <- src/lib/api/wgw/external-account.ts"
+   },
+   {
+    "ms": 4,
+    "what": "src/presence-core/src/presence-store.ts <- src/presence-core/src/presence-store.ts"
+   },
+   {
+    "ms": 3,
+    "what": "src/lib/offline/core/sw-shell-fill-message.ts <- src/lib/offline/core/sw-shell-fill-message.ts"
+   },
+   {
+    "ms": 3,
+    "what": "src/lib/jmap-client/push/event-source-transport.ts <- src/lib/jmap-client/push/event-source-transport.ts"
+   },
+   {
+    "ms": 2,
+    "what": "src/lib/jmap-client/core/JmapClient.ts <- src/lib/jmap-client/core/JmapClient.ts"
+   },
+   {
+    "ms": 2,
+    "what": "src/lib/api/wgw/shared-account-read.ts <- src/lib/api/wgw/shared-account-read.ts"
+   },
+   {
+    "ms": 2,
+    "what": "src/lib/jmap-client/push/sse-reader.ts <- src/lib/jmap-client/push/sse-reader.ts"
+   },
+   {
+    "ms": 2,
+    "what": "src/lib/api/wgw/jmap-push.ts <- src/lib/api/wgw/jmap-push.ts"
+   },
+   {
+    "ms": 2,
+    "what": "src/lib/offline/core/offline-db.ts <- src/lib/offline/core/offline-db.ts"
+   },
+   {
+    "ms": 2,
+    "what": "(fetch) <- src/lib/offline/core/browser-online.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/api/wgw/page-exit-keepalive.ts <- src/lib/api/wgw/page-exit-keepalive.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/api/wgw/user-settings-jmap.ts <- src/lib/api/wgw/user-settings-jmap.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/offline/core/browser-online.ts <- src/lib/offline/core/browser-online.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/api/wgw/contacts.ts <- src/lib/api/wgw/contacts.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/projects/projects-store.ts <- src/lib/projects/projects-store.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/jmap-client/push/web-locks-leader.ts <- src/lib/jmap-client/push/web-locks-leader.ts"
+   },
+   {
+    "ms": 1,
+    "what": "dexie <- src/lib/offline/core/mirror-cache.ts"
+   },
+   {
+    "ms": 1,
+    "what": "dexie <- src/lib/offline/core/outbox-store.ts"
+   }
+  ],
+  "topModules": [
+   {
+    "ms": 152,
+    "what": "react\tnpm:react-dom/cjs/react-dom-client.production.js"
+   },
+   {
+    "ms": 123,
+    "what": "data\tnpm:dexie/dist/dexie.js"
+   },
+   {
+    "ms": 37,
+    "what": "other-app\tnpm:@js-temporal/polyfill/dist/index.esm.js"
+   },
+   {
+    "ms": 26,
+    "what": "data\t(fetch)"
+   },
+   {
+    "ms": 21,
+    "what": "derive\tsrc/contacts-core/src/contacts-display-utils.ts"
+   },
+   {
+    "ms": 16,
+    "what": "react\t(appendChild)"
+   },
+   {
+    "ms": 15,
+    "what": "data\tjson-wrapper"
+   },
+   {
+    "ms": 14,
+    "what": "react\tnpm:tailwind-merge/dist/bundle-mjs.mjs"
+   },
+   {
+    "ms": 9,
+    "what": "react\tsrc/contacts-core/src/contacts-group-utils.ts"
+   },
+   {
+    "ms": 9,
+    "what": "data\tsrc/lib/offline/contacts/contacts-offline-store.ts"
+   },
+   {
+    "ms": 8,
+    "what": "data\tsrc/lib/api/wgw/jwt-exp.ts"
+   },
+   {
+    "ms": 8,
+    "what": "data\tsrc/lib/offline/core/stable-rows.ts"
+   },
+   {
+    "ms": 6,
+    "what": "react\tnpm:react/cjs/react.production.js"
+   },
+   {
+    "ms": 6,
+    "what": "data\tsrc/lib/api/wgw/http.ts"
+   },
+   {
+    "ms": 6,
+    "what": "react\tnpm:@tanstack/router-core/dist/esm/router.js"
+   },
+   {
+    "ms": 5,
+    "what": "react\tsrc/notifications-core/src/notifications-provider.tsx"
+   },
+   {
+    "ms": 5,
+    "what": "react\t/assets/index-CkKXmL8x.js"
+   },
+   {
+    "ms": 5,
+    "what": "data\tsrc/lib/jmap-client/contacts/JmapContactsClient.ts"
+   },
+   {
+    "ms": 5,
+    "what": "data\tsrc/lib/cross-tab/cross-tab-lock.ts"
+   },
+   {
+    "ms": 4,
+    "what": "react\tsrc/contacts-core/src/use-contacts-controller.tsx"
+   },
+   {
+    "ms": 4,
+    "what": "react\tnpm:@radix-ui/react-select/dist/index.mjs"
+   },
+   {
+    "ms": 4,
+    "what": "data\tsrc/lib/api/wgw/external-account.ts"
+   },
+   {
+    "ms": 4,
+    "what": "data\tsrc/presence-core/src/presence-store.ts"
+   },
+   {
+    "ms": 4,
+    "what": "react\tnpm:@radix-ui/react-slot/dist/index.mjs"
+   },
+   {
+    "ms": 4,
+    "what": "react\tsrc/hooks/use-list-reorder-animation.ts"
+   },
+   {
+    "ms": 4,
+    "what": "other-app\tsrc/lib/rtc/session/peer-mesh.ts"
+   },
+   {
+    "ms": 3,
+    "what": "data\tsrc/lib/offline/core/sw-shell-fill-message.ts"
+   },
+   {
+    "ms": 3,
+    "what": "react\tnpm:scheduler/cjs/scheduler.production.js"
+   },
+   {
+    "ms": 3,
+    "what": "other-app\tsrc/lib/rtc/session/mesh-poll-loop.ts"
+   },
+   {
+    "ms": 3,
+    "what": "react\tsrc/contacts-core/src/contacts-workspace.tsx"
+   },
+   {
+    "ms": 3,
+    "what": "react\tnpm:@tanstack/router-core/dist/esm/new-process-route-tree.js"
+   },
+   {
+    "ms": 3,
+    "what": "other-app\tsrc/app-switch-button/src/app-switch-menu-apps.ts"
+   },
+   {
+    "ms": 3,
+    "what": "data\tsrc/lib/jmap-client/push/event-source-transport.ts"
+   },
+   {
+    "ms": 3,
+    "what": "react\tsrc/contacts-core/src/contacts-list-rows.ts"
+   },
+   {
+    "ms": 3,
+    "what": "other-app\tsrc/lib/notifications/push-scope.ts"
+   },
+   {
+    "ms": 3,
+    "what": "react\tsrc/workspace-list/src/use-workspace-list-window.ts"
+   },
+   {
+    "ms": 3,
+    "what": "react\t(removeChild)"
+   },
+   {
+    "ms": 3,
+    "what": "react\tnpm:react/cjs/react-jsx-runtime.production.js"
+   },
+   {
+    "ms": 2,
+    "what": "data\tsrc/lib/jmap-client/core/JmapClient.ts"
+   },
+   {
+    "ms": 2,
+    "what": "react\tsrc/workspace-list/src/use-workspace-list-measure.ts"
+   }
+  ]
+ }
+}

@@ -1,0 +1,870 @@
+{
+ "page": "mail",
+ "rate": 4,
+ "power": "battery",
+ "round": 1,
+ "readyMs": 1197,
+ "settleMs": 30000,
+ "json": {
+  "n": 24,
+  "ms": 11,
+  "bytes": 1769983
+ },
+ "samples": 104365,
+ "toReady": {
+  "tasks": 5,
+  "longMs": 405,
+  "tbt": 155,
+  "data": 23,
+  "derive": 0,
+  "react": 190,
+  "layout": 56,
+  "gc": 4,
+  "otherApp": 105,
+  "other": 26,
+  "dataDetail": [
+   {
+    "ms": 3,
+    "what": "dexie <- src/lib/offline/core/shared-device-local-storage.ts"
+   },
+   {
+    "ms": 3,
+    "what": "src/lib/api/wgw/jwt-exp.ts <- src/lib/api/wgw/jwt-exp.ts"
+   },
+   {
+    "ms": 2,
+    "what": "src/lib/api/wgw/http.ts <- src/lib/api/wgw/http.ts"
+   },
+   {
+    "ms": 2,
+    "what": "src/lib/offline/core/browser-online.ts <- src/lib/offline/core/browser-online.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/jmap-client/push/web-locks-leader.ts <- src/lib/jmap-client/push/web-locks-leader.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/jmap-client/push/jmap-push-hub.ts <- src/lib/jmap-client/push/jmap-push-hub.ts"
+   },
+   {
+    "ms": 1,
+    "what": "(fetch) <- src/lib/api/wgw/page-exit-keepalive.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/offline/core/cross-tab-topic.ts <- src/lib/offline/core/cross-tab-topic.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/live/sources.ts <- src/lib/live/sources.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/api/wgw/jmap-push.ts <- src/lib/api/wgw/jmap-push.ts"
+   },
+   {
+    "ms": 1,
+    "what": "(fetch) <- src/lib/offline/core/browser-online.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/api/wgw/mail-jmap-source.ts <- src/lib/api/wgw/mail-jmap-source.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/api/create-workspace-source.ts <- src/lib/api/create-workspace-source.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/projects/projects-store.ts <- src/lib/projects/projects-store.ts"
+   },
+   {
+    "ms": 1,
+    "what": "(addEventListener) <- src/lib/offline/core/shared-device-local-storage.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/api/wgw/shared-account-read.ts <- src/lib/api/wgw/shared-account-read.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/cross-tab/cross-tab-lock.ts <- src/lib/cross-tab/cross-tab-lock.ts"
+   },
+   {
+    "ms": 0,
+    "what": "src/lib/api/wgw/use-jmap-state-change.ts <- src/lib/api/wgw/use-jmap-state-change.ts"
+   },
+   {
+    "ms": 0,
+    "what": "(atob) <- src/lib/api/wgw/jwt-exp.ts"
+   },
+   {
+    "ms": 0,
+    "what": "src/lib/api/wgw/wgw-api-runtime.ts <- src/lib/api/wgw/wgw-api-runtime.ts"
+   },
+   {
+    "ms": 0,
+    "what": "src/lib/api/wgw/mail-image-senders.ts <- src/lib/api/wgw/mail-image-senders.ts"
+   },
+   {
+    "ms": 0,
+    "what": "src/lib/api/wgw/session-keeper.ts <- src/lib/api/wgw/session-keeper.ts"
+   },
+   {
+    "ms": 0,
+    "what": "src/lib/live/workspace-live-app-shell.tsx <- src/lib/live/workspace-live-app-shell.tsx"
+   },
+   {
+    "ms": 0,
+    "what": "src/lib/live/use-live-pull.ts <- src/lib/live/use-live-pull.ts"
+   },
+   {
+    "ms": 0,
+    "what": "src/lib/api/wgw/notifications.ts <- src/lib/api/wgw/notifications.ts"
+   },
+   {
+    "ms": 0,
+    "what": "(setTimeout) <- src/lib/api/wgw/response-headers-timeout.ts"
+   }
+  ],
+  "topModules": [
+   {
+    "ms": 82,
+    "what": "react\tnpm:react-dom/cjs/react-dom-client.production.js"
+   },
+   {
+    "ms": 72,
+    "what": "other-app\tsrc/lib/rtc/session/peer-mesh.ts"
+   },
+   {
+    "ms": 19,
+    "what": "other-app\tnpm:@js-temporal/polyfill/dist/index.esm.js"
+   },
+   {
+    "ms": 13,
+    "what": "react\t(appendChild)"
+   },
+   {
+    "ms": 9,
+    "what": "react\tnpm:tailwind-merge/dist/bundle-mjs.mjs"
+   },
+   {
+    "ms": 8,
+    "what": "react\tnpm:@tanstack/router-core/dist/esm/router.js"
+   },
+   {
+    "ms": 7,
+    "what": "react\tnpm:react/cjs/react.production.js"
+   },
+   {
+    "ms": 4,
+    "what": "react\tnpm:@tanstack/store/dist/esm/atom.js"
+   },
+   {
+    "ms": 3,
+    "what": "data\tnpm:dexie/dist/dexie.js"
+   },
+   {
+    "ms": 3,
+    "what": "data\tsrc/lib/api/wgw/jwt-exp.ts"
+   },
+   {
+    "ms": 3,
+    "what": "react\tnpm:@tanstack/router-core/dist/esm/new-process-route-tree.js"
+   },
+   {
+    "ms": 2,
+    "what": "react\tsrc/lib/datetime/list-date-group.ts"
+   },
+   {
+    "ms": 2,
+    "what": "data\t(fetch)"
+   },
+   {
+    "ms": 2,
+    "what": "react\tsrc/ui/tooltip.tsx"
+   },
+   {
+    "ms": 2,
+    "what": "data\tsrc/lib/api/wgw/http.ts"
+   },
+   {
+    "ms": 2,
+    "what": "react\t/assets/index-CkKXmL8x.js"
+   },
+   {
+    "ms": 2,
+    "what": "react\tsrc/mail-core/src/mail-views.ts"
+   },
+   {
+    "ms": 2,
+    "what": "react\tsrc/mail-core/src/mail-workspace.tsx"
+   },
+   {
+    "ms": 2,
+    "what": "data\tsrc/lib/offline/core/browser-online.ts"
+   },
+   {
+    "ms": 2,
+    "what": "react\tsrc/mail-core/src/mail-thread-utils.ts"
+   },
+   {
+    "ms": 2,
+    "what": "react\tnpm:@radix-ui/react-slot/dist/index.mjs"
+   },
+   {
+    "ms": 2,
+    "what": "react\tnpm:lucide-react/dist/esm/Icon.mjs"
+   },
+   {
+    "ms": 2,
+    "what": "react\tnpm:react-dom/index.js"
+   },
+   {
+    "ms": 1,
+    "what": "other-app\tnpm:jsbi/dist/jsbi.mjs"
+   },
+   {
+    "ms": 1,
+    "what": "data\tsrc/lib/jmap-client/push/web-locks-leader.ts"
+   },
+   {
+    "ms": 1,
+    "what": "react\tnpm:@tanstack/history/dist/esm/index.js"
+   },
+   {
+    "ms": 1,
+    "what": "react\tnpm:sonner/dist/index.mjs"
+   },
+   {
+    "ms": 1,
+    "what": "react\t(addEventListener)"
+   },
+   {
+    "ms": 1,
+    "what": "data\tsrc/lib/jmap-client/push/jmap-push-hub.ts"
+   },
+   {
+    "ms": 1,
+    "what": "react\tsrc/mail-core/src/use-mail-shell.ts"
+   },
+   {
+    "ms": 1,
+    "what": "react\tnpm:@radix-ui/react-context/dist/index.mjs"
+   },
+   {
+    "ms": 1,
+    "what": "other-app\t(appendChild)"
+   },
+   {
+    "ms": 1,
+    "what": "react\t(get Notification)"
+   },
+   {
+    "ms": 1,
+    "what": "react\tnpm:lucide-react/dist/esm/shared/src/utils/mergeClasses.mjs"
+   },
+   {
+    "ms": 1,
+    "what": "react\tnpm:@tanstack/react-router/dist/esm/Transitioner.js"
+   },
+   {
+    "ms": 1,
+    "what": "react\tnpm:@tanstack/router-core/dist/esm/load-matches.js"
+   },
+   {
+    "ms": 1,
+    "what": "data\tsrc/lib/offline/core/cross-tab-topic.ts"
+   },
+   {
+    "ms": 1,
+    "what": "react\tsrc/notifications-core/src/notifications-provider.tsx"
+   },
+   {
+    "ms": 1,
+    "what": "react\tsrc/mail-core/src/mail-mailbox-tree.ts"
+   },
+   {
+    "ms": 1,
+    "what": "react\tsrc/lib/datetime/format-list-date.ts"
+   }
+  ]
+ },
+ "whole": {
+  "tasks": 5,
+  "longMs": 405,
+  "tbt": 155,
+  "data": 23,
+  "derive": 0,
+  "react": 190,
+  "layout": 56,
+  "gc": 4,
+  "otherApp": 105,
+  "other": 26,
+  "dataDetail": [
+   {
+    "ms": 3,
+    "what": "dexie <- src/lib/offline/core/shared-device-local-storage.ts"
+   },
+   {
+    "ms": 3,
+    "what": "src/lib/api/wgw/jwt-exp.ts <- src/lib/api/wgw/jwt-exp.ts"
+   },
+   {
+    "ms": 2,
+    "what": "src/lib/api/wgw/http.ts <- src/lib/api/wgw/http.ts"
+   },
+   {
+    "ms": 2,
+    "what": "src/lib/offline/core/browser-online.ts <- src/lib/offline/core/browser-online.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/jmap-client/push/web-locks-leader.ts <- src/lib/jmap-client/push/web-locks-leader.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/jmap-client/push/jmap-push-hub.ts <- src/lib/jmap-client/push/jmap-push-hub.ts"
+   },
+   {
+    "ms": 1,
+    "what": "(fetch) <- src/lib/api/wgw/page-exit-keepalive.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/offline/core/cross-tab-topic.ts <- src/lib/offline/core/cross-tab-topic.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/live/sources.ts <- src/lib/live/sources.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/api/wgw/jmap-push.ts <- src/lib/api/wgw/jmap-push.ts"
+   },
+   {
+    "ms": 1,
+    "what": "(fetch) <- src/lib/offline/core/browser-online.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/api/wgw/mail-jmap-source.ts <- src/lib/api/wgw/mail-jmap-source.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/api/create-workspace-source.ts <- src/lib/api/create-workspace-source.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/projects/projects-store.ts <- src/lib/projects/projects-store.ts"
+   },
+   {
+    "ms": 1,
+    "what": "(addEventListener) <- src/lib/offline/core/shared-device-local-storage.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/api/wgw/shared-account-read.ts <- src/lib/api/wgw/shared-account-read.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/cross-tab/cross-tab-lock.ts <- src/lib/cross-tab/cross-tab-lock.ts"
+   },
+   {
+    "ms": 0,
+    "what": "src/lib/api/wgw/use-jmap-state-change.ts <- src/lib/api/wgw/use-jmap-state-change.ts"
+   },
+   {
+    "ms": 0,
+    "what": "(atob) <- src/lib/api/wgw/jwt-exp.ts"
+   },
+   {
+    "ms": 0,
+    "what": "src/lib/api/wgw/wgw-api-runtime.ts <- src/lib/api/wgw/wgw-api-runtime.ts"
+   },
+   {
+    "ms": 0,
+    "what": "src/lib/api/wgw/mail-image-senders.ts <- src/lib/api/wgw/mail-image-senders.ts"
+   },
+   {
+    "ms": 0,
+    "what": "src/lib/api/wgw/session-keeper.ts <- src/lib/api/wgw/session-keeper.ts"
+   },
+   {
+    "ms": 0,
+    "what": "src/lib/live/workspace-live-app-shell.tsx <- src/lib/live/workspace-live-app-shell.tsx"
+   },
+   {
+    "ms": 0,
+    "what": "src/lib/live/use-live-pull.ts <- src/lib/live/use-live-pull.ts"
+   },
+   {
+    "ms": 0,
+    "what": "src/lib/api/wgw/notifications.ts <- src/lib/api/wgw/notifications.ts"
+   },
+   {
+    "ms": 0,
+    "what": "(setTimeout) <- src/lib/api/wgw/response-headers-timeout.ts"
+   }
+  ],
+  "topModules": [
+   {
+    "ms": 82,
+    "what": "react\tnpm:react-dom/cjs/react-dom-client.production.js"
+   },
+   {
+    "ms": 72,
+    "what": "other-app\tsrc/lib/rtc/session/peer-mesh.ts"
+   },
+   {
+    "ms": 19,
+    "what": "other-app\tnpm:@js-temporal/polyfill/dist/index.esm.js"
+   },
+   {
+    "ms": 13,
+    "what": "react\t(appendChild)"
+   },
+   {
+    "ms": 9,
+    "what": "react\tnpm:tailwind-merge/dist/bundle-mjs.mjs"
+   },
+   {
+    "ms": 8,
+    "what": "react\tnpm:@tanstack/router-core/dist/esm/router.js"
+   },
+   {
+    "ms": 7,
+    "what": "react\tnpm:react/cjs/react.production.js"
+   },
+   {
+    "ms": 4,
+    "what": "react\tnpm:@tanstack/store/dist/esm/atom.js"
+   },
+   {
+    "ms": 3,
+    "what": "data\tnpm:dexie/dist/dexie.js"
+   },
+   {
+    "ms": 3,
+    "what": "data\tsrc/lib/api/wgw/jwt-exp.ts"
+   },
+   {
+    "ms": 3,
+    "what": "react\tnpm:@tanstack/router-core/dist/esm/new-process-route-tree.js"
+   },
+   {
+    "ms": 2,
+    "what": "react\tsrc/lib/datetime/list-date-group.ts"
+   },
+   {
+    "ms": 2,
+    "what": "data\t(fetch)"
+   },
+   {
+    "ms": 2,
+    "what": "react\tsrc/ui/tooltip.tsx"
+   },
+   {
+    "ms": 2,
+    "what": "data\tsrc/lib/api/wgw/http.ts"
+   },
+   {
+    "ms": 2,
+    "what": "react\t/assets/index-CkKXmL8x.js"
+   },
+   {
+    "ms": 2,
+    "what": "react\tsrc/mail-core/src/mail-views.ts"
+   },
+   {
+    "ms": 2,
+    "what": "react\tsrc/mail-core/src/mail-workspace.tsx"
+   },
+   {
+    "ms": 2,
+    "what": "data\tsrc/lib/offline/core/browser-online.ts"
+   },
+   {
+    "ms": 2,
+    "what": "react\tsrc/mail-core/src/mail-thread-utils.ts"
+   },
+   {
+    "ms": 2,
+    "what": "react\tnpm:@radix-ui/react-slot/dist/index.mjs"
+   },
+   {
+    "ms": 2,
+    "what": "react\tnpm:lucide-react/dist/esm/Icon.mjs"
+   },
+   {
+    "ms": 2,
+    "what": "react\tnpm:react-dom/index.js"
+   },
+   {
+    "ms": 1,
+    "what": "other-app\tnpm:jsbi/dist/jsbi.mjs"
+   },
+   {
+    "ms": 1,
+    "what": "data\tsrc/lib/jmap-client/push/web-locks-leader.ts"
+   },
+   {
+    "ms": 1,
+    "what": "react\tnpm:@tanstack/history/dist/esm/index.js"
+   },
+   {
+    "ms": 1,
+    "what": "react\tnpm:sonner/dist/index.mjs"
+   },
+   {
+    "ms": 1,
+    "what": "react\t(addEventListener)"
+   },
+   {
+    "ms": 1,
+    "what": "data\tsrc/lib/jmap-client/push/jmap-push-hub.ts"
+   },
+   {
+    "ms": 1,
+    "what": "react\tsrc/mail-core/src/use-mail-shell.ts"
+   },
+   {
+    "ms": 1,
+    "what": "react\tnpm:@radix-ui/react-context/dist/index.mjs"
+   },
+   {
+    "ms": 1,
+    "what": "other-app\t(appendChild)"
+   },
+   {
+    "ms": 1,
+    "what": "react\t(get Notification)"
+   },
+   {
+    "ms": 1,
+    "what": "react\tnpm:lucide-react/dist/esm/shared/src/utils/mergeClasses.mjs"
+   },
+   {
+    "ms": 1,
+    "what": "react\tnpm:@tanstack/react-router/dist/esm/Transitioner.js"
+   },
+   {
+    "ms": 1,
+    "what": "react\tnpm:@tanstack/router-core/dist/esm/load-matches.js"
+   },
+   {
+    "ms": 1,
+    "what": "data\tsrc/lib/offline/core/cross-tab-topic.ts"
+   },
+   {
+    "ms": 1,
+    "what": "react\tsrc/notifications-core/src/notifications-provider.tsx"
+   },
+   {
+    "ms": 1,
+    "what": "react\tsrc/mail-core/src/mail-mailbox-tree.ts"
+   },
+   {
+    "ms": 1,
+    "what": "react\tsrc/lib/datetime/format-list-date.ts"
+   }
+  ]
+ },
+ "allTasksWhole": {
+  "tasks": 5923,
+  "longMs": 1490,
+  "tbt": 155,
+  "data": 336,
+  "derive": 0,
+  "react": 370,
+  "layout": 185,
+  "gc": 34,
+  "otherApp": 143,
+  "other": 422,
+  "dataDetail": [
+   {
+    "ms": 61,
+    "what": "dexie <- src/lib/offline/mail/mail-offline-store.ts"
+   },
+   {
+    "ms": 45,
+    "what": "(fetch) <- src/lib/api/wgw/page-exit-keepalive.ts"
+   },
+   {
+    "ms": 41,
+    "what": "dexie <- null"
+   },
+   {
+    "ms": 33,
+    "what": "src/lib/offline/mail/mail-offline-store.ts <- src/lib/offline/mail/mail-offline-store.ts"
+   },
+   {
+    "ms": 28,
+    "what": "src/lib/api/wgw/mail-jmap-mapping.ts <- src/lib/api/wgw/mail-jmap-mapping.ts"
+   },
+   {
+    "ms": 15,
+    "what": "src/lib/api/wgw/mail-jmap-source.ts <- src/lib/api/wgw/mail-jmap-source.ts"
+   },
+   {
+    "ms": 12,
+    "what": "json-wrapper <- null"
+   },
+   {
+    "ms": 8,
+    "what": "src/lib/api/wgw/jwt-exp.ts <- src/lib/api/wgw/jwt-exp.ts"
+   },
+   {
+    "ms": 7,
+    "what": "dexie <- src/lib/offline/core/offline-db.ts"
+   },
+   {
+    "ms": 6,
+    "what": "src/lib/api/wgw/http.ts <- src/lib/api/wgw/http.ts"
+   },
+   {
+    "ms": 6,
+    "what": "src/lib/api/wgw/page-exit-keepalive.ts <- src/lib/api/wgw/page-exit-keepalive.ts"
+   },
+   {
+    "ms": 5,
+    "what": "src/lib/jmap-client/push/event-source-transport.ts <- src/lib/jmap-client/push/event-source-transport.ts"
+   },
+   {
+    "ms": 4,
+    "what": "src/lib/api/wgw/mail-jmap-session.ts <- src/lib/api/wgw/mail-jmap-session.ts"
+   },
+   {
+    "ms": 4,
+    "what": "src/lib/jmap-client/push/sse-reader.ts <- src/lib/jmap-client/push/sse-reader.ts"
+   },
+   {
+    "ms": 3,
+    "what": "dexie <- src/lib/offline/core/shared-device-local-storage.ts"
+   },
+   {
+    "ms": 3,
+    "what": "src/lib/offline/core/browser-online.ts <- src/lib/offline/core/browser-online.ts"
+   },
+   {
+    "ms": 3,
+    "what": "src/lib/api/wgw/shared-account-read.ts <- src/lib/api/wgw/shared-account-read.ts"
+   },
+   {
+    "ms": 2,
+    "what": "src/lib/jmap-client/push/web-locks-leader.ts <- src/lib/jmap-client/push/web-locks-leader.ts"
+   },
+   {
+    "ms": 2,
+    "what": "src/lib/jmap-client/push/jmap-push-hub.ts <- src/lib/jmap-client/push/jmap-push-hub.ts"
+   },
+   {
+    "ms": 2,
+    "what": "src/lib/offline/mail/mail-sync.ts <- src/lib/offline/mail/mail-sync.ts"
+   },
+   {
+    "ms": 2,
+    "what": "src/lib/jmap-client/core/JmapClient.ts <- src/lib/jmap-client/core/JmapClient.ts"
+   },
+   {
+    "ms": 2,
+    "what": "src/lib/offline/core/storage-policy.ts <- src/lib/offline/core/storage-policy.ts"
+   },
+   {
+    "ms": 2,
+    "what": "src/lib/offline/core/cross-tab-topic.ts <- src/lib/offline/core/cross-tab-topic.ts"
+   },
+   {
+    "ms": 2,
+    "what": "src/presence-core/src/principal-tab-sync.ts <- src/presence-core/src/principal-tab-sync.ts"
+   },
+   {
+    "ms": 2,
+    "what": "src/lib/offline/core/offline-db.ts <- src/lib/offline/core/offline-db.ts"
+   },
+   {
+    "ms": 2,
+    "what": "src/lib/api/wgw/jmap-push.ts <- src/lib/api/wgw/jmap-push.ts"
+   },
+   {
+    "ms": 2,
+    "what": "src/lib/offline/core/sw-shell-fill-message.ts <- src/lib/offline/core/sw-shell-fill-message.ts"
+   },
+   {
+    "ms": 2,
+    "what": "src/lib/api/wgw/send-api-request.ts <- src/lib/api/wgw/send-api-request.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/api/wgw/drive-jmap.ts <- src/lib/api/wgw/drive-jmap.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/presence-core/src/presence-store.ts <- src/presence-core/src/presence-store.ts"
+   }
+  ],
+  "topModules": [
+   {
+    "ms": 148,
+    "what": "react\tnpm:react-dom/cjs/react-dom-client.production.js"
+   },
+   {
+    "ms": 113,
+    "what": "data\tnpm:dexie/dist/dexie.js"
+   },
+   {
+    "ms": 77,
+    "what": "other-app\tsrc/lib/rtc/session/peer-mesh.ts"
+   },
+   {
+    "ms": 46,
+    "what": "data\t(fetch)"
+   },
+   {
+    "ms": 33,
+    "what": "data\tsrc/lib/offline/mail/mail-offline-store.ts"
+   },
+   {
+    "ms": 28,
+    "what": "data\tsrc/lib/api/wgw/mail-jmap-mapping.ts"
+   },
+   {
+    "ms": 26,
+    "what": "react\tsrc/mail-core/src/mail-views.ts"
+   },
+   {
+    "ms": 19,
+    "what": "other-app\tnpm:@js-temporal/polyfill/dist/index.esm.js"
+   },
+   {
+    "ms": 15,
+    "what": "data\tsrc/lib/api/wgw/mail-jmap-source.ts"
+   },
+   {
+    "ms": 14,
+    "what": "react\t(appendChild)"
+   },
+   {
+    "ms": 13,
+    "what": "react\tnpm:react/cjs/react.production.js"
+   },
+   {
+    "ms": 12,
+    "what": "data\tjson-wrapper"
+   },
+   {
+    "ms": 10,
+    "what": "react\tnpm:tailwind-merge/dist/bundle-mjs.mjs"
+   },
+   {
+    "ms": 10,
+    "what": "react\tsrc/mail-core/src/mail-thread-utils.ts"
+   },
+   {
+    "ms": 8,
+    "what": "data\tsrc/lib/api/wgw/jwt-exp.ts"
+   },
+   {
+    "ms": 8,
+    "what": "react\tnpm:@tanstack/router-core/dist/esm/router.js"
+   },
+   {
+    "ms": 6,
+    "what": "data\tsrc/lib/api/wgw/http.ts"
+   },
+   {
+    "ms": 6,
+    "what": "react\tsrc/mail-core/src/mail-mailbox-tree.ts"
+   },
+   {
+    "ms": 6,
+    "what": "data\tsrc/lib/api/wgw/page-exit-keepalive.ts"
+   },
+   {
+    "ms": 5,
+    "what": "data\tsrc/lib/jmap-client/push/event-source-transport.ts"
+   },
+   {
+    "ms": 4,
+    "what": "other-app\t(appendChild)"
+   },
+   {
+    "ms": 4,
+    "what": "react\tsrc/lib/datetime/format-list-date.ts"
+   },
+   {
+    "ms": 4,
+    "what": "react\tnpm:@tanstack/store/dist/esm/atom.js"
+   },
+   {
+    "ms": 4,
+    "what": "react\tnpm:@radix-ui/react-slot/dist/index.mjs"
+   },
+   {
+    "ms": 4,
+    "what": "data\tsrc/lib/api/wgw/mail-jmap-session.ts"
+   },
+   {
+    "ms": 4,
+    "what": "other-app\tnpm:linkify-it/index.mjs"
+   },
+   {
+    "ms": 4,
+    "what": "data\tsrc/lib/jmap-client/push/sse-reader.ts"
+   },
+   {
+    "ms": 3,
+    "what": "react\tsrc/mail-core/src/mail-workspace.tsx"
+   },
+   {
+    "ms": 3,
+    "what": "react\tsrc/lib/datetime/list-date-group.ts"
+   },
+   {
+    "ms": 3,
+    "what": "react\tsrc/ui/tooltip.tsx"
+   },
+   {
+    "ms": 3,
+    "what": "react\t(matchMedia)"
+   },
+   {
+    "ms": 3,
+    "what": "react\tsrc/notifications-core/src/notifications-provider.tsx"
+   },
+   {
+    "ms": 3,
+    "what": "react\tsrc/workspace-list/src/use-workspace-list-measure.ts"
+   },
+   {
+    "ms": 3,
+    "what": "react\tsrc/mail-core/src/use-mail-shell.ts"
+   },
+   {
+    "ms": 3,
+    "what": "data\tsrc/lib/offline/core/browser-online.ts"
+   },
+   {
+    "ms": 3,
+    "what": "react\tnpm:lucide-react/dist/esm/shared/src/build/buildLucideIconNode.mjs"
+   },
+   {
+    "ms": 3,
+    "what": "react\tsrc/hooks/use-list-reorder-animation.ts"
+   },
+   {
+    "ms": 3,
+    "what": "react\tsrc/lib/use-stable-items.ts"
+   },
+   {
+    "ms": 3,
+    "what": "react\tnpm:@tanstack/router-core/dist/esm/new-process-route-tree.js"
+   },
+   {
+    "ms": 3,
+    "what": "react\tnpm:@radix-ui/react-select/dist/index.mjs"
+   }
+  ]
+ }
+}

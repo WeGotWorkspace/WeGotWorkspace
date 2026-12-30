@@ -1,0 +1,902 @@
+{
+ "page": "home",
+ "rate": 4,
+ "power": "battery",
+ "round": 1,
+ "readyMs": 1178,
+ "settleMs": 10000,
+ "json": {
+  "n": 44,
+  "ms": 63,
+  "bytes": 16450787
+ },
+ "samples": 48150,
+ "toReady": {
+  "tasks": 3,
+  "longMs": 313,
+  "tbt": 163,
+  "data": 27,
+  "derive": 1,
+  "react": 114,
+  "layout": 26,
+  "gc": 4,
+  "otherApp": 119,
+  "other": 22,
+  "dataDetail": [
+   {
+    "ms": 4,
+    "what": "dexie <- src/lib/offline/core/shared-device-local-storage.ts"
+   },
+   {
+    "ms": 4,
+    "what": "src/lib/api/wgw/jwt-exp.ts <- src/lib/api/wgw/jwt-exp.ts"
+   },
+   {
+    "ms": 3,
+    "what": "src/lib/jmap-client/push/jmap-push-hub.ts <- src/lib/jmap-client/push/jmap-push-hub.ts"
+   },
+   {
+    "ms": 2,
+    "what": "(fetch) <- src/lib/api/wgw/page-exit-keepalive.ts"
+   },
+   {
+    "ms": 2,
+    "what": "(fetch) <- src/lib/offline/core/browser-online.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/api/wgw/use-jmap-state-change.ts <- src/lib/api/wgw/use-jmap-state-change.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/projects/projects-store.ts <- src/lib/projects/projects-store.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/cross-tab/cross-tab-lock.ts <- src/lib/cross-tab/cross-tab-lock.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/api/wgw/drive-jmap.ts <- src/lib/api/wgw/drive-jmap.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/api/wgw/shared-account-read.ts <- src/lib/api/wgw/shared-account-read.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/calendar-load-window.ts <- src/lib/calendar-load-window.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/presence-core/src/team-presence-session.ts <- src/presence-core/src/team-presence-session.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/offline/core/browser-online.ts <- src/lib/offline/core/browser-online.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/offline/tasks/tasks-hybrid-operations.ts <- src/lib/offline/tasks/tasks-hybrid-operations.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/api/wgw/http.ts <- src/lib/api/wgw/http.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/presence-core/src/presence-store.ts <- src/presence-core/src/presence-store.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/live/sources.ts <- src/lib/live/sources.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/api/wgw/jmap-push.ts <- src/lib/api/wgw/jmap-push.ts"
+   },
+   {
+    "ms": 0,
+    "what": "src/lib/api/wgw/calendar.ts <- src/lib/api/wgw/calendar.ts"
+   },
+   {
+    "ms": 0,
+    "what": "src/lib/jmap-client/core/JmapClient.ts <- src/lib/jmap-client/core/JmapClient.ts"
+   },
+   {
+    "ms": 0,
+    "what": "src/lib/offline/core/cross-tab-topic.ts <- src/lib/offline/core/cross-tab-topic.ts"
+   },
+   {
+    "ms": 0,
+    "what": "(addEventListener) <- src/lib/offline/core/shared-device-local-storage.ts"
+   },
+   {
+    "ms": 0,
+    "what": "src/lib/api/wgw/drive.ts <- src/lib/api/wgw/drive.ts"
+   },
+   {
+    "ms": 0,
+    "what": "src/wegotworkspace/src/dashboard/use-dashboard-data.ts <- src/wegotworkspace/src/dashboard/use-dashboard-data.ts"
+   },
+   {
+    "ms": 0,
+    "what": "(setTimeout) <- src/lib/offline/core/browser-online.ts"
+   },
+   {
+    "ms": 0,
+    "what": "src/lib/api/wgw/send-api-request.ts <- src/lib/api/wgw/send-api-request.ts"
+   },
+   {
+    "ms": 0,
+    "what": "src/lib/api/wgw/search.ts <- src/lib/api/wgw/search.ts"
+   },
+   {
+    "ms": 0,
+    "what": "src/lib/offline/core/offline-version-allocation.ts <- src/lib/offline/core/offline-version-allocation.ts"
+   },
+   {
+    "ms": 0,
+    "what": "src/lib/api/wgw/notifications.ts <- src/lib/api/wgw/notifications.ts"
+   },
+   {
+    "ms": 0,
+    "what": "src/lib/api/wgw/page-exit-keepalive.ts <- src/lib/api/wgw/page-exit-keepalive.ts"
+   }
+  ],
+  "topModules": [
+   {
+    "ms": 74,
+    "what": "other-app\tsrc/lib/rtc/session/peer-mesh.ts"
+   },
+   {
+    "ms": 52,
+    "what": "react\tnpm:react-dom/cjs/react-dom-client.production.js"
+   },
+   {
+    "ms": 19,
+    "what": "other-app\tnpm:@js-temporal/polyfill/dist/index.esm.js"
+   },
+   {
+    "ms": 8,
+    "what": "react\tnpm:tailwind-merge/dist/bundle-mjs.mjs"
+   },
+   {
+    "ms": 7,
+    "what": "other-app\tsrc/lib/rtc/session/mesh-peer-dialer.ts"
+   },
+   {
+    "ms": 6,
+    "what": "other-app\tsrc/lib/rtc/session/bindings.ts"
+   },
+   {
+    "ms": 6,
+    "what": "react\tnpm:@tanstack/router-core/dist/esm/router.js"
+   },
+   {
+    "ms": 5,
+    "what": "data\t(fetch)"
+   },
+   {
+    "ms": 4,
+    "what": "data\tnpm:dexie/dist/dexie.js"
+   },
+   {
+    "ms": 4,
+    "what": "data\tsrc/lib/api/wgw/jwt-exp.ts"
+   },
+   {
+    "ms": 3,
+    "what": "react\tsrc/wegotworkspace/src/dashboard/dashboard.tsx"
+   },
+   {
+    "ms": 3,
+    "what": "data\tsrc/lib/jmap-client/push/jmap-push-hub.ts"
+   },
+   {
+    "ms": 2,
+    "what": "react\tnpm:@tanstack/router-core/dist/esm/new-process-route-tree.js"
+   },
+   {
+    "ms": 2,
+    "what": "react\tsrc/notifications-core/src/notifications-provider.tsx"
+   },
+   {
+    "ms": 2,
+    "what": "react\t(addEventListener)"
+   },
+   {
+    "ms": 2,
+    "what": "react\tsrc/wegotworkspace/src/wegotworkspace-routes.tsx"
+   },
+   {
+    "ms": 2,
+    "what": "other-app\tsrc/main.tsx"
+   },
+   {
+    "ms": 2,
+    "what": "react\t(appendChild)"
+   },
+   {
+    "ms": 2,
+    "what": "react\tnpm:@radix-ui/react-context/dist/index.mjs"
+   },
+   {
+    "ms": 2,
+    "what": "react\tnpm:react/cjs/react.production.js"
+   },
+   {
+    "ms": 1,
+    "what": "react\tnpm:@tanstack/store/dist/esm/atom.js"
+   },
+   {
+    "ms": 1,
+    "what": "data\tsrc/lib/api/wgw/use-jmap-state-change.ts"
+   },
+   {
+    "ms": 1,
+    "what": "react\tnpm:@tanstack/router-core/dist/esm/utils.js"
+   },
+   {
+    "ms": 1,
+    "what": "react\tnpm:react-dom/index.js"
+   },
+   {
+    "ms": 1,
+    "what": "react\tnpm:@tanstack/react-router/dist/esm/Transitioner.js"
+   },
+   {
+    "ms": 1,
+    "what": "react\tsrc/app-rail/src/app-rail.tsx"
+   },
+   {
+    "ms": 1,
+    "what": "react\tsrc/wegotworkspace/src/dashboard/use-dashboard-data.ts"
+   },
+   {
+    "ms": 1,
+    "what": "data\tsrc/lib/projects/projects-store.ts"
+   },
+   {
+    "ms": 1,
+    "what": "react\tnpm:scheduler/cjs/scheduler.production.js"
+   },
+   {
+    "ms": 1,
+    "what": "react\tnpm:lucide-react/dist/esm/Icon.mjs"
+   },
+   {
+    "ms": 1,
+    "what": "react\tsrc/app-sidebar/src/sidebar-status-bar.ts"
+   },
+   {
+    "ms": 1,
+    "what": "react\tsrc/wegotworkspace/src/wegotworkspace-shell.tsx"
+   },
+   {
+    "ms": 1,
+    "what": "react\tnpm:@tanstack/history/dist/esm/index.js"
+   },
+   {
+    "ms": 1,
+    "what": "other-app\tsrc/presence-core/src/presence-rtc-session.ts"
+   },
+   {
+    "ms": 1,
+    "what": "react\tnpm:@tanstack/react-store/dist/esm/useStore.js"
+   },
+   {
+    "ms": 1,
+    "what": "react\tnpm:@tanstack/router-core/dist/esm/route.js"
+   },
+   {
+    "ms": 1,
+    "what": "data\tsrc/lib/cross-tab/cross-tab-lock.ts"
+   },
+   {
+    "ms": 1,
+    "what": "other-app\t(appendChild)"
+   },
+   {
+    "ms": 1,
+    "what": "other-app\tnpm:jsbi/dist/jsbi.mjs"
+   },
+   {
+    "ms": 1,
+    "what": "react\tsrc/meet-core/src/meet-call-provider.tsx"
+   }
+  ]
+ },
+ "whole": {
+  "tasks": 7,
+  "longMs": 626,
+  "tbt": 276,
+  "data": 202,
+  "derive": 116,
+  "react": 126,
+  "layout": 26,
+  "gc": 10,
+  "otherApp": 119,
+  "other": 28,
+  "dataDetail": [
+   {
+    "ms": 174,
+    "what": "dexie <- src/lib/offline/core/mirror-cache.ts"
+   },
+   {
+    "ms": 4,
+    "what": "dexie <- src/lib/offline/core/shared-device-local-storage.ts"
+   },
+   {
+    "ms": 4,
+    "what": "src/lib/api/wgw/jwt-exp.ts <- src/lib/api/wgw/jwt-exp.ts"
+   },
+   {
+    "ms": 3,
+    "what": "src/lib/jmap-client/push/jmap-push-hub.ts <- src/lib/jmap-client/push/jmap-push-hub.ts"
+   },
+   {
+    "ms": 2,
+    "what": "(fetch) <- src/lib/api/wgw/page-exit-keepalive.ts"
+   },
+   {
+    "ms": 2,
+    "what": "(fetch) <- src/lib/offline/core/browser-online.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/api/wgw/use-jmap-state-change.ts <- src/lib/api/wgw/use-jmap-state-change.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/projects/projects-store.ts <- src/lib/projects/projects-store.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/cross-tab/cross-tab-lock.ts <- src/lib/cross-tab/cross-tab-lock.ts"
+   },
+   {
+    "ms": 1,
+    "what": "dexie <- null"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/api/wgw/drive-jmap.ts <- src/lib/api/wgw/drive-jmap.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/api/wgw/shared-account-read.ts <- src/lib/api/wgw/shared-account-read.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/calendar-load-window.ts <- src/lib/calendar-load-window.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/presence-core/src/team-presence-session.ts <- src/presence-core/src/team-presence-session.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/offline/core/browser-online.ts <- src/lib/offline/core/browser-online.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/offline/tasks/tasks-hybrid-operations.ts <- src/lib/offline/tasks/tasks-hybrid-operations.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/api/wgw/http.ts <- src/lib/api/wgw/http.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/presence-core/src/presence-store.ts <- src/presence-core/src/presence-store.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/live/sources.ts <- src/lib/live/sources.ts"
+   },
+   {
+    "ms": 1,
+    "what": "src/lib/api/wgw/jmap-push.ts <- src/lib/api/wgw/jmap-push.ts"
+   },
+   {
+    "ms": 0,
+    "what": "src/lib/api/wgw/calendar.ts <- src/lib/api/wgw/calendar.ts"
+   },
+   {
+    "ms": 0,
+    "what": "src/lib/jmap-client/core/JmapClient.ts <- src/lib/jmap-client/core/JmapClient.ts"
+   },
+   {
+    "ms": 0,
+    "what": "src/lib/offline/core/cross-tab-topic.ts <- src/lib/offline/core/cross-tab-topic.ts"
+   },
+   {
+    "ms": 0,
+    "what": "(addEventListener) <- src/lib/offline/core/shared-device-local-storage.ts"
+   },
+   {
+    "ms": 0,
+    "what": "src/lib/api/wgw/drive.ts <- src/lib/api/wgw/drive.ts"
+   },
+   {
+    "ms": 0,
+    "what": "src/wegotworkspace/src/dashboard/use-dashboard-data.ts <- src/wegotworkspace/src/dashboard/use-dashboard-data.ts"
+   },
+   {
+    "ms": 0,
+    "what": "(setTimeout) <- src/lib/offline/core/browser-online.ts"
+   },
+   {
+    "ms": 0,
+    "what": "src/lib/api/wgw/send-api-request.ts <- src/lib/api/wgw/send-api-request.ts"
+   },
+   {
+    "ms": 0,
+    "what": "src/lib/api/wgw/search.ts <- src/lib/api/wgw/search.ts"
+   },
+   {
+    "ms": 0,
+    "what": "src/lib/offline/core/offline-version-allocation.ts <- src/lib/offline/core/offline-version-allocation.ts"
+   }
+  ],
+  "topModules": [
+   {
+    "ms": 179,
+    "what": "data\tnpm:dexie/dist/dexie.js"
+   },
+   {
+    "ms": 74,
+    "what": "other-app\tsrc/lib/rtc/session/peer-mesh.ts"
+   },
+   {
+    "ms": 53,
+    "what": "react\tnpm:react-dom/cjs/react-dom-client.production.js"
+   },
+   {
+    "ms": 29,
+    "what": "derive\tsrc/calendar-core/src/calendar-event-model.ts"
+   },
+   {
+    "ms": 19,
+    "what": "other-app\tnpm:@js-temporal/polyfill/dist/index.esm.js"
+   },
+   {
+    "ms": 16,
+    "what": "derive\tsrc/lib/calendar-engine/utils/recurrence.ts"
+   },
+   {
+    "ms": 15,
+    "what": "derive\tsrc/lib/jmap-client/mapping/datetime.ts"
+   },
+   {
+    "ms": 12,
+    "what": "derive\tsrc/lib/jmap-client/mapping/event.ts"
+   },
+   {
+    "ms": 8,
+    "what": "react\tnpm:tailwind-merge/dist/bundle-mjs.mjs"
+   },
+   {
+    "ms": 7,
+    "what": "other-app\tsrc/lib/rtc/session/mesh-peer-dialer.ts"
+   },
+   {
+    "ms": 7,
+    "what": "derive\tsrc/wegotworkspace/src/dashboard/dashboard-model.ts"
+   },
+   {
+    "ms": 6,
+    "what": "other-app\tsrc/lib/rtc/session/bindings.ts"
+   },
+   {
+    "ms": 6,
+    "what": "derive\tsrc/lib/calendar-engine/utils/epoch.ts"
+   },
+   {
+    "ms": 6,
+    "what": "derive\tsrc/lib/calendar-engine/utils/rrule-adapter.ts"
+   },
+   {
+    "ms": 6,
+    "what": "react\tnpm:@tanstack/router-core/dist/esm/router.js"
+   },
+   {
+    "ms": 5,
+    "what": "react\tsrc/wegotworkspace/src/dashboard/use-dashboard-data.ts"
+   },
+   {
+    "ms": 5,
+    "what": "data\t(fetch)"
+   },
+   {
+    "ms": 4,
+    "what": "react\tnpm:react/cjs/react.production.js"
+   },
+   {
+    "ms": 4,
+    "what": "derive\tnpm:rrule/dist/esm/optionstostring.js"
+   },
+   {
+    "ms": 4,
+    "what": "data\tsrc/lib/api/wgw/jwt-exp.ts"
+   },
+   {
+    "ms": 3,
+    "what": "react\tsrc/wegotworkspace/src/dashboard/dashboard.tsx"
+   },
+   {
+    "ms": 3,
+    "what": "derive\tsrc/lib/calendar-engine/core/expandEvents.ts"
+   },
+   {
+    "ms": 3,
+    "what": "data\tsrc/lib/jmap-client/push/jmap-push-hub.ts"
+   },
+   {
+    "ms": 3,
+    "what": "derive\tnpm:rrule/dist/esm/iter/index.js"
+   },
+   {
+    "ms": 2,
+    "what": "react\tnpm:@tanstack/router-core/dist/esm/new-process-route-tree.js"
+   },
+   {
+    "ms": 2,
+    "what": "derive\tsrc/lib/models/calendar-attendees.ts"
+   },
+   {
+    "ms": 2,
+    "what": "derive\t(RegExp: T.*[+-]\\d{2}(?::?\\d{2})?$)"
+   },
+   {
+    "ms": 2,
+    "what": "derive\tnpm:rrule/dist/esm/dateutil.js"
+   },
+   {
+    "ms": 2,
+    "what": "react\tsrc/notifications-core/src/notifications-provider.tsx"
+   },
+   {
+    "ms": 2,
+    "what": "derive\tnpm:rrule/dist/esm/helpers.js"
+   },
+   {
+    "ms": 2,
+    "what": "derive\tnpm:rrule/dist/esm/parseoptions.js"
+   },
+   {
+    "ms": 2,
+    "what": "react\t(addEventListener)"
+   },
+   {
+    "ms": 2,
+    "what": "react\tnpm:react/cjs/react-jsx-runtime.production.js"
+   },
+   {
+    "ms": 2,
+    "what": "react\tsrc/wegotworkspace/src/wegotworkspace-routes.tsx"
+   },
+   {
+    "ms": 2,
+    "what": "other-app\tsrc/main.tsx"
+   },
+   {
+    "ms": 2,
+    "what": "react\t(appendChild)"
+   },
+   {
+    "ms": 2,
+    "what": "react\tnpm:@radix-ui/react-context/dist/index.mjs"
+   },
+   {
+    "ms": 1,
+    "what": "react\tnpm:@tanstack/store/dist/esm/atom.js"
+   },
+   {
+    "ms": 1,
+    "what": "data\tsrc/lib/api/wgw/use-jmap-state-change.ts"
+   },
+   {
+    "ms": 1,
+    "what": "react\tnpm:@tanstack/router-core/dist/esm/utils.js"
+   }
+  ]
+ },
+ "allTasksWhole": {
+  "tasks": 24714,
+  "longMs": 2303,
+  "tbt": 276,
+  "data": 774,
+  "derive": 135,
+  "react": 229,
+  "layout": 93,
+  "gc": 59,
+  "otherApp": 140,
+  "other": 872,
+  "dataDetail": [
+   {
+    "ms": 233,
+    "what": "dexie <- src/lib/offline/core/mirror-cache.ts"
+   },
+   {
+    "ms": 112,
+    "what": "dexie <- null"
+   },
+   {
+    "ms": 89,
+    "what": "src/lib/offline/core/stable-rows.ts <- src/lib/offline/core/stable-rows.ts"
+   },
+   {
+    "ms": 61,
+    "what": "json-wrapper <- null"
+   },
+   {
+    "ms": 59,
+    "what": "(fetch) <- src/lib/api/wgw/page-exit-keepalive.ts"
+   },
+   {
+    "ms": 51,
+    "what": "src/lib/offline/calendars/calendars-offline-store.ts <- src/lib/offline/calendars/calendars-offline-store.ts"
+   },
+   {
+    "ms": 27,
+    "what": "src/lib/offline/core/mirror-cache.ts <- src/lib/offline/core/mirror-cache.ts"
+   },
+   {
+    "ms": 16,
+    "what": "src/lib/api/wgw/jwt-exp.ts <- src/lib/api/wgw/jwt-exp.ts"
+   },
+   {
+    "ms": 10,
+    "what": "src/lib/jmap-client/tasks/JmapTasksAdapter.ts <- src/lib/jmap-client/tasks/JmapTasksAdapter.ts"
+   },
+   {
+    "ms": 9,
+    "what": "dexie <- src/lib/offline/core/offline-db.ts"
+   },
+   {
+    "ms": 8,
+    "what": "src/lib/offline/tasks/tasks-offline-store.ts <- src/lib/offline/tasks/tasks-offline-store.ts"
+   },
+   {
+    "ms": 6,
+    "what": "src/lib/api/wgw/drive-jmap.ts <- src/lib/api/wgw/drive-jmap.ts"
+   },
+   {
+    "ms": 6,
+    "what": "src/lib/jmap-client/tasks/JmapTasksClient.ts <- src/lib/jmap-client/tasks/JmapTasksClient.ts"
+   },
+   {
+    "ms": 5,
+    "what": "src/lib/api/wgw/page-exit-keepalive.ts <- src/lib/api/wgw/page-exit-keepalive.ts"
+   },
+   {
+    "ms": 4,
+    "what": "src/lib/jmap-client/push/jmap-push-hub.ts <- src/lib/jmap-client/push/jmap-push-hub.ts"
+   },
+   {
+    "ms": 4,
+    "what": "src/lib/api/wgw/http.ts <- src/lib/api/wgw/http.ts"
+   },
+   {
+    "ms": 4,
+    "what": "dexie <- src/lib/offline/core/shared-device-local-storage.ts"
+   },
+   {
+    "ms": 4,
+    "what": "src/lib/jmap-client/core/JmapClient.ts <- src/lib/jmap-client/core/JmapClient.ts"
+   },
+   {
+    "ms": 3,
+    "what": "src/lib/jmap-client/filenodes/JmapFileNodePathCache.ts <- src/lib/jmap-client/filenodes/JmapFileNodePathCache.ts"
+   },
+   {
+    "ms": 3,
+    "what": "dexie <- src/lib/offline/core/outbox-store.ts"
+   },
+   {
+    "ms": 3,
+    "what": "src/lib/offline/tasks/tasks-hybrid-operations.ts <- src/lib/offline/tasks/tasks-hybrid-operations.ts"
+   },
+   {
+    "ms": 3,
+    "what": "src/lib/offline/core/browser-online.ts <- src/lib/offline/core/browser-online.ts"
+   },
+   {
+    "ms": 2,
+    "what": "src/lib/jmap-client/push/sse-reader.ts <- src/lib/jmap-client/push/sse-reader.ts"
+   },
+   {
+    "ms": 2,
+    "what": "dexie <- src/lib/offline/calendars/calendars-offline-store.ts"
+   },
+   {
+    "ms": 2,
+    "what": "src/lib/jmap-client/filenodes/JmapFileNodesClient.ts <- src/lib/jmap-client/filenodes/JmapFileNodesClient.ts"
+   },
+   {
+    "ms": 2,
+    "what": "(fetch) <- src/lib/offline/core/browser-online.ts"
+   },
+   {
+    "ms": 2,
+    "what": "src/lib/api/wgw/shared-account-read.ts <- src/lib/api/wgw/shared-account-read.ts"
+   },
+   {
+    "ms": 2,
+    "what": "src/lib/api/wgw/drive.ts <- src/lib/api/wgw/drive.ts"
+   },
+   {
+    "ms": 2,
+    "what": "src/presence-core/src/presence-store.ts <- src/presence-core/src/presence-store.ts"
+   },
+   {
+    "ms": 2,
+    "what": "src/lib/projects/projects-store.ts <- src/lib/projects/projects-store.ts"
+   }
+  ],
+  "topModules": [
+   {
+    "ms": 364,
+    "what": "data\tnpm:dexie/dist/dexie.js"
+   },
+   {
+    "ms": 101,
+    "what": "react\tnpm:react-dom/cjs/react-dom-client.production.js"
+   },
+   {
+    "ms": 89,
+    "what": "data\tsrc/lib/offline/core/stable-rows.ts"
+   },
+   {
+    "ms": 77,
+    "what": "other-app\tsrc/lib/rtc/session/peer-mesh.ts"
+   },
+   {
+    "ms": 62,
+    "what": "data\tjson-wrapper"
+   },
+   {
+    "ms": 61,
+    "what": "data\t(fetch)"
+   },
+   {
+    "ms": 51,
+    "what": "data\tsrc/lib/offline/calendars/calendars-offline-store.ts"
+   },
+   {
+    "ms": 29,
+    "what": "derive\tsrc/calendar-core/src/calendar-event-model.ts"
+   },
+   {
+    "ms": 27,
+    "what": "data\tsrc/lib/offline/core/mirror-cache.ts"
+   },
+   {
+    "ms": 19,
+    "what": "other-app\tnpm:@js-temporal/polyfill/dist/index.esm.js"
+   },
+   {
+    "ms": 18,
+    "what": "derive\tsrc/wegotworkspace/src/dashboard/dashboard-model.ts"
+   },
+   {
+    "ms": 16,
+    "what": "data\tsrc/lib/api/wgw/jwt-exp.ts"
+   },
+   {
+    "ms": 16,
+    "what": "derive\tsrc/lib/calendar-engine/utils/recurrence.ts"
+   },
+   {
+    "ms": 15,
+    "what": "derive\tsrc/lib/jmap-client/mapping/datetime.ts"
+   },
+   {
+    "ms": 12,
+    "what": "derive\tsrc/lib/jmap-client/mapping/event.ts"
+   },
+   {
+    "ms": 11,
+    "what": "react\tnpm:tailwind-merge/dist/bundle-mjs.mjs"
+   },
+   {
+    "ms": 10,
+    "what": "data\tsrc/lib/jmap-client/tasks/JmapTasksAdapter.ts"
+   },
+   {
+    "ms": 8,
+    "what": "data\tsrc/lib/offline/tasks/tasks-offline-store.ts"
+   },
+   {
+    "ms": 8,
+    "what": "react\tsrc/wegotworkspace/src/dashboard/use-dashboard-data.ts"
+   },
+   {
+    "ms": 8,
+    "what": "other-app\tsrc/lib/rtc/session/mesh-peer-dialer.ts"
+   },
+   {
+    "ms": 8,
+    "what": "react\tsrc/wegotworkspace/src/dashboard/dashboard.tsx"
+   },
+   {
+    "ms": 6,
+    "what": "react\tnpm:react/cjs/react.production.js"
+   },
+   {
+    "ms": 6,
+    "what": "data\tsrc/lib/api/wgw/drive-jmap.ts"
+   },
+   {
+    "ms": 6,
+    "what": "other-app\tsrc/lib/rtc/session/bindings.ts"
+   },
+   {
+    "ms": 6,
+    "what": "derive\tsrc/lib/calendar-engine/utils/epoch.ts"
+   },
+   {
+    "ms": 6,
+    "what": "derive\tsrc/lib/calendar-engine/utils/rrule-adapter.ts"
+   },
+   {
+    "ms": 6,
+    "what": "data\tsrc/lib/jmap-client/tasks/JmapTasksClient.ts"
+   },
+   {
+    "ms": 6,
+    "what": "react\tnpm:@tanstack/router-core/dist/esm/router.js"
+   },
+   {
+    "ms": 5,
+    "what": "react\tnpm:@radix-ui/react-slot/dist/index.mjs"
+   },
+   {
+    "ms": 5,
+    "what": "data\tsrc/lib/api/wgw/page-exit-keepalive.ts"
+   },
+   {
+    "ms": 4,
+    "what": "data\tsrc/lib/jmap-client/push/jmap-push-hub.ts"
+   },
+   {
+    "ms": 4,
+    "what": "data\tsrc/lib/api/wgw/http.ts"
+   },
+   {
+    "ms": 4,
+    "what": "react\tnpm:@radix-ui/react-select/dist/index.mjs"
+   },
+   {
+    "ms": 4,
+    "what": "other-app\tsrc/lib/rtc/session/mesh-poll-loop.ts"
+   },
+   {
+    "ms": 4,
+    "what": "react\tsrc/notifications-core/src/notifications-provider.tsx"
+   },
+   {
+    "ms": 4,
+    "what": "data\tsrc/lib/jmap-client/core/JmapClient.ts"
+   },
+   {
+    "ms": 4,
+    "what": "derive\tnpm:rrule/dist/esm/optionstostring.js"
+   },
+   {
+    "ms": 3,
+    "what": "derive\tsrc/lib/datetime/format-list-date.ts"
+   },
+   {
+    "ms": 3,
+    "what": "derive\tsrc/lib/calendar-engine/core/expandEvents.ts"
+   },
+   {
+    "ms": 3,
+    "what": "data\tsrc/lib/jmap-client/filenodes/JmapFileNodePathCache.ts"
+   }
+  ]
+ }
+}

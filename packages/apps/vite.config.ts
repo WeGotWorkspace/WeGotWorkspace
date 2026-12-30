@@ -115,6 +115,7 @@ export default defineConfig(({ command, mode }) => {
     },
     build: {
       outDir: "dist",
+      sourcemap: process.env.WGW_SOURCEMAP === "1" ? "hidden" : false,
       emptyOutDir: true,
       rollupOptions: {
         // Demo modules only build data; once their factories are gated off
