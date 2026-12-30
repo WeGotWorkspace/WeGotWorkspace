@@ -9,6 +9,7 @@ use App\Models\DocYjsState;
 use App\Models\FileVersion;
 use App\Services\Collab\CollabExternalWrite;
 use App\Services\Jmap\JmapCapabilities;
+use App\Services\Jmap\Methods\FileVersionQueryMethod;
 use App\Services\Versions\VersionBlobs;
 use App\Services\Versions\VersionHeaders;
 use App\Services\Versions\VersionLocks;
@@ -78,6 +79,18 @@ final class FileVersionsJmapTest extends VersionHistoryTestCase
         $past = $this->versionArgs($this->token, 'alice', 'FileVersion/query', ['filter' => ['nodeId' => $id], 'position' => $all + 5]);
         $this->assertSame([], $past['ids']);
         $this->assertSame($all, $past['total']);
+    }
+
+    public function test_a_query_page_is_capped_at_200(): void
+    {
+        $id = $this->historyOf(self::DOC, ["one\n", "two\n"]);
+
+        $big = $this->versionArgs($this->token, 'alice', 'FileVersion/query', ['filter' => ['nodeId' => $id], 'limit' => 5000]);
+        $this->assertSame(FileVersionQueryMethod::MAX_LIMIT, $big['limit']);
+        $this->assertSame(200, FileVersionQueryMethod::MAX_LIMIT);
+        $open = $this->versionArgs($this->token, 'alice', 'FileVersion/query', ['filter' => ['nodeId' => $id]]);
+        $this->assertSame(200, $open['limit']);
+        $this->assertSame($open['total'], count($open['ids']));
     }
 
     public function test_the_text_downloads_as_a_blob_with_an_etag_and_answers_304(): void
