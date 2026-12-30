@@ -206,6 +206,19 @@ final class McpMailToolsTest extends WgwDatabaseTestCase
         $response->assertSee('A long line of text.');
     }
 
+    public function test_mail_read_fails_when_the_body_cannot_be_loaded(): void
+    {
+        $bob = $this->mcpUser('bob');
+        $account = $this->account('bob');
+        $inbox = $this->mailbox($account, 'INBOX', 'inbox');
+        $row = $this->message($account, $inbox, 1, 'Unfetchable', 'alice@example.test');
+        Passport::actingAs($bob, [McpScopes::MAIL_READ], 'api', $this->mcpClient());
+
+        WorkspaceServer::actingAs($bob, 'api')
+            ->tool(MailReadTool::class, ['emailId' => 'e'.$row->id])
+            ->assertHasErrors(['Email body is not available.']);
+    }
+
     public function test_mail_read_tools_need_mail_read(): void
     {
         $bob = $this->mcpUser('bob');

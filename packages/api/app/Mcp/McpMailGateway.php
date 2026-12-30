@@ -143,6 +143,10 @@ final class McpMailGateway
         if (! is_array($email)) {
             throw new \InvalidArgumentException('Email not found.');
         }
+        if (($email['textBody'] ?? []) === []) {
+            // Email/get answers the index row with no parts when the raw message could not be fetched.
+            throw new \RuntimeException('Email body is not available.');
+        }
         $values = (array) ($email['bodyValues'] ?? []);
         $text = '';
         $truncated = false;
@@ -183,6 +187,7 @@ final class McpMailGateway
     public function send(string $username, string $accountId, array $message): array
     {
         $account = $this->call(fn () => $this->mailAccounts->account($username, ['accountId' => $accountId]));
+        // Result unused: Mailbox/get refreshes the index so the Drafts and Sent rows below exist.
         $this->mailboxes($username, $accountId);
         $drafts = $this->mailboxOfRole($account->id, 'drafts');
         $sent = $this->mailboxOfRole($account->id, 'sent');
