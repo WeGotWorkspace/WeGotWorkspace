@@ -1,0 +1,19 @@
+{
+ "page": "docs",
+ "run": 2,
+ "url": "/docs?file=users%2Fadmin%2FQuarterly%20plan.md",
+ "lighthouse": "13.9.1",
+ "chrome": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+ "loadavg": 2.9,
+ "score": 29,
+ "fcp": 5058,
+ "lcp": 15292,
+ "tbt": 3052,
+ "cls": 0.027,
+ "si": 7679,
+ "jsWireKiB": 1104,
+ "requests": 183,
+ "finalUrl": "http://127.0.0.1:4180/docs?id=fn-db3ece57cf68406fa43136d577d27963",
+ "runtimeError": null,
+ "warnings": []
+}

@@ -1,0 +1,19 @@
+{
+ "page": "calendar",
+ "run": 1,
+ "url": "/calendar/week/2026-12-30",
+ "lighthouse": "13.9.1",
+ "chrome": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+ "loadavg": 2.82,
+ "score": 32,
+ "fcp": 5855,
+ "lcp": 5855,
+ "tbt": 1836,
+ "cls": 0,
+ "si": 16858,
+ "jsWireKiB": 926,
+ "requests": 175,
+ "finalUrl": "http://127.0.0.1:4180/calendar/week/2026-12-30",
+ "runtimeError": null,
+ "warnings": []
+}

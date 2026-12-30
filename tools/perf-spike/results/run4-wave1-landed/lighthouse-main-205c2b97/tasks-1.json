@@ -1,0 +1,19 @@
+{
+ "page": "tasks",
+ "run": 1,
+ "url": "/tasks",
+ "lighthouse": "13.9.1",
+ "chrome": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+ "loadavg": 2.53,
+ "score": 35,
+ "fcp": 5118,
+ "lcp": 5118,
+ "tbt": 1433,
+ "cls": 0.173,
+ "si": 5118,
+ "jsWireKiB": 1096,
+ "requests": 188,
+ "finalUrl": "http://127.0.0.1:4180/tasks/state/all",
+ "runtimeError": null,
+ "warnings": []
+}

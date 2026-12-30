@@ -1,0 +1,19 @@
+{
+ "page": "drive",
+ "run": 3,
+ "url": "/drive?view=folder&path=My%20Drive%2FPerf%20Big%20Folder",
+ "lighthouse": "13.9.1",
+ "chrome": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+ "loadavg": 3.57,
+ "score": 38,
+ "fcp": 4818,
+ "lcp": 9414,
+ "tbt": 1374,
+ "cls": 0,
+ "si": 4818,
+ "jsWireKiB": 759,
+ "requests": 155,
+ "finalUrl": "http://127.0.0.1:4180/drive?view=folder&path=My%20Drive%2FPerf%20Big%20Folder",
+ "runtimeError": null,
+ "warnings": []
+}

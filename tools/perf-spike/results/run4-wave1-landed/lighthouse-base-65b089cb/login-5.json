@@ -1,0 +1,19 @@
+{
+ "page": "login",
+ "run": 5,
+ "url": "/login",
+ "lighthouse": "13.9.1",
+ "chrome": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+ "loadavg": 4.17,
+ "score": 70,
+ "fcp": 4587,
+ "lcp": 4587,
+ "tbt": 164,
+ "cls": 0,
+ "si": 4587,
+ "jsWireKiB": 649,
+ "requests": 15,
+ "finalUrl": "http://127.0.0.1:4180/login",
+ "runtimeError": null,
+ "warnings": []
+}

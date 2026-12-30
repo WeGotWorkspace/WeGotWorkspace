@@ -1,0 +1,19 @@
+{
+ "page": "meet",
+ "run": 3,
+ "url": "/meet/meetings/perf-meet-page",
+ "lighthouse": "13.9.1",
+ "chrome": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+ "loadavg": 3.76,
+ "score": 25,
+ "fcp": 7193,
+ "lcp": 12402,
+ "tbt": 1011,
+ "cls": 0.223,
+ "si": 7193,
+ "jsWireKiB": 1098,
+ "requests": 198,
+ "finalUrl": "http://127.0.0.1:4180/meet/meetings/perf-meet-page",
+ "runtimeError": null,
+ "warnings": []
+}

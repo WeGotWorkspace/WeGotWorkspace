@@ -229,3 +229,158 @@ The numbers are relative: one 4-vCPU cloud container, not device timings. Reques
 - **Timing:** cold ready and idle TBT are within noise. One #3295 run had a 56 ms idle TBT; the other two had 0.
 
 Raw data: branch `perf/remeasure-3263`, `tools/perf-spike/results/run3-mail-3295/`.
+
+## Follow-up: re-measure after perf wave 1 landed (main `205c2b97`)
+
+Fresh measurement on `main` at `205c2b97`, which includes #3330 (13 track-4 PRs) and #3297. Two harnesses, both on production builds:
+
+1. The spike harness (`tools/perf-spike/`, the same seed as the 2026-12-29 runs), compared with the spike (`7ddc7460`) and the 2026-12-29 re-measure (`82a2a368`).
+2. The repo's Lighthouse harness (`tools/perf/run.sh`: Lighthouse 13.9.1, mobile preset, median of 5, perf seed). It ran here on the 2026-12-29 baseline commit (`65b089cb`, the head of Perf budget run 52587363210) and on `main`, one after the other on the same machine. CI's own numbers are listed next to them.
+
+**Read this first:**
+
+- Everything here is relative: one 4-vCPU cloud container, not device timings.
+- Lighthouse ran on the Chromium installed in this container (`PERF_CHROME`, Chrome for Testing 159). The repo's pinned Playwright browser is not installed here. Compare the local columns with each other, and CI with CI.
+- Two of my local Lighthouse runs were thrown away and repeated. A preview left over from an earlier step held the port, so those runs served the wrong build. The repeats were checked: the right build was served each time, and JS on the wire matches CI.
+- Track 2 on this `main`: #3242 and #3251 have landed; #3243 has not.
+
+### Headline
+
+- **Requests per person per idle minute: unchanged.** 20–46 for one open tab; Mail is 79.
+  - The push stream still reconnects about 20 times a minute in every app.
+  - Each background fill still sends about 20 requests a minute: contacts in Calendar and Contacts, file hydrate in Drive, Docs and Sheets, events in Home, the fill in Mail.
+  - Wave 1 removed the re-renders those batches caused, not the requests.
+  - #3295, which brings Mail from 79 to 38, is not merged yet.
+- **Renders: large drops.**
+  - Idle renders: Calendar −93%, Contacts −56%, Home −85%; Drive and Sheets home are now 0.
+  - Tasks open −92%, Calendar open −95%, Docs typing −34% on top of the earlier −62%.
+- **Timing:**
+  - Calendar: cold ready 11.5 → 3.3 s, cold TBT 5.3 → 0.4 s, idle TBT 15.1 s → 56 ms per minute.
+  - Tasks: cold ready 9.1 → 1.1 s.
+  - Notes: cold TBT 673 → 216 ms.
+  - Contacts: warm TBT 579 → 33 ms.
+- **Lighthouse: the underlying metrics improved, the scores barely did.**
+  - Locally, from baseline to `main`: Home TBT 7.5 → 3.3 s, Calendar TBT 9.2 → 2.0 s, Notes TBT 10.4 → 1.7 s, Tasks LCP 19.9 → 5.1 s, Contacts LCP 10.1 → 4.8 s.
+  - The entry chunk is 656 → 499 KB gzip, and every page ships 80–130 KiB less JS.
+  - Scores move 0 to +8 points (+17 for Contacts). On mobile, Lighthouse gives no points for TBT above about 1.2 s or LCP above about 8 s. So these gains only start to count once a page is under about 600 ms TBT and 4 s LCP.
+- **Only Sign-in is at 80** (CI 80, local 79). Every app page is still under 80. Sheets is closest (65–69, gap 11–15), then Docs in CI (60).
+
+### 1. Lighthouse: score and gap to 80, side by side
+
+| Page | CI baseline 12-29 (run 52587363210) | CI #3330 head (run 52750249592) | Local baseline `65b089cb` | Local `main` `205c2b97` | Local Δ | Gap to 80 (CI #3330 / local `main`) |
+|---|---:|---:|---:|---:|---:|---:|
+| Sign-in | 72 | **80** | 71 | 79 | +8 | 0 / 1 |
+| Sheets | 69 | 65 | 68 | 69 | +1 | 15 / 11 |
+| Docs editor | 63 | 60 | 30 | 31 | +1 | 20 / 49 |
+| Contacts | 43 | 45 | 18 | 35 | +17 | 35 / 45 |
+| Drive | 43 | 38 | 38 | 39 | +1 | 42 / 41 |
+| Mail | 36 | 31 | 33 | 40 | +7 | 49 / 40 |
+| Tasks | 33 | 35 | 32 | 34 | +2 | 45 / 46 |
+| Notes | 31 | 32 | 28 | 35 | +7 | 48 / 45 |
+| Chat channel | 29 | 30 | 28 | 30 | +2 | 50 / 50 |
+| Home | 28 | 29 | 29 | 28 | −1 | 51 / 52 |
+| Calendar week | 25 | 26 | 25 | 31 | +6 | 54 / 49 |
+| Meeting page | 21 | 30 | 22 | 28 | +6 | 50 / 52 |
+
+Cross-check against CI:
+
+- **The local baseline matches CI's baseline within 5 points on 10 of 12 pages.** The two outliers are environment effects that show up in both local runs:
+  - Docs: CI sometimes gets a 1.2 s LCP; here it is 14–15 s in every run, and CI's #3330 run also had a run at 29.
+  - Contacts: a CLS of 0.486 here; 0 in CI.
+- **Local Δ and CI Δ agree within ±5 points on 8 of 12 pages, and neither shows a clear regression.** Where they differ:
+  - Contacts: +17 locally, +2 in CI. The local baseline was low because of the CLS above.
+  - Mail: +7 locally, −5 in CI. Mail is the noisiest page (28–44 in CI, 32–46 here).
+  - Notes: +7 locally, +1 in CI.
+  - Drive: +1 locally, −5 in CI (36–50 in CI).
+  - Read single-digit moves as noise.
+
+### 2. Pages under 80: where the points go (local `main`, median of 5)
+
+Points lost per metric, recomputed with Lighthouse's mobile scoring curves and weights (FCP 10, SI 10, LCP 25, TBT 30, CLS 25). They add up to the reported score within a point or two.
+
+| Page | Score | LCP | TBT | CLS | FCP | JS on the wire | Biggest remaining cost |
+|---|---:|---|---|---|---|---:|---|
+| Sheets | 69 | 1.1 s (−0) | 2.3 s (−28) | 0 | 1.1 s (−0) | 1293 KiB | **TBT**: the only real cost. Getting it under about 400 ms closes the gap. |
+| Mail | 40 | 11.6 s (−25) | 775 ms (−19) | 0.168 (−7) | 4.6 s (−9) | 922 KiB | **LCP** (the list waits on the fill), then TBT |
+| Drive | 39 | 9.4 s (−25) | 1.2 s (−24) | 0 | 4.8 s (−9) | 759 KiB | **LCP** (the first file-tree sync) ≈ **TBT** |
+| Contacts | 35 | 4.8 s (−17) | 618 ms (−15) | 0.486 (−21) | 4.8 s (−9) | 694 KiB | **CLS** here (0 in CI), then LCP and TBT |
+| Notes | 35 | 38.3 s (−25) | 1.7 s (−27) | 0.058 (−1) | 5.0 s (−9) | 1013 KiB | **TBT** ≈ **LCP**. LCP is 38 s here and in CI: the LCP element arrives very late. |
+| Tasks | 34 | 5.1 s (−18) | 1.4 s (−25) | 0.173 (−8) | 5.0 s (−9) | 1096 KiB | **TBT**, then LCP. Still 1.1 MB of JS: the editor in the route chunk. |
+| Calendar week | 31 | 11.5 s (−25) | 2.0 s (−28) | 0 | 6.0 s (−10) | 926 KiB | **TBT** ≈ **LCP**. LCP swings 11–94 s here and is 119 s in CI. |
+| Docs editor | 31 | 15.3 s (−25) | 2.6 s (−29) | 0.027 | 4.9 s (−9) | 1104 KiB | **TBT** (CI: 4.7 s), then LCP |
+| Chat channel | 30 | 12.9 s (−25) | 1.8 s (−27) | 0.049 | 7.3 s (−10) | 1098 KiB | **TBT** ≈ **LCP**; FCP 7.3 s is the slowest of all pages |
+| Home | 28 | 7.1 s (−24) | 3.3 s (−29) | 0.195 (−9) | 4.0 s (−8) | 537 KiB | **TBT** (3.3 s here, 4.1 s in CI), then LCP and CLS |
+| Meeting page | 28 | 12.3 s (−25) | 852 ms (−20) | 0.223 (−11) | 7.1 s (−10) | 1098 KiB | **LCP**, then TBT and CLS |
+| Sign-in | 79 | 3.8 s (−11) | 109 ms (−1) | 0 | 3.8 s (−7) | 495 KiB | at target in CI; locally 1 point short on LCP / FCP |
+
+**The pattern:** on 10 of the 11 app pages, LCP and TBT each cost close to their full weight (−25 and −24 to −29). Both have to come down before the score moves. TBT is the common lever: it is the biggest or joint-biggest cost on 8 pages. The heaviest pages still ship more than 1 MB of JS on the wire: Sheets, Docs, Chat, Meet, Tasks and Notes.
+
+### 3. Spike harness: spike → `main` 12-29 → `main` now
+
+**Renders** (render pass; sidebar = two clicks; open = mean of the two opens; typing = per key, Sheets = one 5-key cell edit)
+
+| App | Sidebar click | Open item | Idle / 20 s | Typing |
+|---|---|---|---|---|
+| Calendar | – | 1,504 → 1,472 → 73 | 13.6k → 14.0k → 966 | – |
+| Contacts | 5,044 → 3,957 → 2,272 | 5,756 → 4,896 → 2,554 | 29.8k → 25.4k → 11.1k | – |
+| Tasks | 6,025 → 5,311 → 3,789 | 129.7k → 128.1k → 10.9k | 20 → 20 → 10 | – |
+| Notes | 4,178 → 3,717 → 2,773 | 5,975 → 5,123 → 4,092 | 20 → 20 → 10 | 69 → 62 → 44 |
+| Drive | 27.3k → 14.4k → 11.8k | – | 8,036 → 5,698 → 0 | – |
+| Docs home | 10.3k → 9,552 → 9,022 | – | 31.4k → 28.6k → 18.5k | – |
+| Docs editor | – | – | 4,045 → 1,783 → 1,267 | 2,891 → 1,098 → 726 |
+| Sheets home | – | – | 31.1k → 28.5k → 0 | – |
+| Sheets (big sheet) | – | – | 1,465 → 1,425 → 1,126 | 3,582 → 3,502 → 2,778 |
+| Chat | – | – | 1,526 → 1,322 → 1,028 | 59 → 34 → 26 |
+| Home | – | – | 2,232 → 1,602 → 237 | – |
+| Mail | – → 2,803 → 2,027 | – → 2,896 → 684 | – → 3,513 → 3,342 | – → 26 → 52 |
+
+**Timing** (timing pass, production build, ms)
+
+| App | Cold ready | Warm ready | Cold TBT | Warm TBT | Idle TBT / min |
+|---|---|---|---|---|---|
+| Calendar | 12.5k → 11.5k → 3,324 | 3,242 → 2,979 → 2,428 | 5,255 → 5,267 → 380 | 5,090 → 5,688 → 2,072 | 21.9k → 15.1k → 56 |
+| Contacts | 1,174 → 1,237 → 1,083 | 1,159 → 806 → 671 | 61 → 49 → 34 | 838 → 579 → 33 | 3,892 → 2,886 → 13 |
+| Tasks | 11.7k → 9,072 → 1,082 | 678 → 698 → 676 | 86 → 49 → 98 | 60 → 46 → 86 | 153 → 152 → 0 |
+| Notes | 426 → 439 → 480 | 333 → 312 → 396 | 7,561 → 673 → 216 | 3,133 → 2,188 → 209 | 0 → 0 → 0 |
+| Drive | 5,931 → 5,274 → 5,624 | 1,293 → 1,214 → 1,599 | 226 → 130 → 152 | 278 → 532 → 492 | 0 → 0 → 0 |
+| Docs home | 5,952 → 5,411 → 5,272 | 1,323 → 1,334 → 1,208 | 266 → 152 → 94 | 154 → 80 → 103 | 240 → 8 → 5 |
+| Docs editor | 4,022 → 4,071 → 3,007 | 3,638 → 3,436 → 2,431 | 2,764 → 2,811 → 1,829 | 2,435 → 2,224 → 1,213 | 0 → 0 → 0 |
+| Sheets home | 5,695 → 5,657 → 5,275 | 1,200 → 1,269 → 1,211 | 90 → 101 → 114 | 47 → 69 → 65 | 138 → 142 → 0 |
+| Sheets (big sheet) | 1,821 → 1,931 → 1,950 | 1,368 → 1,804 → 1,756 | 746 → 793 → 788 | 582 → 779 → 786 | 0 → 205 → 0 |
+| Chat | 628 → 843 → 951 | 363 → 476 → 422 | 156 → 270 → 233 | 111 → 192 → 64 | 0 → 0 → 0 |
+| Home | 385 → 311 → 362 | 311 → 317 → 310 | 48 → 56 → 79 | 25 → 65 → 2 | 721 → 637 → 34 |
+| Mail | – → 1,300 → 1,852 | – → 1,132 → 1,121 | – → 44 → 131 | – → 21 → 22 | – → 0 → 3 |
+
+**API requests per load** (timing pass; repeats = the same request group, endpoint plus JMAP methods, again in the same load, push stream excluded)
+
+| App | Cold | Warm | Repeats cold | Repeats warm | Idle / min |
+|---|---|---|---|---|---|
+| Calendar | 54 → 54 → 38 | 24 → 25 → 34 | 25 → 26 → 16 | 5 → 7 → 12 | 39 → 39 → 45 |
+| Contacts | 22 → 22 → 21 | 20 → 19 → 20 | 5 → 5 → 5 | 5 → 4 → 6 | 46 → 46 → 46 |
+| Tasks | 35 → 30 → 19 | 13 → 13 → 14 | 14 → 11 → 3 | 1 → 1 → 3 | 25 → 25 → 22 |
+| Notes | 23 → 23 → 24 | 18 → 18 → 20 | 6 → 6 → 8 | 4 → 4 → 7 | 23 → 23 → 23 |
+| Drive | 33 → 33 → 28 | 25 → 25 → 21 | 13 → 13 → 9 | 10 → 11 → 7 | 40 → 40 → 39 |
+| Docs home | 27 → 27 → 23 | 20 → 20 → 17 | 5 → 5 → 4 | 4 → 4 → 3 | 39 → 39 → 39 |
+| Docs editor | 30 → 30 → 32 | 24 → 26 → 27 | 8 → 9 → 11 | 5 → 7 → 8 | 40 → 40 → 42 |
+| Sheets home | 27 → 27 → 23 | 19 → 20 → 18 | 5 → 5 → 4 | 3 → 4 → 4 | 40 → 40 → 40 |
+| Sheets (big sheet) | 31 → 31 → 32 | 26 → 26 → 26 | 9 → 9 → 11 | 6 → 6 → 7 | 40 → 40 → 39 |
+| Chat | 41 → 37 → 24 | 30 → 30 → 25 | 8 → 8 → 5 | 8 → 8 → 8 | 20 → 20 → 20 |
+| Home | 39 → 39 → 44 | 35 → 37 → 36 | 18 → 18 → 22 | 17 → 17 → 19 | 42 → 42 → 40 |
+| Mail | – → 28 → 26 | – → 21 → 21 | – → 10 → 10 | – → 6 → 7 | – → 80 → 79 |
+
+Notes on the spike tables:
+
+- **The repeat counts changed method.** "Repeats" now counts the same request group (endpoint plus JMAP methods) again within one load, without the push stream. The earlier tables counted the same method + URL, and since the move to JMAP every call is `POST /jmap`, which would inflate those numbers.
+  - Per group, repeats are flat or down: Calendar cold 26 → 16, Tasks 11 → 3, Drive 13 → 9.
+  - Still repeated on a cold load: `Note/query+Note/get` 5× in Notes, `GET /jmap/session` 4× in Notes, Home 22 repeats.
+- **Calendar warm requests (25 → 34) and idle requests (39 → 45)** go up because the view is ready sooner. More background sync lands inside the measuring window; it is not new traffic per minute of work.
+- **Mail compose typing went from 26 to 52 renders per key.** The mail list rows re-render during the typing step, probably because the background fill lands while typing. This is one run, so it is a lead to check, not a confirmed regression.
+- **Idle requests per person-minute on `main` now (timing pass, 60 s, one tab):**
+  - Settings and Chat 19–20 (push only).
+  - Notes and Tasks 22–23.
+  - Drive, Docs and Sheets 39–42 (push + `GET /files/{id}` hydrate 20).
+  - Home 40 (push + `CalendarEvent/get` 14).
+  - Calendar 45 and Contacts 46 (push + `ContactCard/get` 20).
+  - Mail 79 (push + three fill calls, 20 each).
+
+Raw data and scripts: branch `perf/remeasure-3263`, `tools/perf-spike/results/run4-wave1-landed/` (spike JSON, Lighthouse runs per variant, CI tables, `lighthouse-costs.md`, `summary.md`).

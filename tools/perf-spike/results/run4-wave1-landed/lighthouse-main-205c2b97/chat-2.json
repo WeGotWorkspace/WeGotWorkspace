@@ -1,0 +1,19 @@
+{
+ "page": "chat",
+ "run": 2,
+ "url": "/meet/channels/chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab",
+ "lighthouse": "13.9.1",
+ "chrome": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+ "loadavg": 2.66,
+ "score": 31,
+ "fcp": 7164,
+ "lcp": 12909,
+ "tbt": 1817,
+ "cls": 0.049,
+ "si": 7164,
+ "jsWireKiB": 1099,
+ "requests": 199,
+ "finalUrl": "http://127.0.0.1:4180/meet/channels/6b62bbc013250b6a48fa4cc213a73422965a95ab",
+ "runtimeError": null,
+ "warnings": []
+}

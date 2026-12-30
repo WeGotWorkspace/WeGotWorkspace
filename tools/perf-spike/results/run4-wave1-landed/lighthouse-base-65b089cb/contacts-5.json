@@ -1,0 +1,19 @@
+{
+ "page": "contacts",
+ "run": 5,
+ "url": "/contacts/all",
+ "lighthouse": "13.9.1",
+ "chrome": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+ "loadavg": 3.01,
+ "score": 16,
+ "fcp": 5363,
+ "lcp": 10004,
+ "tbt": 1240,
+ "cls": 0.486,
+ "si": 5363,
+ "jsWireKiB": 794,
+ "requests": 87,
+ "finalUrl": "http://127.0.0.1:4180/contacts/all",
+ "runtimeError": null,
+ "warnings": []
+}

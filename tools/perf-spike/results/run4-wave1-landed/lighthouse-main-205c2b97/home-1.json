@@ -1,0 +1,19 @@
+{
+ "page": "home",
+ "run": 1,
+ "url": "/overview",
+ "lighthouse": "13.9.1",
+ "chrome": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+ "loadavg": 1.95,
+ "score": 38,
+ "fcp": 1220,
+ "lcp": 6905,
+ "tbt": 3558,
+ "cls": 0.177,
+ "si": 2597,
+ "jsWireKiB": 537,
+ "requests": 94,
+ "finalUrl": "http://127.0.0.1:4180/overview",
+ "runtimeError": null,
+ "warnings": []
+}

@@ -1,0 +1,19 @@
+{
+ "page": "notes",
+ "run": 5,
+ "url": "/notes/all",
+ "lighthouse": "13.9.1",
+ "chrome": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+ "loadavg": 2.7,
+ "score": 28,
+ "fcp": 5894,
+ "lcp": 33637,
+ "tbt": 10550,
+ "cls": 0.058,
+ "si": 6951,
+ "jsWireKiB": 1081,
+ "requests": 109,
+ "finalUrl": "http://127.0.0.1:4180/notes/all",
+ "runtimeError": null,
+ "warnings": []
+}

@@ -1,0 +1,19 @@
+{
+ "page": "mail",
+ "run": 4,
+ "url": "/mail",
+ "lighthouse": "13.9.1",
+ "chrome": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+ "loadavg": 3.74,
+ "score": 31,
+ "fcp": 5408,
+ "lcp": 12001,
+ "tbt": 1067,
+ "cls": 0.168,
+ "si": 5408,
+ "jsWireKiB": 1032,
+ "requests": 92,
+ "finalUrl": "http://127.0.0.1:4180/mail",
+ "runtimeError": null,
+ "warnings": []
+}

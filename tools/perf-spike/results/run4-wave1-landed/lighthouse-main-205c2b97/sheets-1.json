@@ -1,0 +1,19 @@
+{
+ "page": "sheets",
+ "run": 1,
+ "url": "/sheets?file=users%2Fadmin%2FSales%202026.ycsv",
+ "lighthouse": "13.9.1",
+ "chrome": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+ "loadavg": 3.64,
+ "score": 68,
+ "fcp": 1062,
+ "lcp": 1062,
+ "tbt": 2449,
+ "cls": 0,
+ "si": 4760,
+ "jsWireKiB": 1293,
+ "requests": 184,
+ "finalUrl": "http://127.0.0.1:4180/sheets?id=fn-6ac2e493fe58479bb5be1e990f6caee8",
+ "runtimeError": null,
+ "warnings": []
+}
