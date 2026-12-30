@@ -11049,20 +11049,11 @@
           {
             "name": "archived",
             "in": "query",
-            "description": "True lists only archived notes, false only the rest. Wins over `status`.",
+            "description": "True lists only archived notes, false only the rest.",
             "schema": {
               "type": "boolean"
             }
-          },
-          {
-            "name": "status",
-            "in": "query",
-            "deprecated": true,
-            "description": "Deprecated: use `archived`. `active` or `CANCELLED`; removed in #3146.",
-            "schema": {
-              "type": "string",
-              "enum": ["active", "CANCELLED"]
-            }
+
           }
         ],
         "responses": {
@@ -11538,7 +11529,7 @@
             "$ref": "#/components/responses/JmapNotFound"
           },
           "409": {
-            "description": "`alreadyExists` — a move would put the note in a notebook that already holds its UID. `note_archived` — the note is archived (STATUS:CANCELLED) and the patch carries `title`, `body`, `categories`, `categoriesAdd`, `categoriesRemove`, `notebookId`, or `yjs`. Nothing is written. A patch with only `status` (restore, or archive again) is accepted. The code is in `error` and `code`. Phase 2 (#2446): `client_outdated` for a `yjs` state on a note with a log.",
+            "description": "`alreadyExists` — a move would put the note in a notebook that already holds its UID. `note_archived` — the note is archived (STATUS:CANCELLED) and the patch carries `title`, `body`, `categories`, `categoriesAdd`, `categoriesRemove`, `notebookId`, or `yjs`. Nothing is written. A patch with only `archived` (restore, or archive again) is accepted. The code is in `error` and `code`. Phase 2 (#2446): `client_outdated` for a `yjs` state on a note with a log.",
             "content": {
               "application/problem+json": {
                 "schema": {
