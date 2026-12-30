@@ -391,6 +391,23 @@ describe("answerFromCacheOrNetwork", () => {
     expect(await cache.store.get(key)?.text()).toBe("fresh");
   });
 
+  it("fetches a revisioned file past the HTTP cache, a hashed one as the page asked", async () => {
+    const icon = `${ORIGIN}/pwa-icons/home-512.png`;
+    const seen: RequestCache[] = [];
+    const fetcher = async (request: Request) => {
+      seen.push(request.cache);
+      return new Response("fresh");
+    };
+    await answerFromCacheOrNetwork(
+      new Request(icon),
+      `${icon}?__WB_REVISION__=r1`,
+      fakeCache() as never,
+      fetcher,
+    );
+    await answerFromCacheOrNetwork(new Request(key), key, fakeCache() as never, fetcher);
+    expect(seen).toEqual(["reload", "default"]);
+  });
+
   it("passes a failed answer through without caching it", async () => {
     const cache = fakeCache();
     const response = await answerFromCacheOrNetwork(

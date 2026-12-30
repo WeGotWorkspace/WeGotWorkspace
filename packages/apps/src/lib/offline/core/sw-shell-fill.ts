@@ -159,6 +159,8 @@ export async function fetchAndStoreEntry(
  * network, storing a good answer under the precache key on the way. A route
  * chunk opened before the fill reached it therefore works online and is cached
  * from then on. `keep` receives the store promise (an event's `waitUntil`).
+ * An unhashed file (a `__WB_REVISION__` key) is fetched past the HTTP cache, as
+ * Workbox's install does, so a stale copy is never stored under the new revision.
  */
 export async function answerFromCacheOrNetwork(
   request: Request,
@@ -169,7 +171,9 @@ export async function answerFromCacheOrNetwork(
 ): Promise<Response> {
   const cached = await cache.match(cacheKey);
   if (cached) return cached;
-  const response = await fetcher(request);
+  const revisioned = new URL(cacheKey).searchParams.has("__WB_REVISION__");
+  const fresh = revisioned && request.mode !== "navigate";
+  const response = await fetcher(fresh ? new Request(request, { cache: "reload" }) : request);
   if (isStorableResponse(response)) {
     keep(cache.put(cacheKey, response.clone()).catch(() => {}));
   }

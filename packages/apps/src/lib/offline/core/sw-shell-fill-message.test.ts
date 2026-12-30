@@ -111,12 +111,11 @@ describe("startShellFillNudges", () => {
     return { worker, container, listeners, starts };
   }
 
-  it("nudges after load settles and every minute until the worker is done", async () => {
+  it("nudges at once under a worker, then every minute until the worker is done", async () => {
     let done = false;
     const { starts } = setup(() => done);
-    await vi.advanceTimersByTimeAsync(SHELL_FILL_NUDGE.firstDelayMs - 1);
-    expect(starts()).toHaveLength(0);
-    await vi.advanceTimersByTimeAsync(1);
+    // The worker may have taken control before this module loaded (no controllerchange).
+    await vi.advanceTimersByTimeAsync(0);
     expect(starts()).toEqual([
       {
         type: WGW_SHELL_FILL_MESSAGE,
@@ -135,14 +134,16 @@ describe("startShellFillNudges", () => {
 
   it("nudges when the connection returns", async () => {
     const { starts, listeners } = setup(() => false);
+    const before = starts().length;
     listeners.get("online")?.();
-    expect(starts()).toHaveLength(1);
+    expect(starts()).toHaveLength(before + 1);
   });
 
   it("waits for a worker to take control on a first visit", async () => {
     const { starts, listeners, container, worker } = setup(() => false, false);
     await vi.advanceTimersByTimeAsync(SHELL_FILL_NUDGE.firstDelayMs);
     expect(starts()).toHaveLength(0);
+    expect(worker.posted).toHaveLength(0);
     container.controller = worker;
     listeners.get("controllerchange")?.();
     // No delay: the page's own files are not cached by anything else.

@@ -79,8 +79,8 @@ export function loadedAssetUrls(
 }
 
 /**
- * Nudge the worker to fill in the background: once after load has settled,
- * again every minute and when the connection returns, until it reports done.
+ * Nudge the worker to fill in the background: at once when a worker controls
+ * the page, else once load has settled; again every minute and when the connection returns, until it reports done.
  * A nudge is a message to the worker, not a request to the host.
  */
 export function startShellFillNudges(
@@ -105,10 +105,18 @@ export function startShellFillNudges(
   const keepNudging = () => {
     if (!done && interval === null) interval = page.setInterval(nudge, SHELL_FILL_NUDGE.everyMs);
   };
-  page.setTimeout(() => {
+  // This module loads on demand, so the worker may already control the page by now
+  // (and its controllerchange has passed): nudge at once then, so the page's own
+  // files are stored without waiting. Otherwise nudge once load has settled.
+  if (container.controller) {
     nudge();
     keepNudging();
-  }, SHELL_FILL_NUDGE.firstDelayMs);
+  } else {
+    page.setTimeout(() => {
+      nudge();
+      keepNudging();
+    }, SHELL_FILL_NUDGE.firstDelayMs);
+  }
   // A first visit gets its worker after load, and an update brings a new worker whose
   // chunks are not cached yet: nudge as soon as it takes control (the page's own files
   // are stored at once; the rest follows at the pace).
