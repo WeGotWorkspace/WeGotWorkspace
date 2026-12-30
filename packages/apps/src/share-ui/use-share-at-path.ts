@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { DriveShareAtPath } from "@wgw/openapi-types/drive-types";
 import type { DriveShareOperations } from "@/lib/files/drive-types";
+import { useConnectivity } from "@/hooks/use-connectivity";
 import { useLivePull } from "@/lib/live/use-live-pull";
 
 type UseShareAtPathArgs = {
@@ -9,14 +10,33 @@ type UseShareAtPathArgs = {
   enabled?: boolean;
 };
 
-/** The last answer, with the path it is for: another file's rights never stand in for this one. */
-type Answer = { path: string; data: DriveShareAtPath | null; error: string | null };
+/**
+ * The last answer, with the path it is for: another file's rights never stand in for this one.
+ * `final` marks a refusal (403/404) that a retry would only repeat.
+ */
+type Answer = {
+  path: string;
+  data: DriveShareAtPath | null;
+  error: string | null;
+  final?: boolean;
+};
+
+/** Waits between retries after a failed read: 1 s, doubling, at most 30 s. */
+export function shareReadRetryMs(failures: number): number {
+  return Math.min(30_000, 1_000 * 2 ** Math.max(0, Math.min(failures - 1, 5)));
+}
+
+function isFinalRefusal(cause: unknown): boolean {
+  const status = (cause as { status?: unknown } | null)?.status;
+  return status === 403 || status === 404;
+}
 
 /**
  * The sharing view of `path`. `loading` is true from the first render until the first answer
  * for this path, and while a read runs. A later read (a push ring, a refetch after a change)
  * does not hide the answer already shown, and an answer that arrives does not wait for a newer
  * read still under way: the first one in is shown, and only an older one never replaces a newer.
+ * A failed read is retried with backoff, and at once when the connection comes back.
  */
 export function useShareAtPath({ path, operations, enabled = true }: UseShareAtPathArgs) {
   const active = enabled && path.trim() !== "";
@@ -25,6 +45,7 @@ export function useShareAtPath({ path, operations, enabled = true }: UseShareAtP
   const currentPath = useRef(path);
   const requestIdRef = useRef(0);
   const appliedRef = useRef<{ path: string; id: number }>({ path: "", id: 0 });
+  const failuresRef = useRef(0);
 
   useEffect(() => {
     currentPath.current = path;
@@ -49,6 +70,7 @@ export function useShareAtPath({ path, operations, enabled = true }: UseShareAtP
       const result = await operations.getAtPath(requestPath);
       if (fresh()) {
         applied();
+        failuresRef.current = 0;
         setAnswer({ path: requestPath, data: result, error: null });
       }
       return result;
@@ -56,11 +78,13 @@ export function useShareAtPath({ path, operations, enabled = true }: UseShareAtP
       if (fresh()) {
         // Not `applied()`: a failure must not make an older read still in flight look stale.
         const message = cause instanceof Error ? cause.message : "Failed to load share data";
+        failuresRef.current += 1;
         // A failed re-read keeps the answer already shown for this path.
         setAnswer((shown) => ({
           path: requestPath,
           data: shown?.path === requestPath ? shown.data : null,
           error: message,
+          final: isFinalRefusal(cause),
         }));
       }
       return null;
@@ -86,6 +110,22 @@ export function useShareAtPath({ path, operations, enabled = true }: UseShareAtP
   );
 
   const shown = active && answer?.path === path ? answer : null;
+
+  // After a failed read: try again later, and at once when the connection is back.
+  const { online } = useConnectivity();
+  const retrying = Boolean(shown?.error) && !shown?.final;
+  useEffect(() => {
+    if (!retrying || !online) return;
+    const timer = setTimeout(() => void refetch(), shareReadRetryMs(failuresRef.current));
+    return () => clearTimeout(timer);
+  }, [retrying, online, shown, refetch]);
+  const wasOnline = useRef(online);
+  useEffect(() => {
+    const cameBack = online && !wasOnline.current;
+    wasOnline.current = online;
+    if (cameBack && retrying) void refetch();
+  }, [online, retrying, refetch]);
+
   const reading = running.path === path && running.count > 0;
   return {
     data: shown?.data ?? null,

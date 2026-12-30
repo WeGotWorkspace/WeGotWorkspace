@@ -1,9 +1,61 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { DriveShareAtPath } from "@wgw/openapi-types/drive-types";
 import type { DriveShareOperations } from "@/lib/files/drive-types";
 import { mockDriveShareAtPath } from "@/lib/api/mock/drive-share-fixtures";
 import { ownHomeRights, useDriveShareMyRights } from "./use-drive-share-my-rights";
+import type { UseDriveShareMyRightsResult } from "./use-drive-share-my-rights";
+
+const env = vi.hoisted(() => ({
+  online: true,
+  remembered: new Map<string, unknown>(),
+  pulls: [] as (() => Promise<unknown>)[],
+}));
+vi.mock("@/hooks/use-connectivity", () => ({
+  useConnectivity: () => ({ online: env.online, offlineReason: env.online ? null : "device" }),
+}));
+vi.mock("./share-rights-memory", () => ({
+  rememberShareRights: vi.fn(async (user: string, path: string, rights: unknown) => {
+    env.remembered.set(`${user}:${path}`, rights);
+  }),
+  recallShareRights: vi.fn(async (user: string, path: string) => {
+    return env.remembered.get(`${user}:${path}`) ?? null;
+  }),
+}));
+// A push ring, as the FileShare subscription would deliver it.
+vi.mock("@/lib/live/use-live-pull", () => ({
+  useLivePull: (_name: string, pull: () => Promise<unknown>, opts?: { enabled?: boolean }) => {
+    if (opts?.enabled !== false) env.pulls.push(pull);
+  },
+}));
+
+/** Sheets' rule (sheets-app.tsx): locked unless the rights say it may edit. */
+function sheetsLocked(rights: UseDriveShareMyRightsResult): boolean {
+  return rights.myRights ? rights.myRights.mayEditContent !== true : rights.loading;
+}
+
+const editRights = { ...viewRightsBase(), mayEditContent: true, mayComment: true };
+
+function viewRightsBase() {
+  return {
+    mayView: true,
+    mayComment: false,
+    mayReview: false,
+    mayEditContent: false,
+    mayManageStructure: false,
+    mayShare: false,
+  };
+}
+
+beforeEach(() => {
+  env.online = true;
+  env.remembered.clear();
+  env.pulls.length = 0;
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const viewRights = {
   mayView: true,
@@ -136,5 +188,111 @@ describe("useDriveShareMyRights", () => {
       answer({ ...mockDriveShareAtPath, path: "/users/bob/edit.md", myRights: editRights });
     });
     expect(result.current.myRights).toEqual(editRights);
+  });
+
+  describe("stays locked until rights for this path are known", () => {
+    const PATH = "/users/bob/sheets/budget.ycsv";
+
+    function track(operations: DriveShareOperations) {
+      const locks: boolean[] = [];
+      const view = renderHook(() => {
+        const rights = useDriveShareMyRights({ path: PATH, operations, username: "demo.user" });
+        locks.push(sheetsLocked(rights));
+        return rights;
+      });
+      return { ...view, locks };
+    }
+
+    it("a failed first read, then an edit answer: locked until the answer, never again after", async () => {
+      vi.useFakeTimers();
+      const getAtPath = vi
+        .fn()
+        .mockRejectedValueOnce(new Error("blocked"))
+        .mockResolvedValueOnce({ ...mockDriveShareAtPath, path: PATH, myRights: editRights })
+        .mockRejectedValueOnce(new Error("blocked"));
+      const { result, locks } = track({ getAtPath } as unknown as DriveShareOperations);
+      await act(async () => {});
+      expect(getAtPath).toHaveBeenCalledTimes(1);
+      expect(locks.every(Boolean)).toBe(true);
+
+      await act(async () => vi.advanceTimersByTime(1_000));
+      expect(result.current.myRights).toEqual(editRights);
+      const unlockedAt = locks.indexOf(false);
+      expect(locks.slice(0, unlockedAt).every(Boolean)).toBe(true);
+
+      // A later read (a push ring) that fails does not lock it again.
+      await act(async () => {
+        await env.pulls.at(-1)?.();
+      });
+      expect(getAtPath).toHaveBeenCalledTimes(3);
+      expect(locks.slice(unlockedAt).some(Boolean)).toBe(false);
+    });
+
+    it("view-only with a failed first read is never editable, not even briefly", async () => {
+      vi.useFakeTimers();
+      const getAtPath = vi
+        .fn()
+        .mockRejectedValueOnce(new Error("blocked"))
+        .mockResolvedValueOnce({ ...mockDriveShareAtPath, path: PATH, myRights: viewRights });
+      const { result, locks } = track({ getAtPath } as unknown as DriveShareOperations);
+      await act(async () => {});
+      await act(async () => vi.advanceTimersByTime(1_000));
+      expect(result.current.myRights).toEqual(viewRights);
+      expect(locks.length).toBeGreaterThan(2);
+      expect(locks.every(Boolean)).toBe(true);
+    });
+
+    it("offline with remembered edit rights opens editable", async () => {
+      env.remembered.set(`demo.user:${PATH}`, editRights);
+      env.online = false;
+      const getAtPath = vi.fn().mockRejectedValue(new Error("offline"));
+      const { result, locks } = track({ getAtPath } as unknown as DriveShareOperations);
+      await waitFor(() => expect(result.current.myRights).toEqual(editRights));
+      expect(locks.at(-1)).toBe(false);
+    });
+
+    it("offline with remembered view rights stays locked", async () => {
+      env.remembered.set(`demo.user:${PATH}`, viewRights);
+      env.online = false;
+      const getAtPath = vi.fn().mockRejectedValue(new Error("offline"));
+      const { result, locks } = track({ getAtPath } as unknown as DriveShareOperations);
+      await waitFor(() => expect(result.current.myRights).toEqual(viewRights));
+      expect(locks.every(Boolean)).toBe(true);
+    });
+
+    it("offline without remembered rights stays locked", async () => {
+      env.online = false;
+      const getAtPath = vi.fn().mockRejectedValue(new Error("offline"));
+      const { result, locks } = track({ getAtPath } as unknown as DriveShareOperations);
+      await waitFor(() => expect(getAtPath).toHaveBeenCalled());
+      await act(async () => {});
+      expect(result.current.myRights).toBeNull();
+      expect(locks.every(Boolean)).toBe(true);
+    });
+
+    it("remembers each answer for the next offline open", async () => {
+      const getAtPath = vi
+        .fn()
+        .mockResolvedValue({ ...mockDriveShareAtPath, path: PATH, myRights: editRights });
+      track({ getAtPath } as unknown as DriveShareOperations);
+      await waitFor(() => expect(env.remembered.get(`demo.user:${PATH}`)).toEqual(editRights));
+    });
+
+    it("the owner's own file is editable at once offline", () => {
+      env.online = false;
+      const getAtPath = vi.fn();
+      const locks: boolean[] = [];
+      renderHook(() => {
+        const rights = useDriveShareMyRights({
+          path: "/users/demo.user/budget.ycsv",
+          operations: { getAtPath } as unknown as DriveShareOperations,
+          username: "demo.user",
+        });
+        locks.push(sheetsLocked(rights));
+        return rights;
+      });
+      expect(locks.every((locked) => !locked)).toBe(true);
+      expect(getAtPath).not.toHaveBeenCalled();
+    });
   });
 });

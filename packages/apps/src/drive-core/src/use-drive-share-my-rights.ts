@@ -1,7 +1,9 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { DriveRights } from "@wgw/openapi-types/drive-types";
 import type { DriveShareOperations } from "@/lib/files/drive-types";
+import { useConnectivity } from "@/hooks/use-connectivity";
 import { normalizeApiVirtualPath } from "@/lib/files/api-path";
+import { recallShareRights, rememberShareRights } from "./share-rights-memory";
 import { useShareAtPath } from "@/share-ui/use-share-at-path";
 
 export type UseDriveShareMyRightsArgs = {
@@ -18,12 +20,16 @@ export type UseDriveShareMyRightsArgs = {
 };
 
 export type UseDriveShareMyRightsResult = {
-  /** `null` while loading or when fetch is disabled / failed. */
+  /**
+   * The server's answer for this path; offline or after a failed read, the last answer this
+   * device kept for it. `null` while none is known or when fetch is disabled.
+   */
   myRights: DriveRights | null;
   /** `undefined` while loading (hide Share until known); then boolean. */
   mayShare: boolean | undefined;
   /** `undefined` while loading; then boolean (`true` = full access). */
   mayManageStructure: boolean | undefined;
+  /** True while enabled and no rights for this path are known yet (a failed read counts). */
   loading: boolean;
 };
 
@@ -64,34 +70,55 @@ export function useDriveShareMyRights({
   const owned = wanted ? ownHomeRights(path, username) : null;
   const canFetch = wanted && owned === null;
 
-  const { data, loading } = useShareAtPath({
+  const { data, loading, error } = useShareAtPath({
     path,
     operations: operations!,
     enabled: canFetch,
   });
+  const { online } = useConnectivity();
+  const memoryUser = username?.trim() ?? "";
+
+  // Keep each answer, so the file opens with these rights offline or while a read fails.
+  useEffect(() => {
+    if (canFetch && data && memoryUser) void rememberShareRights(memoryUser, path, data.myRights);
+  }, [canFetch, data, memoryUser, path]);
+
+  const wantsRecall = canFetch && !data && memoryUser !== "" && (!online || error !== null);
+  const [recalled, setRecalled] = useState<{ path: string; rights: DriveRights | null } | null>(
+    null,
+  );
+  useEffect(() => {
+    if (!wantsRecall) return;
+    let current = true;
+    void recallShareRights(memoryUser, path).then((rights) => {
+      if (current) setRecalled({ path, rights });
+    });
+    return () => {
+      current = false;
+    };
+  }, [wantsRecall, memoryUser, path]);
+  const remembered = wantsRecall && recalled?.path === path ? recalled.rights : null;
 
   const myRights = useMemo(() => {
     if (owned) return owned;
     if (!canFetch) return null;
-    if (!data) return null;
-    return data.myRights;
-  }, [canFetch, data, owned]);
+    return data?.myRights ?? remembered;
+  }, [canFetch, data, owned, remembered]);
 
   const mayShare = useMemo(() => {
-    if (owned) return owned.mayShare;
+    if (myRights) return myRights.mayShare;
     if (!canFetch) return undefined;
-    if (!data && loading) return undefined;
-    if (!data) return false;
-    return data.myRights.mayShare;
-  }, [canFetch, data, loading, owned]);
+    if (loading) return undefined;
+    return false;
+  }, [canFetch, loading, myRights]);
 
   const mayManageStructure = useMemo(() => {
-    if (owned) return owned.mayManageStructure;
+    if (myRights) return myRights.mayManageStructure;
     if (!canFetch) return undefined;
-    if (!data && loading) return undefined;
-    if (!data) return false;
-    return data.myRights.mayManageStructure;
-  }, [canFetch, data, loading, owned]);
+    if (loading) return undefined;
+    return false;
+  }, [canFetch, loading, myRights]);
 
-  return { myRights, mayShare, mayManageStructure, loading: canFetch && loading };
+  // Until rights for this path are known, a failed read included, the caller stays locked.
+  return { myRights, mayShare, mayManageStructure, loading: wanted && myRights === null };
 }

@@ -1,9 +1,17 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { DriveShareAtPath } from "@wgw/openapi-types/drive-types";
 import type { DriveShareOperations } from "@/lib/files/drive-types";
 import { mockDriveShareAtPath } from "@/lib/api/mock/drive-share-fixtures";
-import { useShareAtPath } from "./use-share-at-path";
+import { shareReadRetryMs, useShareAtPath } from "./use-share-at-path";
+
+const connectivity = vi.hoisted(() => ({ online: true }));
+vi.mock("@/hooks/use-connectivity", () => ({
+  useConnectivity: () => ({
+    online: connectivity.online,
+    offlineReason: connectivity.online ? null : "device",
+  }),
+}));
 
 const PATH = "/users/bob/plan.md";
 
@@ -115,5 +123,64 @@ describe("useShareAtPath", () => {
     const { result } = renderHook(() => useShareAtPath({ path: PATH, operations, enabled: false }));
     expect(result.current).toMatchObject({ data: null, loading: false, error: null });
     expect(getAtPath).not.toHaveBeenCalled();
+  });
+
+  describe("retry", () => {
+    afterEach(() => {
+      vi.useRealTimers();
+      connectivity.online = true;
+    });
+
+    it("backs off 1 s, doubling, up to 30 s", () => {
+      expect([1, 2, 3, 6, 20].map(shareReadRetryMs)).toEqual([1_000, 2_000, 4_000, 30_000, 30_000]);
+    });
+
+    it("reads again after a failed read until an answer comes", async () => {
+      vi.useFakeTimers();
+      const getAtPath = vi
+        .fn()
+        .mockRejectedValueOnce(new Error("blocked"))
+        .mockRejectedValueOnce(new Error("blocked"))
+        .mockResolvedValueOnce(answerFor(true));
+      const operations = { getAtPath } as unknown as DriveShareOperations;
+      const { result } = renderHook(() => useShareAtPath({ path: PATH, operations }));
+      await act(async () => {});
+      expect(result.current.error).toBe("blocked");
+
+      await act(async () => vi.advanceTimersByTime(1_000));
+      expect(getAtPath).toHaveBeenCalledTimes(2);
+      await act(async () => vi.advanceTimersByTime(2_000));
+      expect(getAtPath).toHaveBeenCalledTimes(3);
+      expect(result.current.data?.myRights.mayEditContent).toBe(true);
+
+      await act(async () => vi.advanceTimersByTime(60_000));
+      expect(getAtPath).toHaveBeenCalledTimes(3);
+    });
+
+    it("does not retry a refusal", async () => {
+      vi.useFakeTimers();
+      const refusal = Object.assign(new Error("forbidden"), { status: 403 });
+      const getAtPath = vi.fn().mockRejectedValue(refusal);
+      const operations = { getAtPath } as unknown as DriveShareOperations;
+      renderHook(() => useShareAtPath({ path: PATH, operations }));
+      await act(async () => vi.advanceTimersByTime(60_000));
+      expect(getAtPath).toHaveBeenCalledTimes(1);
+    });
+
+    it("waits while offline and reads at once when the connection is back", async () => {
+      connectivity.online = false;
+      const getAtPath = vi
+        .fn()
+        .mockRejectedValueOnce(new Error("offline"))
+        .mockResolvedValueOnce(answerFor(false));
+      const operations = { getAtPath } as unknown as DriveShareOperations;
+      const { result, rerender } = renderHook(() => useShareAtPath({ path: PATH, operations }));
+      await waitFor(() => expect(result.current.error).toBe("offline"));
+
+      connectivity.online = true;
+      rerender();
+      await waitFor(() => expect(result.current.data?.myRights.mayEditContent).toBe(false));
+      expect(getAtPath).toHaveBeenCalledTimes(2);
+    });
   });
 });
