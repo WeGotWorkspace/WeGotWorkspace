@@ -7,15 +7,16 @@ name: Review loop - review (job)
 #
 # First review of a PR, both reviewers at once:
 #
-#   gate ─▶ context ─┬─▶ review (agent/) ──────────┬─▶ post: one merged review
-#                    └─▶ second-review (optional) ─┘
+#   gate ─┬─▶ context ─┬─▶ review (agent/) ──────────┬─▶ post: one merged review
+#         │            └─▶ second-review (optional) ─┤
+#         └─▶ fast-suite ────────────────────────────┘
 #
 # Later reviews, the second one only if the first approves:
 #
-#   gate ─▶ context ─▶ review ─▶ second-review-after (optional) ─▶ post
+#   gate ─┬─▶ context ─▶ review ─▶ second-review-after (optional) ─┬─▶ post
+#         └─▶ fast-suite ──────────────────────────────────────────┘
 #
-# The fast JS suite (fast-suite) runs next to the reviewers. Post waits for it
-# and turns a failure into a change request.
+# Post turns a failing fast JS suite into a change request.
 #
 # The two reviewers run on separate runners. Neither holds a
 # GitHub credential; only the post job does, and it trusts nothing from them
@@ -566,7 +567,7 @@ jobs:
             {
               echo "### Fast JS suite"
               echo
-              echo "**Blocking:** typecheck or Vitest unit failed twice on this head. Find the cause in this change and fix it. A failure that is clearly the environment or unrelated to this change: change nothing and say why."
+              echo "1. **Blocking:** typecheck or Vitest unit failed twice on this head. Find the cause in this change and fix it. A failure that is clearly the environment or unrelated to this change: change nothing and say why."
               echo
               echo '```text'
               {

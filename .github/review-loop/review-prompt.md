@@ -125,8 +125,8 @@ not take your bar from them.
 3. Do not run the whole typecheck or Vitest unit suite: it runs next to your
    review, and the loop adds a failure to the review itself. An earlier
    review may carry such a failure ("Fast JS suite") with a log excerpt.
-   Check that the change since then addresses it, or that the fixer showed
-   it is not the change's.
+   Check that the change since then addresses it. The loop enforces the
+   suite's result, not you: do not repeat a failure as an item of your own.
 4. Answer with JSON matching the schema you were given:
    - `verdict`: `request_changes` if and only if a blocking item remains,
      otherwise `approve`.
