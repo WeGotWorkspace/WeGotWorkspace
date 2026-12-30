@@ -145,7 +145,7 @@ describe("startShellFillNudges", () => {
     expect(starts()).toHaveLength(0);
     container.controller = worker;
     listeners.get("controllerchange")?.();
-    await vi.advanceTimersByTimeAsync(SHELL_FILL_NUDGE.firstDelayMs);
+    // No delay: the page's own files are not cached by anything else.
     expect(starts()).toHaveLength(1);
   });
 });
