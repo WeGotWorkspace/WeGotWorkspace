@@ -33,8 +33,12 @@ export type UseDriveShareMyRightsResult = {
   loading: boolean;
   /** The server answered that the caller has no rights on this path (it stays locked). */
   refused: boolean;
-  /** Ask the server again (a "Try again" button). */
-  refetch: () => void;
+  /** `myRights` came from a server answer for this path (not memory, not the owner rule). */
+  answered: boolean;
+  /** Goes up with each server answer for this path; null before the first. */
+  answerId: number | null;
+  /** Ask the server again; resolves when that read is done. */
+  refetch: () => Promise<unknown>;
 };
 
 const OWNER_RIGHTS: DriveRights = {
@@ -79,6 +83,7 @@ export function useDriveShareMyRights({
     loading,
     error,
     refused: readRefused,
+    answerId,
     refetch,
   } = useShareAtPath({
     path,
@@ -144,6 +149,8 @@ export function useDriveShareMyRights({
     mayManageStructure,
     loading: wanted && myRights === null,
     refused,
+    answered: canFetch && Boolean(data),
+    answerId: canFetch ? answerId : null,
     refetch,
   };
 }

@@ -16,6 +16,8 @@ type UseShareAtPathArgs = {
  */
 type Answer = {
   path: string;
+  /** Which read gave this answer; a later successful read has a higher one. */
+  id?: number;
   data: DriveShareAtPath | null;
   error: string | null;
   final?: boolean;
@@ -77,7 +79,7 @@ export function useShareAtPath({ path, operations, enabled = true }: UseShareAtP
       if (fresh()) {
         applied();
         failuresRef.current = 0;
-        setAnswer({ path: requestPath, data: result, error: null });
+        setAnswer({ path: requestPath, id: requestId, data: result, error: null });
       }
       return result;
     } catch (cause) {
@@ -89,12 +91,16 @@ export function useShareAtPath({ path, operations, enabled = true }: UseShareAtP
         // failure is not, so an older success may still land.
         if (final) applied();
         // A failed re-read keeps the answer already shown for this path; a refusal replaces it.
-        setAnswer((shown) => ({
-          path: requestPath,
-          data: !final && shown?.path === requestPath ? shown.data : null,
-          error: message,
-          final,
-        }));
+        setAnswer((shown) => {
+          const keep = !final && shown?.path === requestPath;
+          return {
+            path: requestPath,
+            id: keep ? shown.id : undefined,
+            data: keep ? shown.data : null,
+            error: message,
+            final,
+          };
+        });
       }
       return null;
     } finally {
@@ -142,6 +148,8 @@ export function useShareAtPath({ path, operations, enabled = true }: UseShareAtP
     error: shown?.error ?? null,
     /** The server refused this path (no rights to view it): nothing to retry or fall back on. */
     refused: shown?.final === true,
+    /** Goes up with each successful read shown for this path; null before the first. */
+    answerId: shown?.data ? (shown.id ?? null) : null,
     refetch,
   };
 }
