@@ -322,4 +322,21 @@ describe("Mail: signatures in compose", () => {
     await waitFor(() => expect(body.textContent).toContain("Northwind desk"));
     expect(body.textContent).toContain("Priya Nair wrote:");
   });
+
+  it("adds a signature that arrives after the list was already read empty", async () => {
+    let list: { id: string; name: string; text: string; accountIds: string[] }[] = [];
+    const signatures = createMailSignaturesStore({
+      read: async () => ({ signatures: list, state: String(list.length) }),
+      write: async () => ({ created: {}, state: "9" }),
+    });
+    await renderMail({ signatures });
+    await waitFor(() => expect(signatures.getSnapshot().loaded).toBe(true));
+    answer("Reply");
+    const dialog = await composer();
+    const body = dialog.getByRole("textbox", { name: "Message" });
+    expect(body.textContent).not.toContain("Northwind");
+    list = [{ id: "full", name: "Full", text: "Northwind desk", accountIds: ["me"] }];
+    await signatures.refresh();
+    await waitFor(() => expect(body.textContent).toContain("Northwind desk"));
+  });
 });

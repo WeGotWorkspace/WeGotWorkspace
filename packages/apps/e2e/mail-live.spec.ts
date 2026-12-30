@@ -1927,6 +1927,7 @@ test.describe("Mail against Dovecot (#401)", () => {
       await expect(settings.getByText("Desk")).toBeVisible({ timeout: 20_000 });
 
       // Tab B, no reload: New email starts with it.
+      // The push may land after the click; the open draft takes the signature when it does.
       await tabB.getByRole("button", { name: "New email", exact: true }).click();
       await expect(tabB.getByRole("dialog")).toContainText("Support desk", { timeout: 30_000 });
       await tabB.keyboard.press("Escape");

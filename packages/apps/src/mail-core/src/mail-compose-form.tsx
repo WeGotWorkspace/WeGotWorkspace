@@ -117,7 +117,7 @@ export function MailComposeForm({
     signatures.find((signature) => signature.id === id)?.text ?? null;
   const chooseSignature = (id: string | null) => {
     const from = signatureText(current().signatureId);
-    patch({ signatureId: id });
+    patch({ signatureId: id, signaturePending: false });
     if (editorRef.current) swapComposeSignature(editorRef.current, from, signatureText(id));
   };
   const changeFrom = (accountId: string) => {
