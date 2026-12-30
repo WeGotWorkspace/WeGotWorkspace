@@ -207,7 +207,7 @@ final class UnifiedSearchEndpointsTest extends WgwDatabaseTestCase
             $this->withBearer($token)
                 ->getJson('/api/v1/files/node?path='.rawurlencode('/'.$result['sourceKey']))
                 ->assertOk()
-                ->assertJsonPath('data.id', $result['nodeId']);
+                ->assertJsonPath('id', $result['nodeId']);
         }
     }
 

@@ -164,7 +164,7 @@ final class SearchAccessEndsTest extends WgwDatabaseTestCase
         $shareId = (string) $this->as(self::OWNER, 'POST', '/files/shares', [
             'path' => $docPath, 'kind' => 'member', 'defaultAccess' => 'view',
             'shareWith' => [self::SHAREE => ['access' => 'edit']],
-        ])->assertCreated()->json('data.id');
+        ])->assertCreated()->json('id');
         $this->threadsAs(self::OWNER, $this->token(self::OWNER))->createDocThread($docPath, [
             'id' => (string) Str::ulid(), 'kind' => 'comment', 'body' => $marker.' thread comment', 'anchorText' => 'Doc',
         ])->assertSucceeded();
