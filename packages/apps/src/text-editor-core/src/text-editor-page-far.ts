@@ -75,14 +75,23 @@ function farSet(state: EditorState): DecorationSet {
   return pageFarKey.getState(state)?.set ?? DecorationSet.empty;
 }
 
-/** Hidden blocks by top-level index, read from the decorations (which follow every edit). */
-function hiddenIndexes(state: EditorState): Map<number, Decoration> {
-  const out = new Map<number, Decoration>();
-  for (const deco of farSet(state).find()) {
-    const index = state.doc.resolve(deco.from).index(0);
-    out.set(index, deco);
-  }
-  return out;
+/**
+ * Hidden blocks by top-level index, read from the decorations (which follow every edit), and
+ * every block's start position. One walk over the top level: no `resolve` per decoration.
+ */
+function hiddenIndexes(state: EditorState): { hidden: Map<number, Decoration>; offsets: number[] } {
+  const byPos = new Map<number, Decoration>();
+  for (const deco of farSet(state).find()) byPos.set(deco.from, deco);
+  const hidden = new Map<number, Decoration>();
+  const offsets: number[] = [];
+  let pos = 0;
+  state.doc.forEach((node, offset, index) => {
+    pos = offset;
+    offsets.push(pos);
+    const deco = byPos.get(pos);
+    if (deco) hidden.set(index, deco);
+  });
+  return { hidden, offsets };
 }
 
 export class PageFarBlocks {
@@ -158,7 +167,7 @@ export class PageFarBlocks {
     const { doc, selection } = view.state;
     const selFrom = doc.resolve(selection.from).index(0);
     const selTo = doc.resolve(selection.to).index(0);
-    const current = hiddenIndexes(view.state);
+    const { hidden: current, offsets } = hiddenIndexes(view.state);
 
     const show: Decoration[] = [];
     const hide: number[] = [];
@@ -182,12 +191,6 @@ export class PageFarBlocks {
     // Read every height first (one layout), then write once.
     const added: Decoration[] = [];
     const elements = this.elements();
-    let pos = 0;
-    const offsets: number[] = [];
-    for (let i = 0; i < doc.childCount; i++) {
-      offsets.push(pos);
-      pos += doc.child(i).nodeSize;
-    }
     for (const index of hide) {
       const node = doc.child(index);
       if (!node.isTextblock) continue;
