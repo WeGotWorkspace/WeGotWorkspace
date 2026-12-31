@@ -6,33 +6,47 @@
  * generated module in sync); this file adds the client-side names the spec
  * fixes: headers, error codes, limits and the Yjs names of a restore.
  */
+import type {
+  FileVersion as FileVersionRecord,
+  FileVersionRestoreResult as FileVersionRestoreRecord,
+} from "@wgw/openapi-types/versions-types";
+
+type JmapIds = "id" | "nodeId" | "blobId";
+
+/**
+ * A version as the app keeps it. The JMAP ids are optional: the offline
+ * version cache holds records listed before #3225, and the app addresses a
+ * version by `versionId` (the same ULID as `id`).
+ */
+export type FileVersion = Omit<FileVersionRecord, JmapIds> &
+  Partial<Pick<FileVersionRecord, JmapIds>>;
+
+/** The answer of a server restore, with the restored version as the app keeps it. */
+export type FileVersionRestoreResult = Omit<FileVersionRestoreRecord, "restored"> & {
+  restored: FileVersion;
+};
+
+export type { FileVersionRecord };
+
 export type {
-  FileVersion,
   FileVersionBlobCheckpoint,
   FileVersionCheckpoint,
   FileVersionCheckpointUploadRequest,
-  FileVersionCheckpointUploadResponse,
   FileVersionCheckpointUploadResult,
   FileVersionCollabSaveResponse,
-  FileVersionCreateRequest,
-  FileVersionDataResponse,
   FileVersionEditOp,
   FileVersionEditScript,
   FileVersionLabel,
-  FileVersionListResponse,
-  FileVersionRebaseError,
-  FileVersionRestoreResponse,
-  FileVersionRestoreResult,
   FileVersionScriptCheckpoint,
-  FileVersionUpdateRequest,
 } from "@wgw/openapi-types/versions-types";
 
-import type { FileVersion } from "@wgw/openapi-types/versions-types";
-
-/** One page of the history list in the app's shape: `nextCursor` is null on the last page. */
+/**
+ * One page of history as the app pages it: `nextBefore` is the opaque
+ * position of the next page (`FileVersion/query` `position`), null on the last.
+ */
 export type FileVersionList = {
   versions: FileVersion[];
-  nextCursor: string | null;
+  nextBefore: string | null;
 };
 
 /** Optional request headers of `PUT /files/collaboration`. */
@@ -56,7 +70,10 @@ export const VERSION_RESPONSE_HEADERS = {
   contentSha256: "X-Wgw-Content-Sha256",
 } as const;
 
-/** Machine codes (`code` in the error body) of the version routes and the collab PUT. */
+/**
+ * Machine codes of the version methods (`code` on the JMAP error) and of the
+ * collab PUT (`code` in the error body).
+ */
 export type VersionErrorCode =
   /** 409 on checkpoint upload: the base was thinned or adopted away (body has `headVersionId`). */
   | "base_missing"
@@ -76,10 +93,12 @@ export type VersionErrorCode =
   | "rate_limited"
   /** 422 on collab PUT: `X-Wgw-Restored-From` or `X-Wgw-Merges-Checkpoint` names another document's version. */
   | "version_not_in_file"
-  /** 409 on content or restore: the stored version does not rebuild to its sha256. */
+  /** 409 on restore: the stored version does not rebuild to its sha256 (content answers 404). */
   | "version_corrupt"
   /** 409 on collab PUT (#2446): not on the current epoch; re-read and recompute. */
   | "epoch_changed"
+  /** 404: no such version, or the caller may not edit its document. */
+  | "not_found"
   /** 501 from the chunk 0 stubs, until the server routes land. */
   | "not_implemented";
 

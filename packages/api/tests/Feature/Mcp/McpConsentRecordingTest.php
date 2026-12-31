@@ -21,6 +21,7 @@ use Laravel\Passport\ClientRepository;
 use League\OAuth2\Server\RequestTypes\AuthorizationRequest;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\ConfiguresMcp;
+use Tests\Support\InteractsWithAccountSecurityJmap;
 use Tests\Support\SettingsTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
@@ -31,6 +32,7 @@ use Tests\Support\WgwDatabaseTestCase;
 final class McpConsentRecordingTest extends WgwDatabaseTestCase
 {
     use ConfiguresMcp;
+    use InteractsWithAccountSecurityJmap;
     use SettingsTestFixtures;
 
     private const SAFARI_MAC = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15';
@@ -61,12 +63,10 @@ final class McpConsentRecordingTest extends WgwDatabaseTestCase
         $this->assertSame(self::SAFARI_MAC, $consent->user_agent);
 
         $this->issueMcpGrant($user, $client);
-        $this->withBearer($this->userBearerToken())
-            ->getJson('/api/v1/settings/mcp-grants')
-            ->assertOk()
-            ->assertJsonPath('list.0.approvedUserAgent', self::SAFARI_MAC)
-            ->assertJsonPath('list.0.approvedAt', now()->utc()->format('Y-m-d\TH:i:s\Z'))
-            ->assertJsonPath('list.0.connectedAt', now()->utc()->format('Y-m-d\TH:i:s\Z'));
+        $grants = $this->securityList($this->userBearerToken(), 'McpGrant');
+        $this->assertSame(self::SAFARI_MAC, $grants[0]['approvedUserAgent']);
+        $this->assertSame(now()->utc()->format('Y-m-d\TH:i:s\Z'), $grants[0]['approvedAt']);
+        $this->assertSame(now()->utc()->format('Y-m-d\TH:i:s\Z'), $grants[0]['connectedAt']);
     }
 
     public function test_deny_records_nothing(): void
@@ -109,10 +109,7 @@ final class McpConsentRecordingTest extends WgwDatabaseTestCase
         $this->travel(1)->minutes();
         $this->issueMcpGrant($user, $cimd);
 
-        $grants = $this->withBearer($this->userBearerToken())
-            ->getJson('/api/v1/settings/mcp-grants')
-            ->assertOk()
-            ->json('list');
+        $grants = $this->securityList($this->userBearerToken(), 'McpGrant');
 
         $byName = array_column($grants, 'clientRegistration', 'clientName');
         $this->assertSame(['Claude' => 'cimd', 'Claude Code' => 'dcr'], $byName);
@@ -129,10 +126,8 @@ final class McpConsentRecordingTest extends WgwDatabaseTestCase
         );
         $this->issueMcpGrant($user, $other);
 
-        $this->withBearer($this->userBearerToken())
-            ->getJson('/api/v1/settings/mcp-grants')
-            ->assertOk()
-            ->assertJsonPath('list', [])->assertJsonMissingPath('grants');
+        $grants = $this->securityList($this->userBearerToken(), 'McpGrant');
+        $this->assertSame([], $grants);
     }
 
     public function test_older_grant_connects_at_first_token_not_last_refresh(): void
@@ -151,12 +146,10 @@ final class McpConsentRecordingTest extends WgwDatabaseTestCase
         }
         $this->issueMcpGrant($user, $client);
 
-        $this->withBearer($this->userBearerToken())
-            ->getJson('/api/v1/settings/mcp-grants')
-            ->assertOk()
-            ->assertJsonPath('list.0.connectedAt', $first->utc()->format('Y-m-d\TH:i:s\Z'))
-            ->assertJsonPath('list.0.approvedAt', null)
-            ->assertJsonPath('list.0.approvedUserAgent', null);
+        $grants = $this->securityList($this->userBearerToken(), 'McpGrant');
+        $this->assertSame($first->utc()->format('Y-m-d\TH:i:s\Z'), $grants[0]['connectedAt']);
+        $this->assertSame(null, $grants[0]['approvedAt']);
+        $this->assertSame(null, $grants[0]['approvedUserAgent']);
     }
 
     public function test_revoke_forgets_the_consent(): void
@@ -166,9 +159,8 @@ final class McpConsentRecordingTest extends WgwDatabaseTestCase
         $this->issueMcpGrant($user, $client);
         app(McpConsentRecorder::class)->record('bob', (string) $client->getKey(), self::SAFARI_MAC);
 
-        $this->withBearer($this->userBearerToken())
-            ->deleteJson('/api/v1/settings/mcp-grants/'.$client->getKey())
-            ->assertNoContent();
+        $set = $this->securitySet($this->userBearerToken(), 'McpGrant', ['destroy' => [(string) $client->getKey()]]);
+        $this->assertSame([(string) $client->getKey()], $set['destroyed']);
 
         $this->assertSame(0, McpConsent::query()->count());
     }

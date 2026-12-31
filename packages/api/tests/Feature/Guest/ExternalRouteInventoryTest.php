@@ -53,7 +53,6 @@ final class ExternalRouteInventoryTest extends TestCase
         // root and the drive roots are refused in StoragePaths / DriveShareAuthorizer.
         'GET files/node' => 'grant-checked; Docs opens by id',
         'POST files/rooms' => 'collab room of a readable file',
-        'GET files/shared-with-me' => 'the guest landing lists this',
         // The bearer-only files group, shared with link sessions: every route checks the path's grant.
         'GET files/children' => 'grant-checked; a guest has no personal root (row 2)',
         'GET files/content' => 'grant-checked',
@@ -61,26 +60,9 @@ final class ExternalRouteInventoryTest extends TestCase
         'PUT files/collaboration' => 'grant-checked; edit needs an edit grant',
         'POST files/collaboration/updates' => 'grant-checked; edit needs an edit grant',
         'GET files/collaboration/archive' => 'grant-checked',
-        'GET files/versions' => 'grant-checked; viewers get 404',
-        'GET files/versions/{versionId}/content' => 'grant-checked; viewers get 404',
-        'POST files/versions' => 'grant-checked; edit needs an edit grant',
-        'POST files/versions/checkpoints' => 'grant-checked; edit needs an edit grant',
-        'PATCH files/versions/{versionId}' => 'grant-checked; edit needs an edit grant',
-        'POST files/versions/{versionId}/restore' => 'grant-checked; edit needs an edit grant',
         'POST files/download-tickets' => 'grant-checked per path',
         'POST jmap/guest' => 'link sessions only: GuestUploadGate refuses a token without a share session',
         'POST jmap/guest/upload/{accountId}' => 'link sessions only: GuestUploadGate refuses a token without a share session',
-        'GET files/shares' => 'shares the caller owns or reaches; a guest owns none',
-        'POST files/shares' => 'needs ownership of the path, and DriveShareOwnerReach gives a guest none',
-        'GET files/shares/at-path' => 'grant-checked',
-        'POST files/shares/public/revoke-all' => 'own public links only',
-        'GET files/shares/{shareId}' => 'grant-checked',
-        'PATCH files/shares/{shareId}' => 'owner only',
-        'DELETE files/shares/{shareId}' => 'owner only',
-        'GET files/shares/{shareId}/invites' => 'owner only',
-        'POST files/shares/{shareId}/invites' => 'owner only',
-        'POST files/shares/{shareId}/invites/{inviteId}/resend' => 'owner only',
-        'DELETE files/shares/{shareId}/invites/{inviteId}' => 'owner only',
         'POST files/star' => 'own stars on readable files (deprecated, #3222)',
         'DELETE files/star' => 'own stars (deprecated, #3222)',
         'GET files/starred' => 'own stars (deprecated, #3222)',
@@ -88,7 +70,8 @@ final class ExternalRouteInventoryTest extends TestCase
         'POST link-previews' => 'paste a link while editing a shared document',
         // JMAP: one route for every method. The Session and `using` leave out Mail, Contacts,
         // Availability and Quota for a guest (ExternalUserGate::EXCLUDED_JMAP_CAPABILITIES);
-        // Calendar/set and Notebook/set creates are refused in the repositories.
+        // Calendar/set and Notebook/set creates are refused in the repositories. FileVersion
+        // (#3225) is checked per file: edit access, else notFound, as its REST routes were.
         'POST jmap' => 'capability set per user; personal creates refused in repositories',
         'GET jmap/session' => 'capability set per user',
         'GET jmap/events/{types}/{closeafter}/{ping}' => 'push types follow the capability set',
@@ -98,9 +81,6 @@ final class ExternalRouteInventoryTest extends TestCase
         'POST jmap/folder-download-tickets/{accountId}' => 'grant-checked download',
         // Collections reached through a grant (Calendars, Notes, Chat stay for #2841). Creating
         // one of their own is refused in the repositories (assertMayCreatePersonal).
-        'GET calendars/scheduling/notifications' => 'own scheduling inbox, empty for a guest',
-        'DELETE calendars/scheduling/notifications/{notificationId}' => 'own scheduling inbox',
-        'POST calendars/scheduling/notifications/{notificationId}/respond' => 'own scheduling inbox',
         'GET tasks/tasklists/{taskListId}/members' => 'names inside a list the guest may open (#1915)',
         'GET tasks/items/{taskId}/text' => 'access-checked',
         'PUT tasks/items/{taskId}/text' => 'access-checked',

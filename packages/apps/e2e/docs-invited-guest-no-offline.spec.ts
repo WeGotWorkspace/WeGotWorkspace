@@ -5,10 +5,23 @@
 import { expect, test, type Browser, type BrowserContext, type Page } from "./helpers/live-test";
 import { docsUrlForFile, myDriveDocSearchPath, seedDocAtPath } from "./helpers/docs-live";
 import { seedDriveFolder } from "./helpers/drive-seed";
+import {
+  createInviteBody,
+  createShareBody,
+  createdInvite,
+  createdShare,
+  getShareBody,
+  gotShare,
+  postFileShareJmap,
+  updateShareBody,
+  updatedShare,
+} from "./helpers/file-shares-jmap";
 
 const API = process.env.WGW_E2E_API_URL ?? "http://127.0.0.1:9080";
 const APP = process.env.WGW_APPS_E2E_BASE_URL ?? "http://127.0.0.1:5173";
 const PASSWORD = process.env.WGW_E2E_PASSWORD ?? "storybook-dev";
+/** The owner signs in as admin below; JMAP calls name that account. */
+const OWNER = "admin";
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -62,21 +75,20 @@ async function inviteGuest(
   owner: Owner,
   apiPath: string,
 ): Promise<{ username: string; accessToken: string; shareId: string }> {
-  const created = await owner.context.request.post(`${API}/api/v1/files/shares`, {
-    headers: owner.headers,
-    data: { path: apiPath, kind: "member", defaultAccess: "view" },
-  });
-  expect(created.ok(), await created.text()).toBeTruthy();
-  const shareId = ((await created.json()) as { id: string }).id;
-  const invited = await owner.context.request.post(
-    `${API}/api/v1/files/shares/${shareId}/invites`,
-    {
-      headers: owner.headers,
-      data: { email: `guest-${Date.now()}@outside.example`, access: "edit" },
-    },
-  );
-  expect(invited.ok(), await invited.text()).toBeTruthy();
-  const link = ((await invited.json()) as { inviteLink: string | null }).inviteLink;
+  const shareId = createdShare(
+    await postFileShareJmap(
+      owner.context.request,
+      owner.headers,
+      createShareBody(OWNER, { path: apiPath, kind: "member", defaultAccess: "view" }),
+    ),
+  ).id;
+  const link = createdInvite(
+    await postFileShareJmap(
+      owner.context.request,
+      owner.headers,
+      createInviteBody(OWNER, shareId, `guest-${Date.now()}@outside.example`, "edit"),
+    ),
+  ).inviteLink;
   const token = /#token=([a-f0-9]{64})/.exec(link ?? "")?.[1];
   if (!token) throw new Error(`No invite link: ${link}`);
   const acceptContext = await browser.newContext();
@@ -107,21 +119,20 @@ test.describe("Invited guest keeps no offline copy (live app, cold browser)", ()
 
     try {
       await seedDocAtPath(apiPath, "# Offline\n\nStart\n");
-      const created = await ownerRequest.request.post(`${API}/api/v1/files/shares`, {
-        headers,
-        data: { path: apiPath, kind: "member", defaultAccess: "view" },
-      });
-      expect(created.ok(), await created.text()).toBeTruthy();
-      const shareId = ((await created.json()) as { id: string }).id;
-      const invited = await ownerRequest.request.post(
-        `${API}/api/v1/files/shares/${shareId}/invites`,
-        {
+      const shareId = createdShare(
+        await postFileShareJmap(
+          ownerRequest.request,
           headers,
-          data: { email: `guest-${Date.now()}@outside.example`, access: "edit" },
-        },
-      );
-      expect(invited.ok(), await invited.text()).toBeTruthy();
-      const link = ((await invited.json()) as { inviteLink: string | null }).inviteLink;
+          createShareBody(OWNER, { path: apiPath, kind: "member", defaultAccess: "view" }),
+        ),
+      ).id;
+      const link = createdInvite(
+        await postFileShareJmap(
+          ownerRequest.request,
+          headers,
+          createInviteBody(OWNER, shareId, `guest-${Date.now()}@outside.example`, "edit"),
+        ),
+      ).inviteLink;
       const token = /#token=([a-f0-9]{64})/.exec(link ?? "")?.[1];
       if (!token) throw new Error(`No invite link: ${link}`);
 
@@ -200,15 +211,18 @@ test.describe("Invited guest keeps no offline copy (live app, cold browser)", ()
         "wgw.offline.notes.username",
       ]);
 
-      const share = await ownerRequest.request.get(`${API}/api/v1/files/shares/${shareId}`, {
-        headers,
-      });
-      const updatedAt = ((await share.json()) as { updatedAt: string }).updatedAt;
-      const removed = await ownerRequest.request.patch(`${API}/api/v1/files/shares/${shareId}`, {
-        headers,
-        data: { shareWith: { [guestBody.username]: null }, updatedAt },
-      });
-      expect(removed.ok(), await removed.text()).toBeTruthy();
+      const { updatedAt } = gotShare(
+        await postFileShareJmap(ownerRequest.request, headers, getShareBody(OWNER, shareId)),
+        shareId,
+      );
+      updatedShare(
+        await postFileShareJmap(
+          ownerRequest.request,
+          headers,
+          updateShareBody(OWNER, shareId, { shareWith: { [guestBody.username]: null }, updatedAt }),
+        ),
+        shareId,
+      );
 
       await expect
         .poll(async () => storedForAccount(guest!.page), { timeout: 45_000 })

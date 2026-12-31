@@ -56,8 +56,8 @@ final class GuestBellTest extends WgwDatabaseTestCase
         $this->assertSame(1, $this->rowsFor('alice'));
         $marker = app(NotificationInboxMarkers::class)->markerFor('alice');
 
-        $updatedAt = $this->asBob()->getJson('/api/v1/files/shares/'.$shareId)->assertOk()->json('updatedAt');
-        $this->asBob()->patchJson('/api/v1/files/shares/'.$shareId, [
+        $updatedAt = $this->asBob()->shareJmap('GET', '/api/v1/files/shares/'.$shareId)->assertOk()->json('data.updatedAt');
+        $this->asBob()->shareJmap('PATCH', '/api/v1/files/shares/'.$shareId, [
             'shareWith' => ['alice' => null],
             'updatedAt' => $updatedAt,
         ])->assertOk();
@@ -81,8 +81,8 @@ final class GuestBellTest extends WgwDatabaseTestCase
             ->where('principal', 'alice')->where('action', 'mentioned')->count();
         $this->assertSame(1, $mentions());
 
-        $updatedAt = $this->asBob()->getJson('/api/v1/files/shares/'.$shareId)->assertOk()->json('updatedAt');
-        $this->asBob()->patchJson('/api/v1/files/shares/'.$shareId, [
+        $updatedAt = $this->asBob()->shareJmap('GET', '/api/v1/files/shares/'.$shareId)->assertOk()->json('data.updatedAt');
+        $this->asBob()->shareJmap('PATCH', '/api/v1/files/shares/'.$shareId, [
             'shareWith' => ['alice' => null],
             'updatedAt' => $updatedAt,
         ])->assertOk();
@@ -98,14 +98,14 @@ final class GuestBellTest extends WgwDatabaseTestCase
         $this->replyAsBob($rootId, 'CB', 'answer');
         $this->assertSame(1, $this->rowsFor('alice'));
 
-        $this->asBob()->deleteJson('/api/v1/files/shares/'.$shareId)->assertSuccessful();
+        $this->asBob()->shareJmap('DELETE', '/api/v1/files/shares/'.$shareId)->assertSuccessful();
 
         $this->assertSame(0, $this->rowsFor('alice'));
     }
 
     public function test_revoking_a_folder_share_clears_the_rows_about_files_inside(): void
     {
-        $shareId = (string) $this->asBob()->postJson('/api/v1/files/shares', [
+        $shareId = (string) $this->asBob()->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/docs',
             'kind' => 'member',
             'defaultAccess' => 'view',
@@ -117,7 +117,7 @@ final class GuestBellTest extends WgwDatabaseTestCase
         $this->assertSame(1, $this->rowsFor('alice'));
         $this->assertSame(1, Notification::query()->where('principal', 'alice')->where('action', 'shared')->count());
 
-        $this->asBob()->deleteJson('/api/v1/files/shares/'.$shareId)->assertSuccessful();
+        $this->asBob()->shareJmap('DELETE', '/api/v1/files/shares/'.$shareId)->assertSuccessful();
 
         $this->assertSame(0, $this->rowsFor('alice'));
         $this->assertSame(0, Notification::query()->where('principal', 'alice')->count());
@@ -139,7 +139,7 @@ final class GuestBellTest extends WgwDatabaseTestCase
         app(NotificationReferencesRewrite::class)->run();
         $this->assertNotNull(Notification::query()->where('principal', 'alice')->first()?->data['nodeId'] ?? null);
 
-        $this->asBob()->deleteJson('/api/v1/files/shares/'.$shareId)->assertSuccessful();
+        $this->asBob()->shareJmap('DELETE', '/api/v1/files/shares/'.$shareId)->assertSuccessful();
 
         $this->assertSame(0, $this->rowsFor('alice'));
     }
@@ -212,7 +212,7 @@ final class GuestBellTest extends WgwDatabaseTestCase
 
     private function shareWithAliceComment(): string
     {
-        return (string) $this->asBob()->postJson('/api/v1/files/shares', [
+        return (string) $this->asBob()->shareJmap('POST', '/api/v1/files/shares', [
             'path' => self::PATH,
             'kind' => 'member',
             'defaultAccess' => 'view',

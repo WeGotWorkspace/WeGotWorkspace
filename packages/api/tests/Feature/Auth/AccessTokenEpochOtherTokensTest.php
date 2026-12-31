@@ -40,7 +40,7 @@ final class AccessTokenEpochOtherTokensTest extends WgwDatabaseTestCase
         $owner = $this->userBearerToken();
         $this->createDriveDirectory('/users/bob', 'workspace');
         $this->createDriveFile($owner, self::SHARE_ROOT, 'plan.md');
-        $publicToken = (string) $this->withBearer($owner)->postJson('/api/v1/files/shares', [
+        $publicToken = (string) $this->withBearer($owner)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => self::SHARE_ROOT,
             'kind' => 'public',
             'defaultAccess' => 'view',

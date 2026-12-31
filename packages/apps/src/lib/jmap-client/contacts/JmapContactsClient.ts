@@ -1,4 +1,4 @@
-import { JmapSetItemError } from "../core/errors.js";
+import { JmapMethodError, JmapRequestError, JmapSetItemError } from "../core/errors.js";
 import { fetchAllByQuery } from "../core/fetch-all.js";
 import type { JmapClient } from "../core/JmapClient.js";
 import { CONTACTS_CAPABILITY, CORE_CAPABILITY } from "../core/types.js";
@@ -6,6 +6,7 @@ import type {
   ChangesResponse,
   GetResponse,
   JmapId,
+  JmapInvocation,
   JmapMethodErrorArgs,
   JmapState,
   QueryResponse,
@@ -319,6 +320,44 @@ export class JmapContactsClient {
   }
 
   /**
+   * `ContactCard/changes` from several states in one request (one call per
+   * state). Each address book keeps its own copy of the account's card state,
+   * usually the same one, so a sync of every book asks once. A state the
+   * server cannot resolve maps to its method error instead of failing the rest.
+   */
+  async contactCardChangesFrom(
+    accountId: JmapId,
+    sinceStates: readonly JmapState[],
+  ): Promise<Map<JmapState, ChangesResponse | Error>> {
+    const calls = [...new Set(sinceStates)].map((sinceState): JmapInvocation => [
+      "ContactCard/changes",
+      { accountId, sinceState },
+      this.client.nextCallId(),
+    ]);
+    const out = new Map<JmapState, ChangesResponse | Error>();
+    if (calls.length === 0) return out;
+    const perRequest = this.#coreLimit("maxCallsInRequest", 16);
+    for (let index = 0; index < calls.length; index += perRequest) {
+      const chunk = calls.slice(index, index + perRequest);
+      const response = await this.client.request(chunk, CONTACTS_USING);
+      for (const [name, args, callId] of chunk) {
+        const since = args.sinceState as JmapState;
+        const answer = response.methodResponses.find(([, , id]) => id === callId);
+        if (!answer) {
+          out.set(since, new JmapRequestError(`No response for method call ${name} (${callId})`));
+        } else if (answer[0] === "error") {
+          out.set(since, new JmapMethodError(name, callId, answer[1] as JmapMethodErrorArgs));
+        } else {
+          const changes = answer[1] as ChangesResponse;
+          this.client.setState(accountId, CONTACT_CARD_TYPE, changes.newState);
+          out.set(since, changes);
+        }
+      }
+    }
+    return out;
+  }
+
+  /**
    * ContactCard/set without throwing on per-record not*. Outbox flush and
    * patch/delete helpers need those maps (stateMismatch).
    */
@@ -517,7 +556,7 @@ export class JmapContactsClient {
     return { books, cards, contactCardStateAtQuery };
   }
 
-  #coreLimit(name: "maxObjectsInGet", fallback: number): number {
+  #coreLimit(name: "maxObjectsInGet" | "maxCallsInRequest", fallback: number): number {
     const core = this.client.session.capabilities[CORE_CAPABILITY];
     if (!core || typeof core !== "object") return fallback;
     const value = Number((core as Record<string, unknown>)[name]);

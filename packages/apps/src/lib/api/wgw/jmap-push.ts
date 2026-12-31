@@ -1,3 +1,5 @@
+import { invalidateTabReadsOnPush } from "@/lib/api/wgw/tab-shared-read";
+import { applyPushToWgwJmapReads, wgwJmapSession } from "@/lib/api/wgw/wgw-jmap-client";
 import {
   wgwApiBaseUrl,
   wgwAwaitSessionRefreshForReconnect,
@@ -6,7 +8,6 @@ import {
   wgwLiveApiEnabled,
 } from "@/lib/api/wgw/http";
 import { installUserActivity, onUserResumed, userIsIdle } from "@/lib/activity/user-activity";
-import { JmapRequestError } from "@/lib/jmap-client/core/errors";
 import { EventSourceTransport } from "@/lib/jmap-client/push/event-source-transport";
 import { isPushMessage, JmapPushHub, type PushMessage } from "@/lib/jmap-client/push/jmap-push-hub";
 import {
@@ -61,13 +62,8 @@ export function eventSourcePath(template: string, origin: string): string {
  */
 export async function resolveEventSourcePath(origin: string): Promise<string | null> {
   if (wgwIsGuestSession()) return null;
-  const response = await wgwFetch("/jmap/session", { headers: { Accept: "application/json" } });
-  if (!response.ok) {
-    throw new JmapRequestError(`Failed to fetch JMAP session (${response.status})`, {
-      status: response.status,
-    });
-  }
-  const session = (await response.json()) as { eventSourceUrl?: unknown };
+  // The tab's shared session: a failed read throws, so the transport backs off and asks again.
+  const session: { eventSourceUrl?: unknown } = await wgwJmapSession();
   return typeof session.eventSourceUrl === "string"
     ? eventSourcePath(session.eventSourceUrl, origin)
     : null;
@@ -191,6 +187,11 @@ export function defaultJmapPushHub(): JmapPushHub | null {
   if (hub) {
     installUserActivity();
     const created = hub;
+    // A pushed state may make a shared read stale: the next one asks the server.
+    created.observe((changed) => {
+      applyPushToWgwJmapReads(changed);
+      invalidateTabReadsOnPush();
+    });
     // While the stream is healthy it is the online check: the probe stays quiet (#2296).
     created.subscribeStatus(setPushHealthy);
     // Back from idle: the longer idle interval must not hold up the first news.

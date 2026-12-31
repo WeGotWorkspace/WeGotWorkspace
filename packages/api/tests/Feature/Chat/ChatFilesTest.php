@@ -607,7 +607,7 @@ final class ChatFilesTest extends WgwDatabaseTestCase
      */
     private function driveShare(string $owner, string $path, array $grants, array $extra = []): string
     {
-        return (string) $this->asUser($owner)->postJson('/api/v1/files/shares', [
+        return (string) $this->asUser($owner)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => $path,
             'kind' => 'member',
             'defaultAccess' => 'view',

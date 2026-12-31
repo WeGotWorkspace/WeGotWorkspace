@@ -5,23 +5,25 @@ declare(strict_types=1);
 namespace Tests\Feature\Versions;
 
 use App\Http\RateLimiting\VersionRateLimiters;
-use App\Http\Support\JmapUploadContentType;
 use App\Models\FileVersion;
 use App\Models\JmapBlob;
 use App\Services\Versions\LineDiff;
 use App\Services\Versions\VersionHeaders;
 use App\Services\Versions\VersionLimits;
 use App\Services\Versions\VersionRecorder;
-use Illuminate\Routing\Events\RouteMatched;
-use Illuminate\Support\Facades\Event;
 use Illuminate\Testing\TestResponse;
+use Tests\Support\Versions\VersionCallResult;
+use Tests\Support\Versions\VersionsOverJmap;
 
 /**
  * Epic #2399 chunk A2: offline checkpoint upload (spec § Offline, § API),
+ * over FileVersion/importCheckpoints since #3225,
  * its limits, the rebase answers and both merge links.
  */
 final class FileVersionCheckpointsTest extends VersionHistoryTestCase
 {
+    use VersionsOverJmap;
+
     private const DOC = 'users/alice/trip.md';
 
     private int $ulid = 0;
@@ -48,8 +50,7 @@ final class FileVersionCheckpointsTest extends VersionHistoryTestCase
 
         $this->runDeferred();
         foreach ($ids as $i => $versionId) {
-            $this->withBearer($this->token)->get('/api/v1/files/versions/'.$versionId.'/content')->assertOk()
-                ->assertSee($texts[$i], false);
+            $this->assertSame($texts[$i], $this->versionText($versionId));
         }
         $this->assertGreaterThan(0, FileVersion::query()->where('document_id', $id)->where('kind', FileVersion::KIND_DELTA)->count());
         // Every version still rebuilds; the checkpoints sit below the file's own version in the chain.
@@ -98,7 +99,7 @@ final class FileVersionCheckpointsTest extends VersionHistoryTestCase
         $this->assertSame(0, FileVersion::query()->where('label', FileVersion::LABEL_OFFLINE)->count());
 
         // The browser fetches the head's content and diffs its first checkpoint against it.
-        $headText = (string) $this->withBearer($this->token)->get('/api/v1/files/versions/'.$head.'/content')->assertOk()->getContent();
+        $headText = $this->versionText($head);
         $this->assertSame("shared\npeer\n", $headText);
         $this->upload($head, hash('sha256', $headText), $this->scripts($headText, $offline))->assertOk()->assertJsonCount(1, 'versionIds');
     }
@@ -126,47 +127,14 @@ final class FileVersionCheckpointsTest extends VersionHistoryTestCase
         $this->upload($base['versionId'], $base['sha256'], $many)->assertStatus(422)->assertJson(['code' => 'too_many_checkpoints']);
     }
 
-    public function test_a_body_over_the_cap_is_413_before_it_is_parsed(): void
+    public function test_a_batch_over_the_cap_is_too_large_before_it_is_parsed(): void
     {
         $base = $this->baseFrom($this->collabSave(self::DOC, "a\n"));
         $huge = str_repeat('x', VersionLimits::CHECKPOINT_MAX_BODY_BYTES);
-        $body = (string) json_encode(['nodeId' => $this->nodeId(self::DOC), 'baseVersionId' => $base['versionId'], 'baseSha256' => $base['sha256'], 'checkpoints' => [['pad' => $huge]]]);
 
-        foreach ([true, false] as $declared) {
-            $server = $this->transformHeadersToServerVars(array_filter([
-                'Authorization' => 'Bearer '.$this->token,
-                'Content-Type' => 'application/json',
-                'Content-Length' => $declared ? (string) strlen($body) : null,
-            ]));
-            if (! $declared) {
-                unset($server['CONTENT_LENGTH'], $server['HTTP_CONTENT_LENGTH']);
-            }
-            $this->call('POST', '/api/v1/files/versions/checkpoints', server: $server, content: $body)
-                ->assertStatus(413)->assertJson(['code' => 'payload_too_large']);
-        }
-    }
-
-    public function test_a_json_typed_batch_is_not_decoded_before_the_route_reads_it(): void
-    {
-        $base = $this->baseFrom($this->collabSave(self::DOC, "a\n"));
-        $body = (string) json_encode([
-            'nodeId' => $this->nodeId(self::DOC), 'baseVersionId' => $base['versionId'], 'baseSha256' => $base['sha256'],
-            'checkpoints' => $this->scripts("a\n", ["a\nb\n"]),
-        ]);
-        $parsedAtMatch = null;
-        Event::listen(RouteMatched::class, function (RouteMatched $event) use (&$parsedAtMatch): void {
-            $parsedAtMatch = $event->request->request->all();
-        });
-        // As public/index.php does before Request::capture().
-        $server = JmapUploadContentType::mask([
-            'REQUEST_METHOD' => 'POST',
-            'REQUEST_URI' => '/api/v1/files/versions/checkpoints',
-            ...$this->transformHeadersToServerVars(['Authorization' => 'Bearer '.$this->token, 'Content-Type' => 'application/json', 'Accept' => 'application/json']),
-        ]);
-        $this->assertSame('application/octet-stream', $server['CONTENT_TYPE']);
-
-        $this->call('POST', '/api/v1/files/versions/checkpoints', server: $server, content: $body)->assertOk()->assertJsonCount(1, 'versionIds');
-        $this->assertSame([], $parsedAtMatch);
+        $this->upload($base['versionId'], $base['sha256'], [['pad' => $huge]])
+            ->assertStatus(413)->assertJson(['type' => 'tooLarge', 'code' => 'payload_too_large']);
+        $this->assertSame(0, FileVersion::query()->where('label', FileVersion::LABEL_OFFLINE)->count());
     }
 
     public function test_a_blob_checkpoint_must_be_the_callers_own_text_under_the_cap(): void
@@ -228,7 +196,8 @@ final class FileVersionCheckpointsTest extends VersionHistoryTestCase
         $linked = FileVersion::query()->where('version_id', $saved)->sole();
         $this->assertSame($tip, $linked->merge_parent_version_id);
         $this->assertFalse(FileVersion::query()->where('version_id', $tip)->sole()->pending_merge);
-        $this->listAs($this->nodeId(self::DOC))->assertJsonFragment(['versionId' => $saved, 'parentVersionIds' => [$linked->parent_version_id, $tip]]);
+        $records = array_column($this->versionRecords($this->token, 'alice', $this->nodeId(self::DOC)), null, 'id');
+        $this->assertSame([$linked->parent_version_id, $tip], $records[$saved]['parentVersionIds']);
     }
 
     public function test_the_merge_save_is_its_own_sealed_version_with_the_link(): void
@@ -273,17 +242,17 @@ final class FileVersionCheckpointsTest extends VersionHistoryTestCase
         $this->seedSharedTeam('studio', 'alice', 'bob');
         mkdir(dirname($this->files()->path('users/alice/shared/x.md')), 0775, true);
         $base = $this->baseFrom($this->collabSave('users/alice/shared/x.md', "a\n"));
-        $this->withBearer($this->token)->postJson('/api/v1/files/shares', [
+        $this->withBearer($this->token)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/alice/shared', 'kind' => 'member', 'defaultAccess' => 'view',
             'shareWith' => ['bob' => ['access' => 'view']],
         ])->assertCreated();
 
-        $this->withBearer($this->issueBearerTokenFor('bob'))->postJson('/api/v1/files/versions/checkpoints', [
+        $this->versionResult($this->issueBearerTokenFor('bob'), 'bob', 'FileVersion/importCheckpoints', [
             'nodeId' => $this->nodeId('users/alice/shared/x.md'),
             'baseVersionId' => $base['versionId'],
             'baseSha256' => $base['sha256'],
             'checkpoints' => $this->scripts("a\n", ["a\nb\n"]),
-        ])->assertNotFound();
+        ])->assertNotFound()->assertJson(['type' => 'notFound', 'code' => 'not_found']);
         $this->assertSame(0, FileVersion::query()->where('label', FileVersion::LABEL_OFFLINE)->count());
     }
 
@@ -295,8 +264,9 @@ final class FileVersionCheckpointsTest extends VersionHistoryTestCase
             $this->upload($base['versionId'], $base['sha256'], $checkpoints)->assertOk();
         }
 
-        $this->upload($base['versionId'], $base['sha256'], $checkpoints)->assertStatus(429);
-        $this->withBearer($this->token)->postJson('/api/v1/files/versions', ['nodeId' => $this->nodeId(self::DOC), 'name' => 'still fine'])->assertCreated();
+        $this->upload($base['versionId'], $base['sha256'], $checkpoints)->assertStatus(429)->assertJson(['type' => 'rateLimit']);
+        $named = $this->versionArgs($this->token, 'alice', 'FileVersion/set', ['create' => ['n' => ['nodeId' => $this->nodeId(self::DOC), 'name' => 'still fine']]]);
+        $this->assertSame('still fine', $named['created']['n']['name']);
     }
 
     public function test_an_offline_restore_names_its_source(): void
@@ -359,7 +329,7 @@ final class FileVersionCheckpointsTest extends VersionHistoryTestCase
     }
 
     /** @param  list<array<string, mixed>>  $checkpoints */
-    private function upload(string $baseVersionId, string $baseSha256, array $checkpoints, ?string $nodeId = null, ?string $mergedInto = null): TestResponse
+    private function upload(string $baseVersionId, string $baseSha256, array $checkpoints, ?string $nodeId = null, ?string $mergedInto = null): VersionCallResult
     {
         $body = [
             'nodeId' => $nodeId ?? $this->nodeId(self::DOC),
@@ -371,12 +341,12 @@ final class FileVersionCheckpointsTest extends VersionHistoryTestCase
             $body['mergedInto'] = $mergedInto;
         }
 
-        return $this->withBearer($this->token)->postJson('/api/v1/files/versions/checkpoints', $body);
+        return $this->versionResult($this->token, 'alice', 'FileVersion/importCheckpoints', $body);
     }
 
-    private function listAs(string $nodeId): TestResponse
+    private function versionText(string $versionId): string
     {
-        return $this->withBearer($this->token)->getJson('/api/v1/files/versions?nodeId='.$nodeId)->assertOk();
+        return $this->versionDownload($this->token, 'alice', $this->versionBlobId($this->token, 'alice', $versionId))->assertOk()->streamedContent();
     }
 
     private function newestSealed(string $documentId): FileVersion

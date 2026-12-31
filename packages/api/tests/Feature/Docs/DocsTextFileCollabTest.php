@@ -52,7 +52,7 @@ final class DocsTextFileCollabTest extends WgwDatabaseTestCase
 
     public function test_comment_share_on_a_txt_file_grants_may_comment(): void
     {
-        $this->withBearer($this->userBearerToken())->postJson('/api/v1/files/shares', [
+        $this->withBearer($this->userBearerToken())->shareJmap('POST', '/api/v1/files/shares', [
             'path' => self::PATH,
             'kind' => 'member',
             'defaultAccess' => 'comment',
@@ -60,7 +60,7 @@ final class DocsTextFileCollabTest extends WgwDatabaseTestCase
         ])->assertCreated();
 
         $this->withBearer($this->adminBearerToken())
-            ->getJson('/api/v1/files/shares/at-path?path='.urlencode(self::PATH))
+            ->shareJmap('GET', '/api/v1/files/shares/at-path?path='.urlencode(self::PATH))
             ->assertOk()
             ->assertJsonPath('myRights.mayComment', true)
             ->assertJsonPath('myRights.mayEditContent', false);

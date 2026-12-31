@@ -70,9 +70,8 @@ export const ShareSettings: Story = {
     await expect(screen.getByLabelText(defaultContactsLabels.addressBookNameLabel)).toHaveAttribute(
       "readonly",
     );
-    await expect(
-      screen.getByRole("button", { name: defaultContactsLabels.addressBookColorLabel }),
-    ).toBeInTheDocument();
+    // Address books have no colour: no swatch, no picker.
+    await expect(screen.queryByRole("button", { name: /colou?r/i })).toBeNull();
     await expect(screen.getByText(defaultContactsLabels.shareAddressBookTitle)).toBeInTheDocument();
     await expect(screen.queryByRole("button", { name: defaultContactsLabels.delete })).toBeNull();
   },
@@ -127,19 +126,6 @@ export const SaveStateSaving: Story = {
   play: async () => {
     await removeAlice();
     await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Saving"));
-  },
-};
-
-/** The colour pick is a local preference: Saved at once. */
-export const SaveStateSaved: Story = {
-  tags: ["vitest-ci"],
-  args: { initial: SHARED_WITH_ALICE },
-  play: async () => {
-    await userEvent.click(
-      screen.getByRole("button", { name: defaultContactsLabels.addressBookColorLabel }),
-    );
-    await userEvent.click(screen.getAllByRole("radio")[1]!);
-    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Saved"));
   },
 };
 

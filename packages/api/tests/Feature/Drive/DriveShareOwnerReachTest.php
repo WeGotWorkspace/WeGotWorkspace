@@ -11,6 +11,7 @@ use App\Models\Principal;
 use App\Storage\WgwStorage;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
+use Tests\Support\AdminOverJmap;
 use Tests\Support\DriveTestFixtures;
 use Tests\Support\GuestTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
@@ -24,6 +25,7 @@ use Tests\Support\WgwDatabaseTestCase;
  */
 final class DriveShareOwnerReachTest extends WgwDatabaseTestCase
 {
+    use AdminOverJmap;
     use DriveTestFixtures;
     use GuestTestFixtures;
 
@@ -53,7 +55,7 @@ final class DriveShareOwnerReachTest extends WgwDatabaseTestCase
         $bob = $this->userBearerToken();
         $share = $this->createBoxShare(['carol' => ['access' => 'view']]);
         $shareId = (string) $share['id'];
-        $invite = $this->withBearer($bob)->postJson('/api/v1/files/shares/'.$shareId.'/invites', [
+        $invite = $this->withBearer($bob)->shareJmap('POST', '/api/v1/files/shares/'.$shareId.'/invites', [
             'email' => 'guest@example.com',
             'access' => 'view',
         ])->assertCreated();
@@ -61,24 +63,24 @@ final class DriveShareOwnerReachTest extends WgwDatabaseTestCase
 
         $this->removeBobFromTeam();
 
-        $this->assertShareNotFound($this->withBearer($bob)->getJson('/api/v1/files/shares/'.$shareId));
-        $this->assertShareNotFound($this->withBearer($bob)->patchJson('/api/v1/files/shares/'.$shareId, [
+        $this->assertShareNotFound($this->withBearer($bob)->shareJmap('GET', '/api/v1/files/shares/'.$shareId));
+        $this->assertShareNotFound($this->withBearer($bob)->shareJmap('PATCH', '/api/v1/files/shares/'.$shareId, [
             'updatedAt' => $share['updatedAt'],
             'shareWith' => ['bob' => ['access' => 'full'], 'carol' => ['access' => 'full']],
         ]));
-        $this->assertShareNotFound($this->withBearer($bob)->postJson('/api/v1/files/shares/'.$shareId.'/invites', [
+        $this->assertShareNotFound($this->withBearer($bob)->shareJmap('POST', '/api/v1/files/shares/'.$shareId.'/invites', [
             'email' => 'other@example.com',
             'access' => 'edit',
         ]));
         $this->assertShareNotFound(
-            $this->withBearer($bob)->deleteJson('/api/v1/files/shares/'.$shareId.'/invites/'.$inviteId)
+            $this->withBearer($bob)->shareJmap('DELETE', '/api/v1/files/shares/'.$shareId.'/invites/'.$inviteId)
         );
-        $this->assertShareNotFound($this->withBearer($bob)->deleteJson('/api/v1/files/shares/'.$shareId));
+        $this->assertShareNotFound($this->withBearer($bob)->shareJmap('DELETE', '/api/v1/files/shares/'.$shareId));
 
-        $this->withBearer($bob)->getJson('/api/v1/files/shares')
+        $this->withBearer($bob)->shareJmap('GET', '/api/v1/files/shares')
             ->assertOk()
             ->assertJsonMissing(['id' => $shareId]);
-        $this->withBearer($bob)->getJson('/api/v1/files/shares/by-principal?principal=carol')
+        $this->withBearer($bob)->shareJmap('GET', '/api/v1/files/shares/by-principal?principal=carol')
             ->assertOk()
             ->assertJsonPath('list', []);
 
@@ -106,7 +108,7 @@ final class DriveShareOwnerReachTest extends WgwDatabaseTestCase
         $this->assertAccessDenied(
             $this->withBearer($this->userBearerToken())->get('/api/v1/files/content?path='.urlencode(self::DOC))
         );
-        $this->withBearer($carol)->getJson('/api/v1/files/shared-with-me')
+        $this->withBearer($carol)->shareJmap('GET', '/api/v1/files/shared-with-me')
             ->assertOk()
             ->assertJsonCount(0, 'list');
 
@@ -124,7 +126,7 @@ final class DriveShareOwnerReachTest extends WgwDatabaseTestCase
         $this->assertNotNull($grant);
         $inviteToken = (string) $grant->displayedInviteToken();
 
-        $public = $this->withBearer($this->userBearerToken())->postJson('/api/v1/files/shares', [
+        $public = $this->withBearer($this->userBearerToken())->shareJmap('POST', '/api/v1/files/shares', [
             'path' => self::BOX,
             'kind' => 'public',
             'defaultAccess' => 'view',
@@ -182,7 +184,7 @@ final class DriveShareOwnerReachTest extends WgwDatabaseTestCase
 
         $this->addBobToTeam();
 
-        $this->withBearer($this->userBearerToken())->getJson('/api/v1/files/shares/'.$shareId)
+        $this->withBearer($this->userBearerToken())->shareJmap('GET', '/api/v1/files/shares/'.$shareId)
             ->assertOk()
             ->assertJsonPath('id', $shareId);
         $this->withBearer($this->carolBearerToken())->get('/api/v1/files/content?path='.urlencode(self::DOC))
@@ -203,7 +205,7 @@ final class DriveShareOwnerReachTest extends WgwDatabaseTestCase
             ->first();
         $this->assertNotNull($inviteGrant);
         $inviteToken = (string) $inviteGrant->displayedInviteToken();
-        $publicToken = (string) $this->withBearer($bob)->postJson('/api/v1/files/shares', [
+        $publicToken = (string) $this->withBearer($bob)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => self::BOX,
             'kind' => 'public',
             'defaultAccess' => 'view',
@@ -212,17 +214,17 @@ final class DriveShareOwnerReachTest extends WgwDatabaseTestCase
             ->assertOk()
             ->json('access_token');
 
-        $this->withBearer($admin)->postJson('/api/v1/admin/groups', ['name' => 'team-two'])->assertNoContent();
-        $this->withBearer($admin)->putJson('/api/v1/admin/groups/team-two/members/bob')->assertNoContent();
+        $this->assertAdminSetOk($this->adminCreateTeam($admin, 'alice', ['name' => 'team-two']));
+        $this->assertAdminSetOk($this->adminSetTeamMember($admin, 'alice', 'team-two', 'bob', true));
         app(WgwStorage::class)->files()->put('groups/team-two/box/doc.md', 'other body');
-        $siblingShareId = (string) $this->withBearer($bob)->postJson('/api/v1/files/shares', [
+        $siblingShareId = (string) $this->withBearer($bob)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/groups/team-two/box',
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['carol' => ['access' => 'view']],
         ])->assertCreated()->json('id');
 
-        $this->withBearer($admin)->deleteJson('/api/v1/admin/groups/team')->assertOk();
+        $this->assertAdminSetOk($this->adminDestroyTeam($admin, 'alice', 'team'));
 
         $this->assertSame(
             [$siblingShareId],
@@ -230,14 +232,14 @@ final class DriveShareOwnerReachTest extends WgwDatabaseTestCase
             'Only shares on the deleted group\'s folder are revoked.',
         );
 
-        $this->withBearer($admin)->postJson('/api/v1/admin/groups', [
+        $this->assertAdminSetOk($this->adminCreateTeam($admin, 'alice', [
             'name' => 'team',
             'displayName' => 'Team',
-        ])->assertNoContent();
-        $this->withBearer($admin)->putJson('/api/v1/admin/groups/team/members/bob')->assertNoContent();
+        ]));
+        $this->assertAdminSetOk($this->adminSetTeamMember($admin, 'alice', 'team', 'bob', true));
         $this->seedGroupFile('box/doc.md', 'new team body');
 
-        $this->assertShareNotFound($this->withBearer($bob)->getJson('/api/v1/files/shares/'.$shareId));
+        $this->assertShareNotFound($this->withBearer($bob)->shareJmap('GET', '/api/v1/files/shares/'.$shareId));
         $this->assertAccessDenied(
             $this->withBearer($this->carolBearerToken())->get('/api/v1/files/content?path='.urlencode(self::DOC))
         );
@@ -263,14 +265,14 @@ final class DriveShareOwnerReachTest extends WgwDatabaseTestCase
         $bob = $this->userBearerToken();
         $admin = $this->adminBearerToken();
         $ownPath = $this->seedPrivateFile('bob', 'own.md', 'own body');
-        $this->withBearer($bob)->postJson('/api/v1/files/shares', [
+        $this->withBearer($bob)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => $ownPath,
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['carol' => ['access' => 'view']],
         ])->assertCreated();
         $this->createBoxShare(['carol' => ['access' => 'view']]);
-        $publicToken = (string) $this->withBearer($bob)->postJson('/api/v1/files/shares', [
+        $publicToken = (string) $this->withBearer($bob)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => $ownPath,
             'kind' => 'public',
             'defaultAccess' => 'view',
@@ -279,7 +281,7 @@ final class DriveShareOwnerReachTest extends WgwDatabaseTestCase
             ->assertOk()
             ->json('access_token');
 
-        $this->withBearer($admin)->patchJson('/api/v1/admin/users/bob', ['enabled' => false])->assertNoContent();
+        $this->assertAdminSetOk($this->adminUpdateUser($admin, 'alice', 'bob', ['enabled' => false]));
 
         $carol = $this->carolBearerToken();
         $this->assertAccessDenied($this->withBearer($carol)->get('/api/v1/files/content?path='.urlencode($ownPath)));
@@ -291,7 +293,7 @@ final class DriveShareOwnerReachTest extends WgwDatabaseTestCase
             ->assertJsonPath('code', 'share_unavailable');
         $this->assertSame(0, DriveShare::query()->whereNotNull('revoked_at')->count(), 'Nothing is revoked.');
 
-        $this->withBearer($admin)->patchJson('/api/v1/admin/users/bob', ['enabled' => true])->assertNoContent();
+        $this->assertAdminSetOk($this->adminUpdateUser($admin, 'alice', 'bob', ['enabled' => true]));
 
         $this->withBearer($carol)->get('/api/v1/files/content?path='.urlencode($ownPath))->assertOk();
         $this->withBearer($carol)->get('/api/v1/files/content?path='.urlencode(self::DOC))->assertOk();
@@ -303,7 +305,7 @@ final class DriveShareOwnerReachTest extends WgwDatabaseTestCase
     {
         foreach (['box', 'box2', 'box3'] as $folder) {
             $this->seedGroupFile($folder.'/doc.md', 'team body');
-            $this->withBearer($this->userBearerToken())->postJson('/api/v1/files/shares', [
+            $this->withBearer($this->userBearerToken())->shareJmap('POST', '/api/v1/files/shares', [
                 'path' => '/groups/team/'.$folder,
                 'kind' => 'member',
                 'defaultAccess' => 'view',
@@ -315,7 +317,7 @@ final class DriveShareOwnerReachTest extends WgwDatabaseTestCase
         $connection->flushQueryLog();
         $connection->enableQueryLog();
 
-        $this->withBearer($carol)->getJson('/api/v1/files/shared-with-me')
+        $this->withBearer($carol)->shareJmap('GET', '/api/v1/files/shared-with-me')
             ->assertOk()
             ->assertJsonCount(3, 'list');
 
@@ -332,7 +334,7 @@ final class DriveShareOwnerReachTest extends WgwDatabaseTestCase
     {
         $bob = $this->userBearerToken();
         $path = $this->seedPrivateFile('bob', 'own.md', 'own body');
-        $shareId = (string) $this->withBearer($bob)->postJson('/api/v1/files/shares', [
+        $shareId = (string) $this->withBearer($bob)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => $path,
             'kind' => 'member',
             'defaultAccess' => 'view',
@@ -341,7 +343,7 @@ final class DriveShareOwnerReachTest extends WgwDatabaseTestCase
 
         $this->removeBobFromTeam();
 
-        $this->withBearer($bob)->getJson('/api/v1/files/shares/'.$shareId)->assertOk();
+        $this->withBearer($bob)->shareJmap('GET', '/api/v1/files/shares/'.$shareId)->assertOk();
         $this->withBearer($this->carolBearerToken())->get('/api/v1/files/content?path='.urlencode($path))
             ->assertOk();
     }
@@ -353,7 +355,7 @@ final class DriveShareOwnerReachTest extends WgwDatabaseTestCase
     private function createBoxShare(array $shareWith): array
     {
         /** @var array<string, mixed> $data */
-        $data = $this->withBearer($this->userBearerToken())->postJson('/api/v1/files/shares', [
+        $data = $this->withBearer($this->userBearerToken())->shareJmap('POST', '/api/v1/files/shares', [
             'path' => self::BOX,
             'kind' => 'member',
             'defaultAccess' => 'view',
@@ -368,7 +370,7 @@ final class DriveShareOwnerReachTest extends WgwDatabaseTestCase
      */
     private function sharedWithCarolShareIds(): array
     {
-        $rows = (array) $this->withBearer($this->carolBearerToken())->getJson('/api/v1/files/shared-with-me')
+        $rows = (array) $this->withBearer($this->carolBearerToken())->shareJmap('GET', '/api/v1/files/shared-with-me')
             ->assertOk()
             ->json('list');
 

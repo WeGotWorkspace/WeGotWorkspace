@@ -49,7 +49,7 @@ trait SharedWorkspaceFixture
         app(WgwStorage::class)->files()->put('users/alice/workspace/plan.md', self::PLAN_BODY);
         app(WgwStorage::class)->files()->put('users/alice/private.md', self::PRIVATE_BODY);
 
-        $created = $this->withBearer($this->token('owner'))->postJson('/api/v1/files/shares', [
+        $created = $this->withBearer($this->token('owner'))->shareJmap('POST', '/api/v1/files/shares', [
             'path' => self::WORKSPACE,
             'kind' => 'member',
             'defaultAccess' => self::VIEWER_ACCESS,
@@ -122,7 +122,7 @@ trait SharedWorkspaceFixture
     protected function shareUpdatedAt(): string
     {
         return (string) $this->withBearer($this->token('owner'))
-            ->getJson('/api/v1/files/shares/'.$this->shareId)
+            ->shareJmap('GET', '/api/v1/files/shares/'.$this->shareId)
             ->assertOk()
             ->json('updatedAt');
     }
@@ -132,7 +132,7 @@ trait SharedWorkspaceFixture
      */
     protected function patchGrant(string $username, ?array $grant): void
     {
-        $this->withBearer($this->token('owner'))->patchJson('/api/v1/files/shares/'.$this->shareId, [
+        $this->withBearer($this->token('owner'))->shareJmap('PATCH', '/api/v1/files/shares/'.$this->shareId, [
             'updatedAt' => $this->shareUpdatedAt(),
             'shareWith' => [$username => $grant],
         ])->assertOk();

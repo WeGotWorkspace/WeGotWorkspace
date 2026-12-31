@@ -8,6 +8,9 @@ let answer: (call: [string, Record<string, unknown>, string]) => unknown = () =>
 
 vi.mock("@/lib/api/wgw/http", () => ({
   wgwApiBaseUrl: () => "/api/v1",
+  wgwIsGuestSession: () => false,
+  wgwGuestSharePath: () => null,
+  wgwSignedInUsername: () => "bob",
   wgwFetch: vi.fn(async (url: string, init: RequestInit) => {
     if (url === "/jmap/session") {
       return Response.json({

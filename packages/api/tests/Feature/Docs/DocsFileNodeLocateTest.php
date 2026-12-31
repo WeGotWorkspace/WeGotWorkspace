@@ -82,7 +82,7 @@ final class DocsFileNodeLocateTest extends WgwDatabaseTestCase
     public function test_member_grantee_resolves_a_shared_doc(): void
     {
         $id = $this->indexedDoc('bob', 'shared.md');
-        $this->withBearer($this->userBearerToken())->postJson('/api/v1/files/shares', [
+        $this->withBearer($this->userBearerToken())->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/shared.md',
             'kind' => 'member',
             'defaultAccess' => 'view',
@@ -183,7 +183,7 @@ final class DocsFileNodeLocateTest extends WgwDatabaseTestCase
     public function test_guests_and_anonymous_callers_are_refused(): void
     {
         $id = $this->indexedDoc('bob', 'public.md');
-        $share = $this->withBearer($this->userBearerToken())->postJson('/api/v1/files/shares', [
+        $share = $this->withBearer($this->userBearerToken())->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/public.md',
             'kind' => 'public',
             'defaultAccess' => 'view',

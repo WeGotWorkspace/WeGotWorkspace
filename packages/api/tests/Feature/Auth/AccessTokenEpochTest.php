@@ -13,6 +13,7 @@ use App\Services\Auth\JwtTokenService;
 use App\Services\Auth\PasswordRecoveryService;
 use App\Services\Auth\UserSessionRevoker;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\AdminOverJmap;
 use Tests\Support\SettingsOverJmap;
 use Tests\Support\WgwDatabaseTestCase;
 use Tests\Support\WgwRoleFixtures;
@@ -23,6 +24,7 @@ use Tests\Support\WgwRoleFixtures;
  */
 final class AccessTokenEpochTest extends WgwDatabaseTestCase
 {
+    use AdminOverJmap;
     use SettingsOverJmap;
     use WgwRoleFixtures;
 
@@ -83,9 +85,7 @@ final class AccessTokenEpochTest extends WgwDatabaseTestCase
     {
         $old = $this->userBearerToken();
 
-        $this->withBearer($this->adminBearerToken())
-            ->patchJson('/api/v1/admin/users/bob', ['isAdmin' => true])
-            ->assertNoContent();
+        $this->assertAdminSetOk($this->adminUpdateUser($this->adminBearerToken(), 'alice', 'bob', ['isAdmin' => true]));
 
         $this->assertRefused($old);
         $this->assertAccepted($this->userBearerToken());
@@ -96,10 +96,10 @@ final class AccessTokenEpochTest extends WgwDatabaseTestCase
         $old = $this->userBearerToken();
         $admin = $this->adminBearerToken();
 
-        $this->withBearer($admin)->patchJson('/api/v1/admin/users/bob', ['enabled' => false])->assertNoContent();
+        $this->assertAdminSetOk($this->adminUpdateUser($admin, 'alice', 'bob', ['enabled' => false]));
         $this->assertRefused($old);
 
-        $this->withBearer($admin)->patchJson('/api/v1/admin/users/bob', ['enabled' => true])->assertNoContent();
+        $this->assertAdminSetOk($this->adminUpdateUser($admin, 'alice', 'bob', ['enabled' => true]));
         // Enabling again does not bring the old token back: the disable bumped the epoch.
         $this->assertRefused($old);
         $this->assertAccepted($this->userBearerToken());
@@ -109,7 +109,7 @@ final class AccessTokenEpochTest extends WgwDatabaseTestCase
     {
         $old = $this->userBearerToken();
 
-        $this->withBearer($this->adminBearerToken())->deleteJson('/api/v1/admin/users/bob')->assertNoContent();
+        $this->assertAdminSetOk($this->adminDestroyUser($this->adminBearerToken(), 'alice', 'bob'));
 
         $this->assertRefused($old);
     }

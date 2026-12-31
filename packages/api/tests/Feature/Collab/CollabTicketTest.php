@@ -196,7 +196,7 @@ final class CollabTicketTest extends WgwDatabaseTestCase
         $this->poll($peerId)->assertOk();
 
         $this->withBearer($this->userBearerToken())
-            ->deleteJson('/api/v1/files/shares/'.$this->shareId)
+            ->shareJmap('DELETE', '/api/v1/files/shares/'.$this->shareId)
             ->assertOk();
 
         $this->poll($peerId)
@@ -211,7 +211,7 @@ final class CollabTicketTest extends WgwDatabaseTestCase
         $bobPeer = (string) $this->join($this->userBearerToken(), 'Bob')->assertOk()->json('peerId');
 
         $this->withBearer($this->userBearerToken())
-            ->deleteJson('/api/v1/files/shares/'.$this->shareId)
+            ->shareJmap('DELETE', '/api/v1/files/shares/'.$this->shareId)
             ->assertOk();
 
         $this->withBearer($this->carolBearerToken())
@@ -256,7 +256,7 @@ final class CollabTicketTest extends WgwDatabaseTestCase
 
     private function share(string $access): void
     {
-        $created = $this->withBearer($this->userBearerToken())->postJson('/api/v1/files/shares', [
+        $created = $this->withBearer($this->userBearerToken())->shareJmap('POST', '/api/v1/files/shares', [
             'path' => self::DOC_PATH,
             'kind' => 'member',
             'defaultAccess' => $access,
@@ -270,7 +270,7 @@ final class CollabTicketTest extends WgwDatabaseTestCase
     private function downgradeShareTo(string $access): void
     {
         $this->withBearer($this->userBearerToken())
-            ->patchJson('/api/v1/files/shares/'.$this->shareId, [
+            ->shareJmap('PATCH', '/api/v1/files/shares/'.$this->shareId, [
                 'updatedAt' => $this->shareUpdatedAt,
                 'shareWith' => ['carol' => ['access' => $access]],
             ])

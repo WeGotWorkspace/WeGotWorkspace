@@ -15,14 +15,17 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Sabre\DAV\Exception as SabreDavException;
 use Sabre\HTTP\Request as SabreRequest;
 use Sabre\HTTP\Response as SabreResponse;
+use Tests\Support\Calendars\CalendarExtrasOverJmap;
 use Tests\Support\CalendarsTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
 /**
- * Local iTIP on JMAP/REST event writes (Task #483): inbox + tentative copy, RSVP, cancel.
+ * Local iTIP on JMAP and CalDAV event writes (Task #483): inbox + tentative copy, RSVP,
+ * cancel. The inbox is read over JMAP (#3228).
  */
 final class CalendarsSchedulingItipTest extends WgwDatabaseTestCase
 {
+    use CalendarExtrasOverJmap;
     use CalendarsTestFixtures;
 
     protected function setUp(): void
@@ -171,9 +174,8 @@ final class CalendarsSchedulingItipTest extends WgwDatabaseTestCase
         $this->assertStringContainsString('METHOD:REQUEST', $inbox[0]['calendardata']);
         $this->assertNotNull($this->findEventByUid('admin', $this->eventUid($eventId, 'wouter')));
 
-        $list = $this->withBearer($this->issueBearerTokenFor('admin'))
-            ->getJson('/api/v1/calendars/scheduling/notifications')
-            ->assertOk()
+        $list = $this->calendarExtrasAs('admin')->schedulingNotifications()
+            ->assertSucceeded()
             ->json('list');
         $this->assertIsArray($list);
         $this->assertCount(1, $list);
@@ -201,9 +203,8 @@ final class CalendarsSchedulingItipTest extends WgwDatabaseTestCase
         ])->assertOk();
 
         $this->assertCount(1, $this->schedulingObjectsFor('principals/carol'));
-        $list = $this->withBearer($this->issueBearerTokenFor('carol'))
-            ->getJson('/api/v1/calendars/scheduling/notifications')
-            ->assertOk()
+        $list = $this->calendarExtrasAs('carol')->schedulingNotifications()
+            ->assertSucceeded()
             ->json('list');
         $this->assertIsArray($list);
         $this->assertCount(1, $list);

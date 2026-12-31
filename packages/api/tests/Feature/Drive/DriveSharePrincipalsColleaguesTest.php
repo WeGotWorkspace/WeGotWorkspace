@@ -101,7 +101,7 @@ final class DriveSharePrincipalsColleaguesTest extends WgwDatabaseTestCase
     {
         $token = $this->issueBearerTokenFor($username);
         $body = $this->withBearer($token)
-            ->getJson('/api/v1/files/shares/principals?query='.rawurlencode($query))
+            ->shareJmap('GET', '/api/v1/files/shares/principals?query='.rawurlencode($query))
             ->assertOk()
             ->json();
         $this->assertIsArray($body);

@@ -41,14 +41,14 @@ final class NotesPathShareTest extends WgwDatabaseTestCase
         $path = $created['path'];
 
         foreach (['comment', 'review'] as $access) {
-            $this->withBearer($ownerToken)->postJson('/api/v1/files/shares', [
+            $this->withBearer($ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
                 'path' => $path,
                 'kind' => 'member',
                 'defaultAccess' => $access,
                 'shareWith' => ['alice' => ['access' => $access]],
             ])
                 ->assertStatus(400)
-                ->assertJsonPath('code', 'comment_not_applicable');
+                ->assertJsonPath('jmapType', 'invalidProperties')->assertJsonPath('message', fn (string $m) => str_starts_with($m, 'Access level is not applicable'));
         }
     }
 
@@ -62,7 +62,7 @@ final class NotesPathShareTest extends WgwDatabaseTestCase
         $path = $created['path'];
 
         foreach (['public', 'guest'] as $kind) {
-            $this->withBearer($ownerToken)->postJson('/api/v1/files/shares', [
+            $this->withBearer($ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
                 'path' => $path,
                 'kind' => $kind,
                 'defaultAccess' => 'view',
@@ -71,7 +71,7 @@ final class NotesPathShareTest extends WgwDatabaseTestCase
                 ->assertJsonPath('code', 'bad_request');
         }
 
-        $this->withBearer($ownerToken)->postJson('/api/v1/files/shares', [
+        $this->withBearer($ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => $path,
             'kind' => 'member',
             'defaultAccess' => 'view',
@@ -94,7 +94,7 @@ final class NotesPathShareTest extends WgwDatabaseTestCase
         $notebookPath = '/users/bob/.notes/SharedNB';
 
         foreach (['view', 'edit'] as $access) {
-            $this->withBearer($ownerToken)->postJson('/api/v1/files/shares', [
+            $this->withBearer($ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
                 'path' => $notePath,
                 'kind' => 'member',
                 'defaultAccess' => $access,
@@ -106,16 +106,16 @@ final class NotesPathShareTest extends WgwDatabaseTestCase
                 ->assertJsonPath('kind', 'member');
         }
 
-        $this->withBearer($ownerToken)->postJson('/api/v1/files/shares', [
+        $this->withBearer($ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => $notePath,
             'kind' => 'member',
             'defaultAccess' => 'full',
             'shareWith' => ['alice' => ['access' => 'full']],
         ])
             ->assertStatus(400)
-            ->assertJsonPath('code', 'comment_not_applicable');
+            ->assertJsonPath('jmapType', 'invalidProperties')->assertJsonPath('message', fn (string $m) => str_starts_with($m, 'Access level is not applicable'));
 
-        $this->withBearer($ownerToken)->postJson('/api/v1/files/shares', [
+        $this->withBearer($ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => $notebookPath,
             'kind' => 'member',
             'defaultAccess' => 'edit',
@@ -137,21 +137,21 @@ final class NotesPathShareTest extends WgwDatabaseTestCase
         ]);
         $notePath = $created['path'];
 
-        $this->withBearer($ownerToken)->postJson('/api/v1/files/shares', [
+        $this->withBearer($ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/drive-doc.md',
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['alice' => ['access' => 'view']],
         ])->assertCreated();
 
-        $this->withBearer($ownerToken)->postJson('/api/v1/files/shares', [
+        $this->withBearer($ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => $notePath,
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['alice' => ['access' => 'view']],
         ])->assertCreated();
 
-        $swm = $this->withBearer($aliceToken)->getJson('/api/v1/files/shared-with-me');
+        $swm = $this->withBearer($aliceToken)->shareJmap('GET', '/api/v1/files/shared-with-me');
         $swm->assertOk();
         $paths = collect($swm->json('list'))->pluck('share.path')->all();
         $this->assertContains('/users/bob/drive-doc.md', $paths);
@@ -171,7 +171,7 @@ final class NotesPathShareTest extends WgwDatabaseTestCase
         ]);
         $path = $created['path'];
 
-        $this->withBearer($ownerToken)->postJson('/api/v1/files/shares', [
+        $this->withBearer($ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => $path,
             'kind' => 'member',
             'defaultAccess' => 'view',
@@ -192,21 +192,21 @@ final class NotesPathShareTest extends WgwDatabaseTestCase
             ->assertForbidden();
 
         $this->withBearer($aliceToken)
-            ->getJson('/api/v1/files/shares/at-path?path='.urlencode($path))
+            ->shareJmap('GET', '/api/v1/files/shares/at-path?path='.urlencode($path))
             ->assertOk()
             ->assertJsonPath('myRights.mayView', true)
             ->assertJsonPath('myRights.mayComment', false)
             ->assertJsonPath('myRights.mayReview', false)
             ->assertJsonPath('myRights.mayEditContent', false);
 
-        $shareId = (string) $this->withBearer($ownerToken)->getJson('/api/v1/files/shares?path='.urlencode($path))
+        $shareId = (string) $this->withBearer($ownerToken)->shareJmap('GET', '/api/v1/files/shares?path='.urlencode($path))
             ->assertOk()
-            ->json('list.0.id');
-        $updatedAt = (string) $this->withBearer($ownerToken)->getJson('/api/v1/files/shares/'.$shareId)
+            ->json('data.0.id');
+        $updatedAt = (string) $this->withBearer($ownerToken)->shareJmap('GET', '/api/v1/files/shares/'.$shareId)
             ->assertOk()
             ->json('updatedAt');
 
-        $this->withBearer($ownerToken)->patchJson('/api/v1/files/shares/'.$shareId, [
+        $this->withBearer($ownerToken)->shareJmap('PATCH', '/api/v1/files/shares/'.$shareId, [
             'updatedAt' => $updatedAt,
             'shareWith' => ['alice' => ['access' => 'edit']],
         ])->assertOk();
@@ -216,21 +216,21 @@ final class NotesPathShareTest extends WgwDatabaseTestCase
             ->assertOk();
 
         $this->withBearer($aliceToken)
-            ->getJson('/api/v1/files/shares/at-path?path='.urlencode($path))
+            ->shareJmap('GET', '/api/v1/files/shares/at-path?path='.urlencode($path))
             ->assertOk()
             ->assertJsonPath('myRights.mayEditContent', true)
             ->assertJsonPath('myRights.mayManageStructure', false)
             ->assertJsonPath('myRights.mayComment', false)
             ->assertJsonPath('myRights.mayReview', false);
 
-        $updatedAt = (string) $this->withBearer($ownerToken)->getJson('/api/v1/files/shares/'.$shareId)
+        $updatedAt = (string) $this->withBearer($ownerToken)->shareJmap('GET', '/api/v1/files/shares/'.$shareId)
             ->assertOk()
-            ->json('updatedAt');
-        $this->withBearer($ownerToken)->patchJson('/api/v1/files/shares/'.$shareId, [
+            ->json('data.updatedAt');
+        $this->withBearer($ownerToken)->shareJmap('PATCH', '/api/v1/files/shares/'.$shareId, [
             'updatedAt' => $updatedAt,
             'shareWith' => ['alice' => ['access' => 'full']],
         ])
             ->assertStatus(400)
-            ->assertJsonPath('code', 'comment_not_applicable');
+            ->assertJsonPath('jmapType', 'invalidProperties')->assertJsonPath('message', fn (string $m) => str_starts_with($m, 'Access level is not applicable'));
     }
 }

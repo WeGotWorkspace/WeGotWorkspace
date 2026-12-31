@@ -13,259 +13,121 @@
   },
   "FileVersion": {
     "type": "object",
-    "description": "One recorded state of a file's text. The open head (the newest version, still updated by writes) has `sealedAt: null`; its content is the current file, and the UI lists it as \"Current\".",
+    "description": "The JMAP `FileVersion` record (urn:wgw:jmap:versions, #3225): one recorded state of a file's text, from FileVersion/get. The open head (the newest version, still updated by writes) has `sealedAt: null`; its content is the current file, and the UI lists it as \"Current\".",
     "required": [
-      "versionId",
-      "parentVersionIds",
-      "effectiveTime",
-      "sealedAt",
-      "clientTime",
-      "savedBy",
-      "editedBy",
-      "name",
-      "label",
-      "restoredFrom",
-      "sizeBytes",
-      "gapAfter"
-    ],
-    "properties": {
-      "versionId": {
-        "type": "string",
-        "description": "Public version id (ULID, 26 characters).",
-        "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
-      },
-      "parentVersionIds": {
-        "type": "array",
-        "description": "The version this one was made from, then the offline branch tip it merged, when there is one. Empty for `genesis`.",
-        "items": {
-          "type": "string"
-        },
-        "maxItems": 2
-      },
-      "effectiveTime": {
-        "type": "string",
-        "format": "date-time",
-        "description": "The time the list is ordered by (newest first): `clientTime` clamped between the base version's time and the upload time when present, otherwise `sealedAt`, and the last write time for the open head."
-      },
-      "sealedAt": {
-        "type": [
-          "string",
-          "null"
-        ],
-        "format": "date-time",
-        "description": "When the version was sealed. Null for the open head."
-      },
-      "clientTime": {
-        "type": [
-          "string",
-          "null"
-        ],
-        "format": "date-time",
-        "description": "Offline checkpoint time as the device reported it. Null for versions made on the server."
-      },
-      "savedBy": {
-        "type": "array",
-        "description": "Display names of the principals whose writes are in this version. Trusted. Empty when unknown (genesis, writes without a principal): the UI shows \"Unknown\".",
-        "items": {
-          "type": "string"
-        }
-      },
-      "editedBy": {
-        "type": "array",
-        "description": "Display names of the people whose edits a collab save carried (`X-Wgw-Editors`, filtered to editors). A display hint supplied by a client, not an audit value. Empty when not sent: the UI then shows `savedBy`.",
-        "items": {
-          "type": "string"
-        }
-      },
-      "name": {
-        "type": [
-          "string",
-          "null"
-        ],
-        "description": "User-given name. A named version is never thinned.",
-        "maxLength": 200
-      },
-      "label": {
-        "oneOf": [
-          {
-            "$ref": "#/components/schemas/FileVersionLabel"
-          },
-          {
-            "type": "null"
-          }
-        ]
-      },
-      "restoredFrom": {
-        "type": [
-          "string",
-          "null"
-        ],
-        "description": "With label `restored_from`: the version that was restored. Null otherwise."
-      },
-      "sizeBytes": {
-        "type": "integer",
-        "minimum": 0,
-        "description": "Size of the full content in bytes."
-      },
-      "gapAfter": {
-        "type": "boolean",
-        "description": "Changes after this version were not recorded (a recording failure). The UI shows \"Some changes between <time> and <time> were not recorded\"."
-      }
-    },
-    "additionalProperties": false
-  },
-  "FileVersionListResponse": {
-    "type": "object",
-    "required": ["list", "nextCursor"],
-    "properties": {
-      "list": {
-        "type": "array",
-        "description": "Newest `effectiveTime` first. The open head, when there is one, is first on the first page.",
-        "items": {
-          "$ref": "#/components/schemas/FileVersion"
-        }
-      },
-      "nextCursor": {"type": ["string", "null"], "description": "Opaque cursor for the next (older) page, to send as `cursor`. Null on the last page."}
-    },
-    "additionalProperties": false
-  },
-  "FileVersionDataResponse": {
-    "type": "object",
-    "required": [
-      "versionId",
-      "parentVersionIds",
-      "effectiveTime",
-      "sealedAt",
-      "clientTime",
-      "savedBy",
-      "editedBy",
-      "name",
-      "label",
-      "restoredFrom",
-      "sizeBytes",
-      "gapAfter"
-    ],
-    "properties": {
-      "versionId": {
-        "type": "string",
-        "description": "Public version id (ULID, 26 characters).",
-        "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
-      },
-      "parentVersionIds": {
-        "type": "array",
-        "description": "The version this one was made from, then the offline branch tip it merged, when there is one. Empty for `genesis`.",
-        "items": {
-          "type": "string"
-        },
-        "maxItems": 2
-      },
-      "effectiveTime": {
-        "type": "string",
-        "format": "date-time",
-        "description": "The time the list is ordered by (newest first): `clientTime` clamped between the base version's time and the upload time when present, otherwise `sealedAt`, and the last write time for the open head."
-      },
-      "sealedAt": {
-        "type": [
-          "string",
-          "null"
-        ],
-        "format": "date-time",
-        "description": "When the version was sealed. Null for the open head."
-      },
-      "clientTime": {
-        "type": [
-          "string",
-          "null"
-        ],
-        "format": "date-time",
-        "description": "Offline checkpoint time as the device reported it. Null for versions made on the server."
-      },
-      "savedBy": {
-        "type": "array",
-        "description": "Display names of the principals whose writes are in this version. Trusted. Empty when unknown (genesis, writes without a principal): the UI shows \"Unknown\".",
-        "items": {
-          "type": "string"
-        }
-      },
-      "editedBy": {
-        "type": "array",
-        "description": "Display names of the people whose edits a collab save carried (`X-Wgw-Editors`, filtered to editors). A display hint supplied by a client, not an audit value. Empty when not sent: the UI then shows `savedBy`.",
-        "items": {
-          "type": "string"
-        }
-      },
-      "name": {
-        "type": [
-          "string",
-          "null"
-        ],
-        "description": "User-given name. A named version is never thinned.",
-        "maxLength": 200
-      },
-      "label": {
-        "oneOf": [
-          {
-            "$ref": "#/components/schemas/FileVersionLabel"
-          },
-          {
-            "type": "null"
-          }
-        ]
-      },
-      "restoredFrom": {
-        "type": [
-          "string",
-          "null"
-        ],
-        "description": "With label `restored_from`: the version that was restored. Null otherwise."
-      },
-      "sizeBytes": {
-        "type": "integer",
-        "minimum": 0,
-        "description": "Size of the full content in bytes."
-      },
-      "gapAfter": {
-        "type": "boolean",
-        "description": "Changes after this version were not recorded (a recording failure). The UI shows \"Some changes between <time> and <time> were not recorded\"."
-      }
-    },
-    "additionalProperties": false
-  },
-  "FileVersionCreateRequest": {
-    "type": "object",
-    "description": "Save a named version: seals the head under this name.",
-    "required": [
+      "id",
       "nodeId",
-      "name"
+      "blobId",
+      "versionId",
+      "parentVersionIds",
+      "effectiveTime",
+      "sealedAt",
+      "clientTime",
+      "savedBy",
+      "editedBy",
+      "name",
+      "label",
+      "restoredFrom",
+      "sizeBytes",
+      "gapAfter"
     ],
     "properties": {
+      "id": {
+        "type": "string",
+        "description": "JMAP id: the version id (ULID, 26 characters).",
+        "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+      },
       "nodeId": {
         "type": "string",
-        "pattern": "^fn-[0-9a-f]{32}$",
-        "description": "FileNode id of the document."
+        "description": "FileNode id of the file.",
+        "pattern": "^fn-[0-9a-f]{32}$"
       },
-      "name": {
+      "blobId": {
         "type": "string",
-        "minLength": 1,
-        "maxLength": 200
-      }
-    },
-    "additionalProperties": false
-  },
-  "FileVersionUpdateRequest": {
-    "type": "object",
-    "required": [
-      "name"
-    ],
-    "properties": {
+        "description": "The text as a JMAP blob (`fvb-{versionId}-{sha16}`): download it through `/jmap/download`. A sealed version's blob never changes; an open head's id stops resolving once the head holds other text.",
+        "pattern": "^fvb-[0-9A-HJKMNP-TV-Z]{26}-[0-9a-f]{16}$"
+      },
+      "versionId": {
+        "type": "string",
+        "description": "Same value as `id`, kept for clients that store versions by this name.",
+        "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+      },
+      "parentVersionIds": {
+        "type": "array",
+        "description": "The version this one was made from, then the offline branch tip it merged, when there is one. Empty for `genesis`.",
+        "items": {
+          "type": "string"
+        },
+        "maxItems": 2
+      },
+      "effectiveTime": {
+        "type": "string",
+        "format": "date-time",
+        "description": "The time the list is ordered by (newest first): `clientTime` clamped between the base version's time and the upload time when present, otherwise `sealedAt`, and the last write time for the open head."
+      },
+      "sealedAt": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "format": "date-time",
+        "description": "When the version was sealed. Null for the open head."
+      },
+      "clientTime": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "format": "date-time",
+        "description": "Offline checkpoint time as the device reported it. Null for versions made on the server."
+      },
+      "savedBy": {
+        "type": "array",
+        "description": "Display names of the principals whose writes are in this version. Trusted. Empty when unknown (genesis, writes without a principal): the UI shows \"Unknown\".",
+        "items": {
+          "type": "string"
+        }
+      },
+      "editedBy": {
+        "type": "array",
+        "description": "Display names of the people whose edits a collab save carried (`X-Wgw-Editors`, filtered to editors). A display hint supplied by a client, not an audit value. Empty when not sent: the UI then shows `savedBy`.",
+        "items": {
+          "type": "string"
+        }
+      },
       "name": {
         "type": [
           "string",
           "null"
         ],
-        "minLength": 1,
-        "maxLength": 200,
-        "description": "The new name, or null to clear it."
+        "description": "User-given name. A named version is never thinned.",
+        "maxLength": 200
+      },
+      "label": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/FileVersionLabel"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "restoredFrom": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "With label `restored_from`: the version that was restored. Null otherwise."
+      },
+      "sizeBytes": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "Size of the full content in bytes."
+      },
+      "gapAfter": {
+        "type": "boolean",
+        "description": "Changes after this version were not recorded (a recording failure). The UI shows \"Some changes between <time> and <time> were not recorded\"."
       }
     },
     "additionalProperties": false
@@ -289,28 +151,8 @@
         "description": "The `before_restore` version sealed just before the restore, so the person can go back in one click. Null when the content already matched a sealed version and nothing new was sealed."
       }
     },
-    "additionalProperties": false
-  },
-  "FileVersionRestoreResponse": {
-    "type": "object",
-    "required": [
-      "restored",
-      "beforeRestoreVersionId"
-    ],
-    "properties": {
-      "restored": {
-        "$ref": "#/components/schemas/FileVersion",
-        "description": "The new version with label `restored_from`."
-      },
-      "beforeRestoreVersionId": {
-        "type": [
-          "string",
-          "null"
-        ],
-        "description": "The `before_restore` version sealed just before the restore, so the person can go back in one click. Null when the content already matched a sealed version and nothing new was sealed."
-      }
-    },
-    "additionalProperties": false
+    "additionalProperties": false,
+    "description": "The answer of FileVersion/restore, besides `accountId`, `oldState` and `newState`."
   },
   "FileVersionEditOp": {
     "description": "One op of an edit script: `[\"k\", n]` keeps n base lines, `[\"d\", n]` deletes n base lines, `[\"i\", [line, …]]` inserts lines with their terminators. Lines split after every LF and keep it; CR is part of the line; only the last line of a file may lack LF.",
@@ -491,7 +333,7 @@
   },
   "FileVersionCheckpointUploadRequest": {
     "type": "object",
-    "description": "Offline checkpoints, in order. The server refuses a body over 2 MiB (`CHECKPOINT_MAX_BODY_BYTES`) before parsing it and more than 200 checkpoints (`CHECKPOINT_MAX_PER_REQUEST`); the client sends batches of at most 1 MiB of JSON (`CHECKPOINT_BATCH_BYTES`). The first batch's base is the stored offline base (the `versionId` and `contentSha256` of the last collab GET or PUT); each later batch's base is the last version the batch before it returned, with that checkpoint's `sha256`.",
+    "description": "The arguments of FileVersion/importCheckpoints besides `accountId` (#3225): offline checkpoints, in order. The server refuses arguments over 2 MiB of JSON (`CHECKPOINT_MAX_BODY_BYTES`, method error `tooLarge`) before parsing them and more than 200 checkpoints (`CHECKPOINT_MAX_PER_REQUEST`); the client sends batches of at most 1 MiB of JSON (`CHECKPOINT_BATCH_BYTES`). The first batch's base is the stored offline base (the `versionId` and `contentSha256` of the last collab GET or PUT); each later batch's base is the last version the batch before it returned, with that checkpoint's `sha256`. A moved base is the method error `conflict` with `code` `base_missing` or `base_changed` and the current `headVersionId`: fetch that version's text, diff the first waiting checkpoint against it, and retry once.",
     "required": [
       "nodeId",
       "baseVersionId",
@@ -545,45 +387,8 @@
         }
       }
     },
-    "additionalProperties": false
-  },
-  "FileVersionCheckpointUploadResponse": {
-    "type": "object",
-    "required": [
-      "versionIds"
-    ],
-    "properties": {
-      "versionIds": {
-        "type": "array",
-        "description": "The stored version id of each checkpoint, in request order. Send the last one in `X-Wgw-Merges-Checkpoint` on the next collab save.",
-        "items": {
-          "type": "string"
-        }
-      }
-    },
-    "additionalProperties": false
-  },
-  "FileVersionRebaseError": {
-    "description": "409 on checkpoint upload. `base_missing`: the base version was thinned or adopted away. `base_changed`: the base version's content is not `baseSha256`. Nothing is stored. Fetch `headVersionId`'s content, replay the checkpoints from the stored base, diff the first one against that content, and retry once.",
-    "allOf": [
-      {
-        "$ref": "#/components/schemas/ProblemDetails"
-      },
-      {
-        "type": "object",
-        "required": ["code", "headVersionId"],
-        "properties": {
-          "code": {
-            "type": "string",
-            "enum": ["base_missing", "base_changed"]
-          },
-          "headVersionId": {
-            "type": "string",
-            "description": "The current sealed head of the document."
-          }
-        }
-      }
-    ]
+    "additionalProperties": false,
+    "description": "The answer of FileVersion/importCheckpoints, besides `accountId` and `newState`."
   },
   "FileVersionCollabSaveResponse": {
     "type": "object",

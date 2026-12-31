@@ -1,5 +1,11 @@
+import { withCallerSignal } from "@/lib/jmap-client/core/caller-signal";
+import {
+  createWgwJmapClient,
+  toApiRelativePath,
+  wgwSessionOwner,
+} from "@/lib/api/wgw/wgw-jmap-client";
 import { UnexpectedApiResponseError } from "@/lib/api/api-error";
-import { wgwApiBaseUrl, wgwFetch, wgwGuestSharePath, wgwIsGuestSession } from "@/lib/api/wgw/http";
+import { wgwFetch, wgwGuestSharePath, wgwIsGuestSession } from "@/lib/api/wgw/http";
 import { fetchDriveSharedWithMe } from "@/lib/api/wgw/drive-shares";
 import { collaboratorProjectFolders } from "@/lib/api/wgw/drive-project-folders";
 import {
@@ -77,22 +83,10 @@ export type DriveJmapSession = {
 let cachedSession: DriveJmapSession | null = null;
 /** Which sign-in the cached Session belongs to: a member, or a guest share path. */
 let cachedSessionOwner: string | null = null;
-
-function sessionOwner(): string {
-  return wgwIsGuestSession() ? `guest:${wgwGuestSharePath() ?? ""}` : "member";
-}
-
-export function toApiRelativePath(input: string): string {
-  const base = wgwApiBaseUrl();
-  const raw = String(input);
-  if (raw.startsWith("/")) {
-    return raw.startsWith(base) ? raw.slice(base.length) : raw;
-  }
-  const origin = typeof window !== "undefined" ? window.location.origin : "http://localhost";
-  const url = new URL(raw, origin);
-  const path = url.pathname + url.search;
-  return path.startsWith(base) ? path.slice(base.length) : path;
-}
+/** A Session being built: Drive modules that start together share it and its path cache. */
+let pendingSession: { owner: string; promise: Promise<DriveJmapSession> } | null = null;
+/** A top-level lookup in flight per Session, joined by every path resolve that needs it. */
+const pendingTopLevel = new WeakMap<DriveJmapSession, Promise<void>>();
 
 export function expandJmapUrl(template: string, vars: Record<string, string>): string {
   return template.replace(/\{(\w+)\}/g, (_, key: string) => encodeURIComponent(vars[key] ?? ""));
@@ -108,10 +102,7 @@ function isVisibleDriveEntry(entry: WgwDriveDirectoryEntry): boolean {
 }
 
 export function createDriveJmapClient(): JmapClient {
-  return new JmapClient({
-    sessionUrl: "/jmap/session",
-    fetch: (input, init) => wgwFetch(toApiRelativePath(input), init ?? {}),
-  });
+  return createWgwJmapClient();
 }
 
 export function resetDriveJmapSessionForTests(): void {
@@ -120,11 +111,8 @@ export function resetDriveJmapSessionForTests(): void {
   pendingSession = null;
 }
 
-/** One Session fetch for callers that ask at once, such as previews opening together. */
-let pendingSession: { owner: string; promise: Promise<DriveJmapSession> } | null = null;
-
 export async function driveJmapSession(): Promise<DriveJmapSession> {
-  const owner = sessionOwner();
+  const owner = wgwSessionOwner();
   if (cachedSession && cachedSessionOwner === owner) return cachedSession;
   if (pendingSession?.owner !== owner) {
     const promise = connectDriveJmapSession(owner).finally(() => {
@@ -265,12 +253,22 @@ async function ensureTopLevel(
 ): Promise<void> {
   if (session.guestRootPath) return loadGuestRoot(session, session.guestRootPath, signal);
   if (session.cache.nodeIdForPath(session.cache.homePath(username))) return;
-  const got = await session.fileNodes.queryAndGetFileNodes(
-    session.accountId,
-    { isTopLevel: true },
-    { signal },
-  );
-  session.cache.rememberTopLevel(username, got.list);
+  let pending = pendingTopLevel.get(session);
+  if (!pending) {
+    // Not tied to one caller's signal: every resolve that starts meanwhile joins it.
+    const started: Promise<void> = session.fileNodes
+      .queryAndGetFileNodes(session.accountId, { isTopLevel: true })
+      .then((got) => {
+        session.cache.rememberTopLevel(username, got.list);
+      });
+    pending = started;
+    pendingTopLevel.set(session, started);
+    const clear = () => {
+      if (pendingTopLevel.get(session) === started) pendingTopLevel.delete(session);
+    };
+    started.then(clear, clear);
+  }
+  return withCallerSignal(pending, signal);
 }
 
 async function loadSharedRoots(session: DriveJmapSession, signal?: AbortSignal): Promise<void> {

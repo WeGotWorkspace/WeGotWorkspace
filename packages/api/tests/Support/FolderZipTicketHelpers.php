@@ -37,7 +37,7 @@ trait FolderZipTicketHelpers
     {
         $this->flushHeaders();
 
-        return (string) $this->withBearer($token)->postJson('/api/v1/files/shares', [
+        return (string) $this->withBearer($token)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => $path,
             'kind' => 'member',
             'defaultAccess' => 'view',

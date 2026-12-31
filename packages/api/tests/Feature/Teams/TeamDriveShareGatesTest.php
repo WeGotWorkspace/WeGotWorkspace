@@ -52,7 +52,7 @@ final class TeamDriveShareGatesTest extends WgwDatabaseTestCase
     public function test_creating_a_member_share_refuses_non_colleagues_like_unknown(): void
     {
         $create = fn (string $caller, string $target): TestResponse => $this->asUser($caller)
-            ->postJson('/api/v1/files/shares', [
+            ->shareJmap('POST', '/api/v1/files/shares', [
                 'path' => '/users/'.$caller.'/gate.md',
                 'kind' => 'member',
                 'shareWith' => [$target => ['access' => 'view']],
@@ -62,7 +62,7 @@ final class TeamDriveShareGatesTest extends WgwDatabaseTestCase
         $this->assertRefusedLikeUnknown($create, 'bob', 'groups/other', 'groups/nope');
         $this->assertRefusedLikeUnknown($create, 'alice', 'carol', 'ghost');
         $this->assertRefusedLikeUnknown($create, 'alice', 'groups/other', 'groups/nope');
-        $create('bob', 'carol')->assertStatus(400)->assertProblem('Unknown user.', 'bad_request');
+        $create('bob', 'carol')->assertStatus(400)->assertJsonPath('code', 'bad_request')->assertJsonPath('message', 'Unknown user.');
         $this->assertSame(0, DriveShareGrant::query()->count());
 
         $create('bob', 'alice')->assertCreated()->assertJsonPath('shareWith.alice.access', 'view');
@@ -73,13 +73,13 @@ final class TeamDriveShareGatesTest extends WgwDatabaseTestCase
     {
         $shares = [];
         foreach (['alice', 'bob'] as $owner) {
-            $shares[$owner] = $this->asUser($owner)->postJson('/api/v1/files/shares', [
+            $shares[$owner] = $this->asUser($owner)->shareJmap('POST', '/api/v1/files/shares', [
                 'path' => '/users/'.$owner.'/gate.md',
                 'kind' => 'member',
             ])->assertCreated()->json('id');
         }
         $update = fn (string $caller, string $target): TestResponse => $this->asUser($caller)
-            ->patchJson('/api/v1/files/shares/'.$shares[$caller], [
+            ->shareJmap('PATCH', '/api/v1/files/shares/'.$shares[$caller], [
                 'updatedAt' => $this->updatedAt($caller, (string) $shares[$caller]),
                 'shareWith' => [$target => ['access' => 'edit']],
             ]);
@@ -116,7 +116,7 @@ final class TeamDriveShareGatesTest extends WgwDatabaseTestCase
 
     public function test_guest_invites_by_email_are_unchanged(): void
     {
-        $this->asUser('bob')->postJson('/api/v1/files/shares', [
+        $this->asUser('bob')->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/gate.md',
             'kind' => 'member',
             'shareWith' => ['carol@example.test' => ['access' => 'view']],
@@ -127,7 +127,7 @@ final class TeamDriveShareGatesTest extends WgwDatabaseTestCase
 
     public function test_existing_grants_to_a_former_colleague_are_not_touched(): void
     {
-        $shareId = (string) $this->asUser('bob')->postJson('/api/v1/files/shares', [
+        $shareId = (string) $this->asUser('bob')->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/gate.md',
             'kind' => 'member',
             'shareWith' => ['alice' => ['access' => 'view']],
@@ -141,11 +141,11 @@ final class TeamDriveShareGatesTest extends WgwDatabaseTestCase
             ->delete();
         $this->app->instance('request', Request::create('/'));
 
-        $this->asUser('bob')->patchJson('/api/v1/files/shares/'.$shareId, [
+        $this->asUser('bob')->shareJmap('PATCH', '/api/v1/files/shares/'.$shareId, [
             'updatedAt' => $this->updatedAt('bob', $shareId),
             'shareWith' => ['alice' => ['access' => 'full']],
-        ])->assertStatus(400)->assertJsonPath('detail', 'Unknown user.');
-        $this->asUser('bob')->patchJson('/api/v1/files/shares/'.$shareId, [
+        ])->assertStatus(400)->assertJsonPath('error', 'Unknown user.');
+        $this->asUser('bob')->shareJmap('PATCH', '/api/v1/files/shares/'.$shareId, [
             'updatedAt' => $this->updatedAt('bob', $shareId),
             'shareWith' => ['carol@example.test' => ['access' => 'view']],
         ])->assertOk();
@@ -156,7 +156,7 @@ final class TeamDriveShareGatesTest extends WgwDatabaseTestCase
 
     private function updatedAt(string $owner, string $shareId): string
     {
-        return (string) $this->asUser($owner)->getJson('/api/v1/files/shares/'.$shareId)->assertOk()->json('updatedAt');
+        return (string) $this->asUser($owner)->shareJmap('GET', '/api/v1/files/shares/'.$shareId)->assertOk()->json('data.updatedAt');
     }
 
     private function asUser(string $username): static

@@ -34,19 +34,19 @@ final class DriveShareRevokeAllPublicTest extends WgwDatabaseTestCase
 
     public function test_revoke_all_public_under_path(): void
     {
-        $rootPublic = $this->withBearer($this->ownerToken)->postJson('/api/v1/files/shares', [
+        $rootPublic = $this->withBearer($this->ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/projects',
             'kind' => 'public',
             'defaultAccess' => 'view',
         ])->assertCreated();
 
-        $nestedPublic = $this->withBearer($this->ownerToken)->postJson('/api/v1/files/shares', [
+        $nestedPublic = $this->withBearer($this->ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/projects/q3/draft.md',
             'kind' => 'public',
             'defaultAccess' => 'view',
         ])->assertCreated();
 
-        $memberShare = $this->withBearer($this->ownerToken)->postJson('/api/v1/files/shares', [
+        $memberShare = $this->withBearer($this->ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/projects/q3',
             'kind' => 'member',
             'defaultAccess' => 'view',
@@ -54,13 +54,13 @@ final class DriveShareRevokeAllPublicTest extends WgwDatabaseTestCase
         ])->assertCreated();
 
         $this->createDriveFile($this->ownerToken, '/users/bob', 'outside.md');
-        $outsidePublic = $this->withBearer($this->ownerToken)->postJson('/api/v1/files/shares', [
+        $outsidePublic = $this->withBearer($this->ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/outside.md',
             'kind' => 'public',
             'defaultAccess' => 'view',
         ])->assertCreated();
 
-        $response = $this->withBearer($this->ownerToken)->postJson(
+        $response = $this->withBearer($this->ownerToken)->shareJmap('POST',
             '/api/v1/files/shares/public/revoke-all?path='.urlencode('/users/bob/projects')
         );
         $response->assertOk()
@@ -90,14 +90,14 @@ final class DriveShareRevokeAllPublicTest extends WgwDatabaseTestCase
 
     public function test_non_owner_gets_forbidden(): void
     {
-        $this->withBearer($this->carolBearerToken())->postJson(
+        $this->withBearer($this->carolBearerToken())->shareJmap('POST',
             '/api/v1/files/shares/public/revoke-all?path='.urlencode('/users/bob/projects')
         )->assertStatus(403);
     }
 
     public function test_route_not_shadowed_by_share_id_param(): void
     {
-        $this->withBearer($this->ownerToken)->postJson(
+        $this->withBearer($this->ownerToken)->shareJmap('POST',
             '/api/v1/files/shares/public/revoke-all?path='.urlencode('/users/bob/projects')
         )->assertOk()
             ->assertJsonPath('revokedCount', 0);

@@ -10,6 +10,8 @@ use App\Models\CalendarSubscription;
 use App\Models\Principal;
 use App\Services\Calendars\HostIpResolver;
 use Illuminate\Support\Facades\Http;
+use Tests\Support\Calendars\CalendarExtrasJmapClient;
+use Tests\Support\Calendars\CalendarExtrasOverJmap;
 use Tests\Support\CalendarsTestFixtures;
 use Tests\Support\FakeHostIpResolver;
 use Tests\Support\WgwDatabaseTestCase;
@@ -20,6 +22,7 @@ use Tests\Support\WgwDatabaseTestCase;
  */
 final class CalendarsSubscriptionCollisionTest extends WgwDatabaseTestCase
 {
+    use CalendarExtrasOverJmap;
     use CalendarsTestFixtures;
 
     private const FEED_URL = 'https://feeds.example.test/villa.ics';
@@ -95,12 +98,11 @@ final class CalendarsSubscriptionCollisionTest extends WgwDatabaseTestCase
             }
         });
         try {
-            $this->withBearer($this->userBearerToken())->postJson('/api/v1/calendars/subscriptions', [
+            $this->bobsSubscriptions()->subscribe([
                 'url' => self::FEED_URL,
                 'name' => 'Villa',
                 'groupSlug' => 'team-a',
-            ])->assertStatus(500)
-                ->assertJsonPath('detail', 'The subscription could not be saved.');
+            ])->assertSetError('serverFail', 'The subscription could not be saved.');
         } finally {
             $failSave = false;
         }
@@ -116,9 +118,7 @@ final class CalendarsSubscriptionCollisionTest extends WgwDatabaseTestCase
         $personal = $this->subscribe(null);
         $team = $this->subscribe('team-a');
 
-        $this->withBearer($this->userBearerToken())
-            ->deleteJson('/api/v1/calendars/subscriptions/'.$team['id'])
-            ->assertSuccessful();
+        $this->bobsSubscriptions()->unsubscribe($team['id'])->assertSucceeded();
 
         $this->assertBothSubscriptionsIntact([[$personal, 'principals/bob']]);
         $this->assertNull(
@@ -132,9 +132,7 @@ final class CalendarsSubscriptionCollisionTest extends WgwDatabaseTestCase
         $team = $this->subscribe('team-a');
         $this->feedBody = $this->sampleIcs('Villa night', 'villa-night@example.test');
 
-        $this->withBearer($this->userBearerToken())
-            ->postJson('/api/v1/calendars/subscriptions/'.$team['id'].'/refresh')
-            ->assertSuccessful();
+        $this->bobsSubscriptions()->refreshSubscription($team['id'])->assertSucceeded();
 
         $personalInstance = CalendarInstance::query()->where('principaluri', 'principals/bob')->where('uri', $personal['calendarId'])->first();
         $teamInstance = CalendarInstance::query()->where('principaluri', 'principals/groups/team-a')->where('uri', $team['calendarId'])->first();
@@ -145,11 +143,16 @@ final class CalendarsSubscriptionCollisionTest extends WgwDatabaseTestCase
     /** @return array<string, mixed> */
     private function subscribe(?string $groupSlug): array
     {
-        return $this->withBearer($this->userBearerToken())->postJson('/api/v1/calendars/subscriptions', [
+        return $this->bobsSubscriptions()->subscribe([
             'url' => self::FEED_URL,
             'name' => 'Villa',
             ...($groupSlug !== null ? ['groupSlug' => $groupSlug] : []),
-        ])->assertCreated()->json();
+        ])->assertSucceeded()->json();
+    }
+
+    private function bobsSubscriptions(): CalendarExtrasJmapClient
+    {
+        return $this->calendarExtrasAs('bob', $this->userBearerToken());
     }
 
     /** @param list<array{0: array<string, mixed>, 1: string}> $expected subscription response and owner principal */

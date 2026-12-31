@@ -13,10 +13,25 @@ import {
   typeInto,
   ycsv,
 } from "./helpers/sheets-live";
+import {
+  createInviteBody,
+  createShareBody,
+  createdInvite,
+  createdShare,
+  destroyShareBody,
+  destroyedShare,
+  getShareBody,
+  gotShare,
+  postFileShareJmap,
+  updateShareBody,
+  updatedShare,
+} from "./helpers/file-shares-jmap";
 
 const API = process.env.WGW_E2E_API_URL ?? "http://127.0.0.1:9080";
 const APP = process.env.WGW_APPS_E2E_BASE_URL ?? "http://127.0.0.1:5173";
 const PASSWORD = process.env.WGW_E2E_PASSWORD ?? "storybook-dev";
+/** Every owner here signs in as admin; JMAP calls name that account. */
+const OWNER = "admin";
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -56,12 +71,13 @@ async function inviteAndAccept(
   displayName: string,
 ): Promise<{ username: string; accessToken: string }> {
   const headers = { Authorization: `Bearer ${owner.accessToken}` };
-  const invited = await owner.page.request.post(`${API}/api/v1/files/shares/${shareId}/invites`, {
-    headers,
-    data: { email, access: "edit" },
-  });
-  expect(invited.ok(), await invited.text()).toBeTruthy();
-  const link = ((await invited.json()) as { inviteLink: string | null }).inviteLink;
+  const link = createdInvite(
+    await postFileShareJmap(
+      owner.page.request,
+      headers,
+      createInviteBody(OWNER, shareId, email, "edit"),
+    ),
+  ).inviteLink;
   const token = /#token=([a-f0-9]{64})/.exec(link ?? "")?.[1];
   if (!token) throw new Error(`No invite link in the response: ${link}`);
 
@@ -94,18 +110,19 @@ test.describe("Docs collab for an invited guest (live app)", () => {
     }) => {
       const fileName = `e2e-guest-${Date.now()}.md`;
       const apiPath = `/${myDriveDocSearchPath(fileName)}`;
-      const owner = await openAsMember(browser, "admin");
+      const owner = await openAsMember(browser, OWNER);
       let guest: Session | null = null;
 
       try {
         await seedDocAtPath(apiPath, "# Guest\n\nStart\n");
         const headers = { Authorization: `Bearer ${owner.accessToken}` };
-        const created = await owner.page.request.post(`${API}/api/v1/files/shares`, {
-          headers,
-          data: { path: apiPath, kind: "member", defaultAccess: "view" },
-        });
-        expect(created.ok(), await created.text()).toBeTruthy();
-        const shareId = ((await created.json()) as { id: string }).id;
+        const shareId = createdShare(
+          await postFileShareJmap(
+            owner.page.request,
+            headers,
+            createShareBody(OWNER, { path: apiPath, kind: "member", defaultAccess: "view" }),
+          ),
+        ).id;
 
         const invited = await inviteAndAccept(
           owner,
@@ -146,21 +163,27 @@ test.describe("Docs collab for an invited guest (live app)", () => {
           .toBe(true);
 
         if (removal === "grant") {
-          const share = await owner.page.request.get(`${API}/api/v1/files/shares/${shareId}`, {
-            headers,
-          });
-          const updatedAt = ((await share.json()) as { updatedAt: string }).updatedAt;
-          const removed = await owner.page.request.patch(`${API}/api/v1/files/shares/${shareId}`, {
-            headers,
-            data: { shareWith: { [invited.username]: null }, updatedAt },
-          });
-          expect(removed.ok(), await removed.text()).toBeTruthy();
+          const { updatedAt } = gotShare(
+            await postFileShareJmap(owner.page.request, headers, getShareBody(OWNER, shareId)),
+            shareId,
+          );
+          updatedShare(
+            await postFileShareJmap(
+              owner.page.request,
+              headers,
+              updateShareBody(OWNER, shareId, {
+                shareWith: { [invited.username]: null },
+                updatedAt,
+              }),
+            ),
+            shareId,
+          );
         } else {
           // The owner revokes the whole share, not only the guest's grant.
-          const revoked = await owner.page.request.delete(`${API}/api/v1/files/shares/${shareId}`, {
-            headers,
-          });
-          expect(revoked.ok(), await revoked.text()).toBeTruthy();
+          destroyedShare(
+            await postFileShareJmap(owner.page.request, headers, destroyShareBody(OWNER, shareId)),
+            shareId,
+          );
         }
 
         // The guest's session ended with their last grant: their next request is refused.
@@ -198,7 +221,7 @@ test.describe("Docs collab for an invited guest (live app)", () => {
 
   test("an invited guest edits a spreadsheet live next to the owner", async ({ browser }) => {
     const apiPath = `/users/admin/e2e-guest-sheet-${Date.now()}.ycsv`;
-    const owner = await openAsMember(browser, "admin");
+    const owner = await openAsMember(browser, OWNER);
     let guest: Session | null = null;
 
     try {
@@ -214,12 +237,13 @@ test.describe("Docs collab for an invited guest (live app)", () => {
           ],
         ),
       );
-      const created = await owner.page.request.post(`${API}/api/v1/files/shares`, {
-        headers: { Authorization: `Bearer ${owner.accessToken}` },
-        data: { path: apiPath, kind: "member", defaultAccess: "view" },
-      });
-      expect(created.ok(), await created.text()).toBeTruthy();
-      const shareId = ((await created.json()) as { id: string }).id;
+      const shareId = createdShare(
+        await postFileShareJmap(
+          owner.page.request,
+          { Authorization: `Bearer ${owner.accessToken}` },
+          createShareBody(OWNER, { path: apiPath, kind: "member", defaultAccess: "view" }),
+        ),
+      ).id;
       const invited = await inviteAndAccept(
         owner,
         shareId,

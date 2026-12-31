@@ -13,6 +13,7 @@ import {
   TEAMMATE,
   type Tab,
 } from "./helpers/live-matrix";
+import { adminCreateUser, ensureAdmin } from "./helpers/admin-jmap";
 
 test.use({ actionTimeout: 15_000, storageState: { cookies: [], origins: [] } });
 
@@ -163,8 +164,8 @@ test.describe("meet chat images", () => {
     const outsider = `e2e-ci-${id}`;
     const ownerContext = await openUser(browser, OWNER);
     try {
-      await ok(
-        await api(OWNER, "POST", "/admin/users", {
+      ensureAdmin(
+        await adminCreateUser(OWNER, {
           username: outsider,
           password: passwordFor(outsider),
           displayName: `Outsider ${id}`,

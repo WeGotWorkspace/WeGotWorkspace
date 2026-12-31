@@ -189,6 +189,8 @@ jobs:
           - { app: Contacts, spec: contacts-sync-matrix, shards: 1, shard: 1 }
           - { app: Calendar, spec: calendar-sync-matrix, shards: 1, shard: 1 }
           - { app: Meet chat, spec: meet-chat-sync-matrix, shards: 1, shard: 1, production: "1" }
+          # Not a sync matrix: requests per view open, on the production build (no StrictMode).
+          - { app: View open budget, spec: view-open-request-budget, shards: 1, shard: 1, production: "1" }
     env:
       WGW_DISABLE_LOGIN_THROTTLE: "1"
       WGW_PROXY_TARGET: http://127.0.0.1:9080
@@ -295,7 +297,7 @@ jobs:
               "",
               `Run: ${runUrl}`,
               "",
-              "Download the `live-e2e-artifacts-<shard>`, `chaos-e2e-artifacts-1`, `relay-e2e-artifacts-1`, `notes-sync-matrix-artifacts-<shard>`, `tasks-sync-matrix-artifacts-<shard>`, `docs-sync-matrix-artifacts-<shard>`, `contacts-sync-matrix-artifacts-<shard>`, `calendar-sync-matrix-artifacts-<shard>` or `meet-chat-sync-matrix-artifacts-<shard>` artifact from that run for the HTML report and traces.",
+              "Download the `live-e2e-artifacts-<shard>`, `chaos-e2e-artifacts-1`, `relay-e2e-artifacts-1`, `notes-sync-matrix-artifacts-<shard>`, `tasks-sync-matrix-artifacts-<shard>`, `docs-sync-matrix-artifacts-<shard>`, `contacts-sync-matrix-artifacts-<shard>`, `calendar-sync-matrix-artifacts-<shard>`, `meet-chat-sync-matrix-artifacts-<shard>` or `view-open-request-budget-artifacts-1` artifact from that run for the HTML report and traces.",
             ].join("\n");
 
             const issues = await github.paginate(github.rest.issues.listForRepo, {

@@ -31,7 +31,7 @@ final class DocsShareCollabTest extends WgwDatabaseTestCase
     public function test_view_grant_can_read_collab_but_cannot_put(): void
     {
         $ownerToken = $this->userBearerToken();
-        $this->withBearer($ownerToken)->postJson('/api/v1/files/shares', [
+        $this->withBearer($ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/docs/plan.md',
             'kind' => 'member',
             'defaultAccess' => 'view',
@@ -51,7 +51,7 @@ final class DocsShareCollabTest extends WgwDatabaseTestCase
             ->assertForbidden();
 
         $this->withBearer($aliceToken)
-            ->getJson('/api/v1/files/shares/at-path?path='.urlencode('/users/bob/docs/plan.md'))
+            ->shareJmap('GET', '/api/v1/files/shares/at-path?path='.urlencode('/users/bob/docs/plan.md'))
             ->assertOk()
             ->assertJsonPath('myRights.mayView', true)
             ->assertJsonPath('myRights.mayComment', false)
@@ -62,7 +62,7 @@ final class DocsShareCollabTest extends WgwDatabaseTestCase
     public function test_comment_grant_can_read_collab_but_cannot_put(): void
     {
         $ownerToken = $this->userBearerToken();
-        $this->withBearer($ownerToken)->postJson('/api/v1/files/shares', [
+        $this->withBearer($ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/docs/plan.md',
             'kind' => 'member',
             'defaultAccess' => 'comment',
@@ -82,7 +82,7 @@ final class DocsShareCollabTest extends WgwDatabaseTestCase
             ->assertForbidden();
 
         $this->withBearer($aliceToken)
-            ->getJson('/api/v1/files/shares/at-path?path='.urlencode('/users/bob/docs/plan.md'))
+            ->shareJmap('GET', '/api/v1/files/shares/at-path?path='.urlencode('/users/bob/docs/plan.md'))
             ->assertOk()
             ->assertJsonPath('myRights.mayComment', true)
             ->assertJsonPath('myRights.mayEditContent', false);
@@ -91,7 +91,7 @@ final class DocsShareCollabTest extends WgwDatabaseTestCase
     public function test_review_grant_is_normalized_to_edit_and_can_put(): void
     {
         $ownerToken = $this->userBearerToken();
-        $this->withBearer($ownerToken)->postJson('/api/v1/files/shares', [
+        $this->withBearer($ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/docs/plan.md',
             'kind' => 'member',
             'defaultAccess' => 'review',
@@ -114,7 +114,7 @@ final class DocsShareCollabTest extends WgwDatabaseTestCase
             ->assertOk();
 
         $this->withBearer($aliceToken)
-            ->getJson('/api/v1/files/shares/at-path?path='.urlencode('/users/bob/docs/plan.md'))
+            ->shareJmap('GET', '/api/v1/files/shares/at-path?path='.urlencode('/users/bob/docs/plan.md'))
             ->assertOk()
             ->assertJsonPath('myRights.mayComment', true)
             ->assertJsonPath('myRights.mayReview', true)
@@ -124,7 +124,7 @@ final class DocsShareCollabTest extends WgwDatabaseTestCase
     public function test_public_view_guest_cannot_join_collab_mesh(): void
     {
         $ownerToken = $this->userBearerToken();
-        $share = $this->withBearer($ownerToken)->postJson('/api/v1/files/shares', [
+        $share = $this->withBearer($ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/docs/plan.md',
             'kind' => 'public',
             'defaultAccess' => 'view',

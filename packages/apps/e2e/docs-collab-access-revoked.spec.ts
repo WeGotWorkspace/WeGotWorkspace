@@ -3,6 +3,13 @@
 // keeps the local copy, and sees the same state again after a reload.
 import { expect, test, type Browser, type BrowserContext, type Page } from "./helpers/live-test";
 import { docsUrlForFile, myDriveDocSearchPath, seedDocAtPath } from "./helpers/docs-live";
+import {
+  createShareBody,
+  createdShare,
+  destroyShareBody,
+  destroyedShare,
+  postFileShareJmap,
+} from "./helpers/file-shares-jmap";
 
 const API = process.env.WGW_E2E_API_URL ?? "http://127.0.0.1:9080";
 const APP = process.env.WGW_APPS_E2E_BASE_URL ?? "http://127.0.0.1:5173";
@@ -83,17 +90,18 @@ test.describe("Docs collab access revoked (live app)", () => {
     try {
       await seedDocAtPath(apiPath, "# Revoke\n");
       const headers = { Authorization: `Bearer ${owner.accessToken}` };
-      const created = await owner.page.request.post(`${API}/api/v1/files/shares`, {
-        headers,
-        data: {
-          path: apiPath,
-          kind: "member",
-          defaultAccess: "view",
-          shareWith: { member: { access: "edit" } },
-        },
-      });
-      expect(created.ok(), await created.text()).toBeTruthy();
-      const shareId = ((await created.json()) as { id: string }).id;
+      const shareId = createdShare(
+        await postFileShareJmap(
+          owner.page.request,
+          headers,
+          createShareBody("admin", {
+            path: apiPath,
+            kind: "member",
+            defaultAccess: "view",
+            shareWith: { member: { access: "edit" } },
+          }),
+        ),
+      ).id;
 
       await watchForAccessLost(member.context);
       await member.page.goto(docsUrlForFile(apiPath));
@@ -122,10 +130,10 @@ test.describe("Docs collab access revoked (live app)", () => {
       await editor.pressSequentially(" member second", { delay: 20 });
       await expect(editor).toContainText("member second");
 
-      const revoked = await owner.page.request.delete(`${API}/api/v1/files/shares/${shareId}`, {
-        headers,
-      });
-      expect(revoked.ok(), await revoked.text()).toBeTruthy();
+      destroyedShare(
+        await postFileShareJmap(owner.page.request, headers, destroyShareBody("admin", shareId)),
+        shareId,
+      );
 
       await expectGoneWithoutAccessLost(member.page);
       await member.page.getByRole("button", { name: "Keep local copy" }).click();

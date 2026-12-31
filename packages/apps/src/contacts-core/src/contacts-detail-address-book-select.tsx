@@ -2,7 +2,7 @@ import {
   ContactsAddressBookSelect,
   type ContactsAddressBookSelectBook,
 } from "@/contacts-core/src/contacts-address-book-select";
-import { firstEnabledAddressBookId } from "@/contacts-core/src/contacts-addressbook-color";
+import { firstEnabledAddressBookId } from "@/contacts-core/src/contacts-addressbook-ids";
 import type { ContactsUILabels } from "@/contacts-core/src/contacts-labels";
 import type { ContactCard } from "@/lib/models/contacts-types";
 

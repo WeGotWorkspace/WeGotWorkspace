@@ -11,10 +11,24 @@ import {
 } from "./helpers/live-test";
 import { api, openUser, OWNER, passwordFor } from "./helpers/live-matrix";
 import { putDoc } from "./helpers/docs-matrix";
+import {
+  createInviteBody,
+  createShareBody,
+  createdShare,
+  FILE_SHARE_JMAP_PATH,
+  jmapResult,
+  type FileShareInvite,
+} from "./helpers/file-shares-jmap";
 import { docsUrlForFile } from "./helpers/docs-live";
 import { deleteTeam } from "./helpers/meet-relay-tree";
 import { processTree, signal, stallTargets } from "./helpers/network-stall";
 import { setRtcTestOverrides } from "./helpers/rtc-test-overrides";
+import {
+  adminAddTeamMember,
+  adminCreateTeam,
+  adminCreateUser,
+  describeAdmin,
+} from "./helpers/admin-jmap";
 
 /**
  * ICE batching on the presence and collab meshes (#2981). Presence: four Team
@@ -246,15 +260,13 @@ async function iceUsers(stamp: string, count: number): Promise<string[]> {
   const users: string[] = [];
   for (let i = 1; i <= count; i += 1) {
     const username = `e2e-iceb-${stamp}-${i}`;
-    const res = await api(OWNER, "POST", "/admin/users", {
+    const res = await adminCreateUser(OWNER, {
       username,
       password: passwordFor(username),
       displayName: `Ice ${i}`,
       email: `${username}@example.test`,
     });
-    if (res.status !== 201 && res.status !== 200 && res.status !== 204) {
-      throw new Error(`create ${username}: ${res.status}`);
-    }
+    if (!res.ok) throw new Error(`create ${username}: ${describeAdmin(res)}`);
     users.push(username);
   }
   return users;
@@ -273,32 +285,36 @@ async function setUp(kind: Kind, stamp: string): Promise<{ url: string; people: 
   if (kind === "presence") {
     const users = await iceUsers(stamp, PEOPLE);
     const group = `e2e-iceb-${stamp}`;
-    const created = await api(OWNER, "POST", "/admin/groups", { slug: group, displayName: group });
-    if (created.status >= 300) throw new Error(`group ${created.status}`);
+    const created = await adminCreateTeam(OWNER, group, group);
+    if (!created.ok) throw new Error(`group ${describeAdmin(created)}`);
     groups.push(group);
     for (const user of users) {
-      const added = await api(OWNER, "PUT", `/admin/groups/${group}/members/${user}`);
-      if (added.status >= 300) throw new Error(`add ${user}: ${added.status}`);
+      const added = await adminAddTeamMember(OWNER, group, user);
+      if (!added.ok) throw new Error(`add ${user}: ${describeAdmin(added)}`);
     }
     return { url: "/docs", people: users.map((user) => ({ user })) };
   }
   const [owner] = await iceUsers(stamp, 1);
   const apiPath = `/users/${owner}/ice-batch.md`;
   await putDoc(owner!, apiPath, "# Ice batch\n\nShared.\n");
-  const share = await api(owner!, "POST", "/files/shares", {
-    path: apiPath,
-    kind: "member",
-    defaultAccess: "view",
-  });
+  const share = await api(
+    owner!,
+    "POST",
+    FILE_SHARE_JMAP_PATH,
+    createShareBody(owner!, { path: apiPath, kind: "member", defaultAccess: "view" }),
+  );
   if (share.status >= 300) throw new Error(`share ${share.status} ${JSON.stringify(share.json)}`);
-  const shareId = (share.json as { id: string }).id;
+  const shareId = createdShare(share.json).id;
   const people: Person[] = [{ user: owner! }];
   for (let i = 1; i < PEOPLE; i += 1) {
-    const invited = await api(owner!, "POST", `/files/shares/${shareId}/invites`, {
-      email: `iceb-${stamp}-${i}@outside.example`,
-      access: "edit",
-    });
-    const link = (invited.json as { inviteLink?: string | null }).inviteLink;
+    const invited = await api(
+      owner!,
+      "POST",
+      FILE_SHARE_JMAP_PATH,
+      createInviteBody(owner!, shareId, `iceb-${stamp}-${i}@outside.example`, "edit"),
+    );
+    const created = jmapResult(invited.json).created as Record<string, FileShareInvite> | null;
+    const link = created?.i?.inviteLink;
     const token = /#token=([a-f0-9]{64})/.exec(link ?? "")?.[1];
     if (!token) throw new Error(`invite ${invited.status} ${JSON.stringify(invited.json)}`);
     const accepted = await fetch(`${API}/api/v1/auth/guest-invitations/accept`, {

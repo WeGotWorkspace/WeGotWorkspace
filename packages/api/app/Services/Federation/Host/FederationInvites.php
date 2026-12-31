@@ -67,14 +67,13 @@ final class FederationInvites
     }
 
     /**
-     * The open invitations of a partner, newest first.
+     * The open invitations, newest first.
      *
      * @return Collection<int, FederationInvite>
      */
-    public function openFor(Partner $partner): Collection
+    public function open(): Collection
     {
         return FederationInvite::query()
-            ->where('partner_id', $partner->id)
             ->where('state', FederationInvite::PENDING)
             ->where('expires_at', '>', now())
             ->orderByDesc('id')

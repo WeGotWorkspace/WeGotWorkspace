@@ -7,12 +7,14 @@ namespace Tests\Feature\Admin;
 use App\Models\ApiRefreshToken;
 use App\Models\User;
 use App\Services\Admin\AdminRoleWriter;
+use Tests\Support\AdminOverJmap;
 use Tests\Support\AdminTestFixtures;
 use Tests\Support\LegacyAdministratorsTeam;
 use Tests\Support\WgwDatabaseTestCase;
 
 final class AdminGroupsTest extends WgwDatabaseTestCase
 {
+    use AdminOverJmap;
     use AdminTestFixtures;
 
     protected function setUp(): void
@@ -31,12 +33,12 @@ final class AdminGroupsTest extends WgwDatabaseTestCase
     {
         $token = $this->adminBearerToken();
 
-        $this->withBearer($token)
-            ->postJson('/api/v1/admin/groups', [
-                'name' => 'Support Team',
-                'displayName' => 'Support Team',
-            ])
-            ->assertNoContent();
+        $created = $this->adminCreateTeam($token, 'alice', [
+            'name' => 'Support Team',
+            'displayName' => 'Support Team',
+        ]);
+        $this->assertAdminSetOk($created);
+        $this->assertSame('support-team', $created['created']['new']['id']);
 
         $this->assertDatabaseHas('calendarinstances', [
             'principaluri' => 'principals/groups/support-team',
@@ -44,12 +46,10 @@ final class AdminGroupsTest extends WgwDatabaseTestCase
         ], 'wgw');
         $this->assertTrue(is_dir($this->adminDataDirectory().'/files/groups/support-team'));
 
-        $this->withBearer($token)
-            ->patchJson('/api/v1/admin/groups/support-team', [
-                'displayName' => 'Support',
-                'members' => ['bob', 'carol'],
-            ])
-            ->assertNoContent();
+        $this->assertAdminSetOk($this->adminUpdateTeam($token, 'alice', 'support-team', [
+            'displayName' => 'Support',
+            'memberIds' => ['bob' => true, 'carol' => true],
+        ]));
 
         $state = $this->withBearer($token)->getJson('/api/v1/admin/state');
         $state->assertOk();
@@ -72,9 +72,7 @@ final class AdminGroupsTest extends WgwDatabaseTestCase
         // A new Team starts with its default Project, whose folder is the only thing in the Drive.
         $this->assertSame(['Support Team Project'], array_column((array) $groupHome->json('list'), 'name'));
 
-        $this->withBearer($token)
-            ->deleteJson('/api/v1/admin/groups/support-team')
-            ->assertOk();
+        $this->assertAdminSetOk($this->adminDestroyTeam($token, 'alice', 'support-team'));
 
         $groupIdsAfter = array_column(
             $this->withBearer($token)->getJson('/api/v1/admin/state')->json('groups'),
@@ -88,9 +86,7 @@ final class AdminGroupsTest extends WgwDatabaseTestCase
     {
         $token = $this->adminBearerToken();
 
-        $this->withBearer($token)
-            ->deleteJson('/api/v1/admin/groups/administrators')
-            ->assertOk();
+        $this->assertAdminSetOk($this->adminDestroyTeam($token, 'alice', 'administrators'));
 
         $this->assertDatabaseMissing('principals', ['uri' => LegacyAdministratorsTeam::URI], 'wgw');
         $this->withBearer($token)
@@ -102,11 +98,9 @@ final class AdminGroupsTest extends WgwDatabaseTestCase
     {
         $alice = $this->login('alice');
 
-        $this->withBearer($alice['access_token'])
-            ->patchJson('/api/v1/admin/groups/administrators', [
-                'members' => ['bob'],
-            ])
-            ->assertNoContent();
+        $this->assertAdminSetOk($this->adminUpdateTeam($alice['access_token'], 'alice', 'administrators', [
+            'memberIds' => ['bob' => true],
+        ]));
 
         $this->assertSame(0, (int) ApiRefreshToken::query()
             ->where('token_hash', hash('sha256', $alice['refresh_token']))
@@ -123,11 +117,9 @@ final class AdminGroupsTest extends WgwDatabaseTestCase
         $alice = $this->login('alice');
         $bob = $this->login('bob');
 
-        $this->withBearer($bob['access_token'])
-            ->patchJson('/api/v1/admin/users/alice', [
-                'isAdmin' => false,
-            ])
-            ->assertNoContent();
+        $this->assertAdminSetOk($this->adminUpdateUser($bob['access_token'], 'bob', 'alice', [
+            'isAdmin' => false,
+        ]));
 
         $aliceHash = hash('sha256', $alice['refresh_token']);
         $bobHash = hash('sha256', $bob['refresh_token']);
@@ -145,13 +137,12 @@ final class AdminGroupsTest extends WgwDatabaseTestCase
         $this->grantAdminRole('bob');
         $token = $this->adminBearerToken();
 
-        $this->withBearer($token)
-            ->patchJson('/api/v1/admin/users/alice', [
-                'isAdmin' => false,
-                'displayName' => 'Changed',
-            ])
-            ->assertBadRequest()
-            ->assertJsonPath('detail', 'You cannot remove your own administrator access.');
+        $error = $this->adminSetError($this->adminUpdateUser($token, 'alice', 'alice', [
+            'isAdmin' => false,
+            'displayName' => 'Changed',
+        ]));
+        $this->assertSame('invalidProperties', $error['type']);
+        $this->assertSame('You cannot remove your own administrator access.', $error['description']);
 
         $this->assertDatabaseHas('users', ['username' => 'alice', 'is_admin' => true], 'wgw');
         $this->assertDatabaseMissing('principals', ['uri' => 'principals/alice', 'displayname' => 'Changed'], 'wgw');
@@ -159,10 +150,9 @@ final class AdminGroupsTest extends WgwDatabaseTestCase
 
     public function test_the_last_admin_cannot_be_removed(): void
     {
-        $this->withBearer($this->adminBearerToken())
-            ->deleteJson('/api/v1/admin/users/alice')
-            ->assertBadRequest()
-            ->assertJsonPath('detail', 'The last administrator cannot be removed.');
+        $error = $this->adminSetError($this->adminDestroyUser($this->adminBearerToken(), 'alice', 'alice'));
+        $this->assertSame('forbidden', $error['type']);
+        $this->assertSame('The last administrator cannot be removed.', $error['description']);
 
         try {
             app(AdminRoleWriter::class)->set('alice', false, 'someone-else');
@@ -179,15 +169,12 @@ final class AdminGroupsTest extends WgwDatabaseTestCase
         $token = $this->adminBearerToken();
         User::query()->where('username', 'bob')->update(['enabled' => false]);
 
-        $this->withBearer($token)
-            ->deleteJson('/api/v1/admin/users/alice')
-            ->assertBadRequest()
-            ->assertJsonPath('detail', 'The last administrator cannot be removed.');
+        $error = $this->adminSetError($this->adminDestroyUser($token, 'alice', 'alice'));
+        $this->assertSame('forbidden', $error['type']);
+        $this->assertSame('The last administrator cannot be removed.', $error['description']);
         $this->assertDatabaseHas('users', ['username' => 'alice', 'is_admin' => true], 'wgw');
 
-        $this->withBearer($token)
-            ->patchJson('/api/v1/admin/users/bob', ['isAdmin' => false])
-            ->assertNoContent();
+        $this->assertAdminSetOk($this->adminUpdateUser($token, 'alice', 'bob', ['isAdmin' => false]));
         $this->assertDatabaseHas('users', ['username' => 'bob', 'is_admin' => false], 'wgw');
     }
 
@@ -198,9 +185,7 @@ final class AdminGroupsTest extends WgwDatabaseTestCase
             ->getJson('/api/v1/admin/state')
             ->assertForbidden();
 
-        $this->withBearer($this->adminBearerToken())
-            ->patchJson('/api/v1/admin/users/bob', ['isAdmin' => true])
-            ->assertNoContent();
+        $this->assertAdminSetOk($this->adminUpdateUser($this->adminBearerToken(), 'alice', 'bob', ['isAdmin' => true]));
 
         $this->postRefresh($bob['refresh_token'])
             ->assertUnauthorized();
@@ -213,21 +198,17 @@ final class AdminGroupsTest extends WgwDatabaseTestCase
     {
         $token = $this->adminBearerToken();
 
-        $this->withBearer($token)
-            ->postJson('/api/v1/admin/users', [
-                'username' => 'dave',
-                'password' => 'a-long-password',
-                'displayName' => 'Dave',
-                'isAdmin' => true,
-            ])
-            ->assertNoContent();
-        $this->withBearer($token)
-            ->postJson('/api/v1/admin/users', [
-                'username' => 'erin',
-                'password' => 'a-long-password',
-                'displayName' => 'Erin',
-            ])
-            ->assertNoContent();
+        $this->assertAdminSetOk($this->adminCreateUser($token, 'alice', [
+            'username' => 'dave',
+            'password' => 'a-long-password',
+            'displayName' => 'Dave',
+            'isAdmin' => true,
+        ]));
+        $this->assertAdminSetOk($this->adminCreateUser($token, 'alice', [
+            'username' => 'erin',
+            'password' => 'a-long-password',
+            'displayName' => 'Erin',
+        ]));
 
         $users = collect($this->withBearer($token)->getJson('/api/v1/admin/state')->json('users'));
         $this->assertTrue($users->firstWhere('username', 'dave')['isAdmin']);
@@ -235,26 +216,29 @@ final class AdminGroupsTest extends WgwDatabaseTestCase
         $this->assertSame([], $users->firstWhere('username', 'dave')['groups']);
     }
 
-    public function test_admin_can_add_group_member_via_member_endpoint(): void
+    public function test_admin_can_add_and_remove_one_group_member(): void
     {
         $token = $this->adminBearerToken();
 
-        $this->withBearer($token)
-            ->postJson('/api/v1/admin/groups', [
-                'name' => 'Editors',
-                'displayName' => 'Editors',
-            ])
-            ->assertNoContent();
+        $this->assertAdminSetOk($this->adminCreateTeam($token, 'alice', [
+            'name' => 'Editors',
+            'displayName' => 'Editors',
+        ]));
 
-        $this->withBearer($token)
-            ->putJson('/api/v1/admin/groups/editors/members/bob')
-            ->assertNoContent();
+        $this->assertAdminSetOk($this->adminSetTeamMember($token, 'alice', 'editors', 'bob'));
 
         $bob = collect(
             $this->withBearer($token)->getJson('/api/v1/admin/state')->json('users'),
         )->firstWhere('username', 'bob');
         $this->assertIsArray($bob);
         $this->assertContains('principals/groups/editors', $bob['groups']);
+
+        $this->assertAdminSetOk($this->adminSetTeamMember($token, 'alice', 'editors', 'bob', false));
+        $bob = collect(
+            $this->withBearer($token)->getJson('/api/v1/admin/state')->json('users'),
+        )->firstWhere('username', 'bob');
+        $this->assertIsArray($bob);
+        $this->assertNotContains('principals/groups/editors', $bob['groups']);
     }
 
     public function test_create_fails_without_a_principal_when_the_data_directory_is_read_only(): void
@@ -269,12 +253,11 @@ final class AdminGroupsTest extends WgwDatabaseTestCase
         }
 
         try {
-            $this->withBearer($this->adminBearerToken())
-                ->postJson('/api/v1/admin/groups', [
-                    'name' => 'read-only-team',
-                    'displayName' => 'Read Only Team',
-                ])
-                ->assertServerError();
+            $error = $this->adminSetError($this->adminCreateTeam($this->adminBearerToken(), 'alice', [
+                'name' => 'read-only-team',
+                'displayName' => 'Read Only Team',
+            ]));
+            $this->assertSame('serverFail', $error['type']);
 
             $this->assertDatabaseMissing('principals', [
                 'uri' => 'principals/groups/read-only-team',

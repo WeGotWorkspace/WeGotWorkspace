@@ -10,8 +10,9 @@ import type { CrossTabTopic } from "@/lib/offline/core/cross-tab-topic";
 import { notifySettingsSliceSaved, type SettingsSliceSavedEvent } from "@/lib/settings-slice-saved";
 import type { ServerSettingsPhase } from "@/lib/server-settings-load";
 import { useServerSettingsLoad } from "@/hooks/use-server-settings-load";
+import type { LiveSourceName } from "@/lib/live/sources";
 
-/** One REST resource of a settings section: read it, and save a change to it. */
+/** One server resource of a settings section: read it, and save a change to it. */
 export type ServerSettingsOperations<Settings, Update> = {
   load: () => Promise<Settings>;
   save: (update: Update) => Promise<Settings>;
@@ -52,6 +53,7 @@ export function useServerSettingsForm<Settings, Update, Form extends FieldValues
   savedMessage,
   labels,
   onSaved,
+  liveSource,
 }: {
   operations: ServerSettingsOperations<Settings, Update>;
   defaultValues: DefaultValues<Form>;
@@ -65,6 +67,8 @@ export function useServerSettingsForm<Settings, Update, Form extends FieldValues
   labels: { saveError: string; saveOffline: string };
   /** After a save, with what the server had before it (for a confirmation toast). */
   onSaved?: (saved: Settings, before: Settings) => void;
+  /** Re-read when this live source rings (a change made on another device). */
+  liveSource?: LiveSourceName;
 }): ServerSettingsFormController<Settings, Form> {
   const { showError } = useAppToast();
   const operationsRef = useRef(operations);
@@ -97,6 +101,7 @@ export function useServerSettingsForm<Settings, Update, Form extends FieldValues
     isDirty: () => dirtyRef.current,
     isOffline,
     savedTopic,
+    liveSource,
   });
 
   const save = form.handleSubmit(async (values) => {

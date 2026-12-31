@@ -4,8 +4,8 @@ import { api, openUser, OWNER, TEAMMATE } from "./helpers/live-matrix";
 
 /**
  * #2287: a new invitation reaches the invitee's open Calendar tab on push,
- * without a reload. Delivering it writes the invitee's event copy, which
- * moves the `CalendarEvent` state.
+ * without a reload. Delivering it adds a row to the invitee's scheduling
+ * inbox, which moves the `CalendarSchedulingNotification` state.
  *
  * Bound: 8 s. No poll runs while push is connected (#2582), so only push can deliver it.
  */

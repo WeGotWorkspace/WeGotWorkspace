@@ -37,7 +37,7 @@ final class DriveShareListingQueryTest extends WgwDatabaseTestCase
 
     public function test_listing_shared_directory_does_not_query_grants_per_entry(): void
     {
-        $this->withBearer($this->ownerToken)->postJson('/api/v1/files/shares', [
+        $this->withBearer($this->ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/bulk',
             'kind' => 'member',
             'defaultAccess' => 'view',
@@ -70,7 +70,7 @@ final class DriveShareListingQueryTest extends WgwDatabaseTestCase
         $this->createDriveFile($this->ownerToken, '/users/bob', 'shared.md');
         $this->createDriveFile($this->ownerToken, '/users/bob', 'private.md');
 
-        $this->withBearer($this->ownerToken)->postJson('/api/v1/files/shares', [
+        $this->withBearer($this->ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/shared.md',
             'kind' => 'public',
             'defaultAccess' => 'view',
@@ -90,7 +90,7 @@ final class DriveShareListingQueryTest extends WgwDatabaseTestCase
     {
         $this->createDriveFile($this->ownerToken, '/users/bob', 'team.md');
 
-        $this->withBearer($this->ownerToken)->postJson('/api/v1/files/shares', [
+        $this->withBearer($this->ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/team.md',
             'kind' => 'member',
             'defaultAccess' => 'view',

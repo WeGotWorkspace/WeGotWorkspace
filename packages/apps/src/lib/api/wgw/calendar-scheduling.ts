@@ -1,7 +1,20 @@
+import { isApiError } from "@/lib/api/api-error";
+import {
+  CALENDAR_INBOX_CAPABILITY,
+  CALENDAR_SETTINGS_CAPABILITY,
+  calendarExtrasCall,
+  calendarExtrasRequest,
+  setErrorToRequestError,
+} from "@/lib/api/wgw/calendar-extras-jmap";
+import { CalendarSchedulingGoneError } from "@/lib/api/wgw/calendar-scheduling-gone-error";
 import { isExternalAccount } from "@/lib/api/wgw/external-account";
 import { WgwRequestError } from "@/lib/api/wgw/request-error";
-import { wgwFetch, wgwInviteesRead, wgwReadJson } from "@/lib/api/wgw/http";
+import { wgwInviteesRead } from "@/lib/api/wgw/http";
+import type { AccountRead } from "@/lib/api/wgw/shared-account-read";
+import type { JmapSetError } from "@/lib/jmap-client/core/types";
 import type { CalendarInvitee, CalendarParticipationStatus } from "@/lib/models/calendar-attendees";
+
+export { CalendarSchedulingGoneError };
 
 export type CalendarSchedulingNotification = {
   id: string;
@@ -34,13 +47,37 @@ export type CalendarSchedulingRespondOptions = {
   scope?: CalendarSchedulingRespondScope;
 };
 
+/** One page of the inbox (#3134 paging rule): the app asks for one page at a time. */
+export const SCHEDULING_INBOX_PAGE_SIZE = 50;
+
+/** The inbox stops paging here: more invitations than this are not shown. */
+const SCHEDULING_INBOX_MAX_PAGES = 10;
+
+/**
+ * The scheduling inbox over JMAP (#3228): `CalendarSchedulingNotification/query`
+ * with a back-referenced `/get`, one page per request, until `total` is read.
+ */
 export async function fetchCalendarSchedulingNotifications(): Promise<
   CalendarSchedulingNotification[]
 > {
-  const response = await wgwFetch("/calendars/scheduling/notifications");
-  if (!response.ok) throw new WgwRequestError("Could not load invitations", response.status);
-  const body = (await wgwReadJson(response)) as { list?: CalendarSchedulingNotification[] };
-  return Array.isArray(body.list) ? body.list : [];
+  const list: CalendarSchedulingNotification[] = [];
+  for (let page = 0; page < SCHEDULING_INBOX_MAX_PAGES; page += 1) {
+    const [query, got] = await calendarExtrasRequest(CALENDAR_INBOX_CAPABILITY, [
+      [
+        "CalendarSchedulingNotification/query",
+        { position: list.length, limit: SCHEDULING_INBOX_PAGE_SIZE },
+      ],
+      [
+        "CalendarSchedulingNotification/get",
+        { "#ids": { resultOf: "c0", name: "CalendarSchedulingNotification/query", path: "/ids" } },
+      ],
+    ]);
+    const rows = Array.isArray(got?.list) ? (got.list as CalendarSchedulingNotification[]) : [];
+    list.push(...rows);
+    const total = typeof query?.total === "number" ? query.total : list.length;
+    if (rows.length === 0 || list.length >= total) break;
+  }
+  return list;
 }
 
 export type CalendarInviteesResponse = {
@@ -70,27 +107,36 @@ export async function fetchCalendarSchedulingInvitees(opts?: {
   };
 }
 
-/** Invite was cancelled or deleted before the queued RSVP could land. */
-export class CalendarSchedulingGoneError extends Error {
-  readonly notificationId: string;
-
-  constructor(notificationId: string, message = "This invitation was cancelled") {
-    super(message);
-    this.name = "CalendarSchedulingGoneError";
-    this.notificationId = notificationId;
+/**
+ * One network read of the invitee directory, `CalendarInvitee/get` (#3228), in the
+ * shape the shared account read keeps: `{list, canSubmitEmail}`.
+ */
+export async function readInviteesOverJmap(): Promise<AccountRead> {
+  try {
+    const response = await calendarExtrasCall(CALENDAR_SETTINGS_CAPABILITY, "CalendarInvitee/get", {
+      ids: null,
+    });
+    const list = (Array.isArray(response.list) ? response.list : []).map((row) => {
+      const { id: _id, ...person } = row as Record<string, unknown>;
+      return person;
+    });
+    return {
+      ok: true,
+      status: 200,
+      json: { list, canSubmitEmail: response.canSubmitEmail === true },
+    };
+  } catch (error) {
+    if (isApiError(error)) return { ok: false, status: error.status };
+    throw error;
   }
 }
 
-function throwUnlessSchedulingOk(
-  response: Response,
-  notificationId: string,
-  fallback: string,
-): void {
-  if (response.ok || response.status === 204) return;
-  if (response.status === 404 || response.status === 410) {
-    throw new CalendarSchedulingGoneError(notificationId);
+/** A refusal of a missing or foreign invitation is "gone": cancelled or deleted meanwhile. */
+function schedulingFailure(error: unknown, notificationId: string): unknown {
+  if (isApiError(error) && (error.status === 404 || error.status === 410)) {
+    return new CalendarSchedulingGoneError(notificationId);
   }
-  throw new WgwRequestError(fallback, response.status);
+  return error;
 }
 
 export async function respondCalendarSchedulingNotification(
@@ -98,34 +144,49 @@ export async function respondCalendarSchedulingNotification(
   participationStatus: CalendarSchedulingRespondStatus,
   options?: CalendarSchedulingRespondOptions,
 ): Promise<CalendarSchedulingNotification> {
-  const body: {
+  const args: {
+    id: string;
     participationStatus: CalendarSchedulingRespondStatus;
     calendarId?: string;
     recurrenceId?: string;
     scope?: CalendarSchedulingRespondScope;
-  } = { participationStatus };
+  } = { id: notificationId, participationStatus };
   const calendarId = options?.calendarId;
   if (calendarId && participationStatus !== "declined") {
-    body.calendarId = calendarId;
+    args.calendarId = calendarId;
   }
-  if (options?.recurrenceId) body.recurrenceId = options.recurrenceId;
-  if (options?.scope) body.scope = options.scope;
-  const response = await wgwFetch(
-    `/calendars/scheduling/notifications/${encodeURIComponent(notificationId)}/respond`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    },
-  );
-  throwUnlessSchedulingOk(response, notificationId, "Could not send RSVP");
-  return (await wgwReadJson(response)) as CalendarSchedulingNotification;
+  if (options?.recurrenceId) args.recurrenceId = options.recurrenceId;
+  if (options?.scope) args.scope = options.scope;
+  try {
+    const response = await calendarExtrasCall(
+      CALENDAR_INBOX_CAPABILITY,
+      "CalendarSchedulingNotification/respond",
+      args,
+    );
+    return response.notification as CalendarSchedulingNotification;
+  } catch (error) {
+    throw schedulingFailure(error, notificationId);
+  }
 }
 
 export async function dismissCalendarSchedulingNotification(notificationId: string): Promise<void> {
-  const response = await wgwFetch(
-    `/calendars/scheduling/notifications/${encodeURIComponent(notificationId)}`,
-    { method: "DELETE" },
-  );
-  throwUnlessSchedulingOk(response, notificationId, "Could not dismiss invitation");
+  let response: Record<string, unknown>;
+  try {
+    response = await calendarExtrasCall(
+      CALENDAR_INBOX_CAPABILITY,
+      "CalendarSchedulingNotification/set",
+      { destroy: [notificationId] },
+    );
+  } catch (error) {
+    throw schedulingFailure(error, notificationId);
+  }
+  const refused = (response.notDestroyed as Record<string, JmapSetError> | null | undefined)?.[
+    notificationId
+  ];
+  if (refused) {
+    throw schedulingFailure(
+      setErrorToRequestError(refused, "Could not dismiss invitation"),
+      notificationId,
+    );
+  }
 }

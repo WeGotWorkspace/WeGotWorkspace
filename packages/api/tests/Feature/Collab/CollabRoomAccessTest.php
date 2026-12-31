@@ -206,7 +206,7 @@ final class CollabRoomAccessTest extends WgwDatabaseTestCase
 
     private function share(): void
     {
-        $created = $this->withBearer($this->userBearerToken())->postJson('/api/v1/files/shares', [
+        $created = $this->withBearer($this->userBearerToken())->shareJmap('POST', '/api/v1/files/shares', [
             'path' => self::DOC_PATH,
             'kind' => 'member',
             'defaultAccess' => 'view',
@@ -219,7 +219,7 @@ final class CollabRoomAccessTest extends WgwDatabaseTestCase
     private function revokeShare(): void
     {
         $this->withBearer($this->userBearerToken())
-            ->deleteJson('/api/v1/files/shares/'.$this->shareId)
+            ->shareJmap('DELETE', '/api/v1/files/shares/'.$this->shareId)
             ->assertOk();
     }
 }

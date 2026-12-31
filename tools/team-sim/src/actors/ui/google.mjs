@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { need } from "../api/collab.mjs";
 import { HarnessDoubt } from "../doubt.mjs";
 import { putNew } from "../api/files.mjs";
+import { sharePath } from "../../client/file-shares.mjs";
 import { TAKEOUT_DIR, driveTree, googleExecutors, walk } from "../api/google.mjs";
 import { T, online, openDoc, openDriveFolder, settle, typeAtEnd, waitSaved } from "./actions.mjs";
 
@@ -125,8 +126,8 @@ const HABITS = {
     const hasExpiry = await expiry.count();
     if (!hasExpiry) habitFriction(ctx, a, "A share link cannot be given an expiry date in Drive", "shared a password-protected link and noted to remove it later");
     await settle(page, 1500);
-    const shares = await ctx.client(a.persona).request("GET", `/api/v1/files/shares/at-path?path=${encodeURIComponent(path)}`);
-    const pub = JSON.stringify(shares.json ?? {}).includes('"kind":"public"');
+    const shares = await sharePath(ctx.client(a.persona), a.persona, path);
+    const pub = JSON.stringify(shares ?? {}).includes('"kind":"public"');
     if (!pub) throw new Error("switched on Public link in the Share dialog, but the server has no public link for the file");
     const done = dialog.getByRole("button", { name: /^(Done|Close)$/ });
     if (await done.count()) await done.first().click();

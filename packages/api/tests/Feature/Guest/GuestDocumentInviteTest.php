@@ -100,7 +100,7 @@ final class GuestDocumentInviteTest extends WgwDatabaseTestCase
         $this->mailOff();
         $shareId = $this->shareOf('alice', '/groups/team/budget.md');
 
-        $response = $this->asUser('alice')->postJson('/api/v1/files/shares/'.$shareId.'/invites', [
+        $response = $this->asUser('alice')->shareJmap('POST', '/api/v1/files/shares/'.$shareId.'/invites', [
             'email' => 'Gina@Outside.Example',
             'access' => 'view',
         ])->assertCreated()
@@ -128,7 +128,7 @@ final class GuestDocumentInviteTest extends WgwDatabaseTestCase
         $username = (string) $this->accept($this->mailedToken('gina@outside.example', 'Alice'), 'Gina')->json('username');
         $this->mailOff();
 
-        $response = $this->asUser('bob')->postJson('/api/v1/files/shares/'.$shareId.'/invites/'.$pendingId.'/resend')
+        $response = $this->asUser('bob')->shareJmap('POST', '/api/v1/files/shares/'.$shareId.'/invites/'.$pendingId.'/resend')
             ->assertOk()
             ->assertJsonPath('inviteLink', null)
             ->assertJsonPath('existingAccount', true);
@@ -219,7 +219,7 @@ final class GuestDocumentInviteTest extends WgwDatabaseTestCase
     {
         $bobShare = $this->shareOf('bob', '/groups/team/budget.md');
         $this->invite('bob', $bobShare, 'gina@outside.example', 'view')
-            ->assertForbidden()->assertJsonPath('code', 'team_admin_only');
+            ->assertForbidden()->assertJsonPath('jmapType', 'forbidden')->assertJsonPath('message', 'Only a team admin can invite people from outside to a Team item.');
         $this->patchShare('bob', $bobShare, ['gina@outside.example' => ['access' => 'view']])->assertForbidden();
         $this->assertSame(0, DriveShareGrant::query()->count());
 
@@ -390,20 +390,20 @@ final class GuestDocumentInviteTest extends WgwDatabaseTestCase
         $inviteId = (string) $this->invite('bob', $shareId, 'gina@outside.example', 'view')->assertCreated()->json('id');
         $old = $this->mailedToken('gina@outside.example', 'Bob');
 
-        $this->asUser('bob')->getJson('/api/v1/files/shares/'.$shareId.'/invites')
+        $this->asUser('bob')->shareJmap('GET', '/api/v1/files/shares/'.$shareId.'/invites')
             ->assertOk()
-            ->assertJsonCount(1, 'list')
-            ->assertJsonPath('list.0.id', $inviteId)
-            ->assertJsonPath('list.0.email', 'gina@outside.example')
-            ->assertJsonPath('list.0.access', 'view')
-            ->assertJsonPath('list.0.expired', false);
-        $this->asUser('alice')->getJson('/api/v1/files/shares/'.$shareId.'/invites')->assertNotFound();
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $inviteId)
+            ->assertJsonPath('data.0.email', 'gina@outside.example')
+            ->assertJsonPath('data.0.access', 'view')
+            ->assertJsonPath('data.0.expired', false);
+        $this->asUser('alice')->shareJmap('GET', '/api/v1/files/shares/'.$shareId.'/invites')->assertNotFound();
 
         Mail::fake();
         Carbon::setTestNow(Carbon::now()->addDays(20));
         try {
-            $this->asUser('bob')->getJson('/api/v1/files/shares/'.$shareId.'/invites')->assertJsonPath('list.0.expired', true);
-            $resent = $this->asUser('bob')->postJson('/api/v1/files/shares/'.$shareId.'/invites/'.$inviteId.'/resend')
+            $this->asUser('bob')->shareJmap('GET', '/api/v1/files/shares/'.$shareId.'/invites')->assertJsonPath('data.0.expired', true);
+            $resent = $this->asUser('bob')->shareJmap('POST', '/api/v1/files/shares/'.$shareId.'/invites/'.$inviteId.'/resend')
                 ->assertOk()
                 ->assertJsonPath('id', $inviteId)
                 ->assertJsonPath('mailed', true)
@@ -416,10 +416,10 @@ final class GuestDocumentInviteTest extends WgwDatabaseTestCase
             Carbon::setTestNow();
         }
 
-        $this->asUser('bob')->deleteJson('/api/v1/files/shares/'.$shareId.'/invites/'.$inviteId)->assertOk();
+        $this->asUser('bob')->shareJmap('DELETE', '/api/v1/files/shares/'.$shareId.'/invites/'.$inviteId)->assertOk();
         $this->accept($new, 'Gina')->assertNotFound();
-        $this->asUser('bob')->getJson('/api/v1/files/shares/'.$shareId.'/invites')->assertJsonCount(0, 'list');
-        $this->asUser('bob')->postJson('/api/v1/files/shares/'.$shareId.'/invites/'.$inviteId.'/resend')->assertNotFound();
+        $this->asUser('bob')->shareJmap('GET', '/api/v1/files/shares/'.$shareId.'/invites')->assertJsonCount(0, 'data');
+        $this->asUser('bob')->shareJmap('POST', '/api/v1/files/shares/'.$shareId.'/invites/'.$inviteId.'/resend')->assertNotFound();
     }
 
     public function test_revoking_the_share_revokes_its_pending_invitation(): void
@@ -428,7 +428,7 @@ final class GuestDocumentInviteTest extends WgwDatabaseTestCase
         $this->invite('bob', $shareId, 'gina@outside.example', 'view')->assertCreated();
         $token = $this->mailedToken('gina@outside.example', 'Bob');
 
-        $this->asUser('bob')->deleteJson('/api/v1/files/shares/'.$shareId)->assertOk();
+        $this->asUser('bob')->shareJmap('DELETE', '/api/v1/files/shares/'.$shareId)->assertOk();
 
         $this->assertSame('revoked', DriveShareGrant::query()->sole()->status);
         $this->accept($token, 'Gina')->assertNotFound();
@@ -452,7 +452,7 @@ final class GuestDocumentInviteTest extends WgwDatabaseTestCase
         $this->assertSame(2, $live());
 
         // The last one goes with its share.
-        $this->asUser('bob')->deleteJson('/api/v1/files/shares/'.$second)->assertOk();
+        $this->asUser('bob')->shareJmap('DELETE', '/api/v1/files/shares/'.$second)->assertOk();
         $this->assertSame(0, $live());
     }
 
@@ -488,7 +488,7 @@ final class GuestDocumentInviteTest extends WgwDatabaseTestCase
         $this->app->make(TeamRoles::class)->dismiss('team', 'alice');
 
         $this->patchShare('alice', $shareId, [$username => ['access' => 'edit']])
-            ->assertForbidden()->assertJsonPath('code', 'team_admin_only');
+            ->assertForbidden()->assertJsonPath('jmapType', 'forbidden')->assertJsonPath('message', 'Only a team admin can invite people from outside to a Team item.');
         $this->assertSame('view', DriveShareGrant::query()->sole()->access);
     }
 
@@ -529,9 +529,9 @@ final class GuestDocumentInviteTest extends WgwDatabaseTestCase
     /** @param  array<string, mixed>  $shareWith */
     private function patchShare(string $owner, string $shareId, array $shareWith): TestResponse
     {
-        $updatedAt = (string) $this->asUser($owner)->getJson('/api/v1/files/shares/'.$shareId)->assertOk()->json('updatedAt');
+        $updatedAt = (string) $this->asUser($owner)->shareJmap('GET', '/api/v1/files/shares/'.$shareId)->assertOk()->json('data.updatedAt');
 
-        return $this->asUser($owner)->patchJson('/api/v1/files/shares/'.$shareId, ['shareWith' => $shareWith, 'updatedAt' => $updatedAt]);
+        return $this->asUser($owner)->shareJmap('PATCH', '/api/v1/files/shares/'.$shareId, ['shareWith' => $shareWith, 'updatedAt' => $updatedAt]);
     }
 
     private function asUser(string $username): static
@@ -543,7 +543,7 @@ final class GuestDocumentInviteTest extends WgwDatabaseTestCase
 
     private function shareOf(string $owner, string $path): string
     {
-        return (string) $this->asUser($owner)->postJson('/api/v1/files/shares', [
+        return (string) $this->asUser($owner)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => $path,
             'kind' => 'member',
         ])->assertCreated()->json('id');
@@ -551,7 +551,7 @@ final class GuestDocumentInviteTest extends WgwDatabaseTestCase
 
     private function invite(string $caller, string $shareId, string $email, string $access): TestResponse
     {
-        return $this->asUser($caller)->postJson('/api/v1/files/shares/'.$shareId.'/invites', [
+        return $this->asUser($caller)->shareJmap('POST', '/api/v1/files/shares/'.$shareId.'/invites', [
             'email' => $email,
             'access' => $access,
         ]);

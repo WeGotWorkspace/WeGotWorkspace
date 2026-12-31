@@ -111,7 +111,7 @@ final class JmapEventSourceDriveTest extends WgwDatabaseTestCase
         $shareId = $this->shareFolder('/users/alice/Projects', 'bob');
         $bob = $this->readEventSource($this->userBearerToken(), 'FileNode');
 
-        $this->withBearer($this->issueBearerTokenFor('alice'))->deleteJson('/api/v1/files/shares/'.$shareId)->assertSuccessful();
+        $this->withBearer($this->issueBearerTokenFor('alice'))->shareJmap('DELETE', '/api/v1/files/shares/'.$shareId)->assertSuccessful();
 
         $this->assertSame(
             ['FileNode'],
@@ -240,7 +240,7 @@ final class JmapEventSourceDriveTest extends WgwDatabaseTestCase
 
     private function shareFolder(string $path, string $grantee): string
     {
-        return (string) $this->withBearer($this->issueBearerTokenFor('alice'))->postJson('/api/v1/files/shares', [
+        return (string) $this->withBearer($this->issueBearerTokenFor('alice'))->shareJmap('POST', '/api/v1/files/shares', [
             'path' => $path,
             'kind' => 'member',
             'defaultAccess' => 'view',

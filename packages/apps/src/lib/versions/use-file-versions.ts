@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { FILE_VERSIONS_PAGE_SIZE } from "@/lib/api/wgw/file-versions";
+import { useLivePull } from "@/lib/live/use-live-pull";
 import { getConnectivitySnapshot, subscribeBrowserOnline } from "@/lib/offline/core/browser-online";
 import {
   liveFileVersionsSource,
@@ -18,12 +20,15 @@ import type { FileVersion } from "@/lib/versions/types";
  * History data of one file for the history panel (Epic #2399, chunk D reads
  * it; no UI here). Online it lists the server's versions and fills the
  * offline cache of offline files; offline it lists the cached versions. Both
- * add the checkpoints this device made that are not uploaded yet.
+ * add the checkpoints this device made that are not uploaded yet. A
+ * `FileVersion` push (another tab or device saved, named or restored) reloads
+ * the range already shown while the panel is open (#3225), so loaded pages and
+ * the selected version stay.
  */
 export type UseFileVersionsOptions = {
   /** Drive path of the file, to tell whether it is available offline. */
   path?: string | null;
-  /** Defaults to the REST routes; stories pass `mockFileVersionsSource`. */
+  /** Defaults to the JMAP methods; stories pass `mockFileVersionsSource`. */
   source?: FileVersionsSource;
   /** Load only while true (the panel is open). Default true. */
   enabled?: boolean;
@@ -77,31 +82,77 @@ export function useFileVersions(
   const generation = useRef(0);
   const localGeneration = useRef(0);
 
-  const loadFirstPage = useCallback(async () => {
-    if (!nodeId || !enabled) return;
-    const run = ++generation.current;
-    setLoaded((prev) => ({ ...prev, status: "loading", error: null }));
-    try {
-      const page = await loadFileHistoryPage({
-        file: { nodeId, path },
-        cursor: null,
-        online,
-        source,
-      });
-      if (run !== generation.current) return;
-      setLoaded({
-        versions: page.versions,
-        source: page.source,
-        offlineContentIds: page.offlineContentIds,
-        hasMore: page.nextCursor !== null,
-        nextCursor: page.nextCursor,
-        status: "ready",
-        error: null,
-      });
-    } catch (error) {
-      if (run === generation.current) setLoaded((prev) => ({ ...prev, status: "error", error }));
-    }
-  }, [enabled, nodeId, online, path, source]);
+  // Kept in step with every update, so a push never reads a shorter, stale list.
+  const loadedRef = useRef(loaded);
+  const update = useCallback((next: Loaded | ((prev: Loaded) => Loaded)) => {
+    loadedRef.current = typeof next === "function" ? next(loadedRef.current) : next;
+    setLoaded(loadedRef.current);
+  }, []);
+
+  /**
+   * `keepRange` reloads quietly (a push): from position 0 until every server
+   * version already shown is listed again, however many a new one pushed down.
+   */
+  const loadFirstPage = useCallback(
+    async (keepRange = false) => {
+      if (!nodeId || !enabled) return;
+      const run = ++generation.current;
+      const shown = loadedRef.current;
+      const shownIds =
+        keepRange && shown.source === "server" ? shown.versions.map((v) => v.versionId) : [];
+      const limit = keepRange ? Math.max(FILE_VERSIONS_PAGE_SIZE, shownIds.length) : undefined;
+      if (!keepRange) update((prev) => ({ ...prev, status: "loading", error: null }));
+      try {
+        let page = await loadFileHistoryPage({
+          file: { nodeId, path },
+          before: null,
+          online,
+          source,
+          ...(limit ? { limit } : {}),
+        });
+        // A quiet reload of a server list never swaps it for the offline cache.
+        if (keepRange && shown.source === "server" && page.source !== "server") return;
+        if (page.source === "server" && shownIds.length > 0) {
+          let versions = page.versions;
+          let nextBefore = page.nextBefore;
+          const missing = () => {
+            const listed = new Set(versions.map((v) => v.versionId));
+            return shownIds.some((id) => !listed.has(id));
+          };
+          while (nextBefore !== null && missing()) {
+            if (run !== generation.current) return;
+            const more = await loadFileHistoryPage({
+              file: { nodeId, path },
+              before: nextBefore,
+              online,
+              source,
+            });
+            // A page the server could not answer would end the list early.
+            if (more.source !== "server") return;
+            versions = appendNew(versions, more.versions);
+            nextBefore = more.nextBefore;
+          }
+          page = { ...page, versions, nextBefore };
+        }
+        if (run !== generation.current) return;
+        update({
+          versions: page.versions,
+          source: page.source,
+          offlineContentIds: page.offlineContentIds,
+          hasMore: page.nextBefore !== null,
+          nextBefore: page.nextBefore,
+          status: "ready",
+          error: null,
+        });
+      } catch (error) {
+        // A failed quiet reload keeps the list that was fine.
+        if (run === generation.current && !keepRange) {
+          update((prev) => ({ ...prev, status: "error", error }));
+        }
+      }
+    },
+    [enabled, nodeId, online, path, source, update],
+  );
 
   const loadLocal = useCallback(async () => {
     if (!nodeId || !enabled) return;
@@ -112,11 +163,11 @@ export function useFileVersions(
   }, [enabled, nodeId]);
 
   useEffect(() => {
-    setLoaded(EMPTY);
+    update(EMPTY);
     setLocalCheckpoints([]);
     void loadFirstPage();
     void loadLocal();
-  }, [loadFirstPage, loadLocal]);
+  }, [loadFirstPage, loadLocal, update]);
 
   useEffect(
     () =>
@@ -126,6 +177,15 @@ export function useFileVersions(
         if (online) void loadFirstPage();
       }),
     [loadFirstPage, loadLocal, nodeId, online],
+  );
+
+  // Only the live source has a push state; stories and tests pass their own source.
+  useLivePull(
+    "Versions",
+    async () => {
+      await loadFirstPage(true);
+    },
+    { enabled: enabled && !!nodeId && online && source === liveFileVersionsSource, scope: nodeId },
   );
 
   const loadMore = useCallback(async () => {
@@ -138,13 +198,14 @@ export function useFileVersions(
       source,
     });
     if (run !== generation.current) return;
-    setLoaded((prev) => ({
+    update((prev) => ({
       ...prev,
-      versions: [...prev.versions, ...page.versions],
-      hasMore: page.nextCursor !== null,
-      nextCursor: page.nextCursor,
+      // Pages are positions: a version sealed meanwhile shifts the list by one.
+      versions: appendNew(prev.versions, page.versions),
+      hasMore: page.nextBefore !== null,
+      nextBefore: page.nextBefore,
     }));
-  }, [loaded.nextCursor, loaded.source, nodeId, online, path, source]);
+  }, [loaded.nextBefore, loaded.source, nodeId, online, path, source, update]);
 
   const refresh = useCallback(async () => {
     await Promise.all([loadFirstPage(), loadLocal()]);
@@ -169,4 +230,9 @@ export function useFileVersions(
     readContent,
     readCheckpointContent: readLocalCheckpointContent,
   };
+}
+
+function appendNew(current: FileVersion[], page: FileVersion[]): FileVersion[] {
+  const seen = new Set(current.map((version) => version.versionId));
+  return [...current, ...page.filter((version) => !seen.has(version.versionId))];
 }

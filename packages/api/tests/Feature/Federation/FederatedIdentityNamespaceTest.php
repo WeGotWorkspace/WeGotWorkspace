@@ -11,6 +11,7 @@ use App\Services\Auth\LoginIdentifierResolver;
 use App\Services\Auth\SabreCredentialValidator;
 use App\Services\Federation\Host\FederatedUsername;
 use App\Services\Installer\WgwInstallEnv;
+use Tests\Support\AdminOverJmap;
 use Tests\Support\AdminTestFixtures;
 use Tests\Support\FederationHostFixtures;
 use Tests\Support\GuestTestFixtures;
@@ -21,6 +22,7 @@ use Tests\Support\WgwDatabaseTestCase;
  */
 final class FederatedIdentityNamespaceTest extends WgwDatabaseTestCase
 {
+    use AdminOverJmap;
     use AdminTestFixtures;
     use FederationHostFixtures;
     use GuestTestFixtures;
@@ -115,11 +117,12 @@ final class FederatedIdentityNamespaceTest extends WgwDatabaseTestCase
         $token = $this->adminBearerToken();
 
         foreach (['fed-abc', 'FED-abc', 'fed-aaaaaaaaaaaaaaaa'] as $username) {
-            $this->withBearer($token)->postJson('/api/v1/admin/users', [
+            $set = $this->adminCreateUser($token, 'alice', [
                 'username' => $username,
                 'password' => 'a-long-enough-password',
                 'displayName' => 'X',
-            ])->assertStatus(400);
+            ]);
+            $this->assertSame('invalidProperties', $this->adminSetError($set)['type']);
         }
         $this->assertFalse(User::query()->where('username', 'like', 'fed-%')->exists());
 
@@ -130,11 +133,11 @@ final class FederatedIdentityNamespaceTest extends WgwDatabaseTestCase
 
     public function test_a_name_that_only_contains_fed_is_still_allowed(): void
     {
-        $this->withBearer($this->adminBearerToken())->postJson('/api/v1/admin/users', [
+        $this->assertAdminSetOk($this->adminCreateUser($this->adminBearerToken(), 'alice', [
             'username' => 'a-fed-user',
             'password' => 'a-long-enough-password',
             'displayName' => 'Fed',
-        ])->assertNoContent();
+        ]));
     }
 
     public function test_install_env_refuses_the_fed_prefix(): void
@@ -151,12 +154,13 @@ final class FederatedIdentityNamespaceTest extends WgwDatabaseTestCase
         $token = $this->adminBearerToken();
 
         foreach ([['password' => 'a-long-enough-password'], ['email' => 'anna@example.test'], ['isAdmin' => true]] as $change) {
-            $this->withBearer($token)->patchJson('/api/v1/admin/users/'.$name, $change)->assertStatus(400);
+            $set = $this->adminUpdateUser($token, 'alice', $name, $change);
+            $this->assertSame('invalidProperties', $this->adminSetError($set)['type']);
         }
         $this->assertFalse(User::query()->where('username', $name)->firstOrFail()->is_admin);
         $this->assertNull(Principal::forUsername($name)?->email);
 
         // Renaming the display name and disabling are still the admin's.
-        $this->withBearer($token)->patchJson('/api/v1/admin/users/'.$name, ['displayName' => 'Anna H.'])->assertNoContent();
+        $this->assertAdminSetOk($this->adminUpdateUser($token, 'alice', $name, ['displayName' => 'Anna H.']));
     }
 }

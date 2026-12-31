@@ -50,6 +50,56 @@ async function token(
   return body.access_token ?? "";
 }
 
+const ADMIN_CAPABILITY = "urn:wgw:jmap:admin";
+
+type MethodResponse = [string, Record<string, unknown>, string];
+
+/**
+ * Creates a user as the admin. AdminUser/set (#3230) where the installed build
+ * has it; MODE=release installs a published release that may still only have
+ * the REST create it replaced.
+ */
+async function createUser(
+  request: APIRequestContext,
+  admin: Record<string, string>,
+  user: { username: string; password: string; displayName: string },
+): Promise<void> {
+  const session = await request.get("/api/v1/jmap/session", {
+    headers: admin,
+  });
+  expect(session.status(), await session.text()).toBe(200);
+  const { capabilities, username } = (await session.json()) as {
+    capabilities?: Record<string, unknown>;
+    username?: string;
+  };
+  if (!capabilities?.[ADMIN_CAPABILITY]) {
+    const created = await request.post("/api/v1/admin/users", {
+      headers: admin,
+      data: user,
+    });
+    expect(created.status(), await created.text()).toBeLessThan(300);
+    return;
+  }
+  const response = await request.post("/api/v1/jmap", {
+    headers: admin,
+    data: {
+      using: ["urn:ietf:params:jmap:core", ADMIN_CAPABILITY],
+      methodCalls: [
+        ["AdminUser/set", { accountId: username, create: { new: user } }, "c"],
+      ],
+    },
+  });
+  expect(response.status(), await response.text()).toBe(200);
+  const body = (await response.json()) as {
+    methodResponses?: MethodResponse[];
+  };
+  const [name, result] = body.methodResponses?.[0] ?? ["", {}, ""];
+  expect(name, JSON.stringify(result)).toBe("AdminUser/set");
+  const notCreated = result.notCreated as Record<string, unknown> | undefined;
+  expect(notCreated?.new, "AdminUser/set refused the user").toBeUndefined();
+  expect(result.created).toHaveProperty("new");
+}
+
 type WorkerState = {
   active: boolean;
   waiting: boolean;
@@ -134,15 +184,11 @@ test("Admin update replaces the running app, keeps data and sign-ins", async ({
   // Data that must survive: a user account, and the admin's own token.
   const adminToken = await token(request, adminUser, adminPass);
   const admin = { Authorization: `Bearer ${adminToken}` };
-  const created = await request.post("/api/v1/admin/users", {
-    headers: admin,
-    data: {
-      username: seededUser,
-      password: seededPass,
-      displayName: "Zip update e2e",
-    },
+  await createUser(request, admin, {
+    username: seededUser,
+    password: seededPass,
+    displayName: "Zip update e2e",
   });
-  expect(created.status(), await created.text()).toBeLessThan(300);
 
   // The update, through the endpoints the Admin → Updates pane calls.
   const checked = await request.post("/api/v1/admin/update-jobs", {

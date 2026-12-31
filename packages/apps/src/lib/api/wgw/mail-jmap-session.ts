@@ -5,7 +5,7 @@ import {
   type JmapMailboxRecord,
   type MailBodyView,
 } from "@/lib/api/wgw/mail-jmap-mapping";
-import { toApiRelativePath } from "@/lib/api/wgw/drive-jmap";
+import { toApiRelativePath } from "@/lib/api/wgw/wgw-jmap-client";
 import { wgwFetch } from "@/lib/api/wgw/http";
 import { MAIL_IETF_CAPABILITY } from "@/lib/api/wgw/mail-session-accounts";
 import { JmapClient } from "@/lib/jmap-client/core/JmapClient";

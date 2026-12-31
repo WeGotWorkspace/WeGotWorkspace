@@ -29,7 +29,7 @@ final class DriveShareSessionRateLimitTest extends WgwDatabaseTestCase
     public function test_share_session_endpoint_rate_limits_repeated_attempts(): void
     {
         $ownerToken = $this->userBearerToken();
-        $share = $this->withBearer($ownerToken)->postJson('/api/v1/files/shares', [
+        $share = $this->withBearer($ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/rate-limit.md',
             'kind' => 'public',
             'defaultAccess' => 'view',

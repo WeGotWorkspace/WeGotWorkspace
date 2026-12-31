@@ -348,7 +348,11 @@ final class SearchAccessEndsTest extends WgwDatabaseTestCase
     private function as(string $username, string $method, string $uri, array $data = [], array $headers = []): TestResponse
     {
         $this->token($username);
+        $headers = ['Authorization' => 'Bearer '.$this->tokens[$username]] + $headers;
+        if (self::isRemovedShareRoute($uri)) {
+            return $this->shareJmap($method, '/api/v1'.$uri, $data, $headers);
+        }
 
-        return $this->json($method, '/api/v1'.$uri, $data, ['Authorization' => 'Bearer '.$this->tokens[$username]] + $headers);
+        return $this->json($method, '/api/v1'.$uri, $data, $headers);
     }
 }

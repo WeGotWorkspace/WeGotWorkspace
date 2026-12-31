@@ -18,6 +18,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Testing\TestResponse;
+use Tests\Support\InteractsWithAccountSecurityJmap;
 use Tests\Support\TwoFactorTestHelpers;
 use Tests\Support\WgwDatabaseTestCase;
 
@@ -27,6 +28,7 @@ use Tests\Support\WgwDatabaseTestCase;
  */
 final class NativeSignInTest extends WgwDatabaseTestCase
 {
+    use InteractsWithAccountSecurityJmap;
     use TwoFactorTestHelpers;
 
     private const VERIFIER = 'dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk';
@@ -426,26 +428,55 @@ final class NativeSignInTest extends WgwDatabaseTestCase
         $other = $this->device('bob', 'Studio');
         $this->device('carol', 'Carol’s Mac');
 
-        $list = $this->withBearer($mac['access_token'])->getJson('/api/v1/settings/devices')->assertOk()->json('list');
+        $list = $this->securityList($mac['access_token'], 'Device');
         $this->assertEqualsCanonicalizing(['Bob’s MacBook', 'Studio'], array_column($list, 'label'));
         $this->assertSame([$mac['device']['id']], array_column(array_filter($list, static fn (array $d): bool => $d['current']), 'id'));
+        $before = $this->securityCall($mac['access_token'], 'Device/get', ['accountId' => 'bob', 'ids' => null])['state'];
 
-        $this->withBearer($mac['access_token'])->deleteJson('/api/v1/settings/devices/'.$other['device']['id'])->assertNoContent();
+        $set = $this->securitySet($mac['access_token'], 'Device', ['destroy' => [$other['device']['id']]]);
+        $this->assertSame([$other['device']['id']], $set['destroyed']);
+        $this->assertNotSame($set['oldState'], $set['newState']);
 
+        // The very next request with that device's tokens is refused.
         $this->withBearer($other['access_token'])->getJson('/api/v1/me')->assertUnauthorized();
         $this->refresh($other['refresh_token'])->assertStatus(400)->assertJsonPath('code', 'invalid_grant');
         $this->cookieRefresh($other['refresh_token'])->assertUnauthorized();
-        $this->withBearer($mac['access_token'])->getJson('/api/v1/settings/devices')->assertOk()->assertJsonCount(1, 'list')->assertJsonMissingPath('devices');
+        $this->assertCount(1, $this->securityList($mac['access_token'], 'Device'));
+        $changes = $this->securityCall($mac['access_token'], 'Device/changes', ['accountId' => 'bob', 'sinceState' => $before]);
+        $this->assertSame([$other['device']['id']], $changes['destroyed']);
+        $this->assertSame([], $changes['updated']);
     }
 
     public function test_the_device_of_someone_else_looks_like_no_device(): void
     {
         $bob = $this->device('bob');
         $carol = $this->device('carol');
+        $unknown = str_repeat('0', 26);
 
-        $this->withBearer($bob['access_token'])->deleteJson('/api/v1/settings/devices/'.$carol['device']['id'])->assertNotFound();
-        $this->withBearer($bob['access_token'])->deleteJson('/api/v1/settings/devices/'.str_repeat('0', 26))->assertNotFound();
+        $set = $this->securitySet($bob['access_token'], 'Device', ['destroy' => [$carol['device']['id'], $unknown]]);
+        $this->assertSame([], $set['destroyed']);
+        $this->assertSame('notFound', $set['notDestroyed'][$carol['device']['id']]['type']);
+        $this->assertSame('notFound', $set['notDestroyed'][$unknown]['type']);
+        $got = $this->securityCall($bob['access_token'], 'Device/get', ['accountId' => 'bob', 'ids' => [$carol['device']['id']]]);
+        $this->assertSame([$carol['device']['id']], $got['notFound']);
+        $this->assertSame('accountNotFound', $this->securityCallError($bob['access_token'], 'Device/set', ['accountId' => 'carol', 'destroy' => [$carol['device']['id']]]));
         $this->withBearer($carol['access_token'])->getJson('/api/v1/me')->assertOk();
+    }
+
+    public function test_a_sign_out_everywhere_empties_the_list_and_moves_the_state(): void
+    {
+        $mac = $this->device('bob');
+        $browser = $this->issueBearerTokenFor('bob');
+        $before = $this->securityCall($browser, 'Device/get', ['accountId' => 'bob', 'ids' => null]);
+        $this->assertSame([$mac['device']['id']], array_column($before['list'], 'id'));
+        $this->assertFalse($before['list'][0]['current']);
+
+        app(UserSessionRevoker::class)->revokeAll('bob');
+
+        $this->withBearer($mac['access_token'])->getJson('/api/v1/me')->assertUnauthorized();
+        $browser = $this->issueBearerTokenFor('bob');
+        $changes = $this->securityCall($browser, 'Device/changes', ['accountId' => 'bob', 'sinceState' => $before['state']]);
+        $this->assertSame([$mac['device']['id']], $changes['destroyed']);
     }
 
     public function test_the_app_signs_itself_out_and_a_sign_out_everywhere_ends_all(): void

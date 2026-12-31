@@ -44,13 +44,22 @@ async function nameVersion(apiPath: string, name: string): Promise<string> {
   await expect
     .poll(
       async () => {
-        const res = await api(OWNER, "POST", "/files/versions", { nodeId, name });
-        versionId = (res.json as { versionId?: string } | null)?.versionId ?? "";
-        return res.status;
+        const res = await api(OWNER, "POST", "/jmap", {
+          using: ["urn:ietf:params:jmap:core", "urn:wgw:jmap:versions"],
+          methodCalls: [
+            ["FileVersion/set", { accountId: OWNER, create: { named: { nodeId, name } } }, "s"],
+          ],
+        });
+        const [, args] =
+          (res.json as { methodResponses?: [string, Record<string, unknown>][] })
+            ?.methodResponses?.[0] ?? [];
+        const created = args?.created as Record<string, { versionId?: string }> | undefined;
+        versionId = created?.named?.versionId ?? "";
+        return versionId !== "" ? "named" : `${res.status} ${JSON.stringify(args ?? null)}`;
       },
       { timeout: 30_000 },
     )
-    .toBe(200);
+    .toBe("named");
   return versionId;
 }
 

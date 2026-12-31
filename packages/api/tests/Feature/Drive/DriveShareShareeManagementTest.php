@@ -59,9 +59,9 @@ final class DriveShareShareeManagementTest extends WgwDatabaseTestCase
     public function test_a_former_sharee_gets_not_found_after_the_owner_revokes(): void
     {
         $share = $this->createShare(['carol' => ['access' => 'view']]);
-        $this->withBearer($this->userBearerToken())->deleteJson('/api/v1/files/shares/'.$share['id'])->assertOk();
+        $this->withBearer($this->userBearerToken())->shareJmap('DELETE', '/api/v1/files/shares/'.$share['id'])->assertOk();
 
-        $this->withBearer($this->carolBearerToken())->getJson('/api/v1/files/shares/'.$share['id'])
+        $this->withBearer($this->carolBearerToken())->shareJmap('GET', '/api/v1/files/shares/'.$share['id'])
             ->assertNotFound()
             ->assertJsonPath('code', 'not_found');
     }
@@ -71,14 +71,14 @@ final class DriveShareShareeManagementTest extends WgwDatabaseTestCase
         $share = $this->createShare(['carol' => ['access' => 'view']]);
         $owner = $this->userBearerToken();
 
-        $this->withBearer($owner)->getJson('/api/v1/files/shares/'.$share['id'])->assertOk();
-        $this->withBearer($owner)->patchJson('/api/v1/files/shares/'.$share['id'], [
+        $this->withBearer($owner)->shareJmap('GET', '/api/v1/files/shares/'.$share['id'])->assertOk();
+        $this->withBearer($owner)->shareJmap('PATCH', '/api/v1/files/shares/'.$share['id'], [
             'updatedAt' => $share['updatedAt'],
             'shareWith' => ['carol' => ['access' => 'edit']],
-        ])->assertOk()->assertJsonPath('shareWith.carol.access', 'edit');
-        $this->withBearer($owner)->deleteJson('/api/v1/files/shares/'.$share['id'].'/invites/'.$share['inviteId'])
+        ])->assertOk()->assertJsonPath('data.shareWith.carol.access', 'edit');
+        $this->withBearer($owner)->shareJmap('DELETE', '/api/v1/files/shares/'.$share['id'].'/invites/'.$share['inviteId'])
             ->assertOk();
-        $this->withBearer($owner)->deleteJson('/api/v1/files/shares/'.$share['id'])->assertOk();
+        $this->withBearer($owner)->shareJmap('DELETE', '/api/v1/files/shares/'.$share['id'])->assertOk();
     }
 
     /**
@@ -88,22 +88,22 @@ final class DriveShareShareeManagementTest extends WgwDatabaseTestCase
     private function createShare(array $shareWith): array
     {
         $owner = $this->userBearerToken();
-        $created = $this->withBearer($owner)->postJson('/api/v1/files/shares', [
+        $created = $this->withBearer($owner)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/shared.md',
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => $shareWith,
         ])->assertCreated();
-        $id = (string) $created->json('id');
-        $invite = $this->withBearer($owner)->postJson('/api/v1/files/shares/'.$id.'/invites', [
+        $id = (string) $created->json('data.id');
+        $invite = $this->withBearer($owner)->shareJmap('POST', '/api/v1/files/shares/'.$id.'/invites', [
             'email' => 'guest@example.com',
             'access' => 'view',
         ])->assertCreated();
 
         return [
             'id' => $id,
-            'updatedAt' => (string) $this->withBearer($owner)->getJson('/api/v1/files/shares/'.$id)->json('updatedAt'),
-            'inviteId' => (string) $invite->json('id'),
+            'updatedAt' => (string) $this->withBearer($owner)->shareJmap('GET', '/api/v1/files/shares/'.$id)->json('data.updatedAt'),
+            'inviteId' => (string) $invite->json('data.id'),
         ];
     }
 
@@ -114,14 +114,14 @@ final class DriveShareShareeManagementTest extends WgwDatabaseTestCase
     {
         $base = '/api/v1/files/shares/'.$share['id'];
         $responses = [
-            $this->withBearer($token)->getJson($base),
-            $this->withBearer($token)->patchJson($base, [
+            $this->withBearer($token)->shareJmap('GET', $base),
+            $this->withBearer($token)->shareJmap('PATCH', $base, [
                 'updatedAt' => $share['updatedAt'],
                 'shareWith' => ['carol' => ['access' => 'full'], 'alice' => ['access' => 'full']],
             ]),
-            $this->withBearer($token)->postJson($base.'/invites', ['email' => 'other@example.com', 'access' => 'edit']),
-            $this->withBearer($token)->deleteJson($base.'/invites/'.$share['inviteId']),
-            $this->withBearer($token)->deleteJson($base),
+            $this->withBearer($token)->shareJmap('POST', $base.'/invites', ['email' => 'other@example.com', 'access' => 'edit']),
+            $this->withBearer($token)->shareJmap('DELETE', $base.'/invites/'.$share['inviteId']),
+            $this->withBearer($token)->shareJmap('DELETE', $base),
         ];
         foreach ($responses as $response) {
             $response->assertStatus($status)->assertJsonPath('code', $code);

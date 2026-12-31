@@ -20,18 +20,34 @@ const {
   listAddressBooks,
   addressBookChanges,
   contactCardChanges,
+  contactCardChangesFrom,
   connectedContacts,
   fetchContactsLiveBootstrap,
   fetchContactCardPages,
-} = vi.hoisted(() => ({
-  listCards: vi.fn(),
-  listAddressBooks: vi.fn(),
-  addressBookChanges: vi.fn(),
-  contactCardChanges: vi.fn(),
-  connectedContacts: vi.fn(),
-  fetchContactsLiveBootstrap: vi.fn(),
-  fetchContactCardPages: vi.fn(),
-}));
+} = vi.hoisted(() => {
+  /** One state's answer; the batched read asks it for each state it sends. */
+  const contactCardChanges = vi.fn();
+  return {
+    listCards: vi.fn(),
+    listAddressBooks: vi.fn(),
+    addressBookChanges: vi.fn(),
+    contactCardChanges,
+    contactCardChangesFrom: vi.fn(async (states: readonly string[]) => {
+      const answers = new Map<string, unknown>();
+      for (const state of new Set(states)) {
+        try {
+          answers.set(state, await contactCardChanges(state));
+        } catch (error) {
+          answers.set(state, error);
+        }
+      }
+      return answers;
+    }),
+    connectedContacts: vi.fn(),
+    fetchContactsLiveBootstrap: vi.fn(),
+    fetchContactCardPages: vi.fn(),
+  };
+});
 
 vi.mock("@/lib/api/wgw/http", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api/wgw/http")>();
@@ -45,7 +61,7 @@ vi.mock("@/lib/api/wgw/contacts", async (importOriginal) => {
     listCards,
     listAddressBooks,
     addressBookChanges,
-    contactCardChanges,
+    contactCardChangesFrom,
     connectedContacts,
     fetchContactsLiveBootstrap,
     fetchContactCardPages,
@@ -192,7 +208,7 @@ describe("useContactsAPI first visit", () => {
     });
 
     await waitFor(() => {
-      expect(contactCardChanges).toHaveBeenCalledWith("cards-state", undefined);
+      expect(contactCardChanges).toHaveBeenCalledWith("cards-state");
     });
     expect(addressBookChanges).toHaveBeenCalledWith("books-state", undefined);
     expect(listCards).not.toHaveBeenCalled();
@@ -302,8 +318,8 @@ describe("useContactsAPI first visit", () => {
         "Ada Updated",
       );
     });
-    expect(contactCardChanges).toHaveBeenCalledWith("cards-page-1", undefined);
-    expect(contactCardChanges).not.toHaveBeenCalledWith("cards-after-flush", undefined);
+    expect(contactCardChanges).toHaveBeenCalledWith("cards-page-1");
+    expect(contactCardChanges).not.toHaveBeenCalledWith("cards-after-flush");
     expect(result.current.mutationsLocked).toBe(false);
     expect(result.current.operations).toBeDefined();
     expect(result.current.listRefreshing).toBe(false);
@@ -352,7 +368,7 @@ describe("useContactsAPI first visit", () => {
     });
 
     await waitFor(() => {
-      expect(contactCardChanges).toHaveBeenCalledWith("cards-at-query", undefined);
+      expect(contactCardChanges).toHaveBeenCalledWith("cards-at-query");
     });
     expect(addressBookChanges).toHaveBeenCalledWith("books-at-query", undefined);
     expect(result.current.data.cards.map((row) => row.id)).toEqual(["page-1", "page-2"]);

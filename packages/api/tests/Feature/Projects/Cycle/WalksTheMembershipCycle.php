@@ -9,6 +9,7 @@ use App\Services\Chat\ChatGroupDefaultChannelProvisioner;
 use App\Services\Contacts\AddressBookProvisioner;
 use App\Services\Jmap\JmapCapabilities;
 use Tests\Feature\Projects\ProjectsWorld;
+use Tests\Support\AdminOverJmap;
 use Tests\Support\WgwDatabaseTestCase;
 
 /**
@@ -23,6 +24,7 @@ use Tests\Support\WgwDatabaseTestCase;
  */
 trait WalksTheMembershipCycle
 {
+    use AdminOverJmap;
     use ProjectsWorld;
 
     /** @var array<string, mixed> */
@@ -57,11 +59,11 @@ trait WalksTheMembershipCycle
         $this->assertViews('start', content: ['bob' => true, 'dave' => true, 'fred' => false, 'erin' => false], team: ['dave' => true, 'fred' => false, 'erin' => false]);
 
         // 1. Add a member: they see what is there, the outsider does not.
-        $this->asUser('alice')->putJson('/api/v1/admin/groups/t1/members/fred')->assertNoContent();
+        $this->assertAdminSetOk($this->adminSetTeamMember($this->orgAdminToken(), 'alice', 't1', 'fred', true));
         $this->assertViews('member added', content: ['fred' => true, 'dave' => true, 'erin' => false], team: ['fred' => true, 'dave' => true, 'erin' => false]);
 
         // 2. Remove that member: they lose it all, the outsider still has nothing.
-        $this->asUser('alice')->deleteJson('/api/v1/admin/groups/t1/members/fred')->assertNoContent();
+        $this->assertAdminSetOk($this->adminSetTeamMember($this->orgAdminToken(), 'alice', 't1', 'fred', false));
         $this->assertViews('member removed', content: ['fred' => false, 'dave' => true, 'erin' => false], team: ['fred' => false, 'dave' => true, 'erin' => false]);
 
         // 3. Archive: the Project's collections and folder go for everyone, the Team's asset stays.
@@ -75,7 +77,7 @@ trait WalksTheMembershipCycle
         $this->assertViews('purged', content: ['bob' => $this->purgedFolderStaysInTheTrash(), 'dave' => false, 'fred' => false, 'erin' => false], team: ['dave' => true, 'fred' => false, 'erin' => false]);
 
         // 5. Delete the Team: nothing of it is left to anyone.
-        $this->asUser('alice')->deleteJson('/api/v1/admin/groups/t1')->assertOk();
+        $this->assertAdminSetOk($this->adminDestroyTeam($this->orgAdminToken(), 'alice', 't1'));
         $this->assertViews('team deleted', content: ['bob' => $this->purgedFolderStaysInTheTrash(), 'dave' => false, 'fred' => false, 'erin' => false], team: ['bob' => false, 'dave' => false, 'fred' => false, 'erin' => false]);
     }
 
@@ -123,6 +125,11 @@ trait WalksTheMembershipCycle
             'using' => [JmapCapabilities::CORE, $capability],
             'methodCalls' => $calls,
         ])->assertOk()->json('methodResponses.0.1');
+    }
+
+    private function orgAdminToken(): string
+    {
+        return $this->tokens['alice'] ??= $this->issueBearerTokenFor('alice');
     }
 
     protected function resource(string $key): string

@@ -94,22 +94,40 @@ final class GuestDocumentInvites
     public function pending(string $caller, string $shareId): array
     {
         $share = $this->ownedShare($caller, $shareId, lock: false);
-        $now = Carbon::now();
 
-        return array_values(DriveShareGrant::query()
-            ->where('share_id', $share->id)
+        return $this->pendingByShareId([(string) $share->id])[(string) $share->id] ?? [];
+    }
+
+    /**
+     * The pending invitations of several shares in one read, keyed by share id. The caller
+     * has already checked that it owns every one of them (the JMAP `FileShare` owner view).
+     *
+     * @param  list<string>  $shareIds
+     * @return array<string, list<array{id: string, email: string, access: string, expiresAt: string|null, expired: bool}>>
+     */
+    public function pendingByShareId(array $shareIds): array
+    {
+        if ($shareIds === []) {
+            return [];
+        }
+        $now = Carbon::now();
+        $byShare = [];
+        foreach (DriveShareGrant::query()
+            ->whereIn('share_id', $shareIds)
             ->where('grantee_type', 'email')
             ->where('status', 'pending')
             ->orderBy('grantee_email')
-            ->get()
-            ->map(static fn (DriveShareGrant $grant): array => [
+            ->get() as $grant) {
+            $byShare[(string) $grant->share_id][] = [
                 'id' => (string) $grant->id,
                 'email' => (string) $grant->grantee_email,
                 'access' => (string) $grant->access,
                 'expiresAt' => $grant->invite_expires_at?->toISOString(),
                 'expired' => $grant->invite_expires_at !== null && $grant->invite_expires_at->lessThanOrEqualTo($now),
-            ])
-            ->all());
+            ];
+        }
+
+        return $byShare;
     }
 
     private function ownedShare(string $caller, string $shareId, bool $lock = true): DriveShare

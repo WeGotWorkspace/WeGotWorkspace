@@ -35,7 +35,7 @@ final class DriveShareSessionRevocationTest extends WgwDatabaseTestCase
     public function test_revoked_share_denies_existing_guest_session_on_next_request(): void
     {
         $ownerToken = $this->userBearerToken();
-        $share = $this->withBearer($ownerToken)->postJson('/api/v1/files/shares', [
+        $share = $this->withBearer($ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => self::SHARE_ROOT,
             'kind' => 'public',
             'defaultAccess' => 'view',
@@ -50,7 +50,7 @@ final class DriveShareSessionRevocationTest extends WgwDatabaseTestCase
         $this->withBearer($guestToken)->getJson('/api/v1/files/children?path='.self::SHARE_ROOT)
             ->assertOk();
 
-        $this->withBearer($ownerToken)->deleteJson('/api/v1/files/shares/'.$shareId)->assertOk();
+        $this->withBearer($ownerToken)->shareJmap('DELETE', '/api/v1/files/shares/'.$shareId)->assertOk();
 
         $this->withBearer($guestToken)->getJson('/api/v1/files/children?path='.self::SHARE_ROOT)
             ->assertNotFound()
@@ -60,7 +60,7 @@ final class DriveShareSessionRevocationTest extends WgwDatabaseTestCase
     public function test_password_rotation_revokes_existing_sessions_immediately(): void
     {
         $ownerToken = $this->userBearerToken();
-        $share = $this->withBearer($ownerToken)->postJson('/api/v1/files/shares', [
+        $share = $this->withBearer($ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => self::SHARE_ROOT,
             'kind' => 'public',
             'defaultAccess' => 'view',
@@ -81,7 +81,7 @@ final class DriveShareSessionRevocationTest extends WgwDatabaseTestCase
         $this->withBearer($guestToken)->get('/api/v1/files/content?path='.urlencode(self::SHARE_FILE))
             ->assertOk();
 
-        $this->withBearer($ownerToken)->patchJson('/api/v1/files/shares/'.$shareId, [
+        $this->withBearer($ownerToken)->shareJmap('PATCH', '/api/v1/files/shares/'.$shareId, [
             'updatedAt' => $updatedAt,
             'password' => 'new-password',
         ])->assertOk();
@@ -112,7 +112,7 @@ final class DriveShareSessionRevocationTest extends WgwDatabaseTestCase
     public function test_setting_password_on_unprotected_share_revokes_existing_sessions(): void
     {
         $ownerToken = $this->userBearerToken();
-        $share = $this->withBearer($ownerToken)->postJson('/api/v1/files/shares', [
+        $share = $this->withBearer($ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => self::SHARE_FILE,
             'kind' => 'public',
             'defaultAccess' => 'view',
@@ -128,7 +128,7 @@ final class DriveShareSessionRevocationTest extends WgwDatabaseTestCase
         $this->withBearer($guestToken)->get('/api/v1/files/content?path='.urlencode(self::SHARE_FILE))
             ->assertOk();
 
-        $this->withBearer($ownerToken)->patchJson('/api/v1/files/shares/'.$shareId, [
+        $this->withBearer($ownerToken)->shareJmap('PATCH', '/api/v1/files/shares/'.$shareId, [
             'updatedAt' => $updatedAt,
             'password' => 'now-required',
         ])->assertOk();

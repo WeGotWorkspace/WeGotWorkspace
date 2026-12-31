@@ -32,7 +32,7 @@ final class DocShareNotifyTest extends WgwDatabaseTestCase
     public function test_sharee_is_notified_and_actor_is_not(): void
     {
         $token = $this->userBearerToken();
-        $this->withBearer($token)->postJson('/api/v1/files/shares', [
+        $this->withBearer($token)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/shared.md',
             'kind' => 'member',
             'defaultAccess' => 'view',
@@ -59,7 +59,7 @@ final class DocShareNotifyTest extends WgwDatabaseTestCase
     public function test_update_share_notifies_delta_only(): void
     {
         $token = $this->userBearerToken();
-        $created = $this->withBearer($token)->postJson('/api/v1/files/shares', [
+        $created = $this->withBearer($token)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/shared.md',
             'kind' => 'member',
             'defaultAccess' => 'view',
@@ -70,7 +70,7 @@ final class DocShareNotifyTest extends WgwDatabaseTestCase
 
         Notification::query()->delete();
 
-        $this->withBearer($token)->patchJson('/api/v1/files/shares/'.$created['id'], [
+        $this->withBearer($token)->shareJmap('PATCH', '/api/v1/files/shares/'.$created['id'], [
             'updatedAt' => $created['updatedAt'],
             'shareWith' => [
                 'carol' => ['access' => 'view'],
@@ -85,7 +85,7 @@ final class DocShareNotifyTest extends WgwDatabaseTestCase
     public function test_update_share_revoke_only_does_not_notify(): void
     {
         $token = $this->userBearerToken();
-        $created = $this->withBearer($token)->postJson('/api/v1/files/shares', [
+        $created = $this->withBearer($token)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/shared.md',
             'kind' => 'member',
             'defaultAccess' => 'view',
@@ -97,7 +97,7 @@ final class DocShareNotifyTest extends WgwDatabaseTestCase
 
         Notification::query()->delete();
 
-        $this->withBearer($token)->patchJson('/api/v1/files/shares/'.$created['id'], [
+        $this->withBearer($token)->shareJmap('PATCH', '/api/v1/files/shares/'.$created['id'], [
             'updatedAt' => $created['updatedAt'],
             'shareWith' => [
                 'carol' => null,

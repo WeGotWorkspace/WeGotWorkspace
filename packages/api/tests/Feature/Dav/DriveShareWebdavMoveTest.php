@@ -58,14 +58,14 @@ final class DriveShareWebdavMoveTest extends WgwDatabaseTestCase
         $owner = $this->issueBearerTokenFor('bob');
         $alice = $this->issueBearerTokenFor('alice');
 
-        $this->withBearer($owner)->postJson('/api/v1/files/shares', [
+        $this->withBearer($owner)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/my folder',
             'kind' => 'member',
             'defaultAccess' => 'edit',
             'shareWith' => ['alice' => ['access' => 'edit']],
         ])->assertCreated();
 
-        $publicToken = (string) $this->withBearer($owner)->postJson('/api/v1/files/shares', [
+        $publicToken = (string) $this->withBearer($owner)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/my folder/note.md',
             'kind' => 'public',
             'defaultAccess' => 'view',
@@ -80,7 +80,7 @@ final class DriveShareWebdavMoveTest extends WgwDatabaseTestCase
         $this->assertFalse(Storage::disk('wgw_files')->exists('users/bob/my folder/note.md'));
 
         $this->withBearer($owner)
-            ->getJson('/api/v1/files/shares?path='.urlencode('/users/bob/new näme'))
+            ->shareJmap('GET', '/api/v1/files/shares?path='.urlencode('/users/bob/new näme'))
             ->assertOk()
             ->assertJsonCount(1, 'list')
             ->assertJsonPath('list.0.path', '/users/bob/new näme')
@@ -88,24 +88,24 @@ final class DriveShareWebdavMoveTest extends WgwDatabaseTestCase
             ->assertJsonPath('list.0.shareWith.alice.access', 'edit');
 
         $this->withBearer($owner)
-            ->getJson('/api/v1/files/shares?path='.urlencode('/users/bob/new näme/note.md'))
+            ->shareJmap('GET', '/api/v1/files/shares?path='.urlencode('/users/bob/new näme/note.md'))
             ->assertOk()
             ->assertJsonCount(1, 'list')
             ->assertJsonPath('list.0.path', '/users/bob/new näme/note.md')
             ->assertJsonPath('list.0.kind', 'public');
 
         $this->withBearer($owner)
-            ->getJson('/api/v1/files/shares?path='.urlencode('/users/bob/my folder'))
+            ->shareJmap('GET', '/api/v1/files/shares?path='.urlencode('/users/bob/my folder'))
             ->assertOk()
             ->assertJsonCount(0, 'list');
 
         $this->withBearer($owner)
-            ->getJson('/api/v1/files/shares?path='.urlencode('/users/bob/my folder/note.md'))
+            ->shareJmap('GET', '/api/v1/files/shares?path='.urlencode('/users/bob/my folder/note.md'))
             ->assertOk()
             ->assertJsonCount(0, 'list');
 
         $this->withBearer($alice)
-            ->getJson('/api/v1/files/shares/at-path?path='.urlencode('/users/bob/new näme'))
+            ->shareJmap('GET', '/api/v1/files/shares/at-path?path='.urlencode('/users/bob/new näme'))
             ->assertOk()
             ->assertJsonPath('myRights.mayEditContent', true);
 
@@ -148,7 +148,7 @@ final class DriveShareWebdavMoveTest extends WgwDatabaseTestCase
         $this->dav($dav, 'PUT', '/files/users/bob/report.docx', 'original')->assertSuccessful();
 
         $owner = $this->issueBearerTokenFor('bob');
-        $publicToken = (string) $this->withBearer($owner)->postJson('/api/v1/files/shares', [
+        $publicToken = (string) $this->withBearer($owner)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/report.docx',
             'kind' => 'public',
             'defaultAccess' => 'view',
@@ -180,7 +180,7 @@ final class DriveShareWebdavMoveTest extends WgwDatabaseTestCase
         $this->dav($dav, 'PUT', '/files/users/bob/report.docx', 'original')->assertSuccessful();
 
         $owner = $this->issueBearerTokenFor('bob');
-        $this->withBearer($owner)->postJson('/api/v1/files/shares', [
+        $this->withBearer($owner)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/report.docx',
             'kind' => 'public',
             'defaultAccess' => 'view',
@@ -191,7 +191,7 @@ final class DriveShareWebdavMoveTest extends WgwDatabaseTestCase
         ])->assertSuccessful();
 
         $this->withBearer($owner)
-            ->getJson('/api/v1/files/shares?path='.urlencode('/users/bob/report.docx'))
+            ->shareJmap('GET', '/api/v1/files/shares?path='.urlencode('/users/bob/report.docx'))
             ->assertOk()
             ->assertJsonCount(1, 'list')
             ->assertJsonPath('list.0.path', '/users/bob/report.docx');
@@ -218,7 +218,7 @@ final class DriveShareWebdavMoveTest extends WgwDatabaseTestCase
         $this->dav($dav, 'MKCOL', '/files/users/bob/shared')->assertSuccessful();
 
         $owner = $this->issueBearerTokenFor('bob');
-        $this->withBearer($owner)->postJson('/api/v1/files/shares', [
+        $this->withBearer($owner)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/shared',
             'kind' => 'member',
             'defaultAccess' => 'edit',
@@ -230,7 +230,7 @@ final class DriveShareWebdavMoveTest extends WgwDatabaseTestCase
         ])->assertSuccessful();
 
         $this->withBearer($owner)
-            ->getJson('/api/v1/files/shares?path='.urlencode('/users/bob/'.$destinationName))
+            ->shareJmap('GET', '/api/v1/files/shares?path='.urlencode('/users/bob/'.$destinationName))
             ->assertOk()
             ->assertJsonCount(1, 'list')
             ->assertJsonPath('list.0.path', '/users/bob/'.$destinationName)
@@ -254,7 +254,7 @@ final class DriveShareWebdavMoveTest extends WgwDatabaseTestCase
         $this->dav($dav, 'PUT', '/files/users/bob/other.md', 'other')->assertSuccessful();
 
         $owner = $this->issueBearerTokenFor('bob');
-        $this->withBearer($owner)->postJson('/api/v1/files/shares', [
+        $this->withBearer($owner)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/keep.md',
             'kind' => 'public',
             'defaultAccess' => 'view',
@@ -266,7 +266,7 @@ final class DriveShareWebdavMoveTest extends WgwDatabaseTestCase
         ])->assertStatus(412);
 
         $this->withBearer($owner)
-            ->getJson('/api/v1/files/shares?path='.urlencode('/users/bob/keep.md'))
+            ->shareJmap('GET', '/api/v1/files/shares?path='.urlencode('/users/bob/keep.md'))
             ->assertOk()
             ->assertJsonCount(1, 'list')
             ->assertJsonPath('list.0.path', '/users/bob/keep.md');

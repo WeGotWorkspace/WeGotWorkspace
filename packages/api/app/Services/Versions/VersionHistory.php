@@ -16,19 +16,12 @@ use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
 
 /**
- * The REST side of version history (Epic #2399, spec § API): the list, the
- * content, named versions and the server-side restore. Callers check access
+ * What the FileVersion JMAP methods read and write (Epic #2399, #3225): the
+ * list order, the text, named versions and the server-side restore. Callers check access
  * first ({@see VersionAccess}).
  */
 final class VersionHistory
 {
-    public const PAGE_DEFAULT = 50;
-
-    public const PAGE_MAX = 200;
-
-    /** Cursor for "the sealed versions from the newest", used when the head fills the first page. */
-    private const START_CURSOR = 'start';
-
     private const RESTORE_LOCK_WAIT_SECONDS = 10;
 
     public function __construct(
@@ -42,43 +35,27 @@ final class VersionHistory
     ) {}
 
     /**
-     * Newest `effective_time` first; the open head leads the first page.
-     * `before` is an opaque cursor on (`effective_time`, `version_id`).
+     * Every version id of the document in list order (the open head, then
+     * newest `effective_time` first), for `FileVersion/query` paging by
+     * position (#3225). Ids only: a page loads its rows with FileVersion/get.
      *
-     * @return array{versions: list<FileVersion>, nextCursor: string|null}
+     * @return list<string>
      */
-    public function page(JmapFileNode $node, ?string $before, int $limit): array
+    public function ids(JmapFileNode $node): array
     {
         $documentId = (string) $node->node_id;
-        $versions = [];
-        $query = FileVersion::query()->where('document_id', $documentId)->whereNotNull('seq');
-        if ($before === null) {
-            $head = $this->store->openHead($documentId);
-            if ($head !== null) {
-                $versions[] = $head;
-            }
-        } elseif ($before !== self::START_CURSOR) {
-            [$time, $versionId] = self::decodeCursor($before);
-            $query->where(function ($q) use ($time, $versionId): void {
-                $q->where('effective_time', '<', $time)
-                    ->orWhere(fn ($same) => $same->where('effective_time', $time)->where('version_id', '<', $versionId));
-            });
+        $ids = [];
+        $head = $this->store->openHead($documentId);
+        if ($head !== null) {
+            $ids[] = (string) $head->version_id;
         }
-        if (count($versions) >= $limit) {
-            // The head alone fills the page: the cursor starts the sealed list.
-            return ['versions' => $versions, 'nextCursor' => (clone $query)->exists() ? self::START_CURSOR : null];
+        $sealed = FileVersion::query()->where('document_id', $documentId)->whereNotNull('seq')
+            ->orderByDesc('effective_time')->orderByDesc('version_id')->pluck('version_id');
+        foreach ($sealed as $id) {
+            $ids[] = (string) $id;
         }
-        $rows = $query->orderByDesc('effective_time')->orderByDesc('version_id')
-            ->limit($limit - count($versions) + 1)->get()->all();
-        $more = count($rows) > $limit - count($versions);
-        $rows = array_slice($rows, 0, $limit - count($versions));
-        $versions = [...$versions, ...$rows];
-        $last = $rows === [] ? null : $rows[count($rows) - 1];
 
-        return [
-            'versions' => $versions,
-            'nextCursor' => $more && $last !== null ? self::encodeCursor($last) : null,
-        ];
+        return $ids;
     }
 
     /**
@@ -187,23 +164,5 @@ final class VersionHistory
         } finally {
             $documentLock->release();
         }
-    }
-
-    private static function encodeCursor(FileVersion $version): string
-    {
-        $time = (string) $version->getRawOriginal('effective_time');
-
-        return rtrim(strtr(base64_encode($time.'|'.$version->version_id), '+/', '-_'), '=');
-    }
-
-    /** @return array{0: string, 1: string} */
-    private static function decodeCursor(string $cursor): array
-    {
-        $raw = base64_decode(strtr($cursor, '-_', '+/'), true);
-        if (! is_string($raw) || preg_match('/^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\|([0-9A-HJKMNP-TV-Z]{26})$/', $raw, $m) !== 1) {
-            throw new ApiHttpException(400, 'before is not a cursor from this list.', 'bad_request');
-        }
-
-        return [$m[1], $m[2]];
     }
 }

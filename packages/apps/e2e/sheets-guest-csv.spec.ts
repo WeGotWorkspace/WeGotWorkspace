@@ -3,6 +3,7 @@
 import { expect, test } from "./helpers/live-test";
 import { E2E_PASSWORD, E2E_USERNAME } from "./helpers/notes-live";
 import { putDriveFile } from "./helpers/drive-seed";
+import { createShareBody, createdShare, destroyShareBody } from "./helpers/file-shares-jmap";
 
 const API = process.env.WGW_E2E_API_URL ?? "http://127.0.0.1:9080";
 const V1 = `${API}/api/v1`;
@@ -36,17 +37,21 @@ test("a guest opens a shared .csv without a refused collab request", async ({ pa
     "text/csv",
   );
   const owner = await ownerToken();
-  const created = await fetch(`${V1}/files/shares`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${owner}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
+  const jmap = (body: unknown) =>
+    fetch(`${V1}/jmap`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${owner}`, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  const created = await jmap(
+    createShareBody(E2E_USERNAME, {
       path: `/users/${E2E_USERNAME}/${folder}`,
       kind: "public",
       defaultAccess: "view",
     }),
-  });
+  );
   expect(created.status).toBeLessThan(300);
-  const share = (await created.json()) as { id: string; publicToken: string };
+  const share = createdShare(await created.json());
   try {
     const refused: string[] = [];
     page.on("response", (response) => {
@@ -60,10 +65,7 @@ test("a guest opens a shared .csv without a refused collab request", async ({ pa
     await expect(page.getByTestId("namebox")).toHaveCount(0);
     expect(refused).toEqual([]);
   } finally {
-    await fetch(`${V1}/files/shares/${share.id}`, {
-      method: "DELETE",
-      headers: { Authorization: `Bearer ${owner}` },
-    });
+    await jmap(destroyShareBody(E2E_USERNAME, share.id));
     await fetch(`${API}/files/users/${E2E_USERNAME}/${folder}`, {
       method: "DELETE",
       headers: { Authorization: basic() },

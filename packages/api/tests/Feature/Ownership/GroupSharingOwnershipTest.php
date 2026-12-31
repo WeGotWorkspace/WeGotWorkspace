@@ -82,7 +82,7 @@ final class GroupSharingOwnershipTest extends WgwDatabaseTestCase implements Own
         self::NOTES => 'PATCH /notes/notebooks/{notebookId}',
         self::CHAT => 'PATCH /chat/channels/{channelId}',
         self::CONTACTS => 'JMAP AddressBook/set',
-        self::DRIVE => 'POST /files/shares',
+        self::DRIVE => 'JMAP FileShare/set',
     ];
 
     /** Domains whose collections can change owner. */

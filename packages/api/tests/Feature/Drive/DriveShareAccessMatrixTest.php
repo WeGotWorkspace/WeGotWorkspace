@@ -103,7 +103,7 @@ final class DriveShareAccessMatrixTest extends WgwDatabaseTestCase
 
     private function createMemberShareForCarol(string $access): void
     {
-        $this->withBearer($this->ownerToken)->postJson('/api/v1/files/shares', [
+        $this->withBearer($this->ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => self::SHARE_ROOT,
             'kind' => 'member',
             'defaultAccess' => $access,
@@ -115,7 +115,7 @@ final class DriveShareAccessMatrixTest extends WgwDatabaseTestCase
 
     private function createPublicShare(string $access): string
     {
-        $response = $this->withBearer($this->ownerToken)->postJson('/api/v1/files/shares', [
+        $response = $this->withBearer($this->ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => self::SHARE_ROOT,
             'kind' => 'public',
             'defaultAccess' => $access,
@@ -143,7 +143,7 @@ final class DriveShareAccessMatrixTest extends WgwDatabaseTestCase
     #[DataProvider('publicLinkLevelProvider')]
     public function test_public_link_levels(string $path, string $access, int $status): void
     {
-        $this->withBearer($this->ownerToken)->postJson('/api/v1/files/shares', [
+        $this->withBearer($this->ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => $path,
             'kind' => 'public',
             'defaultAccess' => $access,
@@ -152,18 +152,18 @@ final class DriveShareAccessMatrixTest extends WgwDatabaseTestCase
 
     public function test_a_public_link_is_raised_to_edit_only_on_a_folder(): void
     {
-        $folder = $this->withBearer($this->ownerToken)->postJson('/api/v1/files/shares', [
+        $folder = $this->withBearer($this->ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => self::SHARE_ROOT, 'kind' => 'public', 'defaultAccess' => 'view',
         ])->assertCreated();
-        $this->withBearer($this->ownerToken)->patchJson('/api/v1/files/shares/'.$folder->json('id'), [
-            'defaultAccess' => 'edit', 'updatedAt' => $folder->json('updatedAt'),
-        ])->assertOk()->assertJsonPath('defaultAccess', 'edit');
+        $this->withBearer($this->ownerToken)->shareJmap('PATCH', '/api/v1/files/shares/'.$folder->json('data.id'), [
+            'defaultAccess' => 'edit', 'updatedAt' => $folder->json('data.updatedAt'),
+        ])->assertOk()->assertJsonPath('data.defaultAccess', 'edit');
 
-        $file = $this->withBearer($this->ownerToken)->postJson('/api/v1/files/shares', [
+        $file = $this->withBearer($this->ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => self::SHARE_ROOT.'/plan.md', 'kind' => 'public', 'defaultAccess' => 'view',
         ])->assertCreated();
-        $this->withBearer($this->ownerToken)->patchJson('/api/v1/files/shares/'.$file->json('id'), [
-            'defaultAccess' => 'edit', 'updatedAt' => $file->json('updatedAt'),
+        $this->withBearer($this->ownerToken)->shareJmap('PATCH', '/api/v1/files/shares/'.$file->json('data.id'), [
+            'defaultAccess' => 'edit', 'updatedAt' => $file->json('data.updatedAt'),
         ])->assertStatus(400);
     }
 
@@ -180,7 +180,7 @@ final class DriveShareAccessMatrixTest extends WgwDatabaseTestCase
     #[DataProvider('singleFileTargetProvider')]
     public function test_view_grant_on_single_file_allows_read_and_denies_mutations(string $filename, string $path): void
     {
-        $this->withBearer($this->ownerToken)->postJson('/api/v1/files/shares', [
+        $this->withBearer($this->ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => $path,
             'kind' => 'member',
             'defaultAccess' => 'view',
@@ -277,7 +277,7 @@ final class DriveShareAccessMatrixTest extends WgwDatabaseTestCase
         $this->createDriveFile($this->ownerToken, '/users/bob', 'contacts.vcf');
         $vcfPath = '/users/bob/contacts.vcf';
 
-        $share = $this->withBearer($this->ownerToken)->postJson('/api/v1/files/shares', [
+        $share = $this->withBearer($this->ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => $vcfPath,
             'kind' => 'public',
             'defaultAccess' => 'view',

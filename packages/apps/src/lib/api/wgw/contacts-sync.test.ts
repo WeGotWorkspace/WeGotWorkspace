@@ -50,19 +50,35 @@ const {
   listAddressBooks,
   addressBookChanges,
   contactCardChanges,
+  contactCardChangesFrom,
   listCards,
   connectedContacts,
-} = vi.hoisted(() => ({
-  getAddressBook: vi.fn(),
-  getCard: vi.fn(),
-  // By default the batch answers each id through `getCard`, like the server would.
-  getCards: vi.fn(),
-  listAddressBooks: vi.fn(),
-  addressBookChanges: vi.fn(),
-  contactCardChanges: vi.fn(),
-  listCards: vi.fn(),
-  connectedContacts: vi.fn(),
-}));
+} = vi.hoisted(() => {
+  /** One state's answer; the batched read asks it for each distinct state it sends. */
+  const contactCardChanges = vi.fn();
+  return {
+    getAddressBook: vi.fn(),
+    getCard: vi.fn(),
+    // By default the batch answers each id through `getCard`, like the server would.
+    getCards: vi.fn(),
+    listAddressBooks: vi.fn(),
+    addressBookChanges: vi.fn(),
+    contactCardChanges,
+    contactCardChangesFrom: vi.fn(async (states: readonly string[]) => {
+      const answers = new Map<string, unknown>();
+      for (const state of new Set(states)) {
+        try {
+          answers.set(state, await contactCardChanges(state));
+        } catch (error) {
+          answers.set(state, error);
+        }
+      }
+      return answers;
+    }),
+    listCards: vi.fn(),
+    connectedContacts: vi.fn(),
+  };
+});
 
 vi.mock("@/lib/api/wgw/contacts", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api/wgw/contacts")>();
@@ -74,7 +90,7 @@ vi.mock("@/lib/api/wgw/contacts", async (importOriginal) => {
     getCards,
     listCards,
     addressBookChanges,
-    contactCardChanges,
+    contactCardChangesFrom,
     connectedContacts,
   };
 });
@@ -393,7 +409,9 @@ describe("syncAllContactBooks", () => {
 
     await syncAllContactBooks(username, ["default", "extra-book"]);
 
-    expect(contactCardChanges).toHaveBeenCalledTimes(2);
+    // Both books share one token: one ContactCard/changes in one request.
+    expect(contactCardChangesFrom).toHaveBeenCalledOnce();
+    expect(contactCardChanges).toHaveBeenCalledOnce();
     expect(getCards).toHaveBeenCalledOnce();
     expect(getCards).toHaveBeenCalledWith(["both"], { signal: undefined, paced: false });
     expect(getCard).not.toHaveBeenCalled();

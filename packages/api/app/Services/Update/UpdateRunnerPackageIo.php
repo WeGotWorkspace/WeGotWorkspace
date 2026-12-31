@@ -416,6 +416,14 @@ final class UpdateRunnerPackageIo
      */
     public function applyPaths(string $sourceRoot, string $targetRoot, array $paths): void
     {
+        $this->files->captureErrors(fn () => $this->applyPathsCapturingErrors($sourceRoot, $targetRoot, $paths));
+    }
+
+    /**
+     * @param  list<string>  $paths
+     */
+    private function applyPathsCapturingErrors(string $sourceRoot, string $targetRoot, array $paths): void
+    {
         // Before the snapshot: a path an interrupted update moved aside has to
         // be back, or the snapshot would miss packages/api/.env.
         foreach ($paths as $relative) {
@@ -609,7 +617,8 @@ final class UpdateRunnerPackageIo
         if (! is_dir($dir)) {
             @mkdir($dir, 0700, true);
         }
-        if (@copy($env, $destPath)) {
+        $this->files->clearLastFilesystemError();
+        if ($this->files->captureErrors(static fn (): bool => @copy($env, $destPath))) {
             @chmod($destPath, 0600);
             $this->store->appendLog('Copied packages/api/.env aside until the update finishes (not part of the backup archive).');
 
@@ -625,6 +634,7 @@ final class UpdateRunnerPackageIo
         if ($allowCancellation) {
             $this->runner()->throwIfCancelRequested();
         }
+        $this->files->clearLastFilesystemError();
         if (is_dir($source)) {
             if (! is_dir($dest) && ! @mkdir($dest, 0775, true)) {
                 $reason = $this->files->lastFilesystemError();

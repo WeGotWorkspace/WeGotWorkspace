@@ -75,7 +75,7 @@ final class JmapGuestUploadAclTest extends WgwDatabaseTestCase
         $assemblyId = (string) $created['created']['a']['id'];
         $first = (string) $this->guestUpload($guest, $accountId, 'abcd', ['Wgw-Assembly-Id' => $assemblyId])->assertCreated()->json('blobId');
 
-        $this->withBearer($this->userBearerToken())->deleteJson('/api/v1/files/shares/'.$link['id'])->assertSuccessful();
+        $this->withBearer($this->userBearerToken())->shareJmap('DELETE', '/api/v1/files/shares/'.$link['id'])->assertSuccessful();
 
         $this->guestUpload($guest, $accountId, 'efgh', ['Wgw-Assembly-Id' => $assemblyId])->assertForbidden();
         $this->guestJmap($guest, [['BlobAssembly/append', ['accountId' => $accountId, 'id' => $assemblyId, 'parts' => [['index' => 0, 'blobId' => $first]]], 'c']])
@@ -107,8 +107,8 @@ final class JmapGuestUploadAclTest extends WgwDatabaseTestCase
         $this->guestUpload($guest, $accountId, 'before')->assertCreated();
 
         $owner = $this->withBearer($this->userBearerToken());
-        $updatedAt = $owner->getJson('/api/v1/files/shares/'.$link['id'])->assertOk()->json('updatedAt');
-        $owner->patchJson('/api/v1/files/shares/'.$link['id'], $change + ['updatedAt' => $updatedAt])->assertOk();
+        $updatedAt = $owner->shareJmap('GET', '/api/v1/files/shares/'.$link['id'])->assertOk()->json('data.updatedAt');
+        $owner->shareJmap('PATCH', '/api/v1/files/shares/'.$link['id'], $change + ['updatedAt' => $updatedAt])->assertOk();
 
         $this->guestUpload($guest, $accountId, 'after')->assertForbidden();
         $this->withBearer($guest)->getJson('/api/v1/jmap/session')->assertForbidden();
