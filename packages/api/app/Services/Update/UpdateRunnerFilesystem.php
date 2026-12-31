@@ -98,7 +98,9 @@ final class UpdateRunnerFilesystem
         if (! is_writable($dir)) {
             return;
         }
-        $probe = $dir.'/.wgw-space-probe-'.bin2hex(random_bytes(4));
+        // Fixed name: a probe left by a killed run is removed by the next one.
+        $probe = $dir.'/.wgw-space-probe';
+        @unlink($probe);
         $written = 0;
         $reason = '';
         $this->captureErrors(function () use ($probe, $bytes, &$written, &$reason): void {

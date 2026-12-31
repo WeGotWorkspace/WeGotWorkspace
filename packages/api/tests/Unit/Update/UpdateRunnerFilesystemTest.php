@@ -145,6 +145,26 @@ final class UpdateRunnerFilesystemTest extends TestCase
         $runner->rmRecursive($root);
     }
 
+    public function test_the_quota_parser_reads_files_when_the_space_is_unlimited(): void
+    {
+        $output = "Filesystem space quota limit grace files quota limit grace\n/dev/sda1 1024 0 0 1000 1000 1000\n";
+
+        $this->assertSame(['bytes' => null, 'inodes' => 0], HostingQuotaProbe::parse($output));
+    }
+
+    public function test_the_space_probe_removes_a_leftover_from_a_killed_run(): void
+    {
+        $runner = $this->app->make(UpdateRunnerFilesystem::class);
+        $root = sys_get_temp_dir().'/wgw-probe-'.uniqid('', true);
+        mkdir($root, 0775, true);
+        file_put_contents($root.'/.wgw-space-probe', str_repeat('x', 4096));
+
+        $runner->assertSpaceWritable($root, 1024);
+
+        $this->assertSame(['.', '..'], scandir($root));
+        $runner->rmRecursive($root);
+    }
+
     public function test_the_space_probe_stops_the_update_when_the_host_refuses_to_write(): void
     {
         FullDiskStream::register(2 * 1024 * 1024);

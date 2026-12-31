@@ -77,12 +77,6 @@ final class HostingQuotaProbe
         return self::parse($output);
     }
 
-    /** Free bytes under the first filesystem line of `quota -s` output that has a limit. */
-    public static function parseFreeBytes(string $output): ?int
-    {
-        return self::parse($output)['bytes'];
-    }
-
     /**
      * Free bytes and free files under the first filesystem line of `quota -s`
      * output that has a limit. The lower of the soft and hard limit counts:
@@ -95,6 +89,8 @@ final class HostingQuotaProbe
     {
         $lines = preg_split('/\R/', $output) ?: [];
         $pending = null;
+        $bytes = null;
+        $inodes = null;
         foreach ($lines as $line) {
             $trimmed = trim((string) $line);
             if ($pending !== null) {
@@ -113,16 +109,19 @@ final class HostingQuotaProbe
             if (count($parts) < 4) {
                 continue;
             }
+            // A line without a space cap can still carry a files cap.
             $used = self::parseSizeToken($parts[1]);
             $cap = self::lowestLimit(self::parseSizeToken($parts[2]), self::parseSizeToken($parts[3]));
-            if (! is_int($used) || $cap === null) {
-                continue;
+            if ($bytes === null && is_int($used) && $cap !== null) {
+                $bytes = max(0, $cap - $used);
             }
-
-            return ['bytes' => max(0, $cap - $used), 'inodes' => self::freeFiles(array_slice($parts, 4))];
+            $inodes ??= self::freeFiles(array_slice($parts, 4));
+            if ($bytes !== null && $inodes !== null) {
+                break;
+            }
         }
 
-        return ['bytes' => null, 'inodes' => null];
+        return ['bytes' => $bytes, 'inodes' => $inodes];
     }
 
     /**
