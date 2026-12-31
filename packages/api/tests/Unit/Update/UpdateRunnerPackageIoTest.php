@@ -264,6 +264,9 @@ final class UpdateRunnerPackageIoTest extends TestCase
             $this->fail('Expected an unreadable release file to stop the copy.');
         } catch (\RuntimeException $e) {
             $this->assertStringContainsString('Could not copy file', $e->getMessage());
+            // The reason PHP gave reaches the log, though the framework's error
+            // handler swallows warnings silenced with `@`.
+            $this->assertStringContainsString('Permission denied', $e->getMessage());
         } finally {
             chmod($source.'/bootstrap/b.php', 0644);
         }
