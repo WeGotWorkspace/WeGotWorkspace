@@ -165,6 +165,19 @@ final class UpdateRunnerFilesystemTest extends TestCase
         $runner->rmRecursive($root);
     }
 
+    public function test_a_stale_probe_is_removed_without_reaching_the_probe(): void
+    {
+        $runner = $this->app->make(UpdateRunnerFilesystem::class);
+        $root = sys_get_temp_dir().'/wgw-probe-'.uniqid('', true);
+        mkdir($root, 0775, true);
+        file_put_contents($root.'/.wgw-space-probe', str_repeat('x', 4096));
+
+        $runner->removeStaleSpaceProbe($root);
+
+        $this->assertSame(['.', '..'], scandir($root));
+        $runner->rmRecursive($root);
+    }
+
     public function test_the_space_probe_stops_the_update_when_the_host_refuses_to_write(): void
     {
         FullDiskStream::register(2 * 1024 * 1024);

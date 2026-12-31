@@ -11,6 +11,8 @@ final class UpdateRunnerFilesystem
 
     private const PROBE_CHUNK_BYTES = 1024 * 1024;
 
+    private const SPACE_PROBE_NAME = '.wgw-space-probe';
+
     private ?string $capturedError = null;
 
     public function __construct(private readonly HostingQuotaProbe $quota) {}
@@ -89,6 +91,15 @@ final class UpdateRunnerFilesystem
     }
 
     /**
+     * Removes a space probe left by a killed run. Apply calls it before the
+     * download: a leftover can fill the quota so earlier steps fail first.
+     */
+    public function removeStaleSpaceProbe(string $dir): void
+    {
+        @unlink($dir.'/'.self::SPACE_PROBE_NAME);
+    }
+
+    /**
      * Writes $bytes to a scratch file in $dir and removes it. Throws when the
      * host refuses: the account quota or the disk is full. A folder that is
      * not writable at all is left to the copy, which names the folder.
@@ -99,8 +110,8 @@ final class UpdateRunnerFilesystem
             return;
         }
         // Fixed name: a probe left by a killed run is removed by the next one.
-        $probe = $dir.'/.wgw-space-probe';
-        @unlink($probe);
+        $probe = $dir.'/'.self::SPACE_PROBE_NAME;
+        $this->removeStaleSpaceProbe($dir);
         $written = 0;
         $reason = '';
         $this->captureErrors(function () use ($probe, $bytes, &$written, &$reason): void {
