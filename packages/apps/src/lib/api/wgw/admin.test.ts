@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createWgwAdminOperations, fetchAdminLiveBootstrap } from "@/lib/api/wgw/admin";
+import {
+  createWgwAdminOperations,
+  fetchAdminLiveBootstrap,
+  resetAdminDataForTests,
+} from "@/lib/api/wgw/admin";
+import { resetAdminDirectoryClientForTests } from "@/lib/api/wgw/admin-directory";
 import {
   wgwFetch,
   wgwFetchPrincipal,
@@ -10,11 +15,15 @@ import {
 import { WgwSessionRenewalError } from "@/lib/api/wgw/session-renewal-error";
 
 vi.mock("@/lib/api/wgw/http", () => ({
+  wgwApiBaseUrl: () => "/api/v1",
   wgwFetch: vi.fn(),
   wgwFetchPrincipal: vi.fn(),
   wgwInvalidateAccountReads: vi.fn(),
   wgwSettingsStateRead: { invalidate: vi.fn() },
   wgwReadJson: vi.fn(),
+  wgwSignedInUsername: () => "admin",
+  wgwIsGuestSession: () => false,
+  wgwGuestSharePath: () => null,
 }));
 
 const fetchMock = vi.mocked(wgwFetch);
@@ -101,92 +110,145 @@ describe("fetchAdminLiveBootstrap retry", () => {
   });
 });
 
-describe("admin writes that can change the admin's own account", () => {
+type Invocation = [string, Record<string, unknown>, string];
+
+const SESSION = {
+  capabilities: {
+    "urn:ietf:params:jmap:core": {},
+    "urn:ietf:params:jmap:tasks": {},
+    "urn:wgw:jmap:admin": {},
+  },
+  primaryAccounts: { "urn:wgw:jmap:admin": "admin" },
+  apiUrl: "/api/v1/jmap",
+  state: "s1",
+};
+
+/**
+ * A fake server: the JMAP session, `POST /jmap` answered by `answer` per invocation (the
+ * directory reads answer one empty page), and `{}` for every REST read.
+ */
+function serve(answer: (call: Invocation) => Invocation | null = () => null): Invocation[][] {
+  const requests: Invocation[][] = [];
+  fetchMock.mockImplementation(async (path, init) => {
+    if (path === "/jmap/session") return Response.json(SESSION);
+    if (path === "/jmap") {
+      const calls = (JSON.parse(String(init?.body)) as { methodCalls: Invocation[] }).methodCalls;
+      requests.push(calls);
+      const methodResponses = calls.map((call) => {
+        const own = answer(call);
+        if (own) return own;
+        const [name, , id] = call;
+        if (name.endsWith("/query")) return [name, { ids: [], total: 0, position: 0 }, id];
+        if (name.endsWith("/get")) return [name, { list: [] }, id];
+        return [name, {}, id];
+      });
+      return Response.json({ methodResponses, sessionState: "s1" });
+    }
+    return new Response("{}", { status: 200 });
+  });
+  vi.mocked(wgwReadJson).mockResolvedValue({ lines: [] });
+  return requests;
+}
+
+function setError(error: Record<string, unknown>, bucket = "notUpdated") {
+  return ([name, , id]: Invocation): Invocation | null =>
+    name.endsWith("/set") ? [name, { [bucket]: { x: error } }, id] : null;
+}
+
+describe("admin users and Teams over JMAP", () => {
+  beforeEach(() => {
+    resetAdminDirectoryClientForTests();
+    resetAdminDataForTests();
+  });
   afterEach(() => vi.resetAllMocks());
 
-  it("drops the shared account reads after a team write, before reading admin state", async () => {
-    vi.mocked(wgwReadJson).mockResolvedValue({});
-    fetchMock.mockResolvedValue(new Response("{}", { status: 200 }));
-    principalMock.mockResolvedValue({
-      user: { username: "admin", displayName: "Admin", email: "" },
-    } as Awaited<ReturnType<typeof wgwFetchPrincipal>>);
-    const ops = createWgwAdminOperations();
-    await ops.updateGroup("principals/groups/team", { displayName: "Team" }).catch(() => undefined);
-    expect(wgwInvalidateAccountReads).toHaveBeenCalledTimes(1);
+  it("writes and reads both lists back in one request", async () => {
+    const requests = serve();
+    // Without earlier data the write ends with a full read, which the fake cannot answer.
+    await createWgwAdminOperations()
+      .createUser({
+        username: "bob",
+        password: "long-enough-pw",
+        displayName: "Bob",
+        groups: ["principals/groups/ops", "not-a-team"],
+      })
+      .catch(() => undefined);
+
+    const [write] = requests;
+    expect(write?.map(([name]) => name)).toEqual([
+      "AdminUser/set",
+      "AdminUser/query",
+      "AdminUser/get",
+      "AdminTeam/query",
+      "AdminTeam/get",
+    ]);
+    expect(write?.[0]?.[1]).toMatchObject({
+      accountId: "admin",
+      create: { new: { username: "bob", teamIds: { ops: true }, isAdmin: false } },
+    });
   });
 
-  it("drops the shared account reads after a user is created", async () => {
-    vi.mocked(wgwReadJson).mockResolvedValue({});
-    fetchMock.mockResolvedValue(new Response("{}", { status: 200 }));
-    principalMock.mockResolvedValue({
-      user: { username: "admin", displayName: "Admin", email: "" },
-    } as Awaited<ReturnType<typeof wgwFetchPrincipal>>);
-    const ops = createWgwAdminOperations();
-    await ops.createUser({ username: "new", password: "pw" } as never).catch(() => undefined);
+  it("drops the shared account reads after a write, and keeps them when it fails", async () => {
+    serve();
+    await createWgwAdminOperations()
+      .updateGroup("principals/groups/team", { displayName: "T" })
+      .catch(() => undefined);
     expect(wgwInvalidateAccountReads).toHaveBeenCalledTimes(1);
-  });
 
-  it("keeps the shared account reads when the write fails", async () => {
-    fetchMock.mockResolvedValue(new Response("", { status: 500 }));
-    const ops = createWgwAdminOperations();
-    await expect(ops.deleteGroup("team")).rejects.toMatchObject({ status: 500 });
+    vi.mocked(wgwInvalidateAccountReads).mockClear();
+    resetAdminDirectoryClientForTests();
+    serve(setError({ type: "forbidden", description: "No." }, "notDestroyed"));
+    await expect(createWgwAdminOperations().deleteGroup("team")).rejects.toMatchObject({
+      status: 400,
+    });
     expect(wgwInvalidateAccountReads).not.toHaveBeenCalled();
   });
-});
 
-describe("admin user writes keep the server's reason", () => {
-  afterEach(() => vi.resetAllMocks());
+  it("sends a team's members as an id set and a two-factor reset as mfaEnabled false", async () => {
+    const requests = serve();
+    const ops = createWgwAdminOperations();
+    await ops
+      .updateGroup("principals/groups/ops", { members: ["principals/Bob", "carol"] })
+      .catch(() => undefined);
+    await ops.resetUserMfa("bob").catch(() => undefined);
 
-  function serverError(error: string, status = 400, code = "bad_request"): Response {
-    return new Response(JSON.stringify({ error, code }), { status });
-  }
+    expect(requests[0]?.[0]?.[1]).toMatchObject({
+      update: { ops: { memberIds: { bob: true, carol: true } } },
+    });
+    const userWrite = requests.find((calls) => calls[0]?.[0] === "AdminUser/set");
+    expect(userWrite?.[0]?.[1]).toMatchObject({ update: { bob: { mfaEnabled: false } } });
+  });
 
-  it("createUser throws the server error and code", async () => {
-    fetchMock.mockResolvedValue(serverError("That username is already taken."));
+  it("throws the SetError as the REST error: its description, 400, the type as code", async () => {
+    serve(
+      setError(
+        { type: "invalidProperties", description: "That username is already taken." },
+        "notCreated",
+      ),
+    );
     await expect(
       createWgwAdminOperations().createUser({ username: "bob", password: "x", displayName: "B" }),
     ).rejects.toMatchObject({
       message: "That username is already taken.",
       status: 400,
-      code: "bad_request",
+      code: "invalidProperties",
     });
   });
 
-  it("updateUser throws the server error and code", async () => {
-    fetchMock.mockResolvedValue(
-      serverError("You cannot disable your own account.", 403, "forbidden"),
-    );
-    await expect(
-      createWgwAdminOperations().updateUser("bob", { enabled: false }),
-    ).rejects.toMatchObject({
-      message: "You cannot disable your own account.",
-      status: 403,
-      code: "forbidden",
-    });
-  });
-
-  it("deleteUser throws the server error and code", async () => {
-    fetchMock.mockResolvedValue(serverError("You cannot delete your own account.", 400));
-    await expect(createWgwAdminOperations().deleteUser("bob")).rejects.toMatchObject({
-      message: "You cannot delete your own account.",
-      status: 400,
-      code: "bad_request",
-    });
-  });
-
-  it("resetUserMfa throws the server error and code", async () => {
-    fetchMock.mockResolvedValue(serverError("User not found.", 404, "not_found"));
-    await expect(createWgwAdminOperations().resetUserMfa("bob")).rejects.toMatchObject({
-      message: "User not found.",
+  it("maps notFound to 404", async () => {
+    serve(setError({ type: "notFound", description: "AdminUser not found." }));
+    await expect(createWgwAdminOperations().resetUserMfa("nobody")).rejects.toMatchObject({
       status: 404,
-      code: "not_found",
+      code: "notFound",
     });
   });
 
-  it("falls back to the request line when the body is not JSON", async () => {
-    fetchMock.mockResolvedValue(new Response("boom", { status: 502 }));
+  it("passes the status of a refused request on", async () => {
+    fetchMock.mockImplementation(async (path) =>
+      path === "/jmap/session" ? Response.json(SESSION) : new Response("boom", { status: 502 }),
+    );
     await expect(createWgwAdminOperations().deleteUser("bob")).rejects.toMatchObject({
-      message: "DELETE /admin/users/bob failed (502)",
+      message: "AdminUser/set failed (502)",
       status: 502,
     });
   });

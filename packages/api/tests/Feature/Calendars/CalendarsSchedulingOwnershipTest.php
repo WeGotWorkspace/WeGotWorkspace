@@ -27,6 +27,7 @@ use Sabre\DAV\Exception as SabreDavException;
 use Sabre\DAV\Sharing\Plugin as SharingPlugin;
 use Sabre\HTTP\Request as SabreRequest;
 use Sabre\HTTP\Response as SabreResponse;
+use Tests\Support\Calendars\CalendarExtrasOverJmap;
 use Tests\Support\CalendarsTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
@@ -37,6 +38,7 @@ use Tests\Support\WgwDatabaseTestCase;
  */
 final class CalendarsSchedulingOwnershipTest extends WgwDatabaseTestCase
 {
+    use CalendarExtrasOverJmap;
     use CalendarsTestFixtures;
 
     private const START = '2030-03-04T10:00:00Z';
@@ -178,10 +180,9 @@ final class CalendarsSchedulingOwnershipTest extends WgwDatabaseTestCase
         $notification = $this->onlyNotification('carol');
         $this->assertNotSame($bobEventId, $notification['eventId']);
 
-        $this->asUser('carol')->postJson(
-            '/api/v1/calendars/scheduling/notifications/'.$notification['id'].'/respond',
-            ['participationStatus' => 'accepted'],
-        )->assertOk()->assertJsonPath('participationStatus', 'accepted');
+        $this->calendarExtrasAs('carol')->respond($notification['id'], ['participationStatus' => 'accepted'])
+            ->assertSucceeded()
+            ->assertJsonPath('participationStatus', 'accepted');
 
         $this->assertSame([$bobEventId], $this->eventIdsIn('bob', 'bob-plans'));
         $this->assertSame('accepted', $this->partstats('bob', $bobEventId)['carol@example.test'] ?? null);
@@ -194,10 +195,7 @@ final class CalendarsSchedulingOwnershipTest extends WgwDatabaseTestCase
         $this->seedNamedCalendarFor('carol', 'work', 'Work');
 
         $notification = $this->onlyNotification('carol');
-        $this->asUser('carol')->postJson(
-            '/api/v1/calendars/scheduling/notifications/'.$notification['id'].'/respond',
-            ['participationStatus' => 'accepted', 'calendarId' => 'work'],
-        )->assertOk();
+        $this->calendarExtrasAs('carol')->respond($notification['id'], ['participationStatus' => 'accepted', 'calendarId' => 'work'])->assertSucceeded();
 
         $this->assertSame([$bobEventId], $this->eventIdsIn('bob', 'bob-plans'));
         $this->assertSame([$notification['eventId']], $this->eventIdsIn('carol', 'work'));
@@ -223,10 +221,7 @@ final class CalendarsSchedulingOwnershipTest extends WgwDatabaseTestCase
 
         $notification = $this->onlyNotification('carol');
         $this->assertNotSame($bobEventId, $notification['eventId']);
-        $this->asUser('carol')->postJson(
-            '/api/v1/calendars/scheduling/notifications/'.$notification['id'].'/respond',
-            ['participationStatus' => 'accepted', 'calendarId' => 'work'],
-        )->assertOk();
+        $this->calendarExtrasAs('carol')->respond($notification['id'], ['participationStatus' => 'accepted', 'calendarId' => 'work'])->assertSucceeded();
 
         $this->assertSame([$bobEventId], $this->eventIdsIn('bob', $groupCalendarId));
     }
@@ -271,10 +266,7 @@ final class CalendarsSchedulingOwnershipTest extends WgwDatabaseTestCase
         $bobEventId = $this->createEvent('bob', $this->sharedCalendarId('bob', 'carol', 'carol-team'), 'Shared planning', ['dave']);
 
         $notification = $this->onlyNotification('dave');
-        $this->asUser('dave')->postJson(
-            '/api/v1/calendars/scheduling/notifications/'.$notification['id'].'/respond',
-            ['participationStatus' => 'accepted'],
-        )->assertOk();
+        $this->calendarExtrasAs('dave')->respond($notification['id'], ['participationStatus' => 'accepted'])->assertSucceeded();
 
         $this->assertSame('accepted', $this->partstats('bob', $bobEventId)['dave@example.test'] ?? null);
         $this->assertSame([$bobEventId], $this->eventIdsIn('carol', 'carol-team'));
@@ -543,7 +535,7 @@ final class CalendarsSchedulingOwnershipTest extends WgwDatabaseTestCase
      */
     private function onlyNotification(string $username): array
     {
-        $list = $this->asUser($username)->getJson('/api/v1/calendars/scheduling/notifications')->assertOk()->json('list');
+        $list = $this->calendarExtrasAs($username)->schedulingNotifications()->assertSucceeded()->json('list');
         $this->assertIsArray($list);
         $this->assertCount(1, $list);
         $this->assertIsString($list[0]['eventId'] ?? null);

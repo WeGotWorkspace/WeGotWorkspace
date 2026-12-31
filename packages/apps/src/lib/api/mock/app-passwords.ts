@@ -12,7 +12,7 @@ export const MOCK_ACCOUNT_PASSWORD = "storybook-dev";
 
 export const MOCK_APP_PASSWORDS: AppPassword[] = [
   {
-    id: 8,
+    id: "8",
     name: "Backup laptop",
     createdAt: "2026-12-01T07:00:00Z",
     lastUsedAt: null,
@@ -21,7 +21,7 @@ export const MOCK_APP_PASSWORDS: AppPassword[] = [
     available: true,
   },
   {
-    id: 7,
+    id: "7",
     name: "Mac Contacts",
     createdAt: "2026-11-24T10:00:00Z",
     lastUsedAt: "2026-12-01T08:00:00Z",
@@ -30,7 +30,7 @@ export const MOCK_APP_PASSWORDS: AppPassword[] = [
     available: true,
   },
   {
-    id: 6,
+    id: "6",
     name: "Design contacts",
     createdAt: "2026-11-30T09:30:00Z",
     lastUsedAt: "2026-12-01T07:10:00Z",
@@ -39,7 +39,7 @@ export const MOCK_APP_PASSWORDS: AppPassword[] = [
     available: true,
   },
   {
-    id: 5,
+    id: "5",
     name: "Old project contacts",
     createdAt: "2026-11-20T12:00:00Z",
     lastUsedAt: null,
@@ -48,7 +48,7 @@ export const MOCK_APP_PASSWORDS: AppPassword[] = [
     available: false,
   },
   {
-    id: 4,
+    id: "4",
     name: "iPhone calendar",
     createdAt: "2026-11-12T08:14:00Z",
     lastUsedAt: "2026-11-19T07:52:00Z",
@@ -57,7 +57,7 @@ export const MOCK_APP_PASSWORDS: AppPassword[] = [
     available: true,
   },
   {
-    id: 3,
+    id: "3",
     name: "Notes on the laptop",
     createdAt: "2026-11-05T09:00:00Z",
     lastUsedAt: "2026-11-17T18:20:00Z",
@@ -66,7 +66,7 @@ export const MOCK_APP_PASSWORDS: AppPassword[] = [
     available: true,
   },
   {
-    id: 2,
+    id: "2",
     name: "Thunderbird on the laptop",
     createdAt: "2026-10-30T16:02:00Z",
     lastUsedAt: "2026-11-18T21:40:00Z",
@@ -75,7 +75,7 @@ export const MOCK_APP_PASSWORDS: AppPassword[] = [
     available: true,
   },
   {
-    id: 1,
+    id: "1",
     name: "Android contacts",
     createdAt: "2026-06-03T10:00:00Z",
     lastUsedAt: null,
@@ -92,7 +92,7 @@ function mockPlaintext(): string {
 }
 
 /**
- * In-memory stand-in for `/api/v1/settings/app-passwords` with the server's rules: create
+ * In-memory stand-in for the `AppPassword` JMAP methods with the server's rules: create
  * needs the account password (403 `current_password_invalid` otherwise, 429 for `throttled`), or
  * with two-factor on the mock code (403 `mfa_code_invalid` otherwise),
  * the plaintext comes back once, a `scope` is stored and returned on the summary, the newest is listed first. `failList` makes the list fail.
@@ -102,12 +102,12 @@ export function createMockAppPasswordOperations(
   options: { failList?: boolean; latencyMs?: number } = {},
 ): AppPasswordOperations {
   let rows = [...initial];
-  let nextId = rows.reduce((max, row) => Math.max(max, row.id), 0) + 1;
+  let nextId = rows.reduce((max, row) => Math.max(max, Number(row.id)), 0) + 1;
   const wait = () =>
     options.latencyMs ? new Promise((resolve) => setTimeout(resolve, options.latencyMs)) : null;
   const add = (name: string, scope?: AppPasswordCreateScope) => {
     const appPassword: AppPassword = {
-      id: nextId++,
+      id: String(nextId++),
       name: name.trim(),
       createdAt: new Date().toISOString(),
       lastUsedAt: null,
@@ -120,7 +120,7 @@ export function createMockAppPasswordOperations(
       available: true,
     };
     rows = [appPassword, ...rows];
-    return { password: mockPlaintext(), appPassword };
+    return { ...appPassword, password: mockPlaintext() };
   };
   return {
     list: async () => {

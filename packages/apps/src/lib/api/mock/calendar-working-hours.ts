@@ -15,11 +15,11 @@ export function mockCalendarWorkingHours(
 }
 
 function unprocessable(description: string): WgwRequestError {
-  return new WgwRequestError(`PUT /calendars/working-hours failed (422): ${description}`, 422);
+  return new WgwRequestError(`WorkingHours/set failed (422): ${description}`, 422);
 }
 
 /**
- * In-memory stand-in for `GET|PUT /api/v1/calendars/working-hours`, with the server's 422 rules:
+ * In-memory stand-in for `WorkingHours/get|set` (#3228), with the server's 422 rules:
  * on without a timezone, a day that does not end after it starts, or a weekday twice writes nothing.
  */
 export function createMockCalendarWorkingHoursOperations(

@@ -7,7 +7,8 @@ import {
   tokenFor,
 } from "./helpers/notifications-live";
 import { cleanUpCase, readAllNotifications } from "./helpers/tasks-matrix";
-import { api, OWNER, TEAMMATE } from "./helpers/live-matrix";
+import { OWNER, TEAMMATE } from "./helpers/live-matrix";
+import { setTeamAdmin, teamMembers } from "./helpers/teams-jmap";
 import { archiveProject, createProject, purgeProject } from "./helpers/projects-jmap";
 
 /**
@@ -26,13 +27,11 @@ test("the dashboard filter covers a Project channel message and keeps a DM perso
 }) => {
   const id = `scope${Date.now().toString(36)}`;
   const name = `Scope ${id}`;
-  const members = await api(OWNER, "GET", `/teams/${TEAM}/members`);
-  const me = (members.json as { list: { username: string; isTeamAdmin: boolean }[] }).list.find(
-    (m) => m.username === OWNER,
-  );
+  const members = await teamMembers(OWNER, TEAM);
+  const me = members.json.list.find((m) => m.username === OWNER);
   let appointed = false;
   if (me && !me.isTeamAdmin) {
-    expect((await api(OWNER, "PUT", `/teams/${TEAM}/admins/${OWNER}`)).status).toBe(204);
+    expect((await setTeamAdmin(OWNER, TEAM, OWNER, true)).status).toBe(204);
     appointed = true;
   }
   const created = await createProject(OWNER, { teamSlug: TEAM, name });
@@ -79,7 +78,7 @@ test("the dashboard filter covers a Project channel message and keeps a DM perso
     await context.close();
     await archiveProject(OWNER, project.id);
     await purgeProject(OWNER, project.id);
-    if (appointed) await api(OWNER, "DELETE", `/teams/${TEAM}/admins/${OWNER}`);
+    if (appointed) await setTeamAdmin(OWNER, TEAM, OWNER, false);
     await cleanUpCase(id).catch(() => undefined);
     for (const user of [OWNER, TEAMMATE]) await readAllNotifications(user).catch(() => undefined);
   }

@@ -7,7 +7,8 @@
 // and sends nothing, so the offline edit is not stored.
 import { openCalendarWeek } from "./helpers/calendar-live";
 import { expect, test, type Locator, type Page } from "./helpers/live-test";
-import { api, openUser, OWNER, setTabOffline, type Tab } from "./helpers/live-matrix";
+import { openUser, OWNER, setTabOffline, type Tab } from "./helpers/live-matrix";
+import { readCalendarSetting, saveCalendarSetting } from "./helpers/calendar-settings-jmap";
 
 type AvailabilityCalendar = {
   calendarId: string;
@@ -22,18 +23,18 @@ const DO_NOT_ADD = "Do not add";
 const TIME_ONLY = "Time only";
 
 async function loadSettings(): Promise<{ enabled: boolean; calendars: AvailabilityCalendar[] }> {
-  const res = await api(OWNER, "GET", "/calendars/availability");
-  expect(res.status, "GET /calendars/availability").toBe(200);
-  return res.json as { enabled: boolean; calendars: AvailabilityCalendar[] };
+  return (await readCalendarSetting("AvailabilitySettings")) as {
+    enabled: boolean;
+    calendars: AvailabilityCalendar[];
+  };
 }
 
 /** Back to the defaults, so other live specs start with the switch off. */
 async function resetSettings(calendarId: string): Promise<void> {
-  const res = await api(OWNER, "PUT", "/calendars/availability", {
+  await saveCalendarSetting("AvailabilitySettings", {
     enabled: false,
     calendars: [{ calendarId, include: true, detail: "busy" }],
   });
-  expect(res.status, "PUT /calendars/availability").toBe(200);
 }
 
 /** Picks an option in a calendar row's dropdown (named after the calendar). */
@@ -106,7 +107,7 @@ test.describe("Availability settings in two tabs and offline", () => {
     // Offline: the change shows the error toast and sends no write.
     const writes: string[] = [];
     tabA.on("request", (request) => {
-      if (request.url().includes("/calendars/availability") && request.method() !== "GET") {
+      if (request.postData()?.includes("AvailabilitySettings/set")) {
         writes.push(`${request.method()} ${request.url()}`);
       }
     });

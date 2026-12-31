@@ -7,11 +7,15 @@ namespace App\Services\Calendars;
 use App\Exceptions\ApiHttpException;
 use App\Models\CalendarSubscription;
 use App\Services\Admin\AdminConstants;
+use App\Services\Jmap\Snapshots\JmapSnapshotChanges;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Str;
 
 final class CalendarSubscriptionService
 {
+    /** The JMAP type (#3228). */
+    public const TYPE = 'CalendarSubscription';
+
     public function __construct(
         private readonly CalendarRepository $calendars,
         private readonly SsrfSafeIcsFetcher $fetcher,
@@ -29,6 +33,30 @@ final class CalendarSubscriptionService
             ->get()
             ->map(fn (CalendarSubscription $row): array => $this->toArray($row))
             ->all());
+    }
+
+    /**
+     * The list and its JMAP state (#3228); the state is kept for `/changes`.
+     *
+     * @return array{state: string, list: list<array<string, mixed>>}
+     */
+    public function read(string $username): array
+    {
+        $list = $this->list($username);
+        $state = self::stateOf($list);
+        JmapSnapshotChanges::remember(self::TYPE, $username, $state, $list);
+
+        return ['state' => $state, 'list' => $list];
+    }
+
+    /**
+     * The JMAP and push state of a list: any create, refresh or destroy moves it.
+     *
+     * @param  list<array<string, mixed>>  $list
+     */
+    public static function stateOf(array $list): string
+    {
+        return JmapSnapshotChanges::stateOf('s', json_encode($list, JSON_THROW_ON_ERROR));
     }
 
     /**

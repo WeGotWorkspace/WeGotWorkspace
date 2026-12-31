@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Support\Ownership;
 
+use App\Services\Jmap\JmapCapabilities;
 use App\Services\Jmap\JmapMethodDispatcher;
 use App\Services\Jmap\Methods\JmapMethodInterface;
 use Tests\Support\OpenApiContract;
@@ -98,19 +99,6 @@ final class OwnershipRegistry
             ];
         }
         foreach ([
-            'GET /teams/{teamSlug}/members',
-            'GET /teams/{teamSlug}/member-candidates',
-            'PUT /teams/{teamSlug}/members/{username}',
-            'DELETE /teams/{teamSlug}/members/{username}',
-            'PUT /teams/{teamSlug}/admins/{username}',
-            'DELETE /teams/{teamSlug}/admins/{username}',
-        ] as $operation) {
-            $exempt[$operation] = [
-                'reason' => ExemptionReason::TeamRole,
-                'why' => 'Member management of the Team in the path (#2278): a team admin of it or an organization admin (the member list also for a member of the Team, names only); anyone else gets the 404 of an unknown Team.',
-            ];
-        }
-        foreach ([
             'GET /teams/{teamSlug}/mail/account',
             'PUT /teams/{teamSlug}/mail/account',
             'POST /teams/{teamSlug}/mail/account/test',
@@ -170,6 +158,7 @@ final class OwnershipRegistry
             'POST /auth/mfa-challenges/{challenge}/setup' => 'Second sign-in step the admin policy asks for: turns on two-factor for the challenge\'s own user (TwoFactorPolicySignInTest::test_confirming_a_code_turns_it_on_and_signs_in_with_recovery_codes).',
             'POST /auth/mfa-challenges/{challenge}/skip' => 'Second sign-in step before the policy deadline: signs in the challenge\'s own user (TwoFactorPolicySignInTest::test_a_setup_challenge_only_works_for_its_own_client).',
             self::jmapKey('Core/echo') => 'Echoes its own arguments.',
+            self::jmapKey('TeamCandidate/queryChanges') => 'Always cannotCalculateChanges before reading anything (#3227); TeamCandidate/query holds the Team check (TeamsJmapOwnershipTest).',
             'GET /link-previews/images/{imageId}' => 'Outside link preview images are public web content shared instance-wide by design (#2492): any signed-in user reads one by the SHA-256 of its bytes; the id is looked up in the table before any path is built (LinkPreviewsApiTest).',
         ];
         foreach ($noObject as $operation => $why) {
@@ -181,27 +170,27 @@ final class OwnershipRegistry
             'JMAP UserSettings/get' => "Returns only the caller's own singleton; another accountId is accountNotFound (SettingsProfileTest::test_another_users_account_is_not_found_for_get_changes_and_set, AccountOwnershipTest::test_user_settings_of_another_account_are_not_found).",
             'JMAP UserSettings/changes' => "Compares the caller's own singleton only; another accountId is accountNotFound (SettingsProfileTest::test_another_users_account_is_not_found_for_get_changes_and_set).",
             'JMAP UserSettings/set' => "Updates the caller's own singleton only; another accountId is accountNotFound and a username in the patch is invalidProperties (AccountOwnershipTest::test_user_settings_set_cannot_reach_another_account).",
-            'POST /settings/app-passwords' => 'Creates an app password for the caller only; the username comes from the token (AppPasswordTest).',
             'POST /settings/totp' => 'Starts a setup for the caller only; the username comes from the token (MfaSettingsTest).',
             'DELETE /settings/totp' => "Turns off the caller's own two-factor only, with their current code (MfaSettingsTest::test_disable_needs_a_current_code).",
             'POST /settings/totp/confirmation' => "Confirms the caller's own setup only (MfaSettingsTest).",
             'POST /settings/totp/recovery-codes' => "Replaces the caller's own recovery codes only (MfaSettingsTest::test_new_recovery_codes_replace_the_old_set).",
-            'POST /settings/app-passwords/revocations' => "Revokes only the caller's own app passwords (AppPasswordTest::test_revoking_another_users_app_password_is_not_found_and_leaves_it_working).",
             'GET /jmap/session' => 'Returns the caller JMAP session.',
             'GET /chat/dm-people' => 'Lists only the people the caller may message: their own Team members, or for a Project collaborator the members of the Teams behind their Projects (ProjectCollaboratorDirectMessagesTest).',
-            'GET /calendars/availability' => "Returns the caller's own Team availability settings.",
-            'PUT /calendars/availability' => "Writes only the caller's own settings rows; a calendarId outside the caller's own personal or Team event calendars is 422 (CalendarAvailabilitySettingsTest).",
             'GET /calendars/availability/public-link' => "Returns only the caller's own link row, keyed by their principal (AvailabilityPublicLinkTest::test_people_have_their_own_link).",
             'POST /calendars/availability/public-link' => "Creates or returns only the caller's own link row; never rotates a live token (AvailabilityPublicLinkTest::test_turning_on_twice_returns_the_same_link).",
             'PUT /calendars/availability/public-link' => "Replaces only the caller's own token; the old one is gone at once (AvailabilityPublicLinkTest::test_regenerate_ends_old_url).",
             'PATCH /calendars/availability/public-link' => "Changes only the caller's own link row (AvailabilityPublicLinkTest::test_busy_only_can_be_turned_off_and_back_on).",
             'DELETE /calendars/availability/public-link' => "Deletes only the caller's own link row (AvailabilityPublicLinkTest::test_turning_off_ends_the_url_and_is_idempotent).",
-            'GET /calendars/working-hours' => "Returns only the caller's own working-hours row, keyed by their principal (WorkingHoursTest::test_people_have_their_own_working_hours).",
-            'PUT /calendars/working-hours' => "Writes only the caller's own working-hours row (WorkingHoursTest::test_people_have_their_own_working_hours).",
-            'GET /calendars/reply-mailbox' => "Returns the caller's own reply mailbox row (CalendarReplyMailboxApiTest).",
-            'PUT /calendars/reply-mailbox' => "Writes only the caller's own reply mailbox row (CalendarReplyMailboxApiTest).",
-            'DELETE /calendars/reply-mailbox' => "Deletes only the caller's own reply mailbox row (CalendarReplyMailboxApiTest).",
-            'POST /calendars/reply-mailbox/test' => "Tests only the caller's own stored mailbox (CalendarReplyMailboxApiTest).",
+            'JMAP WorkingHours/get' => "Returns only the caller's own working-hours singleton, keyed by their principal; another accountId is accountNotFound (WorkingHoursTest::test_people_have_their_own_working_hours, JmapCalendarExtrasTest::test_working_hours_singleton_round_trips_and_moves_the_shared_settings_state).",
+            'JMAP WorkingHours/changes' => "Reports only the caller's own settings state; another user's save does not move it (JmapCalendarExtrasTest::test_working_hours_singleton_round_trips_and_moves_the_shared_settings_state).",
+            'JMAP WorkingHours/set' => "Writes only the caller's own working-hours row; any id but singleton is notFound, and bob does not see carol's change (WorkingHoursTest::test_people_have_their_own_working_hours, JmapCalendarExtrasTest::test_working_hours_singleton_round_trips_and_moves_the_shared_settings_state).",
+            'JMAP AvailabilitySettings/get' => "Returns the caller's own Team availability settings singleton (CalendarAvailabilitySettingsTest).",
+            'JMAP AvailabilitySettings/changes' => "Reports only the caller's own settings state (JmapCalendarExtrasTest::test_working_hours_singleton_round_trips_and_moves_the_shared_settings_state).",
+            'JMAP AvailabilitySettings/set' => "Writes only the caller's own settings rows; a calendarId outside the caller's own personal or Team event calendars is invalidProperties (CalendarAvailabilitySettingsTest::test_a_calendar_that_is_not_the_callers_source_is_refused).",
+            'JMAP CalendarReplyMailbox/get' => "Returns the caller's own reply mailbox row, never the password (CalendarReplyMailboxApiTest).",
+            'JMAP CalendarReplyMailbox/changes' => "Reports only the caller's own settings state (JmapCalendarExtrasTest::test_working_hours_singleton_round_trips_and_moves_the_shared_settings_state).",
+            'JMAP CalendarReplyMailbox/set' => "Writes or deletes only the caller's own reply mailbox row (CalendarReplyMailboxApiTest).",
+            'JMAP CalendarReplyMailbox/test' => "Tests only the caller's own stored mailbox; without one it is notFound (CalendarReplyMailboxApiTest, JmapCalendarExtrasTest::test_reply_mailbox_without_a_mailbox_is_null_and_test_is_not_found).",
             'GET /mail/account' => "Returns the caller's own mail account row, keyed by owner type user and their username (MailAccountApiTest).",
             'PUT /mail/account' => "Writes only the caller's own mail account row (MailAccountApiTest).",
             'POST /mail/account/test' => "Tests only the caller's own stored mail account (MailAccountApiTest).",
@@ -225,6 +214,11 @@ final class OwnershipRegistry
             'JMAP Identity/get' => "Serves only mail accounts the caller may use (their own, or a Team's they belong to); any other accountId is accountNotFound (MailJmapReadContractTest::test_another_users_mail_account_is_account_not_found).",
             'JMAP EmailSubmission/set' => "Serves only mail accounts the caller may use (their own, or a Team's they belong to); any other accountId is accountNotFound (MailJmapReadContractTest::test_another_users_mail_account_is_account_not_found).",
             'JMAP MailAttachment/copyToDrive' => "Reads only mail accounts the caller may use (another accountId is accountNotFound) and writes only into a Drive folder the caller sees inside the mailbox owner's tree: their own for the personal mailbox, the Team's for a Team mailbox (MailAttachmentToDriveTest::test_someone_else_s_mailbox_folder_or_part_is_refused, test_a_team_mailbox_saves_only_into_that_teams_drive).",
+            'JMAP AppPassword/queryChanges' => 'Always cannotCalculateChanges with no ids, whatever the state (#3229; AppPasswordTest::test_query_pages_with_position_limit_and_total).',
+            'JMAP Device/queryChanges' => 'Always cannotCalculateChanges with no ids, whatever the state (#3229; AppPasswordTest::test_query_pages_with_position_limit_and_total).',
+            'JMAP McpGrant/queryChanges' => 'Always cannotCalculateChanges with no ids, whatever the state (#3229; AppPasswordTest::test_query_pages_with_position_limit_and_total).',
+            'JMAP FileShare/changes' => "Reports changes to the caller's own FileShare state only; another accountId is accountNotFound, and an outsider's state never moves (JmapFileShareTest, PushSourceConformanceTest).",
+            'JMAP FileShare/queryChanges' => 'Always cannotCalculateChanges; it returns no ids (JmapFileShareTest).',
             'POST /contacts/imports/apple-archive' => "Unpacks only the caller's own uploaded blob (find() is scoped to the account) into a job folder keyed by a hash of their username (AppleArchiveImportApiTest::test_a_blob_of_another_user_is_unknown).",
             'POST /contacts/imports/apple-archive/{archiveId}/steps' => "Reads only the caller's own job folder (another user's archiveId is the 404 of an unknown one) and writes through the vCard import, which checks write access to addressBookId on every step (AppleArchiveImportApiTest::test_another_users_archive_is_not_found, test_a_read_only_address_book_is_refused).",
             'DELETE /contacts/imports/apple-archive/{archiveId}' => "Deletes only the caller's own job folder; another user's archiveId is the 404 of an unknown one (AppleArchiveImportApiTest::test_another_users_archive_is_not_found).",
@@ -304,10 +298,20 @@ final class OwnershipRegistry
      */
     private static function adminTargetOperations(): array
     {
-        return array_values(array_filter(
-            OpenApiContract::documentedApiOperations(),
-            static fn (string $operation): bool => str_contains($operation, ' /admin/'),
+        // REST routes under /admin/, and JMAP methods of the admin-only types on
+        // urn:wgw:jmap:admin (AdminUser, AdminTeam, Federation*, ...).
+        $operations = array_values(array_filter(
+            self::allOperations(),
+            static fn (string $operation): bool => str_contains($operation, ' /admin/')
+                || str_starts_with($operation, self::jmapKey('Admin')),
         ));
+        foreach (JmapMethodDispatcher::METHODS as $class) {
+            if ($class::capability() === JmapCapabilities::ADMIN) {
+                $operations[] = self::jmapKey($class::name());
+            }
+        }
+
+        return array_values(array_unique($operations));
     }
 
     /**

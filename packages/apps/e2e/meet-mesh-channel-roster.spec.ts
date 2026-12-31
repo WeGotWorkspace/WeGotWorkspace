@@ -1,5 +1,12 @@
 import { expect, test, type BrowserContext, type Page } from "./helpers/live-test";
 import { api, openUser, OWNER, passwordFor, TEAMMATE } from "./helpers/live-matrix";
+import {
+  adminAddTeamMember,
+  adminCreateTeam,
+  adminCreateUser,
+  ensureAdmin,
+} from "./helpers/admin-jmap";
+import { setTeamAdmin } from "./helpers/teams-jmap";
 
 /**
  * Chat previews on the presence mesh go to the channel's readers only.
@@ -78,28 +85,26 @@ test("a Team channel message reaches the Team on the mesh and no coworker outsid
  * second fresh Team of all three, so they meet in that Team's presence room.
  */
 async function setUp(group: string): Promise<string> {
-  await ensureCreated(
-    await api(OWNER, "POST", "/admin/users", {
+  ensureAdmin(
+    await adminCreateUser(OWNER, {
       username: OUTSIDER,
       password: passwordFor(OUTSIDER),
       displayName: "E2E Outsider",
       email: `${OUTSIDER}@example.test`,
     }),
+    "Setup",
+    { allowExisting: true },
   );
-  await ensureCreated(
-    await api(OWNER, "POST", "/admin/groups", { slug: group, displayName: group }),
-  );
+  ensureAdmin(await adminCreateTeam(OWNER, group, group), "Setup", { allowExisting: true });
   for (const member of [OWNER, TEAMMATE]) {
-    await ensureCreated(await api(OWNER, "PUT", `/admin/groups/${group}/members/${member}`));
+    ensureAdmin(await adminAddTeamMember(OWNER, group, member), "Setup", { allowExisting: true });
   }
   // A named Team channel is added by a team admin of that Team.
-  await ensureCreated(await api(OWNER, "PUT", `/teams/${group}/admins/${OWNER}`));
+  await ensureCreated(await setTeamAdmin(OWNER, group, OWNER, true));
   const shared = `${group}-room`;
-  await ensureCreated(
-    await api(OWNER, "POST", "/admin/groups", { slug: shared, displayName: shared }),
-  );
+  ensureAdmin(await adminCreateTeam(OWNER, shared, shared), "Setup", { allowExisting: true });
   for (const member of [OWNER, TEAMMATE, OUTSIDER]) {
-    await ensureCreated(await api(OWNER, "PUT", `/admin/groups/${shared}/members/${member}`));
+    ensureAdmin(await adminAddTeamMember(OWNER, shared, member), "Setup", { allowExisting: true });
   }
   const created = await api(OWNER, "POST", "/chat/channels", {
     name: group,

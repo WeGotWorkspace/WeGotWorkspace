@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "./helpers/live-test";
-import { api, OWNER } from "./helpers/live-matrix";
+import { OWNER } from "./helpers/live-matrix";
 import {
   hintUsers,
   linkStats,
@@ -7,6 +7,7 @@ import {
   teamChannel,
   type CallTab,
 } from "./helpers/meet-video-stats";
+import { adminDeleteTeam } from "./helpers/admin-jmap";
 
 /**
  * Media state on the call data channel (#2542). A newcomer learns each
@@ -238,6 +239,6 @@ test("a newcomer gets mic and camera from the data channel, with one HTTP post p
   } finally {
     for (const tab of tabs) await tab.context.close();
     // The test users are shared: drop this Team so later runs do not join its presence room.
-    await api(OWNER, "DELETE", `/admin/groups/${group}`);
+    await adminDeleteTeam(OWNER, group);
   }
 });

@@ -11,6 +11,7 @@ import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, type Locator, test, type Page } from "./helpers/live-test";
+import { setTeamAdmin } from "./helpers/teams-jmap";
 import {
   api,
   apiToken,
@@ -468,7 +469,7 @@ test.describe("Mail against Dovecot (#401)", () => {
   test.beforeAll(async () => {
     await connect(TEAMMATE, BOB);
     // The dev install makes admin a member of "Team", not its admin; a Team mailbox needs one.
-    const appointed = await api(OWNER, "PUT", `/teams/team/admins/${OWNER}`);
+    const appointed = await setTeamAdmin(OWNER, "team", OWNER, true);
     expect([200, 201, 204, 409]).toContain(appointed.status);
   });
 

@@ -29,7 +29,7 @@ final class JmapFileNodeTagsShareTest extends WgwDatabaseTestCase
 
     private function shareWithAlice(string $path, string $access): void
     {
-        $this->withBearer($this->userBearerToken())->postJson('/api/v1/files/shares', [
+        $this->withBearer($this->userBearerToken())->shareJmap('POST', '/api/v1/files/shares', [
             'path' => $path,
             'kind' => 'member',
             'defaultAccess' => 'view',

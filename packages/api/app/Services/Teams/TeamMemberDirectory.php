@@ -15,13 +15,13 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 
 /**
- * Members of one Team, and the users a team admin may add to it (#2278).
+ * Member writes on one Team, and the users a team admin may add to it (#2278). The JMAP
+ * `Team` and `TeamCandidate` methods (#3227) call it; {@see TeamObjects} reads the rosters.
  *
  * {@see candidates()} is the one place where the team-admin role shows someone a user
  * outside their Teams: name, username and email, nothing else. Every write and the
  * candidate search check {@see TeamRoles::mayManageMembers()} itself, and answer a Team the
- * caller may not manage exactly like a Team that does not exist. {@see members()} is also
- * open to every member of the Team, with names only (the app headers show who has access).
+ * caller may not manage exactly like a Team that does not exist.
  */
 final class TeamMemberDirectory
 {
@@ -29,7 +29,7 @@ final class TeamMemberDirectory
 
     public const CANDIDATE_MIN_QUERY = 2;
 
-    /** Type-ahead with debounce stays under this. */
+    /** Type-ahead with debounce stays under this. One `TeamCandidate/query` is one request. */
     public const CANDIDATE_REQUESTS_PER_MINUTE = 60;
 
     private const CANDIDATE_LIMITER = 'wgw-team-candidates';
@@ -38,47 +38,6 @@ final class TeamMemberDirectory
         private readonly TeamRoles $roles,
         private readonly GroupDirectoryService $groups,
     ) {}
-
-    /**
-     * The Team's members. Who may manage them gets the full rows; a plain member of the
-     * Team gets username and display name only. Anyone else: the 404 of an unknown Team.
-     *
-     * @return list<array{username: string, displayName: string, email?: string, isTeamAdmin?: bool}>
-     */
-    public function members(string $viewer, string $groupSlug): array
-    {
-        if (! $this->roles->mayManageMembers($viewer, $groupSlug)) {
-            return $this->membersForMember($viewer, $groupSlug);
-        }
-        $groupUri = $this->manageableTeamUri($viewer, $groupSlug);
-        $admins = $this->roles->teamAdminsOf($groupSlug);
-
-        $out = [];
-        foreach ($this->accountPrincipals($this->groups->memberPrincipalUris($groupUri)) as $user) {
-            $out[] = $user + ['isTeamAdmin' => in_array($user['username'], $admins, true)];
-        }
-
-        return $out;
-    }
-
-    /**
-     * Names only, for a member of the Team who may not manage it.
-     *
-     * @return list<array{username: string, displayName: string}>
-     */
-    private function membersForMember(string $viewer, string $groupSlug): array
-    {
-        $groupUri = AdminConstants::GROUP_PREFIX.$groupSlug;
-        $memberUris = $this->groups->memberPrincipalUris($groupUri);
-        if (! in_array('principals/'.TeamMembershipReader::normalise($viewer), $memberUris, true)) {
-            throw new ApiHttpException(404, 'Team not found.', 'not_found');
-        }
-
-        return array_map(
-            static fn (array $user): array => ['username' => $user['username'], 'displayName' => $user['displayName']],
-            $this->accountPrincipals($memberUris),
-        );
-    }
 
     public function setMembership(string $viewer, string $groupSlug, string $username, bool $member): void
     {
@@ -124,8 +83,9 @@ final class TeamMemberDirectory
     }
 
     /**
-     * Users whose name, username or email contains the query, members of the Team included
-     * (flagged). Matched in PHP, so `%` and `_` are plain characters.
+     * Every user whose name, username or email contains the query, members of the Team
+     * included (flagged), ordered by username. Matched in PHP, so `%` and `_` are plain
+     * characters. The caller pages through them at most {@see CANDIDATE_LIMIT} at a time.
      *
      * @return list<array{username: string, displayName: string, email: string, isMember: bool}>
      */
@@ -138,27 +98,30 @@ final class TeamMemberDirectory
         if (mb_strlen($query) < self::CANDIDATE_MIN_QUERY) {
             throw new ApiHttpException(
                 400,
-                'q must be at least '.self::CANDIDATE_MIN_QUERY.' characters.',
+                'text must be at least '.self::CANDIDATE_MIN_QUERY.' characters.',
                 'invalidProperties',
-                ['q'],
+                ['text'],
             );
         }
 
         $members = $this->groups->memberPrincipalUris($groupUri);
 
         $out = [];
-        foreach ($this->accountPrincipals(null) as $user) {
+        foreach ($this->accounts(null) as $user) {
             $haystack = mb_strtolower($user['username']."\n".$user['displayName']."\n".$user['email']);
-            if (! str_contains($haystack, $query)) {
-                continue;
-            }
-            $out[] = $user + ['isMember' => in_array('principals/'.$user['username'], $members, true)];
-            if (count($out) === self::CANDIDATE_LIMIT) {
-                break;
+            if (str_contains($haystack, $query)) {
+                $out[] = $user + ['isMember' => in_array('principals/'.$user['username'], $members, true)];
             }
         }
 
         return $out;
+    }
+
+    /** The Team exists and the viewer may add, remove, appoint and dismiss its members. */
+    public function mayManage(string $viewer, string $groupSlug): bool
+    {
+        return $this->roles->mayManageMembers($viewer, $groupSlug)
+            && Principal::query()->where('uri', AdminConstants::GROUP_PREFIX.$groupSlug)->exists();
     }
 
     /**
@@ -176,7 +139,8 @@ final class TeamMemberDirectory
         return $groupUri;
     }
 
-    private function existingUsername(string $username): string
+    /** The normalised username of an existing account; the 404 of an unknown user otherwise. */
+    public function existingUsername(string $username): string
     {
         $username = TeamMembershipReader::normalise($username);
         $uri = 'principals/'.$username;
@@ -194,7 +158,7 @@ final class TeamMemberDirectory
      * @param  list<string>|null  $uris  limit to these principal uris; null for every account
      * @return list<array{username: string, displayName: string, email: string}>
      */
-    private function accountPrincipals(?array $uris): array
+    public function accounts(?array $uris): array
     {
         $accounts = User::query();
         if ($uris !== null) {
