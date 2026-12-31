@@ -81,9 +81,18 @@ export type PageEngineSnapshot = {
   last: PageEngineStats | null;
 };
 
+/** Running totals of the engine's work, for the bench: per key = difference / keys. */
+export type PageEngineTotals = {
+  measureMs: number;
+  reflowMs: number;
+  renderMs: number;
+  passes: number;
+};
+
 type PageEngineStorage = {
   config: PageEngineConfig;
   snapshot: PageEngineSnapshot | null;
+  totals: PageEngineTotals;
 };
 
 function engineStorage(editor: Editor): PageEngineStorage | undefined {
@@ -326,6 +335,12 @@ class PageEngineView {
   }
 
   private render() {
+    const t0 = performance.now();
+    this.draw();
+    this.storage.totals.renderMs += performance.now() - t0;
+  }
+
+  private draw() {
     const pending = this.pending;
     this.pending = null;
     const flow = this.flow;
@@ -364,6 +379,15 @@ class PageEngineView {
     this.view.dispatch(
       this.view.state.tr.setMeta(pageDecorationsKey, set).setMeta("addToHistory", false),
     );
+  }
+
+  /** Keep what a pass cost, and add it to the running totals. */
+  private record(stats: PageEngineStats) {
+    this.last = stats;
+    const totals = this.storage.totals;
+    totals.measureMs += stats.measureMs;
+    totals.reflowMs += stats.reflowMs;
+    totals.passes += 1;
   }
 
   private publish() {
@@ -427,12 +451,12 @@ class PageEngineView {
     const t1 = performance.now();
     this.flow = new PageFlow(textEditorPageGeometry(this.storage.config.setup));
     const result = this.flow.setBlocks(blocks);
-    this.last = {
+    this.record({
       measureMs: t1 - t0,
       reflowMs: performance.now() - t1,
       measured: blocks.length,
       visited: result.visited,
-    };
+    });
     this.publish();
     this.queueRender(0, blocks.length, true);
   }
@@ -473,12 +497,12 @@ class PageEngineView {
     }
     const t1 = performance.now();
     const result = this.flow.replace(changed.from, changed.oldTo - changed.from + extra, blocks);
-    this.last = {
+    this.record({
       measureMs: t1 - t0,
       reflowMs: performance.now() - t1,
       measured: blocks.length,
       visited: result.visited,
-    };
+    });
     this.publish();
     this.queueAfterReflow(changed.from, changed.to + extra, result);
   }
@@ -510,7 +534,7 @@ class PageEngineView {
       stats.measured += blocks.length;
       stats.visited += result.visited;
     }
-    this.last = stats;
+    this.record(stats);
     this.publish();
   }
 
@@ -535,6 +559,7 @@ export const TextEditorPageEngine = Extension.create<PageEngineConfig, PageEngin
     return {
       config: { setup: this.options.setup, enabled: this.options.enabled },
       snapshot: null,
+      totals: { measureMs: 0, reflowMs: 0, renderMs: 0, passes: 0 },
     };
   },
 

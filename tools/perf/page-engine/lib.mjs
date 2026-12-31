@@ -133,6 +133,11 @@ export const PAGE_READERS = () => {
     engineStats() {
       return editorOf()?.storage?.textEditorPageEngine?.snapshot?.last ?? null;
     },
+    /** The engine's running totals (measure, reflow, render ms and passes); null for the library. */
+    engineTotals() {
+      const totals = editorOf()?.storage?.textEditorPageEngine?.totals;
+      return totals ? { ...totals } : null;
+    },
     /**
      * [page of the block's top, page of its bottom] per top-level block. The engine's breaks as
      * data, or with `rendered` (and always for the library) as drawn: from the page ends' places.
