@@ -1,4 +1,4 @@
-Source: #3358 (body-hash: c9408091)
+Source: #3358 (body-hash: 715383f5)
 
 # Suite search on the device: Drive, Docs, Sheets, Notes and Tasks on the shared search engine
 
@@ -38,7 +38,7 @@ So the server's document text serves two screens (Docs and Sheets content search
 
 - Building anything now. Each chunk gets its own Task once Mail's engine chunks (#3319, #3320) have landed and its decisions below are made.
 - Changing the Mail search plan or the engine's design. Where this plan needs something from the engine, it is listed under Technical constraints as a requirement to check when #3320 lands, not as a change to #3290.
-- Changing the server index now. The server changes are the last chunk.
+- Changing the server index now. The index itself changes only in the last chunk.
 - Relevance ranking beyond FTS5's own, highlighting inside documents, search inside attachments of Mail.
 - Meet chat and calendar events in the device index (see decision G).
 - Vault folders (#3031, #3042): their files are opaque to the server; the device index may include their text later, under the vault's own plan.
@@ -46,7 +46,7 @@ So the server's document text serves two screens (Docs and Sheets content search
 ## Affected packages
 
 - packages/apps: one adapter per app in its offline domain (`lib/offline/<app>/`), wired to the shared engine; the search hooks of `docs-core`, `sheets-core`, `drive-core`, `notes-core`, `tasks-core`; Settings → storage lines per app.
-- packages/api: the last chunk only. The indexer stops writing body text, a migration clears it, the snippet goes, `carddav` rows shrink, and a no-store search path serves shared devices and MCP tools (decisions D and E).
+- packages/api: two chunks. First a search path that reads documents for a query and stores nothing, for shared devices, own devices whose index is still building, and MCP tools (decisions D and E). Last, the indexer stops writing body text, a migration clears it, the snippet goes and `carddav` rows shrink.
 - docs: this spec folder; `packages/api/docs/` search section in the last chunk.
 
 ## Technical constraints
@@ -66,7 +66,7 @@ So the server's document text serves two screens (Docs and Sheets content search
 - **Access.** The device index only ever holds items the user could read when they were synced. Losing access (left Team, revoked share, archived project) must remove rows: the adapter deletes rows when the domain's sync removes the item, and drops a whole container (Team drive, shared folder) when its access ends. Today the server checks access on every query (`whereReadable`); on the device the rows themselves must go.
 - **Storage gate (#2642).** The engine's OPFS pool is already covered by Mail chunk #3320 (shared device and `off` keep nothing; per-domain wipe deletes it). Each adapter's rows belong to its app's domain: switching one app to `off`, or a per-domain wipe, deletes only that app's rows. Each app's index size gets a line next to its storage line in Settings.
 - **Phones.** The same rules as Mail (decision (d) of #3290): visible-tab, battery- and network-aware pacing, about 50 ms of CPU per batch, resumable.
-- **Skipping nothing while an app's index builds.** Until an app's adapter covers a container, its search box still asks what it asks today (server index for Docs and Sheets, `FileNode/query` names for Drive, the loaded-data filter for Notes and Tasks), and shows when the device index is still building.
+- **Skipping nothing while an app's index builds.** Until an app's adapter covers a container, its search box still asks what it asks today (server index for Docs and Sheets, `FileNode/query` names for Drive, the loaded-data filter for Notes and Tasks), and shows when the device index is still building. Once an app's text has left the server (decision A), the server part of that fallback is decision D's path.
 - **File size and hooks.** No counted source file over 800 lines; adapters live in `lib/offline/<app>/` or `lib/search/adapters/`, not in `*-core` hooks.
 
 ## Edge cases
@@ -76,7 +76,9 @@ So the server's document text serves two screens (Docs and Sheets content search
 - A file deleted, or a share revoked, while the device was offline: the next sync removes the row; until then the device may show a hit it can no longer open, and opening it fails with the existing "no access" state.
 - A ycsv sheet with 100k cells: text is capped like any item.
 - A PDF or Office file larger than the content sync limit (8 MB default): not on the device; under decision B option B2 it is not indexed by content.
-- A shared device or `off` mode: no device index; search per decision D.
+- A shared device or `off` mode: no device index; search per decision D. Notes, Tasks, Contacts and Calendar search what the tab has loaded, as today.
+- Switching a device from shared to own: the index starts building from empty, and decision D's path answers until it covers each app. From own to shared: the OPFS pool is deleted with the rest (#3320).
+- The device question is still open: treated as shared until answered.
 - Two tabs of different apps: one leader holds the pool for all apps; the Docs tab and the Mail tab both query through it.
 - An evicted OPFS pool: every app's rows are gone; each app falls back to today's behaviour until the rebuild catches up.
 
@@ -120,13 +122,38 @@ A Team drive, a shared folder, a Team notebook or task list is indexed separatel
 
 ### D. Shared device and `off` mode
 
-Mail's rule: no local index; text search goes through our server to the provider's own search, and slow is fine. Drive, Docs, Sheets, Notes and Tasks have no provider: the server is the store.
+A shared device (and a device whose "is this your own device?" question is still open) puts every app in `off` mode: nothing is written to device storage, no sync pass runs, and each app works from a copy in the tab's memory that is gone when the tab closes or the user signs out. So there is no device index, and the engine's text pass does not run. Mail's answer (decided 2026-12-31) is: no local index, search goes through our server to the provider, slow is fine. The other apps have no provider: our server is the only place the documents live.
 
-- **D1. Names only.** The server answers names and metadata from what stays in the index (A), as Drive's search box does today. The search box says "content search needs this app's offline storage".
-- **D2. A slow, no-store scan on the server.** The server reads the user's readable text files (md, txt, csv, ycsv) one by one for each query, bounded in time (for example 20 seconds, as Mail's provider search), and returns matches with "search incomplete" when it runs out of time. Nothing is stored. Notes and Tasks use `Task/query` `text` (which already reads the tasks) and the loaded-data filter. Costs server time per query, which grows with the size of Drive.
-- **D3. Keep the server's text index for shared devices only.** The copy stays for everyone, which is what #3030 removes.
+**What each app can still search on a shared device:**
 
-**Advice: D2**, limited to text files and to the folder or drive the user is in when it is large. It is the same promise as Mail ("slow but complete, nothing stored") and the same code serves MCP (E). D1 is the fallback if the scan does not fit the shared-hosting budget (Epic #2284).
+| App | Names | Text | Where the text comes from |
+|-----|-------|------|---------------------------|
+| Notes | Yes | Yes, as today | The notes the app loads on open, bodies included, held in memory. Same substring filter as today |
+| Tasks | Yes | Yes, as today | The loaded tasks in memory; the server's `Task/query` `text` also reads tasks without an index |
+| Contacts | Yes | Yes, as today | The loaded cards in memory |
+| Calendar | Yes | Yes, as today | The loaded window (12 months back, 24 ahead) in memory |
+| Drive | Yes (server name search) | No, as today | — |
+| Docs, Sheets | Yes (server name search) | Today: the server's text index. After that copy is gone: only through decision D | The server, which has the files |
+
+So the real question is Docs and Sheets (and Drive, if Drive gains content search through decision B): how do they search inside documents on a device that keeps nothing?
+
+**The same path serves more than shared devices.** An own device also has no device index, or only part of one, in these cases: the first hours after sign-in while the index builds; a private window or a plain `http://` install, which has no OPFS; a browser that evicted OPFS; a failed WASM load. Mail covers those with the provider search. Without a server path, these users would also lose content search in Docs as soon as the server's text copy goes. Whatever we pick here is also the fallback for those cases and for MCP (decision E).
+
+**Options:**
+
+- **D1. Names only.** Docs, Sheets and Drive search names, paths and metadata on the server (what stays in the index under A). The search box says that searching inside documents needs this device to keep data, with a link to the device setting. Cheapest. Shared-device users and own devices still building their index lose content search in Docs and Sheets, which they have today.
+- **D2. A slow search on the server that stores nothing.** For a query, the server reads the user's readable text files (md, txt, csv; ycsv cells) newest first, checks them with the shared meaning of "match", and streams hits back. It stops after a time budget (for example 20 seconds, as Mail's provider search) and then says "not every document was searched", with a "search further" action that continues from where it stopped. Nothing with text is written: no index, no cache of text, no query in the logs (#3032). Only the ids of hits may be kept for a short time so paging does not scan again, as Mail keeps its provider hits for 120 seconds. Access is checked per file, as when a file is opened. Vault folders are skipped (#3042). Costs server time per query, growing with the size of the user's Drive.
+- **D3. A session index in the tab's memory.** The engine runs with an in-memory database (no OPFS) for the session and indexes what the session has loaded. Gone when the tab closes. It gives Notes, Tasks, Contacts and Calendar word-start matching like own devices, but adds no Docs content: a shared device does not download all documents. Useful only together with D1 or D2.
+- **D4. Keep the server's text index for shared devices.** The copy stays for every user, because the server cannot know in advance who will sign in on a shared device. This is what #3030 removes, so it is not really an option; listed for completeness.
+
+**Sub-questions for D2:**
+
+- **How slow is acceptable?** Mail accepts slow on a shared device. Advice: the same 20-second budget, first hits shown as they come.
+- **What is searched first?** Advice: the drive or folder the user is in, then everything else, newest first. Most searches look for something recent.
+- **Load on shared hosting (Epic #2284).** Advice: one scan per user at a time (a new query cancels the old one), counted in the existing search rate-limit bucket, and text files over 512 KB skipped as today.
+- **What does the user see?** Advice: one plain line under the search box on a shared device or while the index builds: "Searching inside documents is slower on this device." No setting to change it on a shared device.
+
+**Advice: D2, with D3 left out for now.** D2 keeps the promise Mail makes on a shared device (slow but complete, nothing stored), it is the fallback own devices need while their index builds, and the same code serves MCP (E). Notes, Tasks, Contacts and Calendar keep today's in-memory filter on a shared device, which already searches their text. If a measurement shows D2 does not fit the shared-hosting budget, fall back to D1 for shared devices and keep D2 only for MCP and building indexes. Build D2 before any app's text leaves the server (plan.md, chunk 1), so no user loses content search on the way.
 
 ### E. MCP and the AI assistant
 
