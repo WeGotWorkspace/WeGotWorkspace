@@ -1,4 +1,4 @@
-Source: #3358 (body-hash: 6bb375f9)
+Source: #3358 (body-hash: 097692ca)
 
 # Suite search on the device: Drive, Docs, Sheets, Notes and Tasks on the shared search engine
 
@@ -98,16 +98,6 @@ What stays in every option except A3: names, paths, extension, category, size, d
 
 **Advice: A2.** Write the server's stop-writing switch per source in the first app chunk, so each app chunk only flips its own extensions.
 
-### B. Docs and Sheets: search inside documents on own devices, or names only
-
-Drive files are searched by name only for now (decided 2026-12-31). Docs and Sheets files are also Drive files, but their search box searches inside documents today (Docs through the server's text copy; Sheets only for csv). When that copy goes, they need a device index or they become names only.
-
-- **B1. Names only, like Drive.** No adapter. Docs loses the content search it has today on every device.
-- **B2. Index the text the device already keeps.** Docs body sync and Drive content sync already put md, txt, csv and ycsv text on an own device (all of it in `full` mode, the last 30 days in `lean`). The adapter indexes that text and fetches nothing extra. In `lean` mode older documents are found by name only.
-- **B3. B2 plus a text pass, like Mail.** Documents the device does not keep are fetched once, indexed and dropped, so every document is searchable on an own device. New background traffic per device and per Team member (decision C).
-
-**Advice: B2.** It keeps today's Docs content search on own devices at no extra traffic, and makes Sheets cells searchable. B3 can follow if `lean` users miss older documents.
-
 ### C. Team-shared content: every member's device indexes it
 
 A Team notebook or task list (and, under B2 or B3, a Team drive's documents) is indexed separately on each member's device. That is the price of keeping no text on the server: N members means N copies on devices.
@@ -120,13 +110,20 @@ A Team notebook or task list (and, under B2 or B3, a Team drive's documents) is 
 
 ### E. MCP and the AI assistant
 
-MCP tools run on the server, without a device. With decision D (the server never reads documents to answer a search), they can search names and titles only. Today Drive, Docs and Sheets tools already search names only (a disk walk, not the index); the notes tool reads index source `note` (legacy `.notes` files only, since Notes moved to calendar objects); the contacts tool reads `carddav` body text.
+The assistant must be able to search inside mail and notes (product lead, 2026-12-31): without that it can do too little. MCP tools run on the server, without a device, so they cannot use a device index.
 
-- **E1. Names and titles only.** Drive, Docs and Sheets as today; the notes tool searches note titles; the contacts tool searches names. The assistant can still open and read a document or note it found by name, as today.
-- **E2. MCP asks one of the user's devices to search.** Needs a device online and reachable; fragile and complex.
-- **E3. An exception for MCP: the server reads notes or documents per query.** Against decision D.
+- **Mail is already covered.** The MCP mail search tool asks `Email/query`: the server's header and preview index plus the mail provider's own full-text search. A word deep in a body is found by the provider; our server keeps no message text. Nothing changes for Mail.
+- **Drive, Docs and Sheets** search names, as their MCP tools already do. The assistant can open a file it found and read it.
+- **Notes is the open question.** Notes has no provider. The assistant can already list and read every note the user can see (the notes query tool), so it can see their text; only searching is missing.
 
-**Advice: E1**, in line with decision D. Note what it costs: the assistant can no longer find a note by a word in its body, which the notes tool was meant to do (and today does only for legacy note files).
+Options for Notes:
+
+- **E1. Titles only.** In line with "the server never searches inside documents". The assistant cannot find a note by a word in its body. Too little, by the product lead's own words.
+- **E2. An exception for the assistant: the server reads the user's notes when the assistant searches, and keeps nothing.** Notes are small, and the server already does this for tasks (`Task/query` `text` reads the tasks, there is no index). Nothing is stored or logged, so #3030 is not affected: #3030 is about stored copies, not about reading data to answer a request. It does go against the 2026-12-31 rule for this one case, and only when the assistant asks.
+- **E3. The assistant runs next to the device index.** An assistant inside the app (in the browser) gets the device index as a tool, and searches notes, mail and documents like the user does. Needs an in-app assistant, which we do not have yet. External assistants (connected over MCP) still need E2.
+- **E4. The assistant asks one of the user's devices to search.** Needs a device online and reachable; fragile and complex.
+
+**Advice: E2 for Notes now, E3 as the direction later.** E2 is small, stores nothing and matches what the server already does for tasks. Write the rule as: "the server never searches inside documents for the apps' search boxes; the assistant may read the user's notes to answer a search and keeps nothing". E3 fits the device-first design once there is an assistant inside the app.
 
 ### F. One search box across apps, or per-app search first
 
@@ -150,7 +147,7 @@ Decided by the product lead on 2026-12-31.
 
 ### D. Shared device and `off` mode
 
-**The server never searches inside documents, also not on a shared device and not as a fallback.** It does not read files or notes to answer a search. Options "a slow search on the server that stores nothing" and "keep the server's text copy for shared devices" are rejected. What the server still answers is names and metadata, from what stays in the index (decision A). Read as: name search on the server stays; to confirm with the product lead.
+**The server never searches inside documents, also not on a shared device and not as a fallback.** It does not read files or notes to answer a search. Options "a slow search on the server that stores nothing" and "keep the server's text copy for shared devices" are rejected. What the server still answers is names and metadata, from what stays in the index (decision A). Name and metadata search on the server stays (confirmed by the product lead on 2026-12-31).
 
 A shared device (and a device whose "is this your own device?" question is still open) puts every app in `off` mode: nothing is written to device storage, no sync pass runs, and each app works from a copy in the tab's memory that is gone when the tab closes or the user signs out. So there is no device index.
 
@@ -165,6 +162,16 @@ A shared device (and a device whose "is this your own device?" question is still
 | Mail | Unchanged from the Mail plan (#3290): no local index; the provider's own search through our server. Our server reads and stores no message text for it |
 
 The same rule covers an own device without a finished index: the first hours after sign-in while the index builds, a private window or a plain `http://` install (no OPFS), a browser that evicted OPFS, a failed WASM load. There, each app searches as in the table for what its index does not cover yet, and the search box says the index is still building.
+
+### B. Docs and Sheets: search inside documents on own devices, or names only
+
+Drive files are searched by name only for now (decided 2026-12-31). Docs and Sheets files are also Drive files, but their search box searches inside documents today (Docs through the server's text copy; Sheets only for csv). When that copy goes, they need a device index or they become names only.
+
+- **B1. Names only, like Drive.** No adapter. Docs loses the content search it has today on every device.
+- **B2. Index the text the device already keeps.** Docs body sync and Drive content sync already put md, txt, csv and ycsv text on an own device (all of it in `full` mode, the last 30 days in `lean`). The adapter indexes that text and fetches nothing extra. In `lean` mode older documents are found by name only.
+- **B3. B2 plus a text pass, like Mail.** Documents the device does not keep are fetched once, indexed and dropped, so every document is searchable on an own device. New background traffic per device and per Team member (decision C).
+
+**Decided: B2** (product lead, 2026-12-31). Docs and Sheets search inside the documents an own device already keeps, with no extra traffic. On a shared device they search names. B3 can follow if `lean` users miss older documents.
 
 ### Drive: names only for now
 

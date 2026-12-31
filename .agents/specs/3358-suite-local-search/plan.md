@@ -40,6 +40,8 @@ Other server search paths:
 - Drive checks read access per path. `path: packages/api/app/Services/Drive/DriveService.php:254`
 - `FileNode/query` `nameMatch` matches names with `fnmatch`. `path: packages/api/app/Services/Jmap/Methods/FileNodeQueryMethod.php:330`, `:331`
 - MCP Drive, Docs and Sheets search walk the disk by name, not the index. `path: packages/api/app/Mcp/Tools/DriveDocumentSearchTool.php:55`; `path: packages/api/app/Services/Drive/DriveService.php:86`, `:493`, `:589`
+- MCP mail search uses `Email/query`: the server's header and preview index plus the provider's own full-text search, with no message text on our server. `path: packages/api/app/Mcp/Tools/MailSearchTool.php:17`, `:18`
+- The assistant can already list and read every note the user can access. `path: packages/api/app/Mcp/Tools/NotesQueryTool.php:21`, `:34`
 - MCP notes search asks source `note`; MCP contacts search asks source `carddav`. `path: packages/api/app/Mcp/Tools/NotesSearchTool.php:63`, `:67`; `path: packages/api/app/Mcp/Tools/ContactsSearchTool.php:63`, `:67`
 
 Apps:
@@ -117,7 +119,7 @@ Considered: extending Mail's adapter list inside #3290 — rejected; the product
 
 1. Mail search Tasks #3319 (worker, shared match cases) and #3320 (local index, leader tab, storage gate for OPFS) have landed on `main`. No chunk here starts before that.
 2. Chunk 1 (engine check and the first adapter, Notes) after 1.
-3. Chunk 2 (Docs) after chunk 1 and decisions A and B. It adds the server's per-source stop-writing switch.
+3. Chunk 2 (Docs) after chunk 1 and decision A. It adds the server's per-source stop-writing switch.
 4. Chunks 3 and 4 (Sheets, Tasks) one after another, each after the one before.
 5. Chunk 5 (server: no document text) after chunk 4 and decisions A and E.
 6. V last.
@@ -125,15 +127,13 @@ Considered: extending Mail's adapter list inside #3290 — rejected; the product
 ## Open decisions
 
 - [ ] A — server index: what stays and when. Blocks `suite-search-docs` (the stop-writing switch) and `suite-search-server-no-text`.
-- [ ] B — Docs and Sheets: search inside documents on own devices, or names only. Blocks `suite-search-docs`, `suite-search-sheets`.
 - [ ] C — Team-shared content on every member's device. Blocks `suite-search-notes` (Team notebooks) and `suite-search-docs`.
-- [ ] E — MCP and the AI assistant. Blocks `suite-search-server-no-text`.
+- [ ] E — the assistant searching inside notes (mail is already covered by the provider's search). Blocks `suite-search-server-no-text`.
 - [ ] F — per-app search first or one box across apps. Blocks `suite-search-notes`.
 - [ ] G — Contacts and Calendar adapters. Blocks no chunk here; a later chunk if G2.
-- [ ] To confirm with the product lead: decision D ("no search on the server") still allows name and metadata search on the server, which Drive, Docs and Sheets use on a shared device. Blocks `suite-search-server-no-text`.
 - [ ] To verify when #3320 lands: the engine's schema and query API take an app (kind) per row and per query, and coverage per container. Blocks `suite-search-notes`.
 
-Options and advice for A to G are in spec.md, Open product decisions. Decided 2026-12-31 (spec.md, Decided): D (shared device and `off` mode: no search inside documents on the server), Drive names only for now, Notes and Mail bodies searchable.
+Options and advice for A to G are in spec.md, Open product decisions. Decided 2026-12-31 (spec.md, Decided): D (shared device and `off` mode: no search inside documents on the server; name search on the server stays), B (Docs and Sheets search the text an own device keeps), Drive names only for now, Notes and Mail bodies searchable.
 
 ## Invariants
 
@@ -163,7 +163,7 @@ Options and advice for A to G are in spec.md, Open product decisions. Decided 20
 - **id:** `suite-search-docs`
 - **Skill:** workspace, api, testing
 - **Inputs:** Docs content search asks the server index. `path: packages/apps/src/docs-core/src/use-docs-home-rows.ts:93`; Docs bodies live in collab rooms on the device. `path: packages/apps/src/lib/offline/docs/docs-body-sync.ts:56`; the indexer writes body text per file. `path: packages/api/app/Services/Search/SearchIndexerService.php:155`
-- **Done when:** per decision B: a Docs adapter indexes title, path and body of md, markdown and txt from what the device keeps (and, under B3, a text pass); the Docs search box asks the device index for text and the server for names, newest first, with a "still building" state; on a shared device, in `off` mode and for documents the index does not cover, it searches names and says that searching inside documents needs this device's index; the server indexer has a per-source switch to stop writing body text and body words, flipped for md and txt in this chunk (decision A); Docs rows go with the docs domain wipe and `off`; Settings shows the Docs index size.
+- **Done when:** per decision B (B2): a Docs adapter indexes title, path and body of md, markdown and txt from what the device keeps, and fetches nothing extra; the Docs search box asks the device index for text and the server for names, newest first, with a "still building" state; on a shared device, in `off` mode and for documents the index does not cover, it searches names and says that searching inside documents needs this device's index; the server indexer has a per-source switch to stop writing body text and body words, flipped for md and txt in this chunk (decision A); Docs rows go with the docs domain wipe and `off`; Settings shows the Docs index size.
 - **Verify with:** `pnpm test:apps-done-gate`; `cd packages/api && php scripts/done-gate.php`
 - **Parallel with:** none
 
@@ -190,7 +190,7 @@ Options and advice for A to G are in spec.md, Open product decisions. Decided 20
 - **id:** `suite-search-server-no-text`
 - **Skill:** api, security, testing
 - **Inputs:** body text and frontmatter in the index. `path: packages/api/app/Services/Search/SearchIndexerService.php:142`, `:155`, `:163`; snippet from body. `path: packages/api/app/Services/Search/UnifiedSearchService.php:101`; MCP notes and contacts read the index. `path: packages/api/app/Mcp/Tools/NotesSearchTool.php:67`, `path: packages/api/app/Mcp/Tools/ContactsSearchTool.php:67`
-- **Done when:** the indexer writes no body text, no body words and no frontmatter for any source; `carddav` rows keep the display name only (decision A); a migration clears `body_text` and body words in batches and then drops the column; results have no snippet (OpenAPI updated, one release of `snippet: null`); the MCP search tools search names and titles only (decision E), and the notes tool searches Notes app note titles; the admin Search pane text says the index holds names only; feature tests show a word only inside a file's text is not found and a file's name still is.
+- **Done when:** the indexer writes no body text, no body words and no frontmatter for any source; `carddav` rows keep the display name only (decision A); a migration clears `body_text` and body words in batches and then drops the column; results have no snippet (OpenAPI updated, one release of `snippet: null`); the MCP Drive, Docs, Sheets and contacts tools search names; the mail tool is unchanged; the notes tool searches Notes app notes per decision E (under E2: it reads the user's notes per query, keeps nothing and logs no query); the admin Search pane text says the index holds names only; feature tests show a word only inside a file's text is not found and a file's name still is.
 - **Verify with:** `cd packages/api && php scripts/done-gate.php`; `pnpm test:apps-done-gate`
 - **Parallel with:** none
 
@@ -208,7 +208,7 @@ Options and advice for A to G are in spec.md, Open product decisions. Decided 20
 - [ ] Shared match cases (#3319) run on every adapter in Vitest.
 - [ ] Per adapter: Vitest for row mapping, change feed and wipe; RTL for the search box (device hits, names from the server for what is not covered, "still building", the in-memory filter in `off` mode).
 - [ ] Chunk 5: OpenAPI change for `snippet` → failing feature tests → implement → `composer done-gate`.
-- [ ] Traffic harness for the Notes text pass (and Docs under B3) against Epic #2284.
+- [ ] Traffic harness for the Notes text pass against Epic #2284.
 
 ## Doc updates (only if user wants)
 
