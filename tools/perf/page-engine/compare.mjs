@@ -1,9 +1,10 @@
 // Docs page engine bench (#3308): block-on-page diff between the library and the engine.
-// For each top-level block, the page its top is on and the page its bottom is on, read from
-// the library's float layout and from the engine's breaks, on the same build and window.
+// For each top-level block, the page its top is on and the page its bottom is on. The
+// reference is the library at full width (a page is a printed page): the engine must match
+// it there, and in every narrower window too (the page scales; it does not reflow).
 //
 //   node tools/perf/page-engine/compare.mjs [100 500 1000 shapes]
-//   env: WIDTHS=1280,600  PAPER=a4  BENCH_OUT=<dir>
+//   env: WIDTHS=1280,600 (the first is the reference width)  PAPER=a4  BENCH_OUT=<dir>
 // Exits 1 when any block differs.
 import { SHAPES_PATH, SIZES, bookPath, chromium, newUserContext, openAndSettle, writeJson } from "./lib.mjs";
 
@@ -31,8 +32,10 @@ let failed = false;
 try {
   for (const doc of docs) {
     const apiPath = doc === "shapes" ? SHAPES_PATH : bookPath(Number(doc));
+    const lib = await read(browser, apiPath, "library", widths[0]);
+    // A document that did not open shows one empty paragraph: no comparison, a failure.
+    if (lib.blocks.length < 2) throw new Error(`${doc}: the document did not open (is it seeded?)`);
     for (const width of widths) {
-      const lib = await read(browser, apiPath, "library", width);
       const eng = await read(browser, apiPath, "engine", width);
       const diffs = [];
       const n = Math.max(lib.blocks.length, eng.blocks.length);
@@ -47,6 +50,7 @@ try {
       const row = {
         doc,
         width,
+        referenceWidth: widths[0],
         paper,
         blocks: [lib.blocks.length, eng.blocks.length],
         pages: [contentPages(lib), contentPages(eng)],
@@ -63,7 +67,7 @@ try {
   await browser.close();
 }
 writeJson(`compare-${paper}-${docs.join("-")}.json`, rows);
-console.log("\n| Document | Window | Pages with content (library / engine) | Pages drawn by the library | Blocks | Differing blocks |");
+console.log(`\n| Document | Engine window | Pages with content (library at ${widths[0]} px / engine) | Pages drawn by the library | Blocks | Differing blocks |`);
 console.log("|---|---|---|---|---|---|");
 for (const r of rows) {
   console.log(`| ${r.doc} | ${r.width} px | ${r.pages[0]} / ${r.pages[1]} | ${r.drawnPages[0]} | ${r.blocks[0]} | ${r.differingBlocks} |`);

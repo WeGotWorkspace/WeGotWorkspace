@@ -42,11 +42,36 @@ function expectSamePages(a: PageFlow, b: PageFlow) {
 
 describe("pageGeometry", () => {
   it("derives bands from the page box: A4 with 1in margins and a 26px gap", () => {
-    const g = pageGeometry({ height: (297 * 96) / 25.4, margin: 96, gap: 26 });
+    const g = pageGeometry(
+      {
+        width: (210 * 96) / 25.4,
+        height: (297 * 96) / 25.4,
+        margins: { top: 96, right: 96, bottom: 96, left: 96 },
+        header: 0,
+        footer: 0,
+      },
+      26,
+    );
     expect(g.bandHeight).toBe(218);
     // 930.5197 px of content, snapped to 1/64 px as the browser lays it out.
     expect(g.firstBandTop).toBe(930.515625);
     expect(g.period).toBe(1148.515625);
+  });
+
+  it("takes margins, header and footer from the page box", () => {
+    const g = pageGeometry(
+      {
+        width: 800,
+        height: 1000,
+        margins: { top: 50, right: 40, bottom: 70, left: 40 },
+        header: 30,
+        footer: 20,
+      },
+      26,
+    );
+    expect(g.firstBandTop).toBe(1000 - 50 - 70 - 30 - 20);
+    expect(g.bandHeight).toBe(20 + 70 + 26 + 50 + 30);
+    expect(g.period).toBe(1026);
   });
 });
 

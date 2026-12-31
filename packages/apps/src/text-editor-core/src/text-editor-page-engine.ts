@@ -4,6 +4,7 @@ import { type EditorState, Plugin, PluginKey } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import { textEditorScreenScale } from "@/text-editor-core/src/text-editor-fit-scale";
 import {
+  type PageBox,
   type PageBreak,
   PageFlow,
   type PageGeometry,
@@ -81,13 +82,26 @@ function engineStorage(editor: Editor): PageEngineStorage | undefined {
     .textEditorPageEngine;
 }
 
+/**
+ * The page for a page setup. Today every side has the same margin and there is no header or
+ * footer; per-document margins, headers and footers (spec, "Later") only change this.
+ */
+export function textEditorPageLayout(setup: TextEditorPageSetup): PageBox {
+  const { width, height, margin } = textEditorPageBox(setup);
+  return {
+    width,
+    height,
+    margins: { top: margin, right: margin, bottom: margin, left: margin },
+    header: 0,
+    footer: 0,
+  };
+}
+
 export function textEditorPageGeometry(setup: TextEditorPageSetup): PageGeometry {
-  const box = textEditorPageBox(setup);
-  return pageGeometry({
-    height: box.height,
-    margin: box.margin,
-    gap: TEXT_EDITOR_PAGE_GAP_PX + TEXT_EDITOR_PAGE_GAP_BORDERS_PX,
-  });
+  return pageGeometry(
+    textEditorPageLayout(setup),
+    TEXT_EDITOR_PAGE_GAP_PX + TEXT_EDITOR_PAGE_GAP_BORDERS_PX,
+  );
 }
 
 /**
@@ -97,15 +111,16 @@ export function textEditorPageGeometry(setup: TextEditorPageSetup): PageGeometry
 export function syncPageEngineRoot(dom: HTMLElement, config: PageEngineConfig): void {
   dom.classList.toggle(PAGINATION_CLASS, config.enabled);
   dom.classList.toggle(ENGINE_CLASS, config.enabled);
-  const box = textEditorPageBox(config.setup);
+  const box = textEditorPageLayout(config.setup);
   const geometry = textEditorPageGeometry(config.setup);
+  // The top padding holds the first header; the bottom one the last footer.
   const vars: Record<string, number> = {
     "--rm-page-width": box.width,
     "--rm-page-height": box.height,
-    "--rm-margin-top": box.margin,
-    "--rm-margin-bottom": box.margin,
-    "--rm-margin-left": box.margin,
-    "--rm-margin-right": box.margin,
+    "--rm-margin-top": box.margins.top + box.header,
+    "--rm-margin-bottom": box.margins.bottom + box.footer,
+    "--rm-margin-left": box.margins.left,
+    "--rm-margin-right": box.margins.right,
     "--rm-max-content-child-height": contentHeight(geometry) - MAX_CHILD_SLACK_PX,
   };
   for (const [name, px] of Object.entries(vars)) dom.style.setProperty(name, `${px}px`);
@@ -272,7 +287,7 @@ class PageEngineView {
     const width = this.view.dom.getBoundingClientRect().width;
     if (!(width > 0)) return true;
     const layoutWidth = width / textEditorScreenScale(this.view.dom);
-    return Math.abs(layoutWidth - textEditorPageBox(this.storage.config.setup).width) > 1;
+    return Math.abs(layoutWidth - textEditorPageLayout(this.storage.config.setup).width) > 1;
   }
 
   private measureRange(from: number, to: number) {

@@ -676,6 +676,15 @@
  * paragraph as a table and is not media-scoped; the engine keeps that layout so the page
  * breaks stay the same.
  */
+/*
+ * A page is a printed page: its text is the size it has at full width (the top of the fluid
+ * body size), in every window. A narrow window scales the page (Fit to width), so it shows
+ * the same lines and breaks as a wide one.
+ */
+.text-editor-prose.rm-with-pagination.text-editor-page-engine {
+  --text-editor-prose-font-size: 16px;
+}
+
 @media screen {
   .text-editor-prose.rm-with-pagination.text-editor-page-engine {
     padding-block: var(--rm-margin-top) var(--rm-margin-bottom);

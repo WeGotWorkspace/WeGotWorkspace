@@ -76,11 +76,40 @@ export function contentHeight(geometry: PageGeometry): number {
 /** Browsers lay out in 1/64 px: a page's content height is snapped to it, page after page. */
 const LAYOUT_UNIT = 64;
 
-/** Page geometry from the page box: no header or footer, equal top and bottom margins. */
-export function pageGeometry(box: { height: number; margin: number; gap: number }): PageGeometry {
-  const bandHeight = 2 * box.margin + box.gap;
-  const content = Math.round((box.height - 2 * box.margin) * LAYOUT_UNIT) / LAYOUT_UNIT;
-  return { firstBandTop: content, period: content + bandHeight, bandHeight };
+/** Margins of a page, in layout px. */
+export type PageMargins = { top: number; right: number; bottom: number; left: number };
+
+/**
+ * One page: its size and margins, and the header and footer bands inside the margins (0 when
+ * there is none, as today). Everything that decides where a page ends comes from here.
+ */
+export type PageBox = {
+  width: number;
+  height: number;
+  margins: PageMargins;
+  header: number;
+  footer: number;
+};
+
+/** Height of a page's body: the page less its margins and its header and footer bands. */
+export function pageBodyHeight(box: PageBox): number {
+  const { height, margins, header, footer } = box;
+  return (
+    Math.round((height - margins.top - margins.bottom - header - footer) * LAYOUT_UNIT) /
+    LAYOUT_UNIT
+  );
+}
+
+/**
+ * Page geometry from the page box and the gap between two pages on screen. A page end's band
+ * runs from the body's end through the footer, the bottom margin, the gap, the next top
+ * margin and the next header.
+ */
+export function pageGeometry(box: PageBox, gap: number): PageGeometry {
+  const { margins, header, footer } = box;
+  const bandHeight = footer + margins.bottom + gap + margins.top + header;
+  const body = pageBodyHeight(box);
+  return { firstBandTop: body, period: body + bandHeight, bandHeight };
 }
 
 /** Page (0-based) that `y` falls on; a y inside a band belongs to the page before it ends. */
