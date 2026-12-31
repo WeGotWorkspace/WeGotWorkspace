@@ -37,9 +37,12 @@ export type PageColumnsOptions = {
 export function documentTables(doc: ProseMirrorNode): { pos: number; node: ProseMirrorNode }[] {
   const tables: { pos: number; node: ProseMirrorNode }[] = [];
   doc.descendants((node, pos) => {
-    if (node.type.name !== "table") return true;
-    tables.push({ pos, node });
-    return false;
+    if (node.type.name === "table") {
+      tables.push({ pos, node });
+      return false;
+    }
+    // No table sits inside a paragraph or heading: skip their text.
+    return !node.isTextblock;
   });
   return tables;
 }
@@ -103,14 +106,24 @@ function contentWidth(el: HTMLElement, scale: number): number {
   );
 }
 
-/** Width the table may take: its block's container (the text column, a list item, a quote). */
-function availableWidth(view: EditorView, table: HTMLTableElement): number {
+/**
+ * Width the table may take: its block's container (the text column, a list item, a quote).
+ * `widths` holds each container's width for one pass: most tables share the text column.
+ */
+function availableWidth(
+  view: EditorView,
+  table: HTMLTableElement,
+  widths: Map<HTMLElement, number>,
+): number {
   const block = table.closest(".tableWrapper") ?? table;
-  const container = block.parentElement;
-  const scale = textEditorScreenScale(view.dom);
-  return container && container !== view.dom
-    ? contentWidth(container, scale)
-    : contentWidth(view.dom, scale);
+  const parent = block.parentElement;
+  const container = parent && parent !== view.dom ? parent : view.dom;
+  let width = widths.get(container);
+  if (width === undefined) {
+    width = contentWidth(container, textEditorScreenScale(view.dom));
+    widths.set(container, width);
+  }
+  return width;
 }
 
 function tableElement(view: EditorView, pos: number): HTMLTableElement | null {
@@ -178,10 +191,11 @@ function currentColumns(view: EditorView, options: PageColumnsOptions): TableCol
   if (!options.isEnabled() || !view.dom.classList.contains(PAGINATION_CLASS)) return [];
   const tables = documentTables(view.state.doc);
   if (tables.length === 0) return [];
+  const containerWidths = new Map<HTMLElement, number>();
   return tables.flatMap(({ pos, node }) => {
     const table = tableElement(view, pos);
     if (!table) return [];
-    const width = availableWidth(view, table);
+    const width = availableWidth(view, table, containerWidths);
     if (!(width > 0)) return [];
     const cached = measured.get(node);
     if (
