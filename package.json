@@ -99,7 +99,7 @@
       "glob@11": "^14.0.6",
       "glob@13": "^14.0.6",
       "ip-address@10": "^10.3.1",
-      "js-yaml@4": "^4.3.2",
+      "js-yaml@4": "^4.3.3",
       "linkify-it": "5.0.2",
       "markdown-it@14": "^14.3.4",
       "minimatch@10": "^11.0.10",
@@ -112,7 +112,7 @@
       "undici@8": "^8.12.2",
       "unzipper@0.10": "0.12.5",
       "uuid@8": "^11.1.1",
-      "ws@8": "^8.23.0"
+      "ws@8": "^8.23.4"
     },
     "patchedDependencies": {
       "tiptap-pagination-plus@3.1.0": "patches/tiptap-pagination-plus@3.1.0.patch"
