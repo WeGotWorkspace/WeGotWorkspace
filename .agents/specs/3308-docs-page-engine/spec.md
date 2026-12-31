@@ -1,4 +1,4 @@
-Source: #3308 (body-hash: e9cc82ce)
+Source: #3308 (body-hash: 074d822a)
 Goal: Epic #2780 (Performance budget for the web apps)
 
 # Docs page engine: page breaks as data, measured incrementally
@@ -20,12 +20,20 @@ The spike showed that this list matches today's breaks block for block (0 differ
 
 ## Non-goals
 
-- Changing how pages look. Page size, margins, gap, shadow and the page-break line stay as they are. A visible change (for example page count no longer depending on window width) is an open question for Wouter, not part of this work.
-- Headers, footers and page numbers. They do not exist today (`headerLeft: ""` and the rest, `text-editor-pagination.ts:50`), and the engine does not add them. It leaves room for them: a page-end band is one place to draw them later.
+- Changing how pages look. Page size, margins, gap, shadow, the page-break line, justified text and headings at page ends stay exactly as the old engine draws them at full width. This is a speed rebuild (Decisions).
+- Headers, footers, page numbers and per-document margins. They do not exist today (`headerLeft: ""` and the rest, `text-editor-pagination.ts:50`) and this work does not add them, but the page model takes them as inputs (see "Later: margins, headers, footers").
 - Print layout options (paper choice in the print dialog, scaling).
 - The per-key cost outside pagination (Yjs, y-prosemirror, ProseMirror, React, Docs plugins). See Acceptance: the typing target depends on it.
 - Notes and Mail, which have no pages.
 - The save path (`use-docs-collab-save.ts`, `docs-collab-save-body.ts`, the save queue). It belongs to another track and the engine never touches it: page breaks are decorations, never document content.
+
+## Decisions (Wouter, 2026-12-31)
+
+- **A page is a printed page (Q1).** Page count and breaks do not depend on the window width. The page is laid out at its fixed width with the print text size, and a narrow window or phone only scales it (Fit to width). Reference: the old engine at full width (1,280 px). Parity: identical to it at full width, and every narrower window identical to full width.
+- **No improvements (Q3).** Justified text and headings at page ends look as they do with the old engine. Nothing is fixed or changed on the way.
+- **Typing (Q2).** Not a product choice. The engine is held to its own per-key cost; the rest of the typing cost (Yjs, ProseMirror, React, Docs plugins) is measured and reported separately, after #3354.
+- **One PR.** Everything lands in one PR (spec, engine, rendering, tables, print, switch and removal of `tiptap-pagination-plus`), as small commits that can be reviewed one by one. Separate PRs only pay off when a step brings a speed gain on its own; flagged-off steps do not. It is visible UI, so it waits for Wouter's review.
+- **Later: margins, headers and footers.** Users will set print margins and add headers and footers. Not built now; the engine must allow them without a rewrite (section below). Defaults stay today's margins and no header or footer.
 
 ## Affected packages
 
@@ -77,7 +85,7 @@ Breaks are drawn with ProseMirror decorations. The document, Markdown, Yjs and u
 
 | Break | Decoration |
 |---|---|
-| Line inside a block pushed to the next page | an **inline widget** at the first position of the pushed line: a `display: block` span of the push height, `contenteditable=false`, `side: -1`, `marks: []`, `ignoreSelection: true`, and a stable `key` (`page-<n>`), so ProseMirror reuses its DOM when only its height changes. Its height is a CSS variable set on the element, not a new widget |
+| Line inside a block pushed to the next page | an **inline widget** at the first position of the pushed line: a full-width float (`float: left; width: 100%`) of the push height, the same mechanism as the old engine's page floats. A float that does not fit beside the line before it goes below that line, so the line before stays an ordinary wrapped line and keeps its justification (a `display: block` span would end it like a paragraph's last line). The widget is `contenteditable=false`, `side: -1`, `marks: []`, `ignoreSelection: true`, and a stable `key` (`page-<n>`), so ProseMirror reuses its DOM when only its height changes. Its height is a CSS variable set on the element, not a new widget |
 | Line in a code block | the widget goes **after** the newline that ends the previous line, not before it (spike gap 2: before it, `pre-wrap` renders an extra empty line) |
 | Whole box pushed (image, rule, table row, empty paragraph, a block whose first line is pushed) | a **node decoration** with `--page-push: <px>` used as `margin-top` on the box itself, never a sibling element (spike gap 3: a sibling between rows breaks `tr + tr { margin-top: -1px }` and adds 1 px per row) |
 | Forced page break | the existing `--page-break-fill` / `--page-break-pull` variables, now set as a node decoration from the list with the exact `page-break-fill` arithmetic (spike gap 1) |
@@ -93,13 +101,13 @@ There is no PDF export in the app: PDF is the browser's print to PDF. Today prin
 
 With breaks as data, print uses the same list: the print copy (`text-editor-print.ts`) turns every screen push into `break-before: page` at the same atom (a block-level, zero-height marker for a line break, `break-before` on a pushed box or row) and drops the screen spacers. Print then breaks where the screen does. This is the last step before the switch and needs its own comparison with today's print output (the print e2e, `e2e/docs-print.spec.ts`, plus a page-by-page comparison of printed PDFs of the shapes document), because the print engine adds its own breaks only when content does not fit, and `break-inside: avoid` on rows, headings and images (`text-editor.css:1389`) stays as a safety net.
 
-Whether a heading should stay with the line after it on screen too (print has `break-after: avoid` on headings, the screen does not) is a visible change, so it is an open question, not part of parity.
+Headings are not kept with the next line on screen (print has `break-after: avoid` on headings, the old engine's screen does not); this stays as it is (Decisions).
 
 ## Narrow windows and phones (shrunk scale)
 
 Fit to width scales the page column with a CSS transform (`use-text-editor-fit-scale.ts`), so the layout stays at paper width and every break should be where it is at full size. The engine works in layout px only: every read is divided by `textEditorScreenScale`. A scale change alone is not a geometry change and does not re-measure.
 
-Known today (#3308 comment of 2026-12-30): the 100-page book has 144 pages at a 1,280 px window and 128 at 600 px, on `main` and with the scale fix. The engine reproduces whatever the library does at the same width, so parity is checked at both widths. Making the count independent of window width is a visible change: **open question Q1**.
+The old engine did not quite do this: the 100-page book had 144 pages at a 1,280 px window and 128 at 600 px. The cause was the fluid body size (`--text-editor-prose-font-size: clamp(15px, 0.875rem + 0.35vw, 16px)`), 15 px in a narrow window, so the text reflowed. A page is a printed page (Decisions): with pages on, the body size is the print size (16 px) in every window, and a narrow window gives exactly the breaks of a wide one. Print uses the same size.
 
 ## Collab: remote edits without a cursor jump
 
@@ -113,25 +121,34 @@ The engine runs the same way in read-only editors: the Docs viewer, version hist
 
 ## Migration path
 
-- A flag picks the engine: `library` (default) or `engine`. Read once when an editor is created: a build-time default plus a per-browser override for testing (`localStorage` key `wgw.docs.pageEngine`, values `library` / `engine`), and a Storybook toolbar switch. No server setting.
+- While the PR is built, a flag picks the engine: `library` (default) or `engine`. The last commits switch the default and remove the flag with the library; no kill switch is kept, because it would mean keeping the library. Read once when an editor is created: a build-time default plus a per-browser override for testing (`localStorage` key `wgw.docs.pageEngine`, values `library` / `engine`), and a Storybook toolbar switch. No server setting.
 - With `engine`, `createTextEditorPagination` returns the new extension instead of `PaginationPlus`. Both expose the same small API to the rest of the app: `applyTextEditorPageSetup`, the page count, the `rm-with-pagination` root class (renamed only in the removal step).
 - The library, `page-break-fill`, `page-rows` and `page-columns` stay unchanged while the flag defaults to `library`.
-- A comparison check runs both on the seed books: the spike's block-on-page diff (for each top-level block, the page of its top and of its bottom) between the library and the engine, at 1,280 px and 600 px, A4 and Letter. It runs in the bench harness, not in every CI run, because it needs the seeded API.
-- The default switches only when the diff is 0 on all seed books and the shapes document, and Wouter has reviewed it (visible UI). The same PR or the next removes `tiptap-pagination-plus`, `patches/tiptap-pagination-plus@3.1.0.patch`, the `.rm-*` CSS and the old plugins.
+- A comparison check runs both on the seed books: the spike's block-on-page diff (for each top-level block, the page of its top and of its bottom) between the library at 1,280 px and the engine at 1,280 px and 600 px, A4 and Letter. It runs in the bench harness, not in every CI run, because it needs the seeded API.
+- The default switches only when the diff is 0 on all seed books and the shapes document. The same PR removes `tiptap-pagination-plus`, `patches/tiptap-pagination-plus@3.1.0.patch`, the `.rm-*` CSS and the old plugins, and waits for Wouter's review (visible UI).
 
 ## Acceptance numbers
 
-Measured with the spike harness moved to `tools/perf/page-engine/` (production build, own local stack, seeded books, never a live host). Every implementation PR carries a table of before/after: open (editable and pages done) and typing p50/p95 at 1x/4x/6x CPU, at 100/500/1,000 pages, paper A4 and None, plus the block-on-page diff.
+Measured with the spike harness moved to `tools/perf/page-engine/` (production build, own local stack, seeded books, never a live host). The PR carries a table of before/after: open (editable and pages done) and typing p50/p95 at 1x/4x/6x CPU, at 100/500/1,000 pages, paper A4 and None, plus the block-on-page diff.
 
 | Measure | Target |
 |---|---|
-| Block-on-page diff against the library, 100/500/1,000-page seed books (A4, 1,280 px and 600 px) and the shapes document | **0** differing blocks |
+| Block-on-page diff, 100/500/1,000-page seed books and the shapes document: engine at 1,280 px against the old engine at 1,280 px, and engine at 600 px against the same reference | **0** differing blocks |
 | Pages done after a cold open, 4x CPU | 100 pages **≤ 2 s**; 500 pages **≤ 15 s** |
-| Typing, 1,000 pages A4, 4x CPU, key to screen | p95 **≤ 100 ms** |
+| Typing, 1,000 pages A4 and None, 1x/4x/6x CPU, key to screen | measured and reported; the cost outside pagination is reported separately (Decisions, Q2) |
 | Pagination script per key, 1,000 pages A4, 4x CPU | p95 ≤ 5 ms (spike: 2.8 ms) |
 | Layout reads per key | one batched read pass; no read after a write in the same pass |
 
-**Typing target and what it depends on.** The spike measured typing on the 1,000-page book at 4x CPU with **no pagination at all** (paper None) at p50 293 ms and p95 1,123 ms. So the engine alone cannot reach p95 ≤ 100 ms: it removes the ~215 ms/key that pagination adds, and the rest is the per-key cost of Yjs, ProseMirror, React and Docs plugins. The 100 ms target needs that separate work as well (**open question Q2**). The engine's own share is held to the 5 ms line above, so the engine is never the reason the target is missed.
+**Typing and what it depends on.** The spike measured typing on the 1,000-page book at 4x CPU with **no pagination at all** (paper None) at p50 293 ms and p95 1,123 ms: most of a key's cost is outside pagination (Yjs, ProseMirror, React, Docs plugins). The engine is held to its own share (the 5 ms line above); the rest is reported next to it, measured after #3354, which took a hidden editor out of every save.
+
+## Later: margins, headers, footers
+
+Not built in this work. The engine is shaped so they need no rewrite.
+
+- **Page model.** The engine's page is `PageBox` (`text-editor-page-flow.ts`): width, height, four margins, and the heights of a header band and a footer band. The body height that breaks are measured against is the page less margins, header and footer; a page end's band runs from the body's end through the footer, the bottom margin, the gap, the next top margin and the next header. Today `textEditorPageLayout` fills it from the paper setting: 96 px on every side, no header, no footer. Nothing else in the engine holds a page constant.
+- **Stored per document,** next to the paper setting it extends (the per-document page setup, `lib/page-format.ts`): margins as four lengths in the document's unit, and a header and a footer as short rich text with fields (page number, page total, title, date), each with a flag for a different first page. Absent means today's defaults, so existing documents stay as they are.
+- **Rendering on every page.** Screen: the header and footer of page *n* are drawn in the page-end band before and after it, from one template; only the fields differ per page, so a band costs one small element with the number filled in, and off-screen bands are written in idle time like the other page decorations. Their height is fixed by the setting (a header taller than its band is clipped), so it never needs a measure. Print: the same template goes into `@page` margin boxes where the browser supports them, with `counter(page)` and `counter(pages)` for the numbers, and otherwise into a running element repeated by the print copy at each break.
+- **Break measuring.** Headers and footers only change `PageBox`, so the geometry (body height, band height, period) changes and every block is placed again, which is plain arithmetic. No block needs to be measured again unless the left or right margin changes the text width, which works like a paper size change today.
 
 ## Technical constraints
 
@@ -144,7 +161,7 @@ Measured with the spike harness moved to `tools/perf/page-engine/` (production b
 
 - Images and web fonts that load late: re-measure the affected blocks (the `load` event in capture phase and `document.fonts.ready`, as today).
 - Paper, orientation or pages on/off changed live: full re-measure (new generation), no editor rebuild.
-- Justified text: the line before an inline spacer stops justifying. A visible difference inside a split paragraph; break positions are unaffected. Fix with `text-align-last: justify` on the line before the spacer if Wouter wants it (open question Q3).
+- Justified text: with a `display: block` spacer the line before it would stop justifying, unlike the old engine. The spacer is a full-width float for that reason (Rendering); an e2e checks a justified paragraph split across two pages.
 - Mixed fonts, inline images, superscripts on one line: line boundaries at the midpoint between line rects. The comparison check catches a mismatch.
 - Right-to-left text: line rects are still top-to-bottom; covered by a unit test on atoms, not by the seed books.
 - Table inside a list or quote: rows are boxes of their own there too and get column widths. A table inside a table cell gets none, as today.

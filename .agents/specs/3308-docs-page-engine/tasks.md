@@ -17,7 +17,7 @@ Do not record chunk completion here. The GitHub issue and the test or file that 
 | `engine-print` | builder | workspace, testing | `text-editor-print.ts`, `text-editor.css` (print), `tools/perf/page-engine/print-compare.mjs` | `pnpm --dir packages/apps exec playwright test e2e/docs-print.spec.ts` |
 | `engine-switch` | builder, Wouter reviews | workspace | `text-editor-pagination.ts`, `packages/apps/package.json`, `package.json`, `patches/` | `pnpm run ci:local`, full e2e, compare, bench table |
 
-Every chunk: `pnpm run ci:local` before every push; the PR carries the bench table (open and typing p50/p95 at 1x/4x/6x, 100/500/1,000 pages, A4 and None) and the block-on-page diff.
+All chunks land in one PR as small commits. `pnpm run ci:local` before every push; the PR body carries the bench table (open and typing p50/p95 at 1x/4x/6x, 100/500/1,000 pages, A4 and None) and the block-on-page diff.
 
 ## Notes
 

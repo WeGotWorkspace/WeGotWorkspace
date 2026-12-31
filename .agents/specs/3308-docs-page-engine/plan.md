@@ -1,6 +1,6 @@
 # Docs page engine: page breaks as data, measured incrementally
 
-Derived from [spec.md](./spec.md). Five small PRs in order, each behind the flag until the last.
+Derived from [spec.md](./spec.md). One PR, built as the chunks below in order, each chunk a few small commits that can be reviewed one by one. The flag exists only inside the PR, until the last chunk switches the default and removes the library.
 
 ## Goal
 
@@ -12,9 +12,9 @@ Draws from the Epic #2780 performance budget, track 4 (Docs book scale). It disp
 
 ## Non-goals
 
-- Visible changes to pages (see Open decisions Q1, Q3).
-- Headers, footers, page numbers.
-- The per-key cost outside pagination (Q2).
+- Visible changes to pages: the old engine at full width is the reference (spec, Decisions).
+- Headers, footers, page numbers and per-document margins: only the page model allows them (spec, "Later").
+- The per-key cost outside pagination: measured and reported, not changed here (spec, Decisions).
 - The save path (`use-docs-collab-save.ts`, `docs-collab-save-body.ts`, the save queue): track 1 owns it.
 
 ## What exists
@@ -60,18 +60,20 @@ Draws from the Epic #2780 performance budget, track 4 (Docs book scale). It disp
 
 ## Dependencies
 
-1. Spec PR (this folder) approved.
-2. Chunk A (engine core + harness).
-3. Chunk B (rendering) after A.
-4. Chunk C (tables) after B: it moves row pushes onto the decoration B adds.
-5. Chunk D (print) after C: print reads the complete list.
-6. Chunk E (switch and removal) after D, with Wouter's review and Q2 answered.
+1. Chunk A (engine core + harness).
+2. Chunk B (rendering) after A.
+3. Chunk C (tables) after B: it moves row pushes onto the decoration B adds.
+4. Chunk D (print) after C: print reads the complete list.
+5. Chunk E (switch and removal) after D. The PR then leaves draft once `ci:local` passes, and waits for Wouter's review.
 
 ## Open decisions
 
-- [ ] **Q1 (Wouter, visible) — page count per window width.** Today a narrow window gives fewer pages (128 vs 144 on the 100-page book). Should the count stop varying, so screen always matches print? Not needed for parity: chunks A–E keep today's behaviour. A yes becomes its own Task after chunk E. Blocks no chunk.
-- [ ] **Q2 (Wouter, scope) — the typing target.** p95 ≤ 100 ms at 4x on 1,000 pages cannot be met by pagination alone (None alone: p95 1,123 ms). Options: (a) file a separate Task for the non-pagination per-key cost and keep the 100 ms criterion on #3308 open until it lands; (b) move the 100 ms criterion to that Task and hold #3308 to "pagination adds ≤ 5 ms per key and A4 typing is within 10% of None". Blocks chunk E only (it decides whether E can close #3308).
-- [ ] **Q3 (Wouter, visible) — justified text and headings.** A justified line right before a page break inside a paragraph stops justifying; headings can end a page on screen while print keeps them with the next line. Fix either? Not needed for parity. Blocks no chunk.
+None left open. Answered by Wouter on 2026-12-31 and recorded in the spec (Decisions):
+
+- [x] **Q1 — page count per window width:** a page is a printed page. The engine lays out at page width with the print text size, and narrow windows only scale. Parity: identical to the old engine at full width; narrow equal to wide.
+- [x] **Q2 — the typing target:** not a product choice. The engine is held to its per-key cost; the rest is reported separately.
+- [x] **Q3 — justified text and headings:** no changes. They look as they do with the old engine.
+- [x] **Delivery:** one PR, small commits.
 
 ## Invariants
 
@@ -127,15 +129,15 @@ Draws from the Epic #2780 performance budget, track 4 (Docs book scale). It disp
 - **id:** `engine-switch`
 - **Skill:** workspace
 - **Inputs:** library and patch — `path: packages/apps/package.json:104`, `path: package.json:118`.
-- **Done when:** the flag defaults to `engine`, then the flag, `tiptap-pagination-plus`, its patch, `.rm-*` CSS, `page-break-fill`, the old `page-rows` / `page-columns` wiring are removed; the root class is renamed. Before/after numbers for all sizes and both papers, compare 0. Q2 answered.
-- **Verify with:** `pnpm run ci:local`; full e2e; compare script; bench table in the PR
+- **Done when:** the flag defaults to `engine`, then the flag, `tiptap-pagination-plus`, its patch, `.rm-*` CSS, `page-break-fill`, the old `page-rows` / `page-columns` wiring are removed; the root class is renamed. Before/after numbers for all sizes and both papers, compare 0, print check and e2e results in the PR body.
+- **Verify with:** `pnpm run ci:local`; full e2e; compare script; bench table in the PR body
 - **Parallel with:** none
 
 ## Test plan
 
 - [ ] Vitest: placement (line splits, whole boxes, oversize atoms, forced-break rules, early stop, random edits vs full reflow), measuring on a jsdom-free fake of rects, plugin never changes doc or history, flag defaults and None.
 - [ ] e2e: caret and selection across a split paragraph, IME-safe typing, remote edit above the viewport keeps the reader still (two tabs, as `e2e/docs-page-break-two-tabs.spec.ts`), print.
-- [ ] Bench per PR: open (editable, pages done) and typing p50/p95 at 1x/4x/6x, 100/500/1,000 pages, A4 and None; block-on-page diff.
+- [ ] Bench in the PR body: open (editable, pages done) and typing p50/p95 at 1x/4x/6x, 100/500/1,000 pages, A4 and None; block-on-page diff.
 - [ ] Stories: the existing pagination stories (`text-editor-pagination.stories.tsx`) with both flag values.
 
 ## Doc updates (only if user wants)
