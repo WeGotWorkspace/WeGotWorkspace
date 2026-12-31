@@ -1,7 +1,9 @@
 import * as Y from "yjs";
 import { collabShapeOf, shapeHolding } from "@/lib/collab/collab-document-shape";
 import { docStateOf, noteServerBase, type DocState } from "@/lib/collab/collab-server-base";
-import { readContentFromYDoc } from "./docs-collab-editor-surface";
+import type { Editor } from "@tiptap/core";
+import { editorShowsYDoc, readContentFromYDoc } from "./docs-collab-editor-surface";
+import { editorBehindGetter } from "./docs-collab-editor-getter";
 import {
   isTextFieldsDoc,
   readTextFields,
@@ -27,7 +29,10 @@ export type CollabSaveBody = {
   seenFallback: () => string | null;
   /** A text-fields body: its save signature is taken when the request starts. */
   textFields: boolean;
-  /** Typing landed while the save was on its way. */
+  /**
+   * Typing landed while the save was on its way. For Docs and Notes this compares the
+   * Y.Doc's state now with its state when the saved text was read (#3311).
+   */
   editedSince: (saved: string, latest: (() => string) | null) => boolean;
   /** Called before the request; records what the save carried once it lands. */
   startSave: () => { landed: (saved: string) => Promise<void> };
@@ -57,24 +62,36 @@ export function collabSaveBody(
       ? readTextFields(ydoc).description
       : shape
         ? shape.read(ydoc)
-        : markdownForSave(ydoc, getMd ? getMd() : "");
+        : markdownForSave(ydoc, getMd ? getMd() : "", editorBehindGetter(getMd));
   const markdown = override ?? current();
   // The title the request carries; typing in it while the save is on its way is not in the body.
   const sentTitle = textFields ? readTextFields(ydoc).title : "";
+  // The doc's state when the text the request carries was read: taken when the request
+  // starts (nothing runs between the read above and `startSave`), again after a 412 merge.
+  let readState: DocState | null = null;
   return {
     textFields,
     markdown,
     current,
-    afterMerge: () => (getMd || textFields ? current() : markdown),
+    afterMerge: () => {
+      const merged = getMd || textFields ? current() : markdown;
+      readState = docStateOf(ydoc);
+      return merged;
+    },
     seenFallback: () => (textFields ? (readTextFieldsBase(ydoc)?.contentTag ?? null) : null),
     editedSince: (saved, latest) => {
       if (textFields) return current() !== saved || readTextFields(ydoc).title !== sentTitle;
       if (shape) return shape.read(ydoc) !== saved;
-      return latest ? markdownForSave(ydoc, latest()) !== saved : false;
+      // No editor bound yet (a title edit first): nothing typed in the body to keep.
+      if (!latest) return false;
+      // Any change to the doc since its text was read: typing, a peer's update, a merge.
+      if (readState) return !sameDocState(readState, docStateOf(ydoc));
+      return markdownForSave(ydoc, latest(), editorBehindGetter(latest)) !== saved;
     },
     startSave: () => {
       // What the server holds once this save lands (#3215): at least the state sent now.
       const sent = docStateOf(ydoc);
+      readState = sent;
       const textFieldsBase = textFields ? textFieldsSaveBase(ydoc) : null;
       return {
         landed: async (saved) => {
@@ -86,20 +103,43 @@ export function collabSaveBody(
   };
 }
 
-export function markdownForSave(ydoc: Y.Doc, editorMarkdown: string): string {
+/**
+ * The text a Docs or Notes save sends: the editor's, unless the Y.Doc holds more. A
+ * reconnect can apply the server Y.Doc before the editor view catches up; saving the shorter
+ * view would replace the other person's edit. While `editor` (the one `editorMarkdown` was
+ * read from) shows what the doc holds, the doc is not read again (#3311).
+ */
+export function markdownForSave(
+  ydoc: Y.Doc,
+  editorMarkdown: string,
+  editor: Editor | null = null,
+): string {
+  // An empty editor text is sent as it is: there is nothing for the doc to hold more of.
+  if (editorMarkdown === "") return editorMarkdown;
+  if (editor && editorShowsYDoc(editor, ydoc)) return editorMarkdown;
   try {
     const fromDoc = readContentFromYDoc(ydoc);
-    if (
-      editorMarkdown !== "" &&
-      fromDoc.includes(editorMarkdown) &&
-      fromDoc.length > editorMarkdown.length
-    ) {
+    if (fromDoc.includes(editorMarkdown) && fromDoc.length > editorMarkdown.length) {
       return fromDoc;
     }
   } catch {
     // The editor string is still a valid save body.
   }
   return editorMarkdown;
+}
+
+/** Two doc states hold the same clocks and the same deletions. */
+function sameDocState(a: DocState, b: DocState): boolean {
+  if (a.sv.size !== b.sv.size || a.ds.size !== b.ds.size) return false;
+  for (const [client, clock] of a.sv) if (b.sv.get(client) !== clock) return false;
+  for (const [client, ranges] of a.ds) {
+    const other = b.ds.get(client);
+    if (!other || other.length !== ranges.length) return false;
+    for (let i = 0; i < ranges.length; i += 1) {
+      if (other[i].clock !== ranges[i].clock || other[i].len !== ranges[i].len) return false;
+    }
+  }
+  return true;
 }
 
 /**

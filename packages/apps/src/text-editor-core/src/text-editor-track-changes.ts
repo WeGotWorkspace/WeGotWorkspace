@@ -238,7 +238,9 @@ export function getAcceptedTextEditorContent(
     return getBaseText(editor);
   }
 
+  // No view: rejecting and serialising need only the state, so nothing renders (#3311).
   const temp = new Editor({
+    element: null,
     extensions: [
       ...createTextEditorExtensions({
         format,

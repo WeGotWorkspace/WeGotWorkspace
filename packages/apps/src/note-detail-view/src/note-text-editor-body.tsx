@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
 import type { Editor, UseEditorOptions } from "@tiptap/react";
 import { cn } from "@/lib/utils";
-import { getAcceptedTextEditorContent } from "@/text-editor-core/src/text-editor-track-changes";
+import { collabEditorContentGetter } from "@/text-editor-core/docs-collab/docs-collab-editor-getter";
 import { TextEditorSheet } from "@/text-editor-core/src/text-editor-sheet";
 import { useTextEditor } from "@/text-editor-core/src/use-text-editor";
 import {
@@ -269,7 +269,7 @@ export function NoteCollabEditorSurface({
   const handleEditorReady = useCallback(
     (editor: Editor | null) => {
       setEditor(editor);
-      if (editor) registerMarkdownGetter(() => getAcceptedTextEditorContent(editor, "markdown"));
+      if (editor) registerMarkdownGetter(collabEditorContentGetter(editor, "markdown"));
     },
     [registerMarkdownGetter, setEditor],
   );

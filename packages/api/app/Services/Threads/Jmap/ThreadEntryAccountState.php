@@ -13,6 +13,7 @@ use App\Services\Calendars\CollectionKind;
 use App\Services\Docs\DocsThreadCollectionUris;
 use App\Services\Jmap\FileNodes\FileNodeAccountSupport;
 use App\Services\Jmap\JmapAccountStateCodec;
+use App\Services\Jmap\JmapRequestContext;
 use App\Services\Threads\ThreadSubjectRegistry;
 
 /**
@@ -32,6 +33,12 @@ use App\Services\Threads\ThreadSubjectRegistry;
  *
  * A place that appears replays its entries as `created`; a place the user can no longer read
  * drops out without `destroyed` ids (the client clears a subject it loses on its next query).
+ *
+ * Walking the places is the expensive part, and one JMAP batch asks for it several times
+ * (query + get, set + query + get). The places are remembered per username for the length of
+ * one batch ({@see JmapRequestContext::remember()}); the dispatcher forgets them around every
+ * call that may write. ThreadEntry/set reads them afresh for its `newState` ({@see freshState()}), and
+ * the reads after it in the batch share that value.
  */
 final class ThreadEntryAccountState
 {
@@ -40,10 +47,27 @@ final class ThreadEntryAccountState
     /** Uris per IN list when reading a share root's change rows. */
     private const URI_CHUNK = 500;
 
+    private const REMEMBER_KEY = 'threads.places:';
+
     public function __construct(
         private readonly ThreadSubjectRegistry $registry,
         private readonly FileNodeAccountSupport $fileAccounts,
+        private readonly JmapRequestContext $context,
     ) {}
+
+    /**
+     * The state read afresh after a write (ThreadEntry/set `newState`), kept for the reads after
+     * that write in the same batch. Thread writes move no Drive roots or task-list grants, so
+     * nothing else the write did can make it stale.
+     */
+    public function freshState(string $username): string
+    {
+        $this->context->forget(self::REMEMBER_KEY.$username);
+        $state = $this->state($username);
+        $this->context->keepAfterWrite(self::REMEMBER_KEY.$username);
+
+        return $state;
+    }
 
     /**
      * @param  list<string>|null  $fileRoots  the user's Drive roots when the caller has them already
@@ -112,14 +136,22 @@ final class ThreadEntryAccountState
     }
 
     /**
-     * Every place the user can read threads in, keyed as in the state.
+     * Every place the user can read threads in, keyed as in the state; remembered for the batch
+     * unless the caller brings its own roots (push, which runs outside a batch).
      *
      * @param  list<string>|null  $fileRoots
      * @return array<string, array{kind: string, token: string, type: string, scope: string, calendarId: int, root: string|null}>
      */
     private function places(string $username, ?array $fileRoots = null): array
     {
-        return $this->sharedPlaces($username) + $this->docsPlaces($fileRoots ?? $this->fileAccounts->rootsAndGrantPairs($username)['roots']);
+        if ($fileRoots !== null) {
+            return $this->sharedPlaces($username) + $this->docsPlaces($fileRoots);
+        }
+
+        return $this->context->remember(
+            self::REMEMBER_KEY.$username,
+            fn (): array => $this->sharedPlaces($username) + $this->docsPlaces($this->fileAccounts->rootsAndGrantPairs($username)['roots']),
+        );
     }
 
     /** @return array<string, array{kind: string, token: string, type: string, scope: string, calendarId: int, root: string|null}> */

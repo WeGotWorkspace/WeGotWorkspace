@@ -45,14 +45,12 @@ import {
   AlertDialogTitle,
 } from "@/ui/alert-dialog";
 import { ViewHeader } from "@/view-header/src/view-header";
-import {
-  getAcceptedTextEditorContent,
-  getTrackChangesMode,
-} from "@/text-editor-core/src/text-editor-track-changes";
+import { getTrackChangesMode } from "@/text-editor-core/src/text-editor-track-changes";
 import { useDocsFormatBarConfig } from "@/docs-core/src/collab/docs-format-bar-config";
 import { isSidebarOverlayViewport } from "@/workspace-shell/src/sidebar-breakpoint";
 import { WorkspaceDetailFooter } from "@/workspace-shell/src/workspace-detail-footer";
 import { DocsCollabEditor } from "@/text-editor-core/docs-collab/docs-collab-editor";
+import { collabEditorContentGetter } from "@/text-editor-core/docs-collab/docs-collab-editor-getter";
 import { notifyDocumentGone } from "@/lib/collab/docs-collab-utils";
 import { DocsImagePickerDialog } from "./docs-image-picker-dialog";
 import { useDocsImageInsert } from "./use-docs-image-insert";
@@ -514,7 +512,7 @@ function DocsCollabWorkspaceInner({
     (nextEditor: Editor | null) => {
       setEditor(nextEditor);
       if (nextEditor) {
-        const getContent = () => getAcceptedTextEditorContent(nextEditor, editorFormat);
+        const getContent = collabEditorContentGetter(nextEditor, editorFormat);
         registerMarkdownGetter(getContent);
       }
     },
