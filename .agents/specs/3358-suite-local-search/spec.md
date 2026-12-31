@@ -1,4 +1,4 @@
-Source: #3358 (body-hash: f5b3b004)
+Source: #3358 (body-hash: 6744666c)
 
 # Suite search on the device: Drive, Docs, Sheets, Notes and Tasks on the shared search engine
 
@@ -84,45 +84,7 @@ So the server's document text serves two screens (Docs and Sheets content search
 
 ## Open product decisions
 
-Each decision has options and our advice. No chunk that depends on an open decision starts until it is made. Decisions made so far are under Decided below.
-
-### A. What happens to the server index, and when
-
-Today `search_documents` keeps names, paths, metadata and `body_text`, and `search_terms` keeps title, meta and body words. Docs, Sheets, Drive All Files, the dashboard and the MCP notes and contacts tools use it.
-
-- **A1. Drop body text now, for all apps at once.** Fastest for #3030. Docs and Sheets lose content search everywhere until their device index ships.
-- **A2. Drop body text per app, in the same release where that app's device search ships; drop the column and the body words in a last chunk.** Nobody with an own device loses content search on the way. On a shared device, and on an own device whose index is still building, the app's content search becomes names only from that release (decision D).
-- **A3. Keep body text on the server.** Against #3030 and against decision D.
-
-What stays in every option except A3: names, paths, extension, category, size, dates, owner and Team (the "metadata" that Drive search, Drive All Files, the dashboard, browse mode and name search on shared devices need). Markdown frontmatter in `metadata_json` and the `meta` words built from it are document text and go with the body. Contacts' `carddav` rows keep the display name only; the rest of a card's text (organisation, note, emails, phones, address) goes. `card_search_text` (for `ContactCard/query` `text`, used by CardDAV and JMAP clients) is a separate copy and gets its own decision under #3030, not here.
-
-**Advice: A2.** Write the server's stop-writing switch per source in the first app chunk, so each app chunk only flips its own extensions. Readable body text leaves the index in every workspace; where a workspace turns on the fingerprint index (decision H), body words come back as fingerprints, never as text.
-
-### C. Team-shared content: every member's device indexes it
-
-A Team notebook or task list (and, under B2 or B3, a Team drive's documents) is indexed separately on each member's device. That is the price of keeping no text on the server: N members means N copies on devices.
-
-- **C1. Every member indexes everything they can read.** Simple, complete, works offline. Costs device space per member, and traffic per member under B3.
-- **C2. Text only for containers the member opened in the last N days or pinned.** Less traffic. Content search misses Team items the member never opened, which is often the point of searching.
-- **C3. A shared server index only for Team content.** Against #3030 and against decision D.
-
-**Advice: C1.** Under B2 it adds no traffic: the device already syncs what it indexes.
-
-### F. One search box across apps, or per-app search first
-
-- **F1. Per-app search first; one engine and one database underneath.** Each app's box searches its own rows. A box across apps later is a UI change on the same index.
-- **F2. One box across apps from the start.** Needs a shared results UI, routing into each app, and every app's adapter before it is useful.
-
-**Advice: F1.** Today there is no box across apps (no command palette or global search in the apps), and Mail search ships per app. Revisit a box across apps once Notes and Docs have moved.
-
-### G. Contacts and Calendar
-
-Both already filter over loaded data in the browser and the server keeps no text for their search boxes (Calendar) or only a copy for other clients (Contacts).
-
-- **G1. No device index for now.** Contacts' in-memory filter is fast for thousands of cards; Calendar searches its loaded window of 36 months.
-- **G2. Adapters for both, after Tasks.** Calendar could then search beyond the loaded window; Contacts would match word starts like the rest.
-
-**Advice: G1.** Revisit Calendar when someone asks to search events older than a year. Chat stays out: it has its own retention rules.
+None. Every decision for this plan was made by the product lead on 2026-12-31; they are under Decided below with the options that were weighed.
 
 ## Decided
 
@@ -205,11 +167,52 @@ Only for a workspace with the server fingerprint index on (decision H). An own d
 
 **Decided: I1** (product lead, 2026-12-31). It is the pattern Mail uses with the provider search (only what the device does not cover), it keeps requests low, and it gives a new device complete results from the start.
 
+### A. What happens to the server index, and when
+
+Today `search_documents` keeps names, paths, metadata and `body_text`, and `search_terms` keeps title, meta and body words. Docs, Sheets, Drive All Files, the dashboard and the MCP notes and contacts tools use it.
+
+- **A1. Drop body text now, for all apps at once.** Fastest for #3030. Docs and Sheets lose content search everywhere until their device index ships.
+- **A2. Drop body text per app, in the same release where that app's device search ships; drop the column and the body words in a last chunk.** Nobody with an own device loses content search on the way. On a shared device, and on an own device whose index is still building, the app's content search becomes names only from that release (decision D).
+- **A3. Keep body text on the server.** Against #3030 and against decision D.
+
+What stays in every option except A3: names, paths, extension, category, size, dates, owner and Team (the "metadata" that Drive search, Drive All Files, the dashboard, browse mode and name search on shared devices need). Markdown frontmatter in `metadata_json` and the `meta` words built from it are document text and go with the body. Contacts' `carddav` rows keep the display name only; the rest of a card's text (organisation, note, emails, phones, address) goes. `card_search_text` (for `ContactCard/query` `text`, used by CardDAV and JMAP clients) is a separate copy and gets its own decision under #3030, not here.
+
+**Decided: A2** (product lead, 2026-12-31). Write the server's stop-writing switch per source in the first app chunk, so each app chunk only flips its own extensions. Readable body text leaves the index in every workspace; where a workspace turns on the fingerprint index (decision H), body words come back as fingerprints, never as text.
+
+### C. Team-shared content: every member's device indexes it
+
+A Team notebook or task list (and, under B2 or B3, a Team drive's documents) is indexed separately on each member's device. That is the price of keeping no text on the server: N members means N copies on devices.
+
+- **C1. Every member indexes everything they can read.** Simple, complete, works offline. Costs device space per member, and traffic per member under B3.
+- **C2. Text only for containers the member opened in the last N days or pinned.** Less traffic. Content search misses Team items the member never opened, which is often the point of searching.
+- **C3. A shared server index only for Team content.** Against #3030 and against decision D.
+
+**Decided: C1** (product lead, 2026-12-31). Under B2 it adds no traffic: the device already syncs what it indexes.
+
+### F. One search box across apps, or per-app search first
+
+- **F1. Per-app search first; one engine and one database underneath.** Each app's box searches its own rows. A box across apps later is a UI change on the same index.
+- **F2. One box across apps from the start.** Needs a shared results UI, routing into each app, and every app's adapter before it is useful.
+
+**Decided: F1** (product lead, 2026-12-31). Today there is no box across apps (no command palette or global search in the apps), and Mail search ships per app. Revisit a box across apps once Notes and Docs have moved.
+
+### G. Contacts and Calendar
+
+Both already filter over loaded data in the browser and the server keeps no text for their search boxes (Calendar) or only a copy for other clients (Contacts).
+
+- **G1. No device index for now.** Contacts' in-memory filter is fast for thousands of cards; Calendar searches its loaded window of 36 months.
+- **G2. Adapters for both, after Tasks.** Calendar could then search beyond the loaded window; Contacts would match word starts like the rest.
+
+**Decided: G1 for now** (product lead, 2026-12-31). Contacts and Calendar must follow later: they get adapters on the same engine after Tasks (see Later). Chat stays out: it has its own retention rules.
+
 ## Later
 
+- **Contacts and Calendar adapters.** Both move onto the device engine after Tasks, so they match word starts like the other apps and Calendar can search beyond its loaded window (decision G). Each gets its own chunk and Task when planned.
 - **Full text for Drive files on the device.** Text files (md, txt, csv, ycsv) from what Drive content sync keeps, and PDF and Office text extracted on the device (`mammoth` and `exceljs` already ship for import; PDF needs `pdf.js`, a lazy bundle). Large shared folders and Team drives then follow decision C. Kept as an option, not planned.
 
 ## Removed since previous revision
+
+- **A**, **C**, **F** and **G** moved from Open product decisions to Decided (A2, C1, F1, G1 with Contacts and Calendar later).
 
 - **E. MCP and the AI assistant** and **I. An own device that is online: device index or server index first** moved from Open product decisions to Decided (E1, I1).
 

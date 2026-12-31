@@ -109,7 +109,7 @@ Engine and decisions:
 Considered: the existing server unified index (`search_documents`, `search_terms`) — kept for names and metadata only; its body text is what #3030 removes.
 Considered: a second, suite-only device engine (MiniSearch or FlexSearch in IndexedDB) — rejected; the Mail spike measured both as too heavy at 100k items on phones, and two engines would mean two meanings of "match".
 Considered: one OPFS database per app — rejected in favour of one per user per browser: `opfs-sahpool` allows one connection per pool, so per-app pools would need one leader per app. Rows carry their app instead.
-Considered: a box across apps first (decision F2) — rejected for the first round; no app has one today and Mail ships per app.
+Considered: a box across apps first (decision F2) — rejected for the first round (decided 2026-12-31); no app has one today and Mail ships per app.
 Considered: a slow search on the server that reads documents per query and stores nothing, for shared devices, own devices whose index is still building, and MCP — rejected by the product lead on 2026-12-31: the server does not search inside documents. Those cases search names (Drive, Docs, Sheets) or what the tab has loaded (Notes, Tasks, Contacts, Calendar).
 Considered: a Drive adapter with text and PDF and Office extraction on the device — not now; the product lead decided on 2026-12-31 that Drive searches names only for now, with full text kept as a later option (spec.md, Later).
 Considered: for agents (Claude, ChatGPT and others over MCP), a server index that keeps readable text, encrypted at rest only — rejected for a fingerprint index (keyed hashes of words, no text) on encrypted volumes with a key per tenant, off by default behind an admin switch (decided by the product lead on 2026-12-31, spec.md, Decided, H). Volume encryption alone protects against a leaked disk but leaves every word readable in a database copy.
@@ -133,13 +133,9 @@ Considered: extending Mail's adapter list inside #3290 — rejected; the product
 
 ## Open decisions
 
-- [ ] A — server index: what stays and when. Blocks `suite-search-docs` (the stop-writing switch) and `suite-search-server-no-text`.
-- [ ] C — Team-shared content on every member's device. Blocks `suite-search-notes` (Team notebooks) and `suite-search-docs`.
-- [ ] F — per-app search first or one box across apps. Blocks `suite-search-notes`.
-- [ ] G — Contacts and Calendar adapters. Blocks no chunk here; a later chunk if G2.
 - [ ] To verify when #3320 lands: the engine's schema and query API take an app (kind) per row and per query, and coverage per container. Blocks `suite-search-notes`.
 
-Options and advice for A to G are in spec.md, Open product decisions. Decided 2026-12-31 (spec.md, Decided): D (shared device and `off` mode: no search inside documents on the server; name search on the server stays), B (Docs and Sheets search the text an own device keeps), Drive names only for now, Notes and Mail bodies searchable, H (an opt-in fingerprint index on the server, off by default, an admin setting only, for assistants and shared devices), E (with the index off the assistant searches names and titles, and says it cannot search inside notes), I (an own device searches its own index first, the server only for what it does not cover).
+All product decisions are made (spec.md, Decided, 2026-12-31): A (body text leaves the server index per app, as each app's device search ships), C (every Team member's device indexes what they can read), F (per-app search first), G (no Contacts or Calendar adapters now; they follow later), D (shared device and `off` mode: no search inside documents on the server; name search on the server stays), B (Docs and Sheets search the text an own device keeps), Drive names only for now, Notes and Mail bodies searchable, H (an opt-in fingerprint index on the server, off by default, an admin setting only, for assistants and shared devices), E (with the index off the assistant searches names and titles, and says it cannot search inside notes), I (an own device searches its own index first, the server only for what it does not cover).
 
 ## Invariants
 
