@@ -27,6 +27,7 @@ import {
 import { createPageRowsPlugin, pageRowsKey } from "@/text-editor-core/src/text-editor-page-rows";
 import { changedBlocks, documentTables } from "@/text-editor-core/src/text-editor-page-tables";
 import { renderPageDecorations } from "@/text-editor-core/src/text-editor-page-engine-render";
+import { createPageFarPlugin, PageFarBlocks } from "@/text-editor-core/src/text-editor-page-far";
 import { textEditorPageBox, type TextEditorPageSetup } from "@/lib/page-format";
 
 /**
@@ -218,6 +219,8 @@ class PageEngineView {
   /** Top-level blocks holding an image, with the height they had when last seen. */
   private lateSize: ResizeObserver | null = null;
   private readonly lateHeights = new WeakMap<Element, number>();
+  private readonly far: PageFarBlocks;
+  private inUpdate = false;
 
   constructor(
     private readonly view: EditorView,
@@ -225,6 +228,11 @@ class PageEngineView {
   ) {
     // The page variables before the first frame: Tiptap's create event comes a task later.
     syncPageEngineRoot(view.dom, storage.config);
+    this.far = new PageFarBlocks(
+      view,
+      () => (this.storage.config.enabled ? this.flow : null),
+      () => viewBlocks(view),
+    );
     view.dom.addEventListener("load", this.onLateLayout, true);
     // A web font loads when text first uses it, often after the first measure: `ready` alone
     // can resolve before that load has started.
@@ -414,6 +422,7 @@ class PageEngineView {
     this.drawnPages = flow.pageCount;
     this.view.dom.style.setProperty("--page-engine-pages", String(flow.pageCount));
     if (next !== current) this.dispatchDecorations(next);
+    this.far.later();
   }
 
   private dispatchDecorations(set: DecorationSet) {
@@ -481,6 +490,16 @@ class PageEngineView {
   }
 
   measureAll() {
+    if (this.far.hasHidden) {
+      // Every block rendered first: a hidden block cannot be measured. Not from inside the
+      // view's update (a redraw there would nest): the next frame measures.
+      if (this.inUpdate) queueMicrotask(() => this.far.clear());
+      else this.far.clear();
+      if (this.inUpdate) {
+        this.schedule();
+        return;
+      }
+    }
     if (this.idle()) {
       this.flow = null;
       this.publish();
@@ -506,6 +525,15 @@ class PageEngineView {
   update(previous: EditorState) {
     // Our own redraw (`updateState` with the same state): nothing to measure.
     if (previous === this.view.state) return;
+    this.inUpdate = true;
+    try {
+      this.updateFrom(previous);
+    } finally {
+      this.inUpdate = false;
+    }
+  }
+
+  private updateFrom(previous: EditorState) {
     const key = this.currentConfigKey();
     if (key !== this.configKey) {
       this.configKey = key;
@@ -589,6 +617,7 @@ class PageEngineView {
     document.fonts?.removeEventListener?.("loadingdone", this.onLateLayout);
     this.resize?.disconnect();
     this.lateSize?.disconnect();
+    this.far.destroy();
     if (this.frame != null) cancelAnimationFrame(this.frame);
     if (this.drawRetry) clearTimeout(this.drawRetry);
     this.storage.snapshot = null;
@@ -635,6 +664,7 @@ export const TextEditorPageEngine = Extension.create<PageEngineConfig, PageEngin
           handleKeyDown: (view, event) => stepOverPageEnd(view, event),
         },
       }),
+      createPageFarPlugin(),
       new Plugin({
         key: pageEngineKey,
         view: (view) => {
