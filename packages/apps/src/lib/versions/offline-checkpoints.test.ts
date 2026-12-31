@@ -162,6 +162,9 @@ describe("offline checkpoints", () => {
   let server: FakeCheckpointServer;
 
   beforeEach(async () => {
+    // The fixtures are dated around T0; pin the wall clock there too, so code that
+    // reads Date.now() (closing a run, the cache window) agrees with deps.now().
+    vi.useFakeTimers({ toFake: ["Date"], now: T0 + 10 * 60_000 });
     setVersionsAccountForTests(USER);
     resetOfflineCaptureMemoForTests();
     resetOfflineCollabBaseForTests();
@@ -171,7 +174,10 @@ describe("offline checkpoints", () => {
     server = new FakeCheckpointServer();
   });
 
-  afterEach(() => setVersionsAccountForTests(null));
+  afterEach(() => {
+    setVersionsAccountForTests(null);
+    vi.useRealTimers();
+  });
 
   it("keeps rolling-head checkpoints offline and uploads them in order", async () => {
     const baseId = await openFromServer(server, "# Plan\n");
