@@ -29,9 +29,15 @@ final class JmapBatchMemoryTest extends TestCase
         parent::setUp();
         $this->context = new JmapRequestContext;
         $remember = fn (): int => $this->context->remember('k', fn (): int => ++$this->computed);
+        $rememberAndKeep = function () use ($remember): int {
+            $value = $remember();
+            $this->context->keepAfterWrite('k');
+
+            return $value;
+        };
         $this->dispatcher = new JmapMethodDispatcher(
-            [FakeGetMethod::class, FakeSetMethod::class, FakeBoomMethod::class],
-            static fn (string $class): JmapMethodInterface => new $class($remember),
+            [FakeGetMethod::class, FakeSetMethod::class, FakeKeepingSetMethod::class, FakeBoomMethod::class],
+            static fn (string $class): JmapMethodInterface => new $class($class === FakeKeepingSetMethod::class ? $rememberAndKeep : $remember),
             $this->context,
         );
     }
@@ -50,6 +56,13 @@ final class JmapBatchMemoryTest extends TestCase
         $this->assertSame(1, $responses[0][1]['value']);
         $this->assertSame(2, $responses[1][1]['value'], 'The write must compute afresh (ifInState, oldState).');
         $this->assertSame(3, $responses[2][1]['value'], 'A read after the write must compute afresh.');
+    }
+
+    public function test_a_value_a_write_vouched_for_is_shared_by_the_reads_after_it(): void
+    {
+        $responses = $this->dispatch(['X/get', 'X/keep', 'X/get', 'X/get', 'X/set', 'X/get']);
+
+        $this->assertSame([1, 2, 2, 2, 3, 4], array_map(static fn (array $r): int => $r[1]['value'], $responses), 'The kept value survives one forget only.');
     }
 
     public function test_nothing_is_remembered_outside_a_batch(): void
@@ -120,6 +133,15 @@ final class FakeSetMethod extends FakeGetMethod
     public static function name(): string
     {
         return 'X/set';
+    }
+}
+
+/** A write that vouches for the value it read (a `newState` read after its writes). */
+final class FakeKeepingSetMethod extends FakeGetMethod
+{
+    public static function name(): string
+    {
+        return 'X/keep';
     }
 }
 

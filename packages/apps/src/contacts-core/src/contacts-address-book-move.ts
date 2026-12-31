@@ -1,4 +1,4 @@
-import { firstEnabledAddressBookId } from "@/contacts-core/src/contacts-addressbook-color";
+import { firstEnabledAddressBookId } from "@/contacts-core/src/contacts-addressbook-ids";
 import { contactsBookViewKey } from "@/contacts-core/src/contacts-addressbook-write";
 import {
   groupRemoveMembersPatch,

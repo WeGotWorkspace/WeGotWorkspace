@@ -11,6 +11,15 @@
   min-height: 0;
   /* A little air between the quick add field and the first (rounded) row. */
   padding-block: 0.25rem 0.375rem;
+  /* A task row's content height (title + one meta line). Rows are laid out at
+     this size before their first paint, so a wrong guess makes the list jump
+     (CLS) once they render. */
+  --list-item-intrinsic-block-size: 2.6875rem;
+}
+
+/* A task with a description also renders the two-line preview. */
+.tasks-list-panel__list .list-item__button:has(.list-item__body) {
+  --list-item-intrinsic-block-size: 5.375rem;
 }
 
 /* Quick add: an input on the row inset, a dashed circle where the checkboxes sit. */

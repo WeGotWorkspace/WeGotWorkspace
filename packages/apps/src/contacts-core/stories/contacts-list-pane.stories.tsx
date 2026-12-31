@@ -188,7 +188,7 @@ export const Default: Story = {
     const joeRow = canvasElement.querySelector('[data-list-item-id="card-joe"]');
     const acmeRow = canvasElement.querySelector('[data-list-item-id="card-acme"]');
     // Suite list norm: the name, then company (else email) on the line below,
-    // then the address book (dot + name) on the meta line.
+    // then the address book by name (no colour) on the meta line.
     await expect(janeRow).toBeTruthy();
     await expect((janeRow as HTMLElement).querySelector(".list-item__body")?.textContent).toBe(
       "Acme Corp",
@@ -199,7 +199,7 @@ export const Default: Story = {
     ).toBeTruthy();
     await expect(
       (janeRow as HTMLElement).querySelector(".list-item__meta .collection-color-dot"),
-    ).toBeTruthy();
+    ).toBeNull();
 
     await expect(joeRow).toBeTruthy();
     await expect((joeRow as HTMLElement).querySelector(".list-item__body")?.textContent).toBe(

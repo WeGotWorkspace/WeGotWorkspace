@@ -9,7 +9,6 @@ import {
   urlsAfterUriChange,
 } from "./contact-channel-commit";
 import { ContactsDetailView } from "./contacts-detail-view";
-import { addressBookDotColor } from "./contacts-addressbook-color";
 import { defaultContactsLabels as L } from "./contacts-labels";
 import { CONTACT_CHANNEL_DEFAULT_CONTEXT, emptyContactEditDraft } from "./contacts-edit-utils";
 import { contactCardToEditDraft, type ContactEditDraft } from "@/lib/models/contacts-edit-draft";
@@ -715,7 +714,7 @@ describe("ContactsDetailView group tags", () => {
     };
   }
 
-  it("sits under the name beside the avatar, washed in the address book colour", () => {
+  it("sits under the name beside the avatar, in the plain tag look", () => {
     const { container } = renderReadOnly({ card: personWithIdentity, groupTags: tagProps() });
     const heading = container.querySelector(
       ".contacts-detail-view__header .contacts-detail-view__heading",
@@ -726,9 +725,9 @@ describe("ContactsDetailView group tags", () => {
     expect(heading?.querySelector(".contacts-detail-view__title")?.nextElementSibling).toBe(tags);
 
     const chip = screen.getByText("Friends").closest(".tag") as HTMLElement | null;
-    const color = addressBookDotColor({ id: "default" });
-    expect(chip?.style.getPropertyValue("--tag-bg")).toContain(color);
-    expect(chip?.style.getPropertyValue("--tag-fg")).toContain(color);
+    // Address books have no colour, so a group chip keeps the plain tag look.
+    expect(chip?.style.getPropertyValue("--tag-bg")).toBe("");
+    expect(chip?.style.getPropertyValue("--tag-fg")).toBe("");
   });
 
   it("adds and removes group membership through the shared TagGroup", () => {

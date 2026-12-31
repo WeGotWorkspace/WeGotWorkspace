@@ -28,18 +28,21 @@ export type CollectionSelectItem = {
   id: string;
   /** The name as shown (already resolved, e.g. "Personal" for the default book). */
   name: string;
-  /** The collection colour for its dot (`--collection-row-color`). */
-  color: string;
+  /** The collection colour for its dot (`--collection-row-color`). Omit when it has none. */
+  color?: string;
 };
 
 export type CollectionSelectProps = {
   items: readonly CollectionSelectItem[];
   /** The selected item's id. */
   value: string;
-  /** The collection's colour dot; it reads `--collection-row-color` from its row. */
-  dot: ReactNode;
+  /**
+   * The collection's colour dot; it reads `--collection-row-color` from its row. Omit
+   * for collections shown by name only (Contacts address books).
+   */
+  dot?: ReactNode;
   /** The selected collection's colour (on the swatch and the ghost trigger). */
-  color: string;
+  color?: string;
   /** Name on the ghost trigger. */
   triggerLabel: string;
   /** Accessible name of the trigger (and the tooltip text). */
@@ -68,8 +71,8 @@ export type CollectionSelectProps = {
   onCloseAutoFocus?: (event: Event) => void;
 };
 
-function rowColor(color: string): CSSProperties {
-  return { "--collection-row-color": color } as CSSProperties;
+function rowColor(color: string | undefined): CSSProperties | undefined {
+  return color ? ({ "--collection-row-color": color } as CSSProperties) : undefined;
 }
 
 /**

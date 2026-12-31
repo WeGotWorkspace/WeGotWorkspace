@@ -1,5 +1,11 @@
 import { Editor } from "@tiptap/react";
 import Collaboration from "@tiptap/extension-collaboration";
+import { Slice } from "@tiptap/pm/model";
+import {
+  yXmlFragmentToProseMirrorFragment,
+  yXmlFragmentToProseMirrorRootNode,
+  ySyncPluginKey,
+} from "@tiptap/y-tiptap";
 import StarterKit from "@tiptap/starter-kit";
 import type { Awareness } from "y-protocols/awareness";
 import * as Y from "yjs";
@@ -54,42 +60,85 @@ export function applyContentSeedToYDoc(
   tempEditor.destroy();
 }
 
+/** The Y.Doc field the editors bind to (`Collaboration`'s default). */
+const BODY_FIELD = "default";
+
 /**
- * A helper editor with the live editor's schema, suggestion marks included:
- * text y-prosemirror cannot rebuild in the schema is deleted from the bound doc.
- * Same suggestion marks as the live editor ({@link DocsTrackChangesExtension}),
- * so a save never writes author names or session colours (#1610).
+ * A copy to read from. y-prosemirror's conversion merges adjacent text and deletes nodes
+ * that do not fit the schema as it reads, so it never reads the live doc.
  */
-function createCollabContentEditor(ydoc: Y.Doc, format: TextEditorContentFormat): Editor {
+function copyOf(source: Y.Doc): Y.Doc {
+  const copy = new Y.Doc();
+  Y.applyUpdate(copy, Y.encodeStateAsUpdate(source));
+  return copy;
+}
+
+/**
+ * True when `editor` shows exactly what `source` holds: its document equals the one the
+ * Y.Doc converts to with the editor's own schema. Its text is then the Y.Doc's text, with
+ * no serialising (#3311). False when the view has not caught up with the doc yet (a
+ * reconnect that applied the server state first), and for a destroyed editor.
+ */
+export function editorShowsYDoc(editor: Editor, source: Y.Doc): boolean {
+  if (editor.isDestroyed) return false;
+  const copy = copyOf(source);
+  try {
+    const node = yXmlFragmentToProseMirrorRootNode(copy.getXmlFragment(BODY_FIELD), editor.schema);
+    return editor.state.doc.eq(node);
+  } catch {
+    return false;
+  } finally {
+    copy.destroy();
+  }
+}
+
+/**
+ * A reader with the live editor's schema, suggestion marks included, and no view: it
+ * never mounts, so a long document is not rendered to DOM. Same suggestion marks as the
+ * live editor ({@link DocsTrackChangesExtension}), so a save never writes author names or
+ * session colours (#1610).
+ */
+function createContentReader(format: TextEditorContentFormat): Editor {
   return new Editor({
+    element: null,
     extensions: [
       StarterKit.configure({ undoRedo: false, link: false, underline: false, hardBreak: false }),
-      Collaboration.configure({ document: ydoc }),
       ...createTextEditorExtensions({ format }).filter((ext) => ext.name !== "starterKit"),
       DocsTrackChangesExtension,
     ],
-    editorProps: {
-      attributes: { class: "text-editor-prose focus:outline-none" },
-    },
   });
 }
 
 /**
  * Serialize a collab Y.Doc to markdown or plain text (inverse of applyContentSeedToYDoc).
  * Reads a copy: callers pass the live doc, and a read must never write to it (#1697).
+ *
+ * The copy's body becomes ProseMirror content the way the editor binding builds it (text
+ * that does not fit the schema is left out), and replaces the reader's empty document in
+ * one transaction marked as coming from the binding, as the binding's first render does.
+ * No editor view is built (#3311): the bytes are the same as a bound editor's.
  */
 export function readContentFromYDoc(
   source: Y.Doc,
   format: TextEditorContentFormat = "markdown",
 ): string {
-  const copy = new Y.Doc();
-  Y.applyUpdate(copy, Y.encodeStateAsUpdate(source));
-  const editor = createCollabContentEditor(copy, format);
+  const copy = copyOf(source);
+  const reader = createContentReader(format);
   try {
+    const content = yXmlFragmentToProseMirrorFragment(
+      copy.getXmlFragment(BODY_FIELD),
+      reader.schema,
+    );
+    const { state } = reader;
+    reader.view.dispatch(
+      state.tr
+        .replace(0, state.doc.content.size, new Slice(content, 0, 0))
+        .setMeta(ySyncPluginKey, { isChangeOrigin: true }),
+    );
     // Same as the live editor's save: pending suggestions stay out of the file.
-    return getAcceptedTextEditorContent(editor, format);
+    return getAcceptedTextEditorContent(reader, format);
   } finally {
-    editor.destroy();
+    reader.destroy();
     copy.destroy();
   }
 }
