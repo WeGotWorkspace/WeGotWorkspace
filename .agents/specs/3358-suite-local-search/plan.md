@@ -98,6 +98,12 @@ Engine and decisions:
   > - [ ] WeGotWorkspace/saas-infra#37 Encrypt the database volumes
   > - [ ] WeGotWorkspace/saas-infra#38 Per-tenant keys and crypto-shredding
 
+- Per-customer keys are their own Epic, and vault content must never be stored readable on a device. Excerpts from `gh api repos/WeGotWorkspace/wegotworkspace/issues/3195` and `issues/3047`:
+
+  > **What:** Each customer's data gets its own key, kept in a key service we run, so deleting the key makes their data unreadable everywhere, backups included.
+  >
+  > Today all offline data sits readable in IndexedDB (Dexie account databases, y-indexeddb collab rooms) and is protected only by the device's disk encryption. For ordinary data that is the accepted control; encrypting it in the browser would add little, because the key would live in the same profile.
+
 - Epic #401, Decisions:
 
   > **2026-12-29:** Mail search keeps no index of message text on our server, in line with #3030 (less readable customer content on our servers). Full-text search runs on the device (a local index, as measured on branch `spike/mail-search-bench`).
@@ -129,7 +135,7 @@ Considered: extending Mail's adapter list inside #3290 — rejected; the product
 3. Chunk 2 (Docs) after chunk 1 and decision A. It adds the server's per-source stop-writing switch.
 4. Chunks 3 and 4 (Sheets, Tasks) one after another, each after the one before.
 5. Chunk 5 (server: no document text) after chunk 4 and decision A.
-6. Chunk 6 (opt-in fingerprint index) after chunk 5, and on our hosting after `saas-infra#37` and `saas-infra#38`. Its mail part is a separate Task under Epic #401.
+6. Chunk 6 (opt-in fingerprint index) after chunk 5, and on our hosting after `saas-infra#37` and Epic #3195 (per-customer keys). Its mail part is a separate Task under Epic #401.
 7. V last.
 
 ## Open decisions
@@ -202,7 +208,7 @@ All product decisions are made (spec.md, Decided, 2026-12-31): A (body text leav
 - **id:** `suite-search-server-index`
 - **Skill:** api, security, apps-ui, testing
 - **Inputs:** the term table and its prefix match. `path: packages/api/database/migrations/wgw/2026_06_06_000080_wgw_create_search_tables.php:44`; `path: packages/api/app/Services/Search/SearchDocumentStore.php:207`; the admin Search pane and its rebuild job. `path: packages/apps/src/admin-core/src/admin-search-pane.tsx:80`, `path: packages/api/routes/api.php:557`
-- **Done when:** per decision H: a workspace setting, off by default, in the admin Search pane, with plain words on what it protects and what it does not; on our hosting the setting is offered only when the volume encryption and per-tenant key from `saas-infra#37` and `saas-infra#38` are in place; when on, the indexer writes keyed fingerprints of words and word starts (HMAC with a workspace key) for Notes, Docs, Sheets and contacts, and never readable text; a query turns its words into fingerprints the same way and matches by equality; turning it off deletes every fingerprint row and the key; the MCP search tools and the search boxes on a shared device and in `off` mode use it when on; own devices ask the server only for what their device index does not cover yet (decision I); feature tests show that no table holds a readable word after indexing a document, that a word inside a document is found when on and not when off, and that turning off leaves no rows; mail is indexed by a separate Task under Epic #401.
+- **Done when:** per decision H: a workspace setting, off by default, in the admin Search pane, with plain words on what it protects and what it does not; on our hosting the setting is offered only when the volume encryption (`saas-infra#37`) and the per-customer key (Epic #3195) are in place, and the fingerprint key is derived from the per-customer key; vault files are never indexed; when on, the indexer writes keyed fingerprints of words and word starts (HMAC with a workspace key) for Notes, Docs, Sheets and contacts, and never readable text; a query turns its words into fingerprints the same way and matches by equality; turning it off deletes every fingerprint row and the key; the MCP search tools and the search boxes on a shared device and in `off` mode use it when on; own devices ask the server only for what their device index does not cover yet (decision I); feature tests show that no table holds a readable word after indexing a document, that a word inside a document is found when on and not when off, and that turning off leaves no rows; mail is indexed by a separate Task under Epic #401.
 - **Verify with:** `cd packages/api && php scripts/done-gate.php`; `pnpm test:apps-done-gate`
 - **Parallel with:** none
 
