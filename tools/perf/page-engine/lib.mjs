@@ -64,10 +64,11 @@ export async function jmap(access, calls, using = ["urn:ietf:params:jmap:core", 
 }
 
 /**
- * A signed-in browser context. `engine`: "library" | "engine" (the page engine flag);
+ * A signed-in browser context. `engine`: "library" | "engine", the page engine flag of builds
+ * before #3308 removed the library (newer builds always run the engine and ignore it);
  * `paper`: "a4" | "letter" | "none" (the device's default page setup).
  */
-export async function newUserContext(browser, user, { engine = "library", paper = "a4", width = 1280 } = {}) {
+export async function newUserContext(browser, user, { engine = "engine", paper = "a4", width = 1280 } = {}) {
   const { access, refresh } = await token(user);
   const context = await browser.newContext({ baseURL: APP, viewport: { width, height: 900 } });
   if (refresh) {

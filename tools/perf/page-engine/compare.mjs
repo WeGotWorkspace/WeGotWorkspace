@@ -1,19 +1,27 @@
-// Docs page engine bench (#3308): block-on-page diff between the library and the engine.
-// For each top-level block, the page its top is on and the page its bottom is on. The
-// reference is the library at full width (a page is a printed page): the engine must match
-// it there, and in every narrower window too (the page scales; it does not reflow).
+// Docs page engine bench (#3308): block-on-page diff against the old engine's breaks.
+// For each top-level block, the page its top is on and the page its bottom is on, read from
+// the page ends as drawn. The reference is `tiptap-pagination-plus` at full width (a page is a
+// printed page), saved in `reference/`: the engine must match it there, and in every narrower
+// window too (the page scales; it does not reflow).
 //
 //   node tools/perf/page-engine/compare.mjs [100 500 1000 shapes]
-//   env: WIDTHS=1280,600 (the first is the reference width)  PAPER=a4  RENDER=1  BENCH_OUT=<dir>
+//   env: WIDTHS=1280,600  PAPER=a4  DATA=1 (the engine's breaks as data, not as drawn)
+//        RECORD=1 (save the reference from a build that still has the library)  BENCH_OUT=<dir>
 // Exits 1 when any block differs.
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { SHAPES_PATH, SIZES, bookPath, chromium, newUserContext, openAndSettle, writeJson } from "./lib.mjs";
 
 const args = process.argv.slice(2);
 const docs = args.length ? args : [...SIZES.map(String), "shapes"];
 const widths = (process.env.WIDTHS ?? "1280,600").split(",").map(Number);
 const paper = process.env.PAPER ?? "a4";
-// RENDER=1: read the engine's pages as drawn (page ends in the DOM), as the library's are.
-const rendered = process.env.RENDER === "1";
+const rendered = process.env.DATA !== "1";
+const record = process.env.RECORD === "1";
+const REFERENCE_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "reference");
+const REFERENCE_WIDTH = 1280;
+const referenceFile = (doc) => path.join(REFERENCE_DIR, `${paper}-${doc}.json`);
 
 async function read(browser, apiPath, engine, width) {
   const context = await newUserContext(browser, "admin", { engine, paper, width });
@@ -21,11 +29,23 @@ async function read(browser, apiPath, engine, width) {
   page.setDefaultTimeout(900_000);
   try {
     const open = await openAndSettle(page, apiPath, { paper });
-    const result = await page.evaluate((r) => window.__pages.blocks(r), rendered);
+    const result = await page.evaluate((r) => window.__pages.blocks(r), engine === "library" || rendered);
     return { ...open, ...result };
   } finally {
     await context.close();
   }
+}
+
+/** The old engine's breaks: recorded now (RECORD=1), or read from `reference/`. */
+async function reference(browser, doc, apiPath) {
+  if (!record) return JSON.parse(readFileSync(referenceFile(doc), "utf8"));
+  const lib = await read(browser, apiPath, "library", REFERENCE_WIDTH);
+  // A document that did not open shows one empty paragraph: no comparison, a failure.
+  if (lib.blocks.length < 2) throw new Error(`${doc}: the document did not open (is it seeded?)`);
+  mkdirSync(REFERENCE_DIR, { recursive: true });
+  const saved = { doc, paper, width: REFERENCE_WIDTH, pageCount: lib.pageCount, blocks: lib.blocks };
+  writeFileSync(referenceFile(doc), `${JSON.stringify(saved)}\n`);
+  return saved;
 }
 
 const browser = await chromium.launch();
@@ -34,11 +54,10 @@ let failed = false;
 try {
   for (const doc of docs) {
     const apiPath = doc === "shapes" ? SHAPES_PATH : bookPath(Number(doc));
-    const lib = await read(browser, apiPath, "library", widths[0]);
-    // A document that did not open shows one empty paragraph: no comparison, a failure.
-    if (lib.blocks.length < 2) throw new Error(`${doc}: the document did not open (is it seeded?)`);
+    const lib = await reference(browser, doc, apiPath);
     for (const width of widths) {
       const eng = await read(browser, apiPath, "engine", width);
+      if (eng.blocks.length < 2) throw new Error(`${doc}: the document did not open (is it seeded?)`);
       const diffs = [];
       const n = Math.max(lib.blocks.length, eng.blocks.length);
       for (let i = 0; i < n; i++) {
@@ -46,13 +65,13 @@ try {
         const b = eng.blocks[i];
         if (!a || !b || a[0] !== b[0] || a[1] !== b[1]) diffs.push({ block: i, library: a, engine: b });
       }
-      // Pages that hold content. The library can draw an empty page past the end (its page
-      // count settles in a capped number of passes): reported, not compared.
+      // Pages that hold content. The library could draw an empty page past the end (its page
+      // count settled in a capped number of passes): reported, not compared.
       const contentPages = (r) => Math.max(0, ...r.blocks.map((b) => b[1])) + 1;
       const row = {
         doc,
         width,
-        referenceWidth: widths[0],
+        referenceWidth: REFERENCE_WIDTH,
         paper,
         blocks: [lib.blocks.length, eng.blocks.length],
         pages: [contentPages(lib), contentPages(eng)],
@@ -68,10 +87,10 @@ try {
 } finally {
   await browser.close();
 }
-writeJson(`compare-${paper}${rendered ? "-rendered" : ""}-${docs.join("-")}.json`, rows);
-console.log(`\n| Document | Engine window | Pages with content (library at ${widths[0]} px / engine) | Pages drawn by the library | Blocks | Differing blocks |`);
+writeJson(`compare-${paper}${rendered ? "" : "-data"}-${docs.join("-")}.json`, rows);
+console.log(`\n| Document | Engine window | Pages with content (library at ${REFERENCE_WIDTH} px / engine) | Pages drawn (library / engine) | Blocks | Differing blocks |`);
 console.log("|---|---|---|---|---|---|");
 for (const r of rows) {
-  console.log(`| ${r.doc} | ${r.width} px | ${r.pages[0]} / ${r.pages[1]} | ${r.drawnPages[0]} | ${r.blocks[0]} | ${r.differingBlocks} |`);
+  console.log(`| ${r.doc} | ${r.width} px | ${r.pages[0]} / ${r.pages[1]} | ${r.drawnPages[0]} / ${r.drawnPages[1]} | ${r.blocks[0]} | ${r.differingBlocks} |`);
 }
 process.exit(failed ? 1 : 0);

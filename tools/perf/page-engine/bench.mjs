@@ -2,7 +2,7 @@
 // For each book × paper × engine: open the book with the CPU slowed down (OPEN_RATE), wait
 // until the page count has settled, then type KEYS keys mid-book at each typing rate.
 //   node tools/perf/page-engine/bench.mjs [sizes...]
-//   env: PAPERS=a4,none ENGINES=library,engine OPEN_RATES=1,4,6 OPEN_RATE=4 RATES=1,4,6 KEYS=20 WHERE=0.5
+//   env: PAPERS=a4,none ENGINES=engine (library: builds before #3308 removed it) OPEN_RATES=1,4,6 OPEN_RATE=4 RATES=1,4,6 KEYS=20 WHERE=0.5
 //   Each open rate opens the book afresh; the typing runs after the open at OPEN_RATE.
 // Local dev stack only (see README.md). Results go to results/bench-*.json.
 import { PAGE_READERS, SIZES, bookPath, chromium, copyDoc, dav, docsUrl, newUserContext, pct, sleep, writeJson } from "./lib.mjs";
@@ -11,7 +11,7 @@ const sizes = process.argv.slice(2).map(Number).filter(Boolean);
 const SIZES_RUN = sizes.length ? sizes : SIZES;
 const list = (name, fallback) => (process.env[name] ?? fallback).split(",").filter(Boolean);
 const PAPERS = list("PAPERS", "a4,none");
-const ENGINES = list("ENGINES", "library,engine");
+const ENGINES = list("ENGINES", "engine");
 const OPEN_RATE = Number(process.env.OPEN_RATE ?? 4);
 const OPEN_RATES = list("OPEN_RATES", String(OPEN_RATE)).map(Number);
 const RATES = list("RATES", "1,4,6").map(Number);
