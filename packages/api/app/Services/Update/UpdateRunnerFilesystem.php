@@ -6,6 +6,15 @@ namespace App\Services\Update;
 
 final class UpdateRunnerFilesystem
 {
+    /** Room the space probe writes beyond the biggest copy, for metadata and small writes. */
+    private const PROBE_SLACK_BYTES = 32 * 1024 * 1024;
+
+    private const PROBE_CHUNK_BYTES = 1024 * 1024;
+
+    private const SPACE_PROBE_NAME = '.wgw-space-probe';
+
+    private ?string $capturedError = null;
+
     public function __construct(private readonly HostingQuotaProbe $quota) {}
 
     /** @param list<string> $paths */
@@ -37,7 +46,8 @@ final class UpdateRunnerFilesystem
 
         $filesystemFreeBytes = self::readFilesystemFreeBytes($targetRoot);
         // Applying is rare and must see the current quota.
-        $quotaFreeBytes = $this->quota->freeBytes();
+        $quota = $this->quota->free();
+        $quotaFreeBytes = $quota['bytes'];
         $effectiveFreeBytes = self::minKnownInt($filesystemFreeBytes, $quotaFreeBytes);
         if (is_int($effectiveFreeBytes)) {
             if ($effectiveFreeBytes < $requiredBytes) {
@@ -57,19 +67,92 @@ final class UpdateRunnerFilesystem
             }
         }
 
+        $filesystemFreeInodes = null;
         if (function_exists('statvfs')) {
             $vfs = @statvfs($targetRoot);
             $freeInodesRaw = is_array($vfs) && isset($vfs['f_favail']) ? $vfs['f_favail'] : null;
-            $freeInodes = is_int($freeInodesRaw) || is_float($freeInodesRaw) ? max(0, (int) $freeInodesRaw) : null;
-            if (is_int($freeInodes) && $freeInodes < $requiredInodes) {
-                throw new \RuntimeException(
-                    'Insufficient free inodes to apply update. '.
-                    'Need at least '.number_format($requiredInodes).' free inodes (including safety margin), '.
-                    'but only '.number_format($freeInodes).' is available. '.
-                    'Free inode usage (many small files) and retry.'
-                );
-            }
+            $filesystemFreeInodes = is_int($freeInodesRaw) || is_float($freeInodesRaw) ? max(0, (int) $freeInodesRaw) : null;
         }
+        $freeInodes = self::minKnownInt($filesystemFreeInodes, $quota['inodes']);
+        if (is_int($freeInodes) && $freeInodes < $requiredInodes) {
+            throw new \RuntimeException(
+                'Insufficient free inodes to apply update. '.
+                'Need at least '.number_format($requiredInodes).' free inodes (including safety margin), '.
+                'but only '.number_format($freeInodes).' is available'
+                .(is_int($quota['inodes']) ? ' (hosting quota: '.number_format($quota['inodes']).' files left)' : '').'. '.
+                'Free inode usage (many small files) and retry.'
+            );
+        }
+
+        // Not every host shows its quota to `quota` or statvfs. Writing the
+        // biggest copy for real, before maintenance mode and before any file
+        // is touched, is the one answer every host gives.
+        $this->assertSpaceWritable($targetRoot, $peakBytes + self::PROBE_SLACK_BYTES);
+    }
+
+    /**
+     * Removes a space probe left by a killed run. Apply calls it before the
+     * download: a leftover can fill the quota so earlier steps fail first.
+     */
+    public function removeStaleSpaceProbe(string $dir): void
+    {
+        @unlink($dir.'/'.self::SPACE_PROBE_NAME);
+    }
+
+    /**
+     * Writes $bytes to a scratch file in $dir and removes it. Throws when the
+     * host refuses: the account quota or the disk is full. A folder that is
+     * not writable at all is left to the copy, which names the folder.
+     */
+    public function assertSpaceWritable(string $dir, int $bytes): void
+    {
+        if (! is_writable($dir)) {
+            return;
+        }
+        // Fixed name: a probe left by a killed run is removed by the next one.
+        $probe = $dir.'/'.self::SPACE_PROBE_NAME;
+        $this->removeStaleSpaceProbe($dir);
+        $written = 0;
+        $reason = '';
+        $this->captureErrors(function () use ($probe, $bytes, &$written, &$reason): void {
+            $this->clearLastFilesystemError();
+            $handle = @fopen($probe, 'xb');
+            if ($handle === false) {
+                $reason = $this->lastFilesystemError();
+
+                return;
+            }
+            try {
+                // Random bytes: a compressing filesystem would store zeros for free.
+                $chunk = random_bytes(self::PROBE_CHUNK_BYTES);
+                while ($written < $bytes) {
+                    $piece = $bytes - $written >= self::PROBE_CHUNK_BYTES ? $chunk : substr($chunk, 0, $bytes - $written);
+                    $count = @fwrite($handle, $piece);
+                    if ($count === false || $count < strlen($piece)) {
+                        $reason = $this->lastFilesystemError();
+
+                        return;
+                    }
+                    $written += $count;
+                }
+                if (! @fflush($handle)) {
+                    $reason = $this->lastFilesystemError();
+                    $written = 0;
+                }
+            } finally {
+                @fclose($handle);
+                @unlink($probe);
+            }
+        });
+        if ($written >= $bytes) {
+            return;
+        }
+        throw new \RuntimeException(
+            'Insufficient free disk space to apply update. '.
+            'Writing '.self::formatByteCount($bytes).' to the install folder stopped after '.self::formatByteCount($written)
+            .($reason !== '' ? ' ('.$reason.')' : '').'. '.
+            'The hosting account or disk is full. Free space by deleting old backups or temporary files under wgw-content/updates and retry.'
+        );
     }
 
     /**
@@ -234,12 +317,52 @@ final class UpdateRunnerFilesystem
         return null;
     }
 
+    /**
+     * Runs $operation and keeps the message of each PHP warning it raises,
+     * also the ones silenced with `@`. The framework's error handler drops
+     * those without a trace, so `error_get_last()` alone reads nothing and a
+     * failed copy reached the update log without its reason.
+     *
+     * @template T
+     *
+     * @param  callable(): T  $operation
+     * @return T
+     */
+    public function captureErrors(callable $operation): mixed
+    {
+        $previous = null;
+        $previous = set_error_handler(function (int $level, string $message, string $file = '', int $line = 0) use (&$previous): bool {
+            $this->capturedError = $message;
+            if (! is_callable($previous)) {
+                return false;
+            }
+
+            return $previous($level, $message, $file, $line) !== false;
+        });
+        try {
+            return $operation();
+        } finally {
+            restore_error_handler();
+        }
+    }
+
+    public function clearLastFilesystemError(): void
+    {
+        $this->capturedError = null;
+        error_clear_last();
+    }
+
+    /** The reason of the last failed filesystem call, or '' when PHP gave none. */
     public function lastFilesystemError(): string
     {
+        $captured = $this->capturedError;
+        $this->capturedError = null;
+        if ($captured !== null && trim($captured) !== '') {
+            return trim($captured);
+        }
         $last = error_get_last();
-        $message = is_array($last) ? trim($last['message']) : '';
 
-        return $message;
+        return is_array($last) ? trim($last['message']) : '';
     }
 
     public function rmRecursive(string $path): void
