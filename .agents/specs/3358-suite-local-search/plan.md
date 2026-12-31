@@ -127,7 +127,7 @@ Considered: extending Mail's adapter list inside #3290 — rejected; the product
 2. Chunk 1 (engine check and the first adapter, Notes) after 1.
 3. Chunk 2 (Docs) after chunk 1 and decision A. It adds the server's per-source stop-writing switch.
 4. Chunks 3 and 4 (Sheets, Tasks) one after another, each after the one before.
-5. Chunk 5 (server: no document text) after chunk 4 and decisions A and E.
+5. Chunk 5 (server: no document text) after chunk 4 and decision A.
 6. Chunk 6 (opt-in fingerprint index) after chunk 5, and on our hosting after `saas-infra#37` and `saas-infra#38`. Its mail part is a separate Task under Epic #401.
 7. V last.
 
@@ -135,14 +135,11 @@ Considered: extending Mail's adapter list inside #3290 — rejected; the product
 
 - [ ] A — server index: what stays and when. Blocks `suite-search-docs` (the stop-writing switch) and `suite-search-server-no-text`.
 - [ ] C — Team-shared content on every member's device. Blocks `suite-search-notes` (Team notebooks) and `suite-search-docs`.
-- [ ] E — the assistant searching inside notes in a workspace with the fingerprint index off (mail is already covered by the provider's search). Blocks `suite-search-server-no-text`.
-- [ ] I — an own, online device: device index first or server index first, when the fingerprint index is on. Blocks `suite-search-server-index`.
-- [ ] H (part) — can a user opt out of the fingerprint index for their own data. Blocks nothing; a later chunk if yes.
 - [ ] F — per-app search first or one box across apps. Blocks `suite-search-notes`.
 - [ ] G — Contacts and Calendar adapters. Blocks no chunk here; a later chunk if G2.
 - [ ] To verify when #3320 lands: the engine's schema and query API take an app (kind) per row and per query, and coverage per container. Blocks `suite-search-notes`.
 
-Options and advice for A to G are in spec.md, Open product decisions. Decided 2026-12-31 (spec.md, Decided): D (shared device and `off` mode: no search inside documents on the server; name search on the server stays), B (Docs and Sheets search the text an own device keeps), Drive names only for now, Notes and Mail bodies searchable, H (an opt-in fingerprint index on the server, off by default, for assistants and shared devices).
+Options and advice for A to G are in spec.md, Open product decisions. Decided 2026-12-31 (spec.md, Decided): D (shared device and `off` mode: no search inside documents on the server; name search on the server stays), B (Docs and Sheets search the text an own device keeps), Drive names only for now, Notes and Mail bodies searchable, H (an opt-in fingerprint index on the server, off by default, an admin setting only, for assistants and shared devices), E (with the index off the assistant searches names and titles, and says it cannot search inside notes), I (an own device searches its own index first, the server only for what it does not cover).
 
 ## Invariants
 
@@ -199,7 +196,7 @@ Options and advice for A to G are in spec.md, Open product decisions. Decided 20
 - **id:** `suite-search-server-no-text`
 - **Skill:** api, security, testing
 - **Inputs:** body text and frontmatter in the index. `path: packages/api/app/Services/Search/SearchIndexerService.php:142`, `:155`, `:163`; snippet from body. `path: packages/api/app/Services/Search/UnifiedSearchService.php:101`; MCP notes and contacts read the index. `path: packages/api/app/Mcp/Tools/NotesSearchTool.php:67`, `path: packages/api/app/Mcp/Tools/ContactsSearchTool.php:67`
-- **Done when:** the indexer writes no body text, no body words and no frontmatter for any source; `carddav` rows keep the display name only (decision A); a migration clears `body_text` and body words in batches and then drops the column; results have no snippet (OpenAPI updated, one release of `snippet: null`); the MCP Drive, Docs, Sheets and contacts tools search names; the mail tool is unchanged; the notes tool searches Notes app notes per decision E (under E2: it reads the user's notes per query, keeps nothing and logs no query); the admin Search pane text says the index holds names only; feature tests show a word only inside a file's text is not found and a file's name still is.
+- **Done when:** the indexer writes no body text, no body words and no frontmatter for any source; `carddav` rows keep the display name only (decision A); a migration clears `body_text` and body words in batches and then drops the column; results have no snippet (OpenAPI updated, one release of `snippet: null`); the MCP Drive, Docs, Sheets and contacts tools search names; the mail tool is unchanged; the notes tool matches Notes app note titles and says plainly that it did not search inside notes and that an admin can turn on the server search index (decision E); the admin Search pane text says the index holds names only; feature tests show a word only inside a file's text is not found and a file's name still is.
 - **Verify with:** `cd packages/api && php scripts/done-gate.php`; `pnpm test:apps-done-gate`
 - **Parallel with:** none
 
@@ -208,7 +205,7 @@ Options and advice for A to G are in spec.md, Open product decisions. Decided 20
 - **id:** `suite-search-server-index`
 - **Skill:** api, security, apps-ui, testing
 - **Inputs:** the term table and its prefix match. `path: packages/api/database/migrations/wgw/2026_06_06_000080_wgw_create_search_tables.php:44`; `path: packages/api/app/Services/Search/SearchDocumentStore.php:207`; the admin Search pane and its rebuild job. `path: packages/apps/src/admin-core/src/admin-search-pane.tsx:80`, `path: packages/api/routes/api.php:557`
-- **Done when:** per decision H: a workspace setting, off by default, in the admin Search pane, with plain words on what it protects and what it does not; on our hosting the setting is offered only when the volume encryption and per-tenant key from `saas-infra#37` and `saas-infra#38` are in place; when on, the indexer writes keyed fingerprints of words and word starts (HMAC with a workspace key) for Notes, Docs, Sheets and contacts, and never readable text; a query turns its words into fingerprints the same way and matches by equality; turning it off deletes every fingerprint row and the key; the MCP search tools and the search boxes on a shared device and in `off` mode use it when on; own devices follow decision I; feature tests show that no table holds a readable word after indexing a document, that a word inside a document is found when on and not when off, and that turning off leaves no rows; mail is indexed by a separate Task under Epic #401.
+- **Done when:** per decision H: a workspace setting, off by default, in the admin Search pane, with plain words on what it protects and what it does not; on our hosting the setting is offered only when the volume encryption and per-tenant key from `saas-infra#37` and `saas-infra#38` are in place; when on, the indexer writes keyed fingerprints of words and word starts (HMAC with a workspace key) for Notes, Docs, Sheets and contacts, and never readable text; a query turns its words into fingerprints the same way and matches by equality; turning it off deletes every fingerprint row and the key; the MCP search tools and the search boxes on a shared device and in `off` mode use it when on; own devices ask the server only for what their device index does not cover yet (decision I); feature tests show that no table holds a readable word after indexing a document, that a word inside a document is found when on and not when off, and that turning off leaves no rows; mail is indexed by a separate Task under Epic #401.
 - **Verify with:** `cd packages/api && php scripts/done-gate.php`; `pnpm test:apps-done-gate`
 - **Parallel with:** none
 

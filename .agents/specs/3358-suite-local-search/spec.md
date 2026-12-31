@@ -1,4 +1,4 @@
-Source: #3358 (body-hash: 82cd8e98)
+Source: #3358 (body-hash: f5b3b004)
 
 # Suite search on the device: Drive, Docs, Sheets, Notes and Tasks on the shared search engine
 
@@ -108,23 +108,6 @@ A Team notebook or task list (and, under B2 or B3, a Team drive's documents) is 
 
 **Advice: C1.** Under B2 it adds no traffic: the device already syncs what it indexes.
 
-### E. MCP and the AI assistant
-
-The assistant must be able to search inside mail and notes (product lead, 2026-12-31): without that it can do too little. With the server fingerprint index on (decision H), the assistant searches mail, notes and documents through it, fast. The options below are for a workspace that leaves the index off. MCP tools run on the server, without a device, so they cannot use a device index.
-
-- **Mail is already covered.** The MCP mail search tool asks `Email/query`: the server's header and preview index plus the mail provider's own full-text search. A word deep in a body is found by the provider; our server keeps no message text. Nothing changes for Mail.
-- **Drive, Docs and Sheets** search names, as their MCP tools already do. The assistant can open a file it found and read it.
-- **Notes is the open question.** Notes has no provider. The assistant can already list and read every note the user can see (the notes query tool), so it can see their text; only searching is missing.
-
-Options for Notes:
-
-- **E1. Titles only.** In line with "the server never searches inside documents". The assistant cannot find a note by a word in its body. Too little, by the product lead's own words.
-- **E2. An exception for the assistant: the server reads the user's notes when the assistant searches, and keeps nothing.** Notes are small, and the server already does this for tasks (`Task/query` `text` reads the tasks, there is no index). Nothing is stored or logged, so #3030 is not affected: #3030 is about stored copies, not about reading data to answer a request. It does go against the 2026-12-31 rule for this one case, and only when the assistant asks.
-- **E3. The assistant runs next to the device index.** An assistant inside the app (in the browser) gets the device index as a tool, and searches notes, mail and documents like the user does. Needs an in-app assistant, which we do not have yet. External assistants (connected over MCP) still need E2.
-- **E4. The assistant asks one of the user's devices to search.** Needs a device online and reachable; fragile and complex.
-
-**Advice: E2 for Notes now, E3 as the direction later.** E2 is small, stores nothing and matches what the server already does for tasks. Write the rule as: "the server never searches inside documents for the apps' search boxes; the assistant may read the user's notes to answer a search and keeps nothing". E3 fits the device-first design once there is an assistant inside the app.
-
 ### F. One search box across apps, or per-app search first
 
 - **F1. Per-app search first; one engine and one database underneath.** Each app's box searches its own rows. A box across apps later is a UI change on the same index.
@@ -140,16 +123,6 @@ Both already filter over loaded data in the browser and the server keeps no text
 - **G2. Adapters for both, after Tasks.** Calendar could then search beyond the loaded window; Contacts would match word starts like the rest.
 
 **Advice: G1.** Revisit Calendar when someone asks to search events older than a year. Chat stays out: it has its own retention rules.
-
-### I. An own device that is online: device index or server index first
-
-Only for a workspace with the server fingerprint index on (decision H). An own device then has two ways to search: its own index, which works offline and costs no request, and the server's index, which is complete at once but costs a request per search. This is a balance between speed of results and the number of server requests (Epic #2284).
-
-- **I1. Device first; the server index only for what the device does not cover.** While the device index builds, for items outside a `lean` window, and for containers not yet covered. A fully covered app sends no search request.
-- **I2. Both at once, results merged.** The first results show sooner on a new device; every search costs a request.
-- **I3. Server first whenever online.** Simplest; a request per keystroke pause, and offline search depends on the device index anyway.
-
-**Advice: I1.** It is the pattern Mail uses with the provider search (only what the device does not cover), it keeps requests low, and it gives a new device complete results from the start.
 
 ## Decided
 
@@ -203,13 +176,42 @@ Agents (Claude, ChatGPT and others, connected over MCP) are becoming a main way 
 - **Turning it off** deletes every fingerprint row and the index key. Turning it on builds the index with the existing admin rebuild job.
 - **Read with care.** The fingerprints still let the running server find which items contain a word; that is the point. The protection is against a leaked disk, backup or database copy, not against someone controlling the running server. The admin page says this in plain words.
 
-Still to decide within H, with advice: whether a user can opt out for their own data when the workspace has it on (advice: yes, later, as a per-user setting that removes their rows).
+The switch is a workspace admin setting only; users do not opt out one by one (product lead, 2026-12-31).
+
+### E. MCP and the AI assistant
+
+The assistant must be able to search inside mail and notes (product lead, 2026-12-31): without that it can do too little. With the server fingerprint index on (decision H), the assistant searches mail, notes and documents through it, fast. The options below are for a workspace that leaves the index off. MCP tools run on the server, without a device, so they cannot use a device index.
+
+- **Mail is already covered.** The MCP mail search tool asks `Email/query`: the server's header and preview index plus the mail provider's own full-text search. A word deep in a body is found by the provider; our server keeps no message text. Nothing changes for Mail.
+- **Drive, Docs and Sheets** search names, as their MCP tools already do. The assistant can open a file it found and read it.
+- **Notes is the open question.** Notes has no provider. The assistant can already list and read every note the user can see (the notes query tool), so it can see their text; only searching is missing.
+
+Options for Notes:
+
+- **E1. Titles only.** In line with "the server never searches inside documents". The assistant cannot find a note by a word in its body. Too little, by the product lead's own words.
+- **E2. An exception for the assistant: the server reads the user's notes when the assistant searches, and keeps nothing.** Notes are small, and the server already does this for tasks (`Task/query` `text` reads the tasks, there is no index). Nothing is stored or logged, so #3030 is not affected: #3030 is about stored copies, not about reading data to answer a request. It does go against the 2026-12-31 rule for this one case, and only when the assistant asks.
+- **E3. The assistant runs next to the device index.** An assistant inside the app (in the browser) gets the device index as a tool, and searches notes, mail and documents like the user does. Needs an in-app assistant, which we do not have yet. External assistants (connected over MCP) still need E2.
+- **E4. The assistant asks one of the user's devices to search.** Needs a device online and reachable; fragile and complex.
+
+**Decided: E1** (product lead, 2026-12-31), for a workspace with the server fingerprint index off. The assistant searches names and titles only. The notes search tool matches note titles and says plainly in its answer that it did not search inside notes, and that a workspace admin can turn on the server search index (decision H) for that. E3 stays the direction for an assistant inside the app later.
+
+### I. An own device that is online: device index or server index first
+
+Only for a workspace with the server fingerprint index on (decision H). An own device then has two ways to search: its own index, which works offline and costs no request, and the server's index, which is complete at once but costs a request per search. This is a balance between speed of results and the number of server requests (Epic #2284).
+
+- **I1. Device first; the server index only for what the device does not cover.** While the device index builds, for items outside a `lean` window, and for containers not yet covered. A fully covered app sends no search request.
+- **I2. Both at once, results merged.** The first results show sooner on a new device; every search costs a request.
+- **I3. Server first whenever online.** Simplest; a request per keystroke pause, and offline search depends on the device index anyway.
+
+**Decided: I1** (product lead, 2026-12-31). It is the pattern Mail uses with the provider search (only what the device does not cover), it keeps requests low, and it gives a new device complete results from the start.
 
 ## Later
 
 - **Full text for Drive files on the device.** Text files (md, txt, csv, ycsv) from what Drive content sync keeps, and PDF and Office text extracted on the device (`mammoth` and `exceljs` already ship for import; PDF needs `pdf.js`, a lazy bundle). Large shared folders and Team drives then follow decision C. Kept as an option, not planned.
 
 ## Removed since previous revision
+
+- **E. MCP and the AI assistant** and **I. An own device that is online: device index or server index first** moved from Open product decisions to Decided (E1, I1).
 
 - **B. Docs and Sheets: search inside documents on own devices, or names only** moved from Open product decisions to Decided (B2).
 
