@@ -1,18 +1,22 @@
 import { Extension, type Editor } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { type EditorState, Plugin, PluginKey } from "@tiptap/pm/state";
-import type { EditorView } from "@tiptap/pm/view";
+import { DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { textEditorScreenScale } from "@/text-editor-core/src/text-editor-fit-scale";
 import {
   type PageBox,
   type PageBreak,
   PageFlow,
+  type PageBlock,
+  type PageBoxAnchor,
   type PageGeometry,
+  type ReflowResult,
   contentHeight,
   pageGeometry,
 } from "@/text-editor-core/src/text-editor-page-flow";
 import {
   BlockShapeCache,
+  PAGE_PUSH_ATTR,
   blockElements,
   measureBlocks,
 } from "@/text-editor-core/src/text-editor-page-measure";
@@ -22,6 +26,7 @@ import {
   pageColumnsKey,
 } from "@/text-editor-core/src/text-editor-page-columns";
 import { createPageRowsPlugin, pageRowsKey } from "@/text-editor-core/src/text-editor-page-rows";
+import { renderPageDecorations } from "@/text-editor-core/src/text-editor-page-engine-render";
 import { textEditorPageBox, type TextEditorPageSetup } from "@/lib/page-format";
 
 /**
@@ -50,6 +55,8 @@ const ENGINE_CLASS = "text-editor-page-engine";
 const MAX_CHILD_SLACK_PX = 10;
 
 export const pageEngineKey = new PluginKey("textEditorPageEngine");
+/** The drawn page ends: a decoration set, replaced by the engine and mapped through edits. */
+const pageDecorationsKey = new PluginKey<DecorationSet>("textEditorPageEngineDecorations");
 
 type PageEngineConfig = { setup: TextEditorPageSetup; enabled: boolean };
 
@@ -68,6 +75,8 @@ export type PageEngineSnapshot = {
   pagesOf: (block: number) => [number, number];
   /** Top and bottom of a block on the pages, in layout px from the first page's content top. */
   placementOf: (block: number) => { top: number; bottom: number };
+  /** The measured block (atoms, height, gap), for tests and the bench. */
+  blockOf: (block: number) => PageBlock;
   blockCount: number;
   last: PageEngineStats | null;
 };
@@ -122,6 +131,9 @@ export function syncPageEngineRoot(dom: HTMLElement, config: PageEngineConfig): 
     "--rm-margin-left": box.margins.left,
     "--rm-margin-right": box.margins.right,
     "--rm-max-content-child-height": contentHeight(geometry) - MAX_CHILD_SLACK_PX,
+    // The root ends at the last page's bottom: pages × period less one gap.
+    "--page-engine-period": geometry.period,
+    "--page-engine-gap": TEXT_EDITOR_PAGE_GAP_PX + TEXT_EDITOR_PAGE_GAP_BORDERS_PX,
   };
   for (const [name, px] of Object.entries(vars)) dom.style.setProperty(name, `${px}px`);
 }
@@ -170,6 +182,10 @@ class PageEngineView {
   private last: PageEngineStats | null = null;
   private resize: ResizeObserver | null = null;
   private width = 0;
+  /** Blocks whose decorations must be drawn again, and whether the page chrome must. */
+  private pending: { from: number; to: number; chrome: boolean } | null = null;
+  private renderQueued = false;
+  private drawnPages = 0;
   /** Top-level blocks holding an image, with the height they had when last seen. */
   private lateSize: ResizeObserver | null = null;
   private readonly lateHeights = new WeakMap<Element, number>();
@@ -243,6 +259,26 @@ class PageEngineView {
     }
   }
 
+  /** The document node a box belongs to: the box itself or the nearest node around it. */
+  private readonly anchorOf = (el: Element, blockPos: number): PageBoxAnchor | null => {
+    const { view } = this;
+    for (let cur: Element | null = el; cur && cur !== view.dom; cur = cur.parentElement) {
+      let pos: number;
+      try {
+        pos = view.posAtDOM(cur, 0);
+      } catch {
+        continue;
+      }
+      for (const at of [pos - 1, pos]) {
+        if (at < blockPos || view.nodeDOM(at) !== cur) continue;
+        const push = parseFloat(cur.getAttribute(PAGE_PUSH_ATTR) ?? "") || 0;
+        const margin = parseFloat(getComputedStyle(cur).marginTop) || 0;
+        return { offset: at - blockPos, marginTop: margin - push };
+      }
+    }
+    return null;
+  };
+
   private readonly onLateLayout = () => {
     this.cache.invalidate();
     this.schedule();
@@ -258,6 +294,78 @@ class PageEngineView {
     });
   }
 
+  /** Draw blocks `[from, to)` again (and the chrome when asked), once the current task is done. */
+  private queueRender(from: number, to: number, chrome = false) {
+    const pending = this.pending;
+    this.pending = pending
+      ? {
+          from: Math.min(pending.from, from),
+          to: Math.max(pending.to, to),
+          chrome: pending.chrome || chrome,
+        }
+      : { from, to, chrome };
+    if (this.renderQueued) return;
+    this.renderQueued = true;
+    // Not inside the view's update: a dispatch there would nest. A microtask still runs before
+    // the browser paints, so the key and its page ends show in one frame.
+    queueMicrotask(() => {
+      this.renderQueued = false;
+      if (!this.view.isDestroyed) this.render();
+    });
+  }
+
+  /** Track the reflow of a flow change for drawing: blocks `[from, to)` and what moved. */
+  private queueAfterReflow(from: number, to: number, result: ReflowResult) {
+    let first = from;
+    let last = to;
+    if (result.firstChanged >= 0) {
+      first = Math.min(first, result.firstChanged);
+      last = Math.max(last, result.lastChanged + 1);
+    }
+    this.queueRender(first, last, this.flow?.pageCount !== this.drawnPages);
+  }
+
+  private render() {
+    const pending = this.pending;
+    this.pending = null;
+    const flow = this.flow;
+    const current = pageDecorationsKey.getState(this.view.state) ?? DecorationSet.empty;
+    if (!flow) {
+      this.drawnPages = 0;
+      if (current !== DecorationSet.empty) this.dispatchDecorations(DecorationSet.empty);
+      return;
+    }
+    const { doc } = this.view.state;
+    const elements = blockElements(this.view.dom, doc);
+    if (!pending || !elements || flow.blockCount !== doc.childCount) return;
+    this.range ??= document.createRange();
+    const layout = textEditorPageLayout(this.storage.config.setup);
+    const next = renderPageDecorations(
+      current,
+      {
+        view: this.view,
+        flow,
+        geometry: textEditorPageGeometry(this.storage.config.setup),
+        elements,
+        scale: textEditorScreenScale(this.view.dom),
+        bodyTop: layout.margins.top + layout.header,
+        range: this.range,
+      },
+      pending.from,
+      Math.min(pending.to, doc.childCount),
+      pending.chrome || flow.pageCount !== this.drawnPages,
+    );
+    this.drawnPages = flow.pageCount;
+    this.view.dom.style.setProperty("--page-engine-pages", String(flow.pageCount));
+    if (next !== current) this.dispatchDecorations(next);
+  }
+
+  private dispatchDecorations(set: DecorationSet) {
+    this.view.dispatch(
+      this.view.state.tr.setMeta(pageDecorationsKey, set).setMeta("addToHistory", false),
+    );
+  }
+
   private publish() {
     const flow = this.flow;
     this.storage.snapshot = flow
@@ -269,6 +377,7 @@ class PageEngineView {
             const { top, bottom } = flow.placement(block);
             return { top, bottom };
           },
+          blockOf: (block) => flow.block(block),
           blockCount: flow.blockCount,
           last: this.last,
         }
@@ -298,6 +407,7 @@ class PageEngineView {
       root: this.view.dom,
       doc: this.view.state.doc,
       scale: textEditorScreenScale(this.view.dom),
+      anchor: this.anchorOf,
     };
     const blocks = measureBlocks(target, elements, from, to, this.cache, this.range);
     this.watchLateSize(elements, from, to, target.scale);
@@ -308,6 +418,7 @@ class PageEngineView {
     if (this.idle()) {
       this.flow = null;
       this.publish();
+      this.queueRender(0, 0, true);
       return;
     }
     const t0 = performance.now();
@@ -323,6 +434,7 @@ class PageEngineView {
       visited: result.visited,
     };
     this.publish();
+    this.queueRender(0, blocks.length, true);
   }
 
   update(previous: EditorState) {
@@ -336,6 +448,10 @@ class PageEngineView {
     if (!this.storage.config.enabled) return;
     const { doc } = this.view.state;
     if (doc === previous.doc) {
+      // Our own decorations changed the layout, not the flow: nothing to measure.
+      if (pageDecorationsKey.getState(this.view.state) !== pageDecorationsKey.getState(previous)) {
+        return;
+      }
       if (this.flow && tableLayoutChanged(previous, this.view.state)) this.measureTables();
       return;
     }
@@ -352,6 +468,7 @@ class PageEngineView {
     if (!blocks) {
       this.flow = null;
       this.publish();
+      this.queueRender(0, 0, true);
       return;
     }
     const t1 = performance.now();
@@ -363,6 +480,7 @@ class PageEngineView {
       visited: result.visited,
     };
     this.publish();
+    this.queueAfterReflow(changed.from, changed.to + extra, result);
   }
 
   /** Column widths or stacked rows changed: measure the blocks that hold tables again. */
@@ -386,6 +504,7 @@ class PageEngineView {
       if (!blocks) return;
       const t1 = performance.now();
       const result = flow.replace(index, to - index, blocks);
+      this.queueAfterReflow(index, to, result);
       stats.measureMs += t1 - t0;
       stats.reflowMs += performance.now() - t1;
       stats.measured += blocks.length;
@@ -431,6 +550,20 @@ export const TextEditorPageEngine = Extension.create<PageEngineConfig, PageEngin
       createPageRowsPlugin({
         isEnabled,
         contentHeight: () => contentHeight(textEditorPageGeometry(storage.config.setup)),
+      }),
+      new Plugin<DecorationSet>({
+        key: pageDecorationsKey,
+        state: {
+          init: () => DecorationSet.empty,
+          apply: (tr, set) => {
+            const next = tr.getMeta(pageDecorationsKey) as DecorationSet | undefined;
+            if (next) return next;
+            return tr.docChanged ? set.map(tr.mapping, tr.doc) : set;
+          },
+        },
+        props: {
+          decorations: (state) => pageDecorationsKey.getState(state),
+        },
       }),
       new Plugin({
         key: pageEngineKey,

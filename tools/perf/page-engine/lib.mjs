@@ -133,18 +133,23 @@ export const PAGE_READERS = () => {
     engineStats() {
       return editorOf()?.storage?.textEditorPageEngine?.snapshot?.last ?? null;
     },
-    /** [page of the block's top, page of its bottom] per top-level block. */
-    blocks() {
+    /**
+     * [page of the block's top, page of its bottom] per top-level block. The engine's breaks as
+     * data, or with `rendered` (and always for the library) as drawn: from the page ends' places.
+     */
+    blocks(rendered = false) {
       const editor = editorOf();
       const snapshot = editor?.storage?.textEditorPageEngine?.snapshot;
-      if (snapshot) {
+      if (snapshot && !rendered) {
         return {
           pageCount: snapshot.pageCount,
           blocks: Array.from({ length: snapshot.blockCount }, (_, i) => snapshot.pagesOf(i)),
         };
       }
       const dom = document.querySelector(".ProseMirror");
-      const ends = Array.from(dom.querySelectorAll("[data-rm-pagination] .breaker")).map((b) => b.getBoundingClientRect().bottom);
+      const ends = Array.from(dom.querySelectorAll(":is([data-rm-pagination], .text-editor-page-chrome) .breaker"))
+        .map((b) => b.getBoundingClientRect().bottom)
+        .sort((a, b) => a - b);
       const pageOf = (y) => {
         let lo = 0;
         let hi = ends.length;
@@ -157,7 +162,7 @@ export const PAGE_READERS = () => {
       };
       const blocks = [];
       for (const el of dom.children) {
-        if (el.matches("[data-rm-pagination], .rm-first-page-header")) continue;
+        if (el.matches("[data-rm-pagination], .rm-first-page-header, [data-page-engine-widget]")) continue;
         const r = el.getBoundingClientRect();
         blocks.push([pageOf(r.top), pageOf(r.bottom - 1)]);
       }

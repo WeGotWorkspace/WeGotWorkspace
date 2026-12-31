@@ -1,5 +1,9 @@
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
-import type { PageAtom, PageBlock } from "@/text-editor-core/src/text-editor-page-flow";
+import type {
+  PageAtom,
+  PageBlock,
+  PageBoxAnchor,
+} from "@/text-editor-core/src/text-editor-page-flow";
 
 /**
  * Docs page engine (#3308): measure top-level blocks into atoms for `text-editor-page-flow.ts`.
@@ -8,7 +12,22 @@ import type { PageAtom, PageBlock } from "@/text-editor-core/src/text-editor-pag
  * flow. A block becomes its line boxes (from text rects) or one whole box when it keeps its own layout: a table row, an image,
  * a rule, an element with overflow, an empty paragraph shown as a table. Reads are in screen
  * px and are divided by the page column's scale (Fit to width), never by a rounded size.
+ *
+ * Once pages are drawn, the document holds the engine's spacers: a float before a pushed line
+ * (`data-page-engine-spacer`) and a margin on a pushed box (`data-page-push`). Every read takes
+ * them out again, so a block measures the same with its page ends drawn or not.
  */
+
+/** A float the engine puts before a line it moves to the next page. */
+export const PAGE_SPACER_ATTR = "data-page-engine-spacer";
+/** On a box the engine moved to the next page with a margin: the px it added. */
+export const PAGE_PUSH_ATTR = "data-page-push";
+/** On a block whose first box the engine moved down with top padding: the px it added. */
+export const PAGE_PAD_ATTR = "data-page-pad";
+/** On a forced break: the px it is pulled up against the block before it. */
+export const PAGE_PULL_ATTR = "data-page-pull";
+/** Any element the engine adds to the editor (spacers, page chrome): not a block. */
+export const PAGE_WIDGET_ATTR = "data-page-engine-widget";
 
 const BOX_DISPLAY =
   /^(table|inline-table|flow-root|flex|inline-flex|grid|inline-grid|inline-block)$/;
@@ -16,6 +35,10 @@ const BOX_TAGS = new Set(["IMG", "HR", "VIDEO", "IFRAME", "CANVAS", "SVG"]);
 /** Two text rects closer than this overlap the same line. */
 const SAME_LINE_PX = 1;
 const FORCED_BREAK_SELECTOR = '[data-type="page-break"]';
+
+function isSpacer(el: Element): boolean {
+  return el.hasAttribute(PAGE_SPACER_ATTR);
+}
 
 function keepsOwnLayout(el: Element, style: CSSStyleDeclaration): boolean {
   if (BOX_TAGS.has(el.tagName.toUpperCase())) return true;
@@ -27,6 +50,7 @@ function keepsOwnLayout(el: Element, style: CSSStyleDeclaration): boolean {
 /** Only inline content: the element is one inline formatting context, read through its text. */
 function inlineOnly(el: Element): boolean {
   for (const child of Array.from(el.children)) {
+    if (isSpacer(child)) continue;
     const display = getComputedStyle(child).display;
     if (!display.startsWith("inline") && display !== "none" && display !== "contents") {
       return false;
@@ -36,8 +60,8 @@ function inlineOnly(el: Element): boolean {
 }
 
 /** Line boxes from text rects, top to bottom, merging rects of one line. */
-function lineBoxes(rects: readonly DOMRect[]): [number, number][] {
-  const sorted = rects.filter((rect) => rect.height > 0).sort((a, b) => a.top - b.top);
+function lineBoxes(rects: readonly { top: number; bottom: number }[]): [number, number][] {
+  const sorted = [...rects].sort((a, b) => a.top - b.top);
   const lines: [number, number][] = [];
   for (const rect of sorted) {
     const last = lines.at(-1);
@@ -51,28 +75,90 @@ function lineBoxes(rects: readonly DOMRect[]): [number, number][] {
   return lines;
 }
 
+/** A spacer inside a block: where it starts in the plain flow and how tall it is (layout px). */
+export type PageSpacer = { top: number; height: number; rect?: DOMRect };
+
+/** The engine's spacers inside `el`, from `top` (screen y of the block's top). */
+export function spacersIn(el: Element, top: number, scale: number): PageSpacer[] {
+  const out: PageSpacer[] = [];
+  // Padding the engine added at the block's top: everything inside starts that much lower.
+  const pad = parseFloat(el.getAttribute(PAGE_PAD_ATTR) ?? "") || 0;
+  if (pad > 0) out.push({ top: 0, height: pad });
+  for (const spacer of Array.from(el.querySelectorAll(`[${PAGE_SPACER_ATTR}]`))) {
+    const rect = spacer.getBoundingClientRect();
+    out.push({ top: (rect.top - top) / scale, height: rect.height / scale, rect });
+  }
+  for (const pushed of Array.from(el.querySelectorAll(`[${PAGE_PUSH_ATTR}]`))) {
+    const push = parseFloat(pushed.getAttribute(PAGE_PUSH_ATTR) ?? "") || 0;
+    const rect = pushed.getBoundingClientRect();
+    out.push({ top: (rect.top - top) / scale - push, height: push });
+  }
+  return out;
+}
+
+/** Layout px a screen y moves down by the spacers above `ref` (also a screen y). */
+function shiftAbove(spacers: readonly PageSpacer[], top: number, scale: number, ref: number) {
+  const at = (ref - top) / scale;
+  let shift = 0;
+  for (const spacer of spacers) if (spacer.top <= at - 0.25) shift += spacer.height;
+  return shift;
+}
+
+/** Screen y `y` as layout px in the plain flow from the block's top; `ref` picks the spacers. */
+export function plainY(
+  spacers: readonly PageSpacer[],
+  top: number,
+  scale: number,
+  y: number,
+  ref = y,
+): number {
+  return (y - top) / scale - shiftAbove(spacers, top, scale, ref);
+}
+
+/** Where a box's document node is: its offset from the block's start and its own margin. */
+export type AnchorResolver = (el: Element) => PageBoxAnchor | null;
+
 type Reader = {
   /** Screen y of the block's top, and the scale to divide by. */
   top: number;
   scale: number;
   range: Range;
+  spacers: readonly PageSpacer[];
+  anchor?: AnchorResolver;
 };
 
-function toLayout(reader: Reader, y: number): number {
-  return (y - reader.top) / reader.scale;
+function toLayout(reader: Reader, y: number, ref = y): number {
+  return plainY(reader.spacers, reader.top, reader.scale, y, ref);
 }
 
 /** A whole box (it keeps its own layout); lines are plain atoms. */
-type MeasuredAtom = PageAtom & { box?: true };
+type MeasuredAtom = PageAtom & { box?: true; anchor?: PageBoxAnchor | null };
 
-function pushBox(out: MeasuredAtom[], reader: Reader, rect: DOMRect): void {
+function pushBox(out: MeasuredAtom[], reader: Reader, rect: DOMRect, el?: Element): void {
   if (rect.height > 0) {
-    out.push({ top: toLayout(reader, rect.top), bottom: toLayout(reader, rect.bottom), box: true });
+    out.push({
+      top: toLayout(reader, rect.top),
+      bottom: toLayout(reader, rect.bottom, rect.top),
+      box: true,
+      anchor: el && reader.anchor ? reader.anchor(el) : null,
+    });
   }
+}
+
+/** The spacer floats' own boxes are in a range's rects too: drop them. */
+function isSpacerRect(rect: DOMRect, spacers: readonly PageSpacer[]): boolean {
+  return spacers.some(
+    (spacer) =>
+      spacer.rect != null &&
+      Math.abs(spacer.rect.top - rect.top) < 0.5 &&
+      Math.abs(spacer.rect.height - rect.height) < 0.5 &&
+      Math.abs(spacer.rect.left - rect.left) < 0.5,
+  );
 }
 
 /** Atoms of `el`, appended to `out` in layout px from the block's top. */
 function collectAtoms(el: Element, out: MeasuredAtom[], reader: Reader): void {
+  if (isSpacer(el)) return;
   const style = getComputedStyle(el);
   if (style.display === "none" || style.position === "absolute" || style.position === "fixed") {
     return;
@@ -83,7 +169,7 @@ function collectAtoms(el: Element, out: MeasuredAtom[], reader: Reader): void {
   }
   const rect = el.getBoundingClientRect();
   if (keepsOwnLayout(el, style)) {
-    pushBox(out, reader, rect);
+    pushBox(out, reader, rect, el);
     return;
   }
   if (!inlineOnly(el)) {
@@ -91,17 +177,26 @@ function collectAtoms(el: Element, out: MeasuredAtom[], reader: Reader): void {
     return;
   }
   reader.range.selectNodeContents(el);
-  const lines = lineBoxes(Array.from(reader.range.getClientRects()));
+  // Text rects as plain-flow layout px, spacers taken out: line boxes are found in the flow
+  // without pages, as when nothing is drawn.
+  const rects = Array.from(reader.range.getClientRects())
+    .filter((r) => r.height > 0 && !isSpacerRect(r, reader.spacers))
+    .map((r) => ({ top: toLayout(reader, r.top), bottom: toLayout(reader, r.bottom, r.top) }));
+  const lines = lineBoxes(rects);
   if (lines.length === 0) {
-    pushBox(out, reader, rect);
+    pushBox(out, reader, rect, el);
     return;
   }
   const { scale } = reader;
-  const contentTop =
-    rect.top + (parseFloat(style.borderTopWidth) + parseFloat(style.paddingTop) || 0) * scale;
-  const contentBottom =
+  const contentTop = toLayout(
+    reader,
+    rect.top + (parseFloat(style.borderTopWidth) + parseFloat(style.paddingTop) || 0) * scale,
+  );
+  const contentBottom = toLayout(
+    reader,
     rect.bottom -
-    (parseFloat(style.borderBottomWidth) + parseFloat(style.paddingBottom) || 0) * scale;
+      (parseFloat(style.borderBottomWidth) + parseFloat(style.paddingBottom) || 0) * scale,
+  );
   // The text sits at the same offset inside every line box of one font (the half-leading is
   // not split evenly: 2.0 px above and 2.6 px below at 16/25.6 px), so each line box starts
   // that offset above its text, as the first one does above the content top.
@@ -109,20 +204,27 @@ function collectAtoms(el: Element, out: MeasuredAtom[], reader: Reader): void {
   const lineTop = (index: number) => (index === 0 ? contentTop : lines[index][0] - offset);
   lines.forEach((_, index) => {
     const end = index === lines.length - 1 ? contentBottom : lineTop(index + 1);
-    out.push({ top: toLayout(reader, lineTop(index)), bottom: toLayout(reader, end) });
+    out.push({ top: lineTop(index), bottom: end });
   });
 }
 
 /** Atoms and height of one block, in layout px from its own top. */
 export type BlockShape = Omit<PageBlock, "gapBefore">;
 
-export function measureBlockShape(el: Element, scale: number, range: Range): BlockShape {
+export function measureBlockShape(
+  el: Element,
+  scale: number,
+  range: Range,
+  anchor?: AnchorResolver,
+): BlockShape {
   const rect = el.getBoundingClientRect();
-  const height = rect.height / scale;
   if (el.matches(FORCED_BREAK_SELECTOR)) return { height: 0, atoms: [], forcedBreak: true };
+  const spacers = spacersIn(el, rect.top, scale);
+  const height = plainY(spacers, rect.top, scale, rect.bottom);
   const measured: MeasuredAtom[] = [];
-  collectAtoms(el, measured, { top: rect.top, scale, range });
+  collectAtoms(el, measured, { top: rect.top, scale, range, spacers, anchor });
   const atoms: PageAtom[] = measured.map(({ top, bottom }) => ({ top, bottom }));
+  const anchors = measured.map((atom) => atom.anchor ?? null);
   // Only a box moves with its block: a page end moves a line inside its block, which grows.
   const first = measured[0];
   const wholeBox =
@@ -130,7 +232,10 @@ export function measureBlockShape(el: Element, scale: number, range: Range): Blo
     first.box === true &&
     Math.abs(first.top) < 0.5 &&
     Math.abs(first.bottom - height) < 0.5;
-  return wholeBox ? { height, atoms, wholeBox } : { height, atoms };
+  const shape: BlockShape = { height, atoms };
+  if (anchors.some(Boolean)) shape.anchors = anchors;
+  if (wholeBox) shape.wholeBox = true;
+  return shape;
 }
 
 /**
@@ -165,6 +270,8 @@ export type MeasureTarget = {
   root: HTMLElement;
   doc: ProseMirrorNode;
   scale: number;
+  /** Document anchors of boxes inside the block starting at `blockPos`. */
+  anchor?: (el: Element, blockPos: number) => PageBoxAnchor | null;
 };
 
 /** Screen y of the root's content top (inside border and padding). */
@@ -179,9 +286,7 @@ function contentTop(root: HTMLElement, scale: number): number {
  * one to one (a widget or a node view added an element): the caller measures nothing then.
  */
 export function blockElements(root: HTMLElement, doc: ProseMirrorNode): Element[] | null {
-  const elements = Array.from(root.children).filter(
-    (el) => !(el as HTMLElement).dataset?.pageEngineWidget,
-  );
+  const elements = Array.from(root.children).filter((el) => !el.hasAttribute(PAGE_WIDGET_ATTR));
   return elements.length === doc.childCount ? elements : null;
 }
 
@@ -203,17 +308,27 @@ export function measureBlocks(
     from > 0
       ? elements[from - 1].getBoundingClientRect().bottom
       : contentTop(target.root, target.scale);
+  let pos = 0;
+  for (let i = 0; i < from; i++) pos += doc.child(i).nodeSize;
   for (let i = from; i < to; i++) {
     const el = elements[i];
     const node = doc.child(i);
     const rect = el.getBoundingClientRect();
     let shape = cache.get(node);
     if (!shape) {
-      shape = measureBlockShape(el, scale, range);
+      const blockPos = pos;
+      const anchor = target.anchor
+        ? (box: Element) => target.anchor?.(box, blockPos) ?? null
+        : undefined;
+      shape = measureBlockShape(el, scale, range, anchor);
       cache.set(node, shape);
     }
-    blocks.push({ ...shape, gapBefore: (rect.top - previousBottom) / scale });
+    // The block's own push (a margin) or pull (a forced break) is drawn, not part of the flow.
+    const push = parseFloat(el.getAttribute(PAGE_PUSH_ATTR) ?? "") || 0;
+    const pull = parseFloat(el.getAttribute(PAGE_PULL_ATTR) ?? "") || 0;
+    blocks.push({ ...shape, gapBefore: (rect.top - previousBottom) / scale - push + pull });
     previousBottom = rect.bottom;
+    pos += node.nodeSize;
   }
   return blocks;
 }

@@ -430,17 +430,18 @@
   text-box: trim-start cap alphabetic;
 }
 
-/* With pages the first block follows the first page's top margin (a header float). */
+/* With pages the first block follows the first page's top margin (a header float), or the
+ * page engine's page ends (#3308), which come first in the root and take no room. */
 .docs-workspace__editor
   .text-editor:not(.text-editor--view-source)
   .ProseMirror
-  > .rm-first-page-header
+  > :is(.rm-first-page-header, .text-editor-page-chrome:first-child)
   + *,
 .docs-workspace__editor
   .text-editor--view-source
   .text-editor__formatted
   .ProseMirror
-  > .rm-first-page-header
+  > :is(.rm-first-page-header, .text-editor-page-chrome:first-child)
   + * {
   margin-top: 0;
   text-box: trim-start cap alphabetic;
@@ -709,6 +710,19 @@
   .docs-workspace .rm-with-pagination .breaker > .rm-page-header {
     border-bottom: 0;
     border-radius: var(--docs-page-radius) var(--docs-page-radius) 0 0;
+  }
+
+  /* Page engine (#3308): its page ends carry no inline sizes; the 1px edge is inside each. */
+  .docs-workspace .text-editor-page-engine .breaker > .rm-page-footer {
+    height: calc(var(--rm-margin-bottom) + 1px);
+  }
+
+  .docs-workspace .text-editor-page-engine .breaker > .rm-page-header {
+    height: calc(var(--rm-margin-top) + 1px);
+  }
+
+  .docs-workspace .text-editor-page-engine .rm-page-break:last-child .rm-page-footer {
+    height: var(--rm-margin-bottom);
   }
 
   /* The last page ends where the text column ends, which draws its own outline and

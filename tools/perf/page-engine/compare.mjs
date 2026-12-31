@@ -4,7 +4,7 @@
 // it there, and in every narrower window too (the page scales; it does not reflow).
 //
 //   node tools/perf/page-engine/compare.mjs [100 500 1000 shapes]
-//   env: WIDTHS=1280,600 (the first is the reference width)  PAPER=a4  BENCH_OUT=<dir>
+//   env: WIDTHS=1280,600 (the first is the reference width)  PAPER=a4  RENDER=1  BENCH_OUT=<dir>
 // Exits 1 when any block differs.
 import { SHAPES_PATH, SIZES, bookPath, chromium, newUserContext, openAndSettle, writeJson } from "./lib.mjs";
 
@@ -12,6 +12,8 @@ const args = process.argv.slice(2);
 const docs = args.length ? args : [...SIZES.map(String), "shapes"];
 const widths = (process.env.WIDTHS ?? "1280,600").split(",").map(Number);
 const paper = process.env.PAPER ?? "a4";
+// RENDER=1: read the engine's pages as drawn (page ends in the DOM), as the library's are.
+const rendered = process.env.RENDER === "1";
 
 async function read(browser, apiPath, engine, width) {
   const context = await newUserContext(browser, "admin", { engine, paper, width });
@@ -19,7 +21,7 @@ async function read(browser, apiPath, engine, width) {
   page.setDefaultTimeout(900_000);
   try {
     const open = await openAndSettle(page, apiPath, { paper });
-    const result = await page.evaluate(() => window.__pages.blocks());
+    const result = await page.evaluate((r) => window.__pages.blocks(r), rendered);
     return { ...open, ...result };
   } finally {
     await context.close();
@@ -66,7 +68,7 @@ try {
 } finally {
   await browser.close();
 }
-writeJson(`compare-${paper}-${docs.join("-")}.json`, rows);
+writeJson(`compare-${paper}${rendered ? "-rendered" : ""}-${docs.join("-")}.json`, rows);
 console.log(`\n| Document | Engine window | Pages with content (library at ${widths[0]} px / engine) | Pages drawn by the library | Blocks | Differing blocks |`);
 console.log("|---|---|---|---|---|---|");
 for (const r of rows) {

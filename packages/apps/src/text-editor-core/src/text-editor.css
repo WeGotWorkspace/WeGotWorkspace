@@ -687,7 +687,67 @@
 
 @media screen {
   .text-editor-prose.rm-with-pagination.text-editor-page-engine {
+    position: relative;
     padding-block: var(--rm-margin-top) var(--rm-margin-bottom);
+    /* The root ends at the last page's bottom edge. */
+    min-height: calc(
+      var(--page-engine-pages, 1) * var(--page-engine-period) - var(--page-engine-gap)
+    );
+  }
+
+  /* A line moved to the next page: a float as tall as the move, as the old engine's page floats. */
+  .text-editor-page-engine .text-editor-page-spacer {
+    float: left;
+    width: 100%;
+    pointer-events: none;
+    user-select: none;
+  }
+
+  /*
+   * Page ends, one absolutely placed element each (`text-editor-page-engine-render.ts`), with the
+   * old engine's classes so the page view's styles draw them. Above the text, as before: they
+   * cover whatever runs past a page end (a code block's background, a quote's bar).
+   */
+  .text-editor-page-engine .text-editor-page-chrome {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 0;
+    z-index: 2;
+    pointer-events: none;
+    user-select: none;
+  }
+
+  .text-editor-page-engine .text-editor-page-chrome > .rm-page-break {
+    position: absolute;
+    left: var(--rm-margin-left);
+    right: var(--rm-margin-right);
+  }
+
+  .text-editor-page-engine .text-editor-page-chrome .breaker {
+    width: calc(100% + var(--rm-margin-left) + var(--rm-margin-right));
+    margin-left: calc(-1 * var(--rm-margin-left));
+    background-color: var(--text-editor-page-gap);
+  }
+
+  .text-editor-page-engine .text-editor-page-chrome .rm-page-footer {
+    height: var(--rm-margin-bottom);
+  }
+
+  .text-editor-page-engine .text-editor-page-chrome .rm-page-header {
+    height: var(--rm-margin-top);
+  }
+
+  .text-editor-page-engine .text-editor-page-chrome .rm-pagination-gap {
+    height: calc(var(--page-engine-gap) - 2px);
+    border-block: 1px solid var(--text-editor-page-border);
+  }
+}
+
+@media print {
+  .text-editor-page-engine :is(.text-editor-page-chrome, .text-editor-page-spacer) {
+    display: none;
   }
 }
 

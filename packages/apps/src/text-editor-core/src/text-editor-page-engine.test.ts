@@ -21,6 +21,8 @@ const editors: Editor[] = [];
  * line. Text rects of a block are its lines.
  */
 function linesOf(el: Element): number {
+  // The engine's own elements (page chrome, spacers) take no room in this fake layout.
+  if (el instanceof Element && el.hasAttribute("data-page-engine-widget")) return 0;
   const forced = (el as HTMLElement).dataset?.testLines;
   if (forced) return Number(forced);
   return Math.max(1, Math.ceil((el.textContent ?? "").length / CHARS_PER_LINE));

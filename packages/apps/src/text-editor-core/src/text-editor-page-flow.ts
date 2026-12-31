@@ -24,6 +24,12 @@
 /** A line box or a whole box, from the top of its block's border box. */
 export type PageAtom = { top: number; bottom: number };
 
+/**
+ * The document node of a box atom, so a push can be drawn on it: its offset from the start of
+ * its top-level block (0: the block itself) and its own top margin in layout px.
+ */
+export type PageBoxAnchor = { offset: number; marginTop: number };
+
 /** One top-level block, measured without pages. */
 export type PageBlock = {
   /** Distance from the previous block's bottom (or the content top) to this block's top. */
@@ -34,6 +40,8 @@ export type PageBlock = {
   wholeBox?: boolean;
   /** A forced page break: what follows starts on the next page. */
   forcedBreak?: boolean;
+  /** Per atom: the node to draw a push on when it is a box; null for a line. Placement ignores it. */
+  anchors?: readonly (PageBoxAnchor | null)[];
 };
 
 /**
@@ -284,6 +292,12 @@ export class PageFlow {
   pagesOf(index: number): [number, number] {
     const placed = this.placement(index);
     return [pageAt(this.geometry, placed.top), pageAt(this.geometry, placed.bottom - 1)];
+  }
+
+  block(index: number): PageBlock {
+    const block = this.blocks[index];
+    if (!block) throw new RangeError(`block ${index} does not exist`);
+    return block;
   }
 
   placement(index: number): PlacedBlock {
