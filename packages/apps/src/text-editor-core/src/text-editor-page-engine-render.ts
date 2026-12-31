@@ -349,3 +349,27 @@ export function renderPageDecorations(
   }
   return next.add(doc, added);
 }
+
+/**
+ * A print copy of a page view without the engine's drawing: print paginates by itself
+ * (`@page`), so the page ends, the line spacers and the pushes go. The decorations' styles are
+ * inline and `!important`, which no print stylesheet can override.
+ */
+export function stripPageEngineDrawing(root: ParentNode): void {
+  root.querySelectorAll(`[${PAGE_WIDGET_ATTR}]`).forEach((el) => el.remove());
+  root.querySelectorAll<HTMLElement>(`[${PAGE_PUSH_ATTR}]`).forEach((el) => {
+    el.style.removeProperty("margin-top");
+    el.removeAttribute(PAGE_PUSH_ATTR);
+  });
+  root.querySelectorAll<HTMLElement>(`[${PAGE_PAD_ATTR}]`).forEach((el) => {
+    el.style.removeProperty("padding-top");
+    el.style.removeProperty("margin-top");
+    el.removeAttribute(PAGE_PAD_ATTR);
+  });
+  root.querySelectorAll<HTMLElement>(`[${PAGE_PULL_ATTR}]`).forEach((el) => {
+    for (const name of ["--page-break-fill", "--page-break-pull", "--page-break-label-shift"]) {
+      el.style.removeProperty(name);
+    }
+    el.removeAttribute(PAGE_PULL_ATTR);
+  });
+}
