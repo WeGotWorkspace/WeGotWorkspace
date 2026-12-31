@@ -18,6 +18,7 @@ No chunk starts before Mail search Tasks #3319 and #3320 have landed, and no chu
 | `suite-search-sheets` | builder | workspace, testing | `packages/apps/src/lib/offline/drive/`, `packages/apps/src/sheets-core/src/`, `packages/apps/src/lib/files/file-home-kind.ts` | `pnpm test:apps-done-gate` |
 | `suite-search-tasks` | builder | workspace, testing | `packages/apps/src/lib/offline/tasks/`, `packages/apps/src/tasks-core/src/tasks-task-utils.ts` | `pnpm test:apps-done-gate` |
 | `suite-search-server-no-text` | builder | api, security, testing | `packages/api/app/Services/Search/`, `packages/api/app/Mcp/Tools/*SearchTool.php`, `packages/api/database/migrations/wgw/`, `packages/api/openapi/openapi.json`, `packages/apps/src/admin-core/src/admin-search-pane.tsx` | `cd packages/api && php scripts/done-gate.php` and `pnpm test:apps-done-gate` |
+| `suite-search-server-index` | builder | api, security, apps-ui, testing | `packages/api/app/Services/Search/`, `packages/api/app/Mcp/Tools/*SearchTool.php`, `packages/apps/src/admin-core/src/admin-search-pane.tsx`, `packages/api/openapi/openapi.json` | `cd packages/api && php scripts/done-gate.php` and `pnpm test:apps-done-gate` |
 | `suite-search-verify` | verifier (read-only) | testing | all of the above | verifier report per `.agents/skills/developer/multitask-verifier.md` |
 
 ## Notes
@@ -25,4 +26,5 @@ No chunk starts before Mail search Tasks #3319 and #3320 have landed, and no chu
 - Chunk `id` values match `plan.md` chunk IDs and multitask handoff names.
 - The chunks run in order, one app at a time, Notes first; none runs in parallel with another.
 - Drive has no chunk: it searches names only for now (decided 2026-12-31).
+- `suite-search-server-index` is opt-in per workspace and waits for the encryption work under #3030 on our hosting; its mail part is a separate Task under Epic #401.
 - On scope change: update the **issue first**, then re-sync spec/plan/tasks and the `Source:` body-hash in spec.md.

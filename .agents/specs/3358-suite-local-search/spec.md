@@ -1,4 +1,4 @@
-Source: #3358 (body-hash: 097692ca)
+Source: #3358 (body-hash: 82cd8e98)
 
 # Suite search on the device: Drive, Docs, Sheets, Notes and Tasks on the shared search engine
 
@@ -96,7 +96,7 @@ Today `search_documents` keeps names, paths, metadata and `body_text`, and `sear
 
 What stays in every option except A3: names, paths, extension, category, size, dates, owner and Team (the "metadata" that Drive search, Drive All Files, the dashboard, browse mode and name search on shared devices need). Markdown frontmatter in `metadata_json` and the `meta` words built from it are document text and go with the body. Contacts' `carddav` rows keep the display name only; the rest of a card's text (organisation, note, emails, phones, address) goes. `card_search_text` (for `ContactCard/query` `text`, used by CardDAV and JMAP clients) is a separate copy and gets its own decision under #3030, not here.
 
-**Advice: A2.** Write the server's stop-writing switch per source in the first app chunk, so each app chunk only flips its own extensions.
+**Advice: A2.** Write the server's stop-writing switch per source in the first app chunk, so each app chunk only flips its own extensions. Readable body text leaves the index in every workspace; where a workspace turns on the fingerprint index (decision H), body words come back as fingerprints, never as text.
 
 ### C. Team-shared content: every member's device indexes it
 
@@ -110,7 +110,7 @@ A Team notebook or task list (and, under B2 or B3, a Team drive's documents) is 
 
 ### E. MCP and the AI assistant
 
-The assistant must be able to search inside mail and notes (product lead, 2026-12-31): without that it can do too little. MCP tools run on the server, without a device, so they cannot use a device index.
+The assistant must be able to search inside mail and notes (product lead, 2026-12-31): without that it can do too little. With the server fingerprint index on (decision H), the assistant searches mail, notes and documents through it, fast. The options below are for a workspace that leaves the index off. MCP tools run on the server, without a device, so they cannot use a device index.
 
 - **Mail is already covered.** The MCP mail search tool asks `Email/query`: the server's header and preview index plus the mail provider's own full-text search. A word deep in a body is found by the provider; our server keeps no message text. Nothing changes for Mail.
 - **Drive, Docs and Sheets** search names, as their MCP tools already do. The assistant can open a file it found and read it.
@@ -141,13 +141,23 @@ Both already filter over loaded data in the browser and the server keeps no text
 
 **Advice: G1.** Revisit Calendar when someone asks to search events older than a year. Chat stays out: it has its own retention rules.
 
+### I. An own device that is online: device index or server index first
+
+Only for a workspace with the server fingerprint index on (decision H). An own device then has two ways to search: its own index, which works offline and costs no request, and the server's index, which is complete at once but costs a request per search. This is a balance between speed of results and the number of server requests (Epic #2284).
+
+- **I1. Device first; the server index only for what the device does not cover.** While the device index builds, for items outside a `lean` window, and for containers not yet covered. A fully covered app sends no search request.
+- **I2. Both at once, results merged.** The first results show sooner on a new device; every search costs a request.
+- **I3. Server first whenever online.** Simplest; a request per keystroke pause, and offline search depends on the device index anyway.
+
+**Advice: I1.** It is the pattern Mail uses with the provider search (only what the device does not cover), it keeps requests low, and it gives a new device complete results from the start.
+
 ## Decided
 
 Decided by the product lead on 2026-12-31.
 
 ### D. Shared device and `off` mode
 
-**The server never searches inside documents, also not on a shared device and not as a fallback.** It does not read files or notes to answer a search. Options "a slow search on the server that stores nothing" and "keep the server's text copy for shared devices" are rejected. What the server still answers is names and metadata, from what stays in the index (decision A). Name and metadata search on the server stays (confirmed by the product lead on 2026-12-31).
+**The server never searches inside documents, also not on a shared device and not as a fallback.** It does not read files or notes to answer a search. Options "a slow search on the server that stores nothing" and "keep the server's text copy for shared devices" are rejected. What the server still answers is names and metadata, from what stays in the index (decision A). Name and metadata search on the server stays (confirmed by the product lead on 2026-12-31). One exception: when a workspace turns on the server fingerprint index (decision H), searches may use it; this table describes the default, with the index off.
 
 A shared device (and a device whose "is this your own device?" question is still open) puts every app in `off` mode: nothing is written to device storage, no sync pass runs, and each app works from a copy in the tab's memory that is gone when the tab closes or the user signs out. So there is no device index.
 
@@ -181,11 +191,27 @@ Drive files are searched by name, path and tags only, on the server online and i
 
 Searching inside the body is the point of search in Mail and Notes. Mail: the Mail plan (#3290), unchanged. Notes: the device index covers every note's title, body, notebook and tags on an own device (all notes in `full` mode; in `lean` mode the adapter indexes all notes, fetching the bodies it does not keep and dropping them after indexing, as Mail's text pass does). On a shared device, Notes keeps searching bodies in the tab's memory. Notes is the first app chunk.
 
+### H. An opt-in server index for assistants and shared devices
+
+Agents (Claude, ChatGPT and others, connected over MCP) are becoming a main way to use the workspace, and they need fast search inside mail, notes and documents. The device index cannot serve them: they run on the server. Decided: a workspace may turn on a search index on the server, under these conditions.
+
+- **Off by default.** A workspace admin turns it on in the admin Search pane ("Server search index for assistants"). Workspaces that care most about privacy, and often use no assistant, leave it off and keep everything on the device.
+- **Fingerprints, not text.** The index holds no readable text: no `body_text`, no frontmatter, no snippets. Each word is stored as a keyed fingerprint (an HMAC of the normalized word with a key of the workspace), so a copy of the database shows no words or sentences. A search turns the query words into fingerprints the same way. Prefix search ("meet" finds "meeting") stores fingerprints of word starts too, which costs space; how many is a design point for the chunk. What a fingerprint index still reveals: which items share a word and how often a fingerprint occurs, not the word.
+- **Encrypted at rest.** The database volumes are encrypted and each tenant has its own key, so deleting the key makes the index unreadable for good (#3030 slices `saas-infra#37` and `saas-infra#38`, still open on 2026-12-31). On our hosting the switch is offered only once both are in place. A self-hosted install can turn it on; the admin page says that disk encryption is then the operator's job.
+- **What it covers.** Notes, Docs and Sheets text, contacts, and mail. For mail this is an exception to the decision of 2026-12-29 (no message text on our server), accepted by the product lead under these conditions; it needs its own Task under Epic #401 and does not change the Mail search plan (#3290) for workspaces with the index off.
+- **Who uses it.** The assistant's MCP search tools; and the search boxes on a shared device or in `off` mode, which then search inside documents instead of names only. Whether an own, online device uses it too is decision I.
+- **Turning it off** deletes every fingerprint row and the index key. Turning it on builds the index with the existing admin rebuild job.
+- **Read with care.** The fingerprints still let the running server find which items contain a word; that is the point. The protection is against a leaked disk, backup or database copy, not against someone controlling the running server. The admin page says this in plain words.
+
+Still to decide within H, with advice: whether a user can opt out for their own data when the workspace has it on (advice: yes, later, as a per-user setting that removes their rows).
+
 ## Later
 
 - **Full text for Drive files on the device.** Text files (md, txt, csv, ycsv) from what Drive content sync keeps, and PDF and Office text extracted on the device (`mammoth` and `exceljs` already ship for import; PDF needs `pdf.js`, a lazy bundle). Large shared folders and Team drives then follow decision C. Kept as an option, not planned.
 
 ## Removed since previous revision
+
+- **B. Docs and Sheets: search inside documents on own devices, or names only** moved from Open product decisions to Decided (B2).
 
 - **B. How far each app's device index reaches, and what Drive does with PDF and Office files** → renamed **B. Docs and Sheets: search inside documents on own devices, or names only**. Drive is decided (names only); PDF and Office moved to Later; Notes' reach is decided under Notes and Mail.
 - **D. Shared device and `off` mode** moved from Open product decisions to Decided. Its options D1 to D4, the sub-questions for D2 and the advice for D2 are dropped: the product lead rejected any search inside documents on the server.

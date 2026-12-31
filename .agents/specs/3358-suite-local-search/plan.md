@@ -93,6 +93,11 @@ Engine and decisions:
   3320 Mail search: a local search index on the device
   ```
 
+- The encryption work this builds on is open under #3030. Excerpt from `gh api repos/WeGotWorkspace/wegotworkspace/issues/3030` (body, Slices):
+
+  > - [ ] WeGotWorkspace/saas-infra#37 Encrypt the database volumes
+  > - [ ] WeGotWorkspace/saas-infra#38 Per-tenant keys and crypto-shredding
+
 - Epic #401, Decisions:
 
   > **2026-12-29:** Mail search keeps no index of message text on our server, in line with #3030 (less readable customer content on our servers). Full-text search runs on the device (a local index, as measured on branch `spike/mail-search-bench`).
@@ -107,6 +112,7 @@ Considered: one OPFS database per app — rejected in favour of one per user per
 Considered: a box across apps first (decision F2) — rejected for the first round; no app has one today and Mail ships per app.
 Considered: a slow search on the server that reads documents per query and stores nothing, for shared devices, own devices whose index is still building, and MCP — rejected by the product lead on 2026-12-31: the server does not search inside documents. Those cases search names (Drive, Docs, Sheets) or what the tab has loaded (Notes, Tasks, Contacts, Calendar).
 Considered: a Drive adapter with text and PDF and Office extraction on the device — not now; the product lead decided on 2026-12-31 that Drive searches names only for now, with full text kept as a later option (spec.md, Later).
+Considered: for agents (Claude, ChatGPT and others over MCP), a server index that keeps readable text, encrypted at rest only — rejected for a fingerprint index (keyed hashes of words, no text) on encrypted volumes with a key per tenant, off by default behind an admin switch (decided by the product lead on 2026-12-31, spec.md, Decided, H). Volume encryption alone protects against a leaked disk but leaves every word readable in a database copy.
 Considered: extending Mail's adapter list inside #3290 — rejected; the product lead asked that nothing lands for other apps now and that the Mail plan stays as it is.
 
 ## Affected packages
@@ -122,18 +128,21 @@ Considered: extending Mail's adapter list inside #3290 — rejected; the product
 3. Chunk 2 (Docs) after chunk 1 and decision A. It adds the server's per-source stop-writing switch.
 4. Chunks 3 and 4 (Sheets, Tasks) one after another, each after the one before.
 5. Chunk 5 (server: no document text) after chunk 4 and decisions A and E.
-6. V last.
+6. Chunk 6 (opt-in fingerprint index) after chunk 5, and on our hosting after `saas-infra#37` and `saas-infra#38`. Its mail part is a separate Task under Epic #401.
+7. V last.
 
 ## Open decisions
 
 - [ ] A — server index: what stays and when. Blocks `suite-search-docs` (the stop-writing switch) and `suite-search-server-no-text`.
 - [ ] C — Team-shared content on every member's device. Blocks `suite-search-notes` (Team notebooks) and `suite-search-docs`.
-- [ ] E — the assistant searching inside notes (mail is already covered by the provider's search). Blocks `suite-search-server-no-text`.
+- [ ] E — the assistant searching inside notes in a workspace with the fingerprint index off (mail is already covered by the provider's search). Blocks `suite-search-server-no-text`.
+- [ ] I — an own, online device: device index first or server index first, when the fingerprint index is on. Blocks `suite-search-server-index`.
+- [ ] H (part) — can a user opt out of the fingerprint index for their own data. Blocks nothing; a later chunk if yes.
 - [ ] F — per-app search first or one box across apps. Blocks `suite-search-notes`.
 - [ ] G — Contacts and Calendar adapters. Blocks no chunk here; a later chunk if G2.
 - [ ] To verify when #3320 lands: the engine's schema and query API take an app (kind) per row and per query, and coverage per container. Blocks `suite-search-notes`.
 
-Options and advice for A to G are in spec.md, Open product decisions. Decided 2026-12-31 (spec.md, Decided): D (shared device and `off` mode: no search inside documents on the server; name search on the server stays), B (Docs and Sheets search the text an own device keeps), Drive names only for now, Notes and Mail bodies searchable.
+Options and advice for A to G are in spec.md, Open product decisions. Decided 2026-12-31 (spec.md, Decided): D (shared device and `off` mode: no search inside documents on the server; name search on the server stays), B (Docs and Sheets search the text an own device keeps), Drive names only for now, Notes and Mail bodies searchable, H (an opt-in fingerprint index on the server, off by default, for assistants and shared devices).
 
 ## Invariants
 
@@ -194,12 +203,21 @@ Options and advice for A to G are in spec.md, Open product decisions. Decided 20
 - **Verify with:** `cd packages/api && php scripts/done-gate.php`; `pnpm test:apps-done-gate`
 - **Parallel with:** none
 
+### Chunk 6: opt-in fingerprint index on the server
+
+- **id:** `suite-search-server-index`
+- **Skill:** api, security, apps-ui, testing
+- **Inputs:** the term table and its prefix match. `path: packages/api/database/migrations/wgw/2026_06_06_000080_wgw_create_search_tables.php:44`; `path: packages/api/app/Services/Search/SearchDocumentStore.php:207`; the admin Search pane and its rebuild job. `path: packages/apps/src/admin-core/src/admin-search-pane.tsx:80`, `path: packages/api/routes/api.php:557`
+- **Done when:** per decision H: a workspace setting, off by default, in the admin Search pane, with plain words on what it protects and what it does not; on our hosting the setting is offered only when the volume encryption and per-tenant key from `saas-infra#37` and `saas-infra#38` are in place; when on, the indexer writes keyed fingerprints of words and word starts (HMAC with a workspace key) for Notes, Docs, Sheets and contacts, and never readable text; a query turns its words into fingerprints the same way and matches by equality; turning it off deletes every fingerprint row and the key; the MCP search tools and the search boxes on a shared device and in `off` mode use it when on; own devices follow decision I; feature tests show that no table holds a readable word after indexing a document, that a word inside a document is found when on and not when off, and that turning off leaves no rows; mail is indexed by a separate Task under Epic #401.
+- **Verify with:** `cd packages/api && php scripts/done-gate.php`; `pnpm test:apps-done-gate`
+- **Parallel with:** none
+
 ### Chunk V: cross-chunk verify
 
 - **id:** `suite-search-verify`
 - **Skill:** testing
 - **Inputs:** the shared match cases from #3319 are the contract for every adapter.
-- **Done when:** a read-only verifier subagent with the prompt from [developer/multitask-verifier.md](../../skills/developer/multitask-verifier.md) returns `PASS` or `PASS_WITH_NITS`, checking that every adapter runs the shared match cases, that every app's rows are wiped with its domain, that no server code reads a file to answer a search, and that no server table holds document text after chunk 5; the parent ran [done-checklist](../../skills/developer/done-checklist.md) and [verify-issue](../../skills/verify-issue/SKILL.md) on each chunk's Task.
+- **Done when:** a read-only verifier subagent with the prompt from [developer/multitask-verifier.md](../../skills/developer/multitask-verifier.md) returns `PASS` or `PASS_WITH_NITS`, checking that every adapter runs the shared match cases, that every app's rows are wiped with its domain, that no server code reads a file to answer a search, that no server table holds readable document text after chunk 5, and that chunk 6 stores fingerprints only; the parent ran [done-checklist](../../skills/developer/done-checklist.md) and [verify-issue](../../skills/verify-issue/SKILL.md) on each chunk's Task.
 - **Verify with:** verifier report
 - **Parallel with:** none
 
