@@ -2,6 +2,7 @@ import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import type { PageFlow, PageGeometry } from "@/text-editor-core/src/text-editor-page-flow";
 import {
+  type BlockList,
   PAGE_PAD_ATTR,
   PAGE_PULL_ATTR,
   PAGE_PUSH_ATTR,
@@ -147,6 +148,24 @@ export function lineStartPos(
   return null;
 }
 
+/** A node decoration that knows what it draws, so an unchanged one is not drawn again. */
+function nodeDecoration(from: number, to: number, attrs: Record<string, string>): Decoration {
+  return Decoration.node(from, to, attrs, { pageSignature: JSON.stringify(attrs) });
+}
+
+/** What a decoration draws where: equal signatures draw the same thing. */
+function signature(deco: Decoration): string {
+  const spec = deco.spec as { key?: string; pageSignature?: string };
+  return `${deco.from}:${deco.to}:${spec.key ?? spec.pageSignature ?? ""}`;
+}
+
+function sameDecorations(a: readonly Decoration[], b: readonly Decoration[]): boolean {
+  if (a.length !== b.length) return false;
+  const left = a.map(signature).sort();
+  const right = b.map(signature).sort();
+  return left.every((sig, i) => sig === right[i]);
+}
+
 function spacerWidget(height: number): HTMLElement {
   const el = document.createElement("span");
   el.className = SPACER_CLASS;
@@ -214,7 +233,7 @@ function blockDecorations(
     const band = bandAround(geometry, placed.top);
     const shift = band == null ? 0 : band + geometry.bandHeight - placed.top;
     out.push(
-      Decoration.node(pos, pos + node.nodeSize, {
+      nodeDecoration(pos, pos + node.nodeSize, {
         style: `--page-break-fill: ${px(Math.max(0, placed.bottom - placed.top))}; --page-break-pull: ${px(pull)}; --page-break-label-shift: ${px(shift)}`,
         [PAGE_PULL_ATTR]: String(pull),
       }),
@@ -271,7 +290,7 @@ function blockDecorations(
     const target = view.state.doc.nodeAt(at);
     if (!target) continue;
     out.push(
-      Decoration.node(at, at + target.nodeSize, {
+      nodeDecoration(at, at + target.nodeSize, {
         style: `margin-top: ${exact(margin)} !important`,
         [PAGE_PUSH_ATTR]: String(push),
       }),
@@ -286,7 +305,7 @@ function blockDecorations(
     // keeps the margin it had (the larger of its own and the inner one) outside.
     const inner = Math.min(innerMargin, padding);
     out.push(
-      Decoration.node(pos, pos + node.nodeSize, {
+      nodeDecoration(pos, pos + node.nodeSize, {
         style: `padding-top: ${exact(base + padding - inner)} !important; margin-top: ${exact(Math.max(ownMargin, inner))} !important`,
         [PAGE_PAD_ATTR]: String(padding),
       }),
@@ -300,7 +319,7 @@ export type PageRenderInput = {
   flow: PageFlow;
   geometry: PageGeometry;
   /** The editor root's block elements, one per top-level node. */
-  elements: readonly Element[];
+  elements: BlockList;
   scale: number;
   /** Where the first page's body starts in the root (its top padding), layout px. */
   bodyTop: number;
@@ -327,13 +346,17 @@ export function renderPageDecorations(
   const added: Decoration[] = [];
   for (let i = from; i < to && i < doc.childCount; i++) {
     const node = doc.child(i);
-    added.push(...blockDecorations(view, flow, geometry, i, end, node, elements[i], scale, range));
+    const element = elements.get(i) ?? undefined;
+    added.push(...blockDecorations(view, flow, geometry, i, end, node, element, scale, range));
     end += node.nodeSize;
   }
   // Every decoration of those blocks, the node decorations on them included; not the chrome.
   const stale = current
     .find(start, end, (spec) => spec.pageChrome !== true)
     .filter((deco) => deco.from >= start && deco.to <= end);
+  const chromeMissing = current.find(0, 0, (spec) => spec.pageChrome === true).length === 0;
+  // Nothing moved (most keys): keep the set, so the view is not refreshed at all.
+  if (!pageCountChanged && !chromeMissing && sameDecorations(stale, added)) return current;
   let next = current.remove(stale);
   if (pageCountChanged || next.find(0, 0, (spec) => spec.pageChrome === true).length === 0) {
     next = next.remove(next.find(0, 0, (spec) => spec.pageChrome === true));

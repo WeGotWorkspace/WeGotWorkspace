@@ -295,12 +295,62 @@ function contentTop(root: HTMLElement, scale: number): number {
 }
 
 /**
- * The editor root's block elements, one per top-level node. Null when they do not line up
- * one to one (a widget or a node view added an element): the caller measures nothing then.
+ * The editor root's block elements, one per top-level node, looked up one at a time: on a
+ * long book, copying every child of the root costs more than measuring the changed blocks.
+ * `get` is null when a block has no element of its own in the root (the view is between
+ * states): the caller measures nothing then.
  */
-export function blockElements(root: HTMLElement, doc: ProseMirrorNode): Element[] | null {
+export type BlockList = {
+  readonly count: number;
+  get(index: number): Element | null;
+  indexOf(el: Element): number;
+};
+
+/** The minimum of a ProseMirror view that `viewBlocks` reads. */
+type BlockView = {
+  dom: HTMLElement;
+  state: { doc: ProseMirrorNode };
+  nodeDOM(pos: number): Node | null;
+  posAtDOM(node: Node, offset: number): number;
+};
+
+/** Block elements through the view: positions walked from the last lookup, not from 0. */
+export function viewBlocks(view: BlockView): BlockList {
+  const { doc } = view.state;
+  let index = 0;
+  let pos = 0;
+  return {
+    count: doc.childCount,
+    get(target) {
+      if (target < 0 || target >= doc.childCount) return null;
+      if (target < index) {
+        index = 0;
+        pos = 0;
+      }
+      while (index < target) pos += doc.child(index++).nodeSize;
+      const dom = view.nodeDOM(pos);
+      return dom instanceof Element && dom.parentElement === view.dom ? dom : null;
+    },
+    indexOf(el) {
+      if (el.parentElement !== view.dom) return -1;
+      try {
+        return doc.resolve(view.posAtDOM(el, 0)).index(0);
+      } catch {
+        return -1;
+      }
+    },
+  };
+}
+
+/** Block elements from the root's children (tests, and a root without a view). */
+export function blockElements(root: HTMLElement, doc: ProseMirrorNode): BlockList | null {
   const elements = Array.from(root.children).filter((el) => !el.hasAttribute(PAGE_WIDGET_ATTR));
-  return elements.length === doc.childCount ? elements : null;
+  if (elements.length !== doc.childCount) return null;
+  return {
+    count: elements.length,
+    get: (index) => elements[index] ?? null,
+    indexOf: (el) => elements.indexOf(el),
+  };
 }
 
 /**
@@ -309,22 +359,24 @@ export function blockElements(root: HTMLElement, doc: ProseMirrorNode): Element[
  */
 export function measureBlocks(
   target: MeasureTarget,
-  elements: readonly Element[],
+  elements: BlockList,
   from: number,
   to: number,
   cache: BlockShapeCache,
   range: Range = document.createRange(),
-): PageBlock[] {
+): PageBlock[] | null {
   const { doc, scale } = target;
   const blocks: PageBlock[] = [];
-  let previousBottom =
-    from > 0
-      ? elements[from - 1].getBoundingClientRect().bottom
-      : contentTop(target.root, target.scale);
+  const before = from > 0 ? elements.get(from - 1) : null;
+  if (from > 0 && !before) return null;
+  let previousBottom = before
+    ? before.getBoundingClientRect().bottom
+    : contentTop(target.root, target.scale);
   let pos = 0;
   for (let i = 0; i < from; i++) pos += doc.child(i).nodeSize;
   for (let i = from; i < to; i++) {
-    const el = elements[i];
+    const el = elements.get(i);
+    if (!el) return null;
     const node = doc.child(i);
     const rect = el.getBoundingClientRect();
     let shape = cache.get(node);

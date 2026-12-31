@@ -1,6 +1,6 @@
 import { Extension, type Editor } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
-import { type EditorState, Plugin, PluginKey } from "@tiptap/pm/state";
+import { type EditorState, Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
 import { DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { textEditorScreenScale } from "@/text-editor-core/src/text-editor-fit-scale";
 import {
@@ -17,7 +17,8 @@ import {
 import {
   BlockShapeCache,
   PAGE_PUSH_ATTR,
-  blockElements,
+  type BlockList,
+  viewBlocks,
   measureBlocks,
 } from "@/text-editor-core/src/text-editor-page-measure";
 import {
@@ -53,12 +54,55 @@ const MAX_CHILD_SLACK_PX = 10;
 
 export const pageEngineKey = new PluginKey("textEditorPageEngine");
 /** The drawn page ends: a decoration set, replaced by the engine and mapped through edits. */
-const pageDecorationsKey = new PluginKey<DecorationSet>("textEditorPageEngineDecorations");
+const pageDecorationsKey = new PluginKey<DrawnPages>("textEditorPageEngineDecorations");
+
+/**
+ * The drawn page ends. A box, mapped through every edit; the engine swaps the set inside and
+ * refreshes the view with `updateState(view.state)`, not with a transaction: a transaction
+ * runs every plugin and every editor listener (the Docs UI re-renders on each), and the page
+ * ends are not part of the document's history.
+ */
+type DrawnPages = { set: DecorationSet };
+
+/**
+ * An arrow key at the start of a line pushed to the next page. The end of the line before the
+ * page end and the start of the pushed line are one document position, drawn on both sides of
+ * the page end's float: the browser's step across the float changes nothing, and a key is
+ * lost. Step one character instead, as at any line wrap. Shift extends the selection.
+ */
+function stepOverPageEnd(view: EditorView, event: KeyboardEvent): boolean {
+  if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return false;
+  if (event.altKey || event.ctrlKey || event.metaKey) return false;
+  const { state } = view;
+  const { selection } = state;
+  if (!(selection instanceof TextSelection)) return false;
+  if (!event.shiftKey && !selection.empty) return false;
+  if (getComputedStyle(view.dom).direction === "rtl") return false;
+  const head = selection.head;
+  const drawn = pageDecorationsKey.getState(state)?.set;
+  const spacer = drawn?.find(head, head, (spec) =>
+    String(spec.key ?? "").startsWith("page-spacer"),
+  );
+  if (!spacer?.length) return false;
+  const target = head + (event.key === "ArrowLeft" ? -1 : 1);
+  const $head = state.doc.resolve(head);
+  if (target < $head.start() || target > $head.end()) return false;
+  const next = event.shiftKey
+    ? TextSelection.create(state.doc, selection.anchor, target)
+    : TextSelection.create(state.doc, target);
+  view.dispatch(state.tr.setSelection(next).scrollIntoView());
+  return true;
+}
 
 type PageEngineConfig = { setup: TextEditorPageSetup; enabled: boolean };
 
 /** What one measuring pass cost, for the bench harness. */
 export type PageEngineStats = {
+  /**
+   * The browser's layout after the edit, forced by the first read. It would run before the
+   * next paint anyway; counted apart from the engine's own work.
+   */
+  layoutMs?: number;
   measureMs: number;
   reflowMs: number;
   measured: number;
@@ -80,6 +124,9 @@ export type PageEngineSnapshot = {
 
 /** Running totals of the engine's work, for the bench: per key = difference / keys. */
 export type PageEngineTotals = {
+  layoutMs: number;
+  /** Times a redraw found the view between states and waited for it. */
+  drawWaits: number;
   measureMs: number;
   reflowMs: number;
   renderMs: number;
@@ -192,6 +239,7 @@ class PageEngineView {
   private pending: { from: number; to: number; chrome: boolean } | null = null;
   private renderQueued = false;
   private drawnPages = 0;
+  private drawRetry: ReturnType<typeof setTimeout> | 0 = 0;
   /** Top-level blocks holding an image, with the height they had when last seen. */
   private lateSize: ResizeObserver | null = null;
   private readonly lateHeights = new WeakMap<Element, number>();
@@ -233,8 +281,8 @@ class PageEngineView {
   /** A block with an image changed height without an edit: measure that block again. */
   private readonly onLateSize = (entries: ResizeObserverEntry[]) => {
     const flow = this.flow;
-    const elements = blockElements(this.view.dom, this.view.state.doc);
-    if (!flow || !elements || this.idle()) return;
+    const elements = viewBlocks(this.view);
+    if (!flow || this.idle()) return;
     const changed: number[] = [];
     for (const entry of entries) {
       const height = entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height;
@@ -254,10 +302,11 @@ class PageEngineView {
    * from the height they were just measured at (layout px, as the observer reports it): the
    * observer's first report can already carry a newer size.
    */
-  private watchLateSize(elements: readonly Element[], from: number, to: number, scale: number) {
+  private watchLateSize(elements: BlockList, from: number, to: number, scale: number) {
     if (!this.lateSize) return;
     for (let i = from; i < to; i++) {
-      const el = elements[i];
+      const el = elements.get(i);
+      if (!el) continue;
       if (!el.matches(LATE_SIZE_SELECTOR) && !el.querySelector(LATE_SIZE_SELECTOR)) continue;
       const first = !this.lateHeights.has(el);
       this.lateHeights.set(el, el.getBoundingClientRect().height / scale);
@@ -341,15 +390,35 @@ class PageEngineView {
     const pending = this.pending;
     this.pending = null;
     const flow = this.flow;
-    const current = pageDecorationsKey.getState(this.view.state) ?? DecorationSet.empty;
+    const current = pageDecorationsKey.getState(this.view.state)?.set ?? DecorationSet.empty;
     if (!flow) {
       this.drawnPages = 0;
       if (current !== DecorationSet.empty) this.dispatchDecorations(DecorationSet.empty);
       return;
     }
     const { doc } = this.view.state;
-    const elements = blockElements(this.view.dom, doc);
-    if (!pending || !elements || flow.blockCount !== doc.childCount) return;
+    if (!pending) return;
+    const elements = viewBlocks(this.view);
+    const complete = (from: number, to: number) => {
+      for (let i = from; i < to; i++) if (!elements.get(i)) return false;
+      return true;
+    };
+    if (
+      flow.blockCount !== doc.childCount ||
+      !complete(pending.from, Math.min(pending.to, doc.childCount))
+    ) {
+      // The view is between states (its DOM or the flow lags the document): keep what is to
+      // be drawn and try again next frame, or those blocks would keep stale page ends.
+      this.pending = pending;
+      this.storage.totals.drawWaits += 1;
+      if (!this.drawRetry) {
+        this.drawRetry = setTimeout(() => {
+          this.drawRetry = 0;
+          if (!this.view.isDestroyed && this.pending) this.render();
+        }, 50);
+      }
+      return;
+    }
     this.range ??= document.createRange();
     const layout = textEditorPageLayout(this.storage.config.setup);
     const next = renderPageDecorations(
@@ -373,15 +442,17 @@ class PageEngineView {
   }
 
   private dispatchDecorations(set: DecorationSet) {
-    this.view.dispatch(
-      this.view.state.tr.setMeta(pageDecorationsKey, set).setMeta("addToHistory", false),
-    );
+    const drawn = pageDecorationsKey.getState(this.view.state);
+    if (!drawn) return;
+    drawn.set = set;
+    this.view.updateState(this.view.state);
   }
 
   /** Keep what a pass cost, and add it to the running totals. */
   private record(stats: PageEngineStats) {
     this.last = stats;
     const totals = this.storage.totals;
+    totals.layoutMs += stats.layoutMs ?? 0;
     totals.measureMs += stats.measureMs;
     totals.reflowMs += stats.reflowMs;
     totals.passes += 1;
@@ -421,8 +492,7 @@ class PageEngineView {
   }
 
   private measureRange(from: number, to: number) {
-    const elements = blockElements(this.view.dom, this.view.state.doc);
-    if (!elements) return null;
+    const elements = viewBlocks(this.view);
     this.range ??= document.createRange();
     const target = {
       root: this.view.dom,
@@ -431,7 +501,7 @@ class PageEngineView {
       anchor: this.anchorOf,
     };
     const blocks = measureBlocks(target, elements, from, to, this.cache, this.range);
-    this.watchLateSize(elements, from, to, target.scale);
+    if (blocks) this.watchLateSize(elements, from, to, target.scale);
     return blocks;
   }
 
@@ -459,6 +529,8 @@ class PageEngineView {
   }
 
   update(previous: EditorState) {
+    // Our own redraw (`updateState` with the same state): nothing to measure.
+    if (previous === this.view.state) return;
     const key = this.currentConfigKey();
     if (key !== this.configKey) {
       this.configKey = key;
@@ -469,10 +541,6 @@ class PageEngineView {
     if (!this.storage.config.enabled) return;
     const { doc } = this.view.state;
     if (doc === previous.doc) {
-      // Our own decorations changed the layout, not the flow: nothing to measure.
-      if (pageDecorationsKey.getState(this.view.state) !== pageDecorationsKey.getState(previous)) {
-        return;
-      }
       if (this.flow && tableLayoutChanged(previous, this.view.state)) this.measureTables();
       return;
     }
@@ -481,7 +549,12 @@ class PageEngineView {
       return;
     }
     const changed = changedBlocks(previous.doc, doc);
-    if (!changed || this.idle()) return;
+    if (!changed) return;
+    const tl = performance.now();
+    // The first layout read after the edit: the browser lays out the document now.
+    void this.view.dom.offsetHeight;
+    const layoutMs = performance.now() - tl;
+    if (this.idle()) return;
     // The block after the change is read too: its gap to the block before may have changed.
     const extra = changed.to < doc.childCount ? 1 : 0;
     const t0 = performance.now();
@@ -495,6 +568,7 @@ class PageEngineView {
     const t1 = performance.now();
     const result = this.flow.replace(changed.from, changed.oldTo - changed.from + extra, blocks);
     this.record({
+      layoutMs,
       measureMs: t1 - t0,
       reflowMs: performance.now() - t1,
       measured: blocks.length,
@@ -541,6 +615,7 @@ class PageEngineView {
     this.resize?.disconnect();
     this.lateSize?.disconnect();
     if (this.frame != null) cancelAnimationFrame(this.frame);
+    if (this.drawRetry) clearTimeout(this.drawRetry);
     this.storage.snapshot = null;
   }
 }
@@ -556,7 +631,7 @@ export const TextEditorPageEngine = Extension.create<PageEngineConfig, PageEngin
     return {
       config: { setup: this.options.setup, enabled: this.options.enabled },
       snapshot: null,
-      totals: { measureMs: 0, reflowMs: 0, renderMs: 0, passes: 0 },
+      totals: { layoutMs: 0, drawWaits: 0, measureMs: 0, reflowMs: 0, renderMs: 0, passes: 0 },
     };
   },
 
@@ -573,18 +648,16 @@ export const TextEditorPageEngine = Extension.create<PageEngineConfig, PageEngin
         isEnabled,
         contentHeight: () => contentHeight(textEditorPageGeometry(storage.config.setup)),
       }),
-      new Plugin<DecorationSet>({
+      new Plugin<DrawnPages>({
         key: pageDecorationsKey,
         state: {
-          init: () => DecorationSet.empty,
-          apply: (tr, set) => {
-            const next = tr.getMeta(pageDecorationsKey) as DecorationSet | undefined;
-            if (next) return next;
-            return tr.docChanged ? set.map(tr.mapping, tr.doc) : set;
-          },
+          init: () => ({ set: DecorationSet.empty }),
+          apply: (tr, drawn) =>
+            tr.docChanged ? { set: drawn.set.map(tr.mapping, tr.doc) } : drawn,
         },
         props: {
-          decorations: (state) => pageDecorationsKey.getState(state),
+          decorations: (state) => pageDecorationsKey.getState(state)?.set,
+          handleKeyDown: (view, event) => stepOverPageEnd(view, event),
         },
       }),
       new Plugin({
