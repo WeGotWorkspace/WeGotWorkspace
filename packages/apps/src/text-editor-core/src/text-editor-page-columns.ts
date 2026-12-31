@@ -3,6 +3,15 @@ import { Plugin, PluginKey, type Transaction } from "@tiptap/pm/state";
 import { TableMap } from "@tiptap/pm/tables";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { textEditorScreenScale } from "@/text-editor-core/src/text-editor-fit-scale";
+import {
+  blockRange,
+  changedBlocks,
+  documentTables,
+  type DocumentTable,
+  tablesInBlocks,
+} from "@/text-editor-core/src/text-editor-page-tables";
+
+export { documentTables };
 
 /**
  * With pages on, every table row is its own box (`text-editor.css`), so each row would
@@ -28,21 +37,6 @@ export const pageColumnsKey = new PluginKey<PageColumnsState>("textEditorPageCol
 export type PageColumnsOptions = {
   isEnabled: () => boolean;
 };
-
-/**
- * Tables with their document positions: top-level ones and those in lists or quotes, whose
- * rows are boxes of their own too. Tables nested in a table cell are not listed: they get
- * no column widths.
- */
-export function documentTables(doc: ProseMirrorNode): { pos: number; node: ProseMirrorNode }[] {
-  const tables: { pos: number; node: ProseMirrorNode }[] = [];
-  doc.descendants((node, pos) => {
-    if (node.type.name !== "table") return true;
-    tables.push({ pos, node });
-    return false;
-  });
-  return tables;
-}
 
 /** One decoration per cell: the sum of the columns it spans. */
 export function cellWidthDecorations(
@@ -174,9 +168,22 @@ const measured = new WeakMap<
   { width: number; widths: number[]; generation: number }
 >();
 
-function currentColumns(view: EditorView, options: PageColumnsOptions): TableColumns[] {
+/** What the columns were last measured against: a change means every table is measured again. */
+function columnsConfigKey(view: EditorView, options: PageColumnsOptions): string {
+  if (!options.isEnabled() || !view.dom.classList.contains(PAGINATION_CLASS)) return "off";
+  // Inline page variables the page engine sets: no layout read.
+  const style = view.dom.style;
+  return ["--rm-page-width", "--rm-margin-left", "--rm-margin-right"]
+    .map((name) => style.getPropertyValue(name))
+    .join("|");
+}
+
+function currentColumns(
+  view: EditorView,
+  options: PageColumnsOptions,
+  tables: readonly DocumentTable[],
+): TableColumns[] {
   if (!options.isEnabled() || !view.dom.classList.contains(PAGINATION_CLASS)) return [];
-  const tables = documentTables(view.state.doc);
   if (tables.length === 0) return [];
   return tables.flatMap(({ pos, node }) => {
     const table = tableElement(view, pos);
@@ -231,12 +238,34 @@ export function createPageColumnsPlugin(options: PageColumnsOptions): Plugin<Pag
     },
     view(view) {
       let frame: number | null = null;
+      // Every table is measured on open, after an image or font loads, and when the page
+      // changes; after an edit only the tables in the blocks it changed.
+      let checkAll = true;
+      let checkedDoc = view.state.doc;
+      let checkedKey = "";
+      const columnsToCheck = (): TableColumns[] | null => {
+        const { doc } = view.state;
+        const key = columnsConfigKey(view, options);
+        if (checkAll || key !== checkedKey) {
+          checkedKey = key;
+          return currentColumns(view, options, documentTables(doc));
+        }
+        const changed = changedBlocks(checkedDoc, doc);
+        if (!changed) return null;
+        const { start, end } = blockRange(doc, changed.from, changed.to);
+        const current = pageColumnsKey.getState(view.state)?.columns ?? [];
+        const kept = current.filter((entry) => entry.pos < start || entry.pos >= end);
+        const tables = tablesInBlocks(doc, changed.from, changed.to);
+        return [...kept, ...currentColumns(view, options, tables)].sort((a, c) => a.pos - c.pos);
+      };
       const sync = () => {
         frame = null;
         if (view.isDestroyed) return;
-        const next = currentColumns(view, options);
+        const next = columnsToCheck();
+        checkAll = false;
+        checkedDoc = view.state.doc;
         const current = pageColumnsKey.getState(view.state)?.columns ?? [];
-        if (sameColumns(next, current)) return;
+        if (!next || sameColumns(next, current)) return;
         view.dispatch(view.state.tr.setMeta(pageColumnsKey, next).setMeta("addToHistory", false));
       };
       const schedule = () => {
@@ -245,6 +274,7 @@ export function createPageColumnsPlugin(options: PageColumnsOptions): Plugin<Pag
       };
       const relayout = () => {
         layoutGeneration += 1;
+        checkAll = true;
         schedule();
       };
       view.dom.addEventListener("load", relayout, true);
@@ -252,7 +282,11 @@ export function createPageColumnsPlugin(options: PageColumnsOptions): Plugin<Pag
       schedule();
       return {
         // Measuring waits for the next frame, so a burst of typing measures once.
-        update: schedule,
+        update(_view, previous) {
+          if (previous.doc !== view.state.doc || columnsConfigKey(view, options) !== checkedKey) {
+            schedule();
+          }
+        },
         destroy() {
           view.dom.removeEventListener("load", relayout, true);
           if (frame != null) cancelAnimationFrame(frame);
