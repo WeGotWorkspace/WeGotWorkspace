@@ -80,6 +80,7 @@ So the server's document text serves two screens (Docs and Sheets content search
 - Switching a device from shared to own: the index starts building from empty; until it covers an app, that app searches as on a shared device (decision D). From own to shared: the OPFS pool is deleted with the rest (#3320).
 - The device question is still open: treated as shared until answered.
 - Two tabs of different apps: one leader holds the pool for all apps; the Docs tab and the Mail tab both query through it.
+- A stolen or lost own device: the index, like all offline data, is protected by the device's disk encryption (FileVault, BitLocker, phones encrypted by default) and by the wipe when an account is disabled or removed (#3046). The index stores no readable body (contentless FTS5), but its word list and positions reveal which words a message or document contains. Fingerprints on the device would not help: the key must sit on the same device to search, and the mail bodies, notes and documents the device keeps offline are readable next to it anyway (#3047: "encrypting it in the browser would add little, because the key would live in the same profile"). A real gain needs all offline data encrypted with a key behind an unlock step (a passkey or a PIN); that is one measure for all offline storage, not for the index alone, and is outside this plan.
 - An evicted OPFS pool: every app's rows are gone; each app falls back to today's behaviour until the rebuild catches up.
 
 ## Open product decisions
