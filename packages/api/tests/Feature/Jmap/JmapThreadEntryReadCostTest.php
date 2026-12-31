@@ -47,7 +47,7 @@ final class JmapThreadEntryReadCostTest extends WgwDatabaseTestCase
         $this->setUpDocsFixtures();
         $this->seedDocFile('bob', 'plan.md', "# Plan\n\nInitial");
         $this->seedSharedTeamForEveryone();
-        $this->withBearer($this->issueBearerTokenFor('bob'))->postJson('/api/v1/files/shares', [
+        $this->withBearer($this->issueBearerTokenFor('bob'))->shareJmap('POST', '/api/v1/files/shares', [
             'path' => self::PATH,
             'kind' => 'member',
             'defaultAccess' => 'view',
