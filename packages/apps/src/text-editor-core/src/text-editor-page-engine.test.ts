@@ -236,6 +236,47 @@ describe("TextEditorPageEngine", () => {
     expect(undoDepth(editor.state)).toBe(depth);
   });
 
+  it("reads no layout while pages are off", async () => {
+    const editor = await engineEditor(book(50));
+    applyTextEditorPageEngineSetup(editor, A4, false);
+    await frame();
+    let reads = 0;
+    const rectOf = Element.prototype.getBoundingClientRect;
+    const rectsOf = Range.prototype.getClientRects;
+    Element.prototype.getBoundingClientRect = function (this: Element) {
+      reads++;
+      return rectOf.call(this);
+    };
+    Range.prototype.getClientRects = function (this: Range) {
+      reads++;
+      return rectsOf.call(this);
+    };
+    try {
+      for (const ch of "typed") editor.commands.insertContent(ch);
+      await frame();
+    } finally {
+      Element.prototype.getBoundingClientRect = rectOf;
+      Range.prototype.getClientRects = rectsOf;
+    }
+    expect(reads).toBe(0);
+    expect(editor.view.dom.querySelector("[data-page-engine-widget]")).toBeNull();
+  });
+
+  it("draws one page end per page, and no drawing once pages are off", async () => {
+    const editor = await engineEditor(book(50));
+    await frame();
+    const pages = textEditorPageEngineSnapshot(editor)?.pageCount ?? 0;
+    expect(pages).toBeGreaterThan(1);
+    const chrome = editor.view.dom.querySelector(".text-editor-page-chrome");
+    expect(chrome?.querySelectorAll(".rm-page-break")).toHaveLength(pages);
+    // The last page has a footer only.
+    expect(chrome?.querySelectorAll(".rm-page-header")).toHaveLength(pages - 1);
+    expect(editor.view.dom.style.getPropertyValue("--page-engine-pages")).toBe(String(pages));
+    applyTextEditorPageEngineSetup(editor, A4, false);
+    await frame();
+    expect(editor.view.dom.querySelector("[data-page-engine-widget]")).toBeNull();
+  });
+
   it("drops the pages when they are switched off and measures again when on", async () => {
     const editor = await engineEditor(book(50));
     applyTextEditorPageEngineSetup(editor, A4, false);
