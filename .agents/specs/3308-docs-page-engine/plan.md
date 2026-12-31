@@ -1,10 +1,10 @@
 # Docs page engine: page breaks as data, measured incrementally
 
-Derived from [spec.md](./spec.md). One PR, built as the chunks below in order, each chunk a few small commits that can be reviewed one by one. The flag exists only inside the PR, until the last chunk switches the default and removes the library.
+Derived from [spec.md](./spec.md). One PR, built as the chunks below in order, each chunk a few small commits that can be reviewed one by one. The flag existed only inside the PR, until the last chunk switched the default and removed the library.
 
 ## Goal
 
-Replace `tiptap-pagination-plus` and its helper plugins (`page-break-fill`, `page-rows`, `page-columns`) with our own engine. The engine measures the document without pages, works out the breaks in JS, and draws them with decorations. Breaks stay identical to today, and the per-key and open costs of pagination drop to a few ms. See the spec for the rules.
+Replace `tiptap-pagination-plus` and its `page-break-fill` helper with our own engine (`page-rows` and `page-columns` stay, see the spec). The engine measures the document without pages, works out the breaks in JS, and draws them with decorations. Breaks stay identical to today, and the per-key and open costs of pagination drop to a few ms. See the spec for the rules.
 
 ## Budget
 
@@ -77,14 +77,14 @@ None left open. Answered by Wouter on 2026-12-31 and recorded in the spec (Decis
 
 ## Invariants
 
-- With the flag at its default (`library`), Docs pages render exactly as on main: same library, same plugins, same CSS. A wrong change would ship the engine to everyone before parity. Proof: `path: packages/apps/src/text-editor-core/src/text-editor-page-engine-flag.test.ts` assertion `defaults to the library`; `path: packages/apps/src/text-editor-core/src/text-editor-pagination.test.ts` (existing suite stays green).
+- Docs pages look as they did with the old engine (Decisions, Q3). A wrong change would move text or page edges. Proof: `cmd: node tools/perf/page-engine/compare.mjs` (0 differing blocks as drawn) and screenshots of page ends against the old engine (PR body).
 - Pagination never changes the document, undo history or Yjs. A wrong change would save page spacers into Markdown or make undo step through them. Proof: `path: packages/apps/src/text-editor-core/src/text-editor-page-engine.test.ts` assertion `never changes the document or history`.
 - Incremental placement equals a full placement after any edit. A wrong early stop would leave a stale break after a later page. Proof: `path: packages/apps/src/text-editor-core/src/text-editor-page-flow.test.ts` assertion `random edits: incremental equals full reflow`.
 - Forced breaks follow today's rules (empty page after two in a row, no extra page at the end). Proof: `path: packages/apps/src/text-editor-core/src/text-editor-page-flow.test.ts` assertions `two forced breaks leave an empty page` and `forced break at the end adds no page`.
-- Paper None loads no pagination code that measures. A wrong change would add layout reads to every key for None. Proof: `path: packages/apps/src/text-editor-core/src/text-editor-page-engine-flag.test.ts` assertion `no engine plugin for paper None`.
-- Breaks match the library block for block on the seed books. Proof: `cmd: node tools/perf/page-engine/compare.mjs 100 500 1000` (diff 0, run per PR; needs the local seeded stack).
+- With pages off (paper None) the engine reads no layout. A wrong change would add layout reads to every key for None. Proof: `path: packages/apps/src/text-editor-core/src/text-editor-page-engine.test.ts` assertion `reads no layout while pages are off`.
+- Breaks match the library block for block on the seed books, as drawn, at 1,280 and 600 px. Proof: `cmd: node tools/perf/page-engine/compare.mjs` (diff 0 against `tools/perf/page-engine/reference/`; needs the local seeded stack).
 - The save path is untouched. Proof: `cmd: git diff --stat origin/main -- packages/apps/src/docs-core/src/collab/use-docs-collab-save.ts packages/apps/src/docs-core/src/collab/docs-collab-save-body.ts` is empty on every PR.
-- After each chunk, main still works without the next one (flag default `library`). Proof: `cmd: pnpm run ci:local`.
+- The print copy carries none of the engine's drawing. Proof: `path: packages/apps/src/text-editor-core/src/text-editor-page-engine-render.test.ts` assertion `drops page ends, spacers and pushes from a print copy`.
 
 ## Chunks
 
@@ -102,8 +102,8 @@ None left open. Answered by Wouter on 2026-12-31 and recorded in the spec (Decis
 - **id:** `engine-render`
 - **Skill:** workspace, apps-ui
 - **Inputs:** decoration design and the three rendering gaps — spec "Rendering: decorations"; page chrome CSS — `path: packages/apps/src/text-editor-core/src/text-editor.css:561`; page count — `path: packages/apps/src/docs-core/src/use-docs-page-count.ts:20`.
-- **Done when:** inline widgets and node decorations from the list, viewport-first writes with idle writes for the rest, page chrome from one repeating background, forced-break fill from data, page count from plugin state, scroll correction for edits above the viewport, writes deferred during IME composition. Rendered breaks match the library (compare after render) on the seed books at 1,280 and 600 px. Caret, arrows and selection across a split paragraph covered by e2e in Chromium, WebKit and Firefox.
-- **Verify with:** vitest on the decoration builder; `pnpm --dir packages/apps exec playwright test e2e/docs-page-engine.spec.ts`; compare script with `RENDER=1`; `pnpm run ci:local`
+- **Done when:** inline float widgets and node decorations from the list, page ends as one widget with the old engine's classes, forced-break fill from data, page count from the engine. Rendered breaks match the library on the seed books at 1,280 and 600 px, and screenshots of page ends match the old engine pixel for pixel. Viewport-first writes, scroll correction and IME deferral are later steps (spec): the old engine had none of them.
+- **Verify with:** `pnpm --dir packages/apps exec vitest run src/text-editor-core/src/text-editor-page-`; `pnpm --dir packages/apps exec playwright test e2e/docs-page-engine.spec.ts`; `node tools/perf/page-engine/compare.mjs`; `pnpm run ci:local`
 - **Parallel with:** none
 
 ### Chunk C: Tables
@@ -111,8 +111,8 @@ None left open. Answered by Wouter on 2026-12-31 and recorded in the spec (Decis
 - **id:** `engine-tables`
 - **Skill:** workspace
 - **Inputs:** column measuring — `path: packages/apps/src/text-editor-core/src/text-editor-page-columns.ts:127`; stacked rows — `path: packages/apps/src/text-editor-core/src/text-editor-page-rows.ts:42`; row margin rule — `path: packages/apps/src/text-editor-core/src/text-editor.css:607`.
-- **Done when:** column widths for all changed tables in one write and one read pass; rows pushed by `--page-push` on the row; stacked rows decided from atoms taller than the content area, with no flip-flop. Compare 0 on the shapes document (70-row table, oversize row) and the seed books.
-- **Verify with:** vitest on columns and stacking decisions; compare on the shapes document; `pnpm run ci:local`
+- **Done when:** rows pushed by a margin on the row (or padding on the table block for its first row); `page-columns` and `page-rows` kept as they are, with the engine measuring tables again when they change. Compare 0 on the shapes document (70-row table, oversize row) and the seed books. One-pass column measuring and stacking from data are later steps (spec).
+- **Verify with:** compare on the shapes document; `pnpm run ci:local`
 - **Parallel with:** none
 
 ### Chunk D: Print
@@ -120,8 +120,8 @@ None left open. Answered by Wouter on 2026-12-31 and recorded in the spec (Decis
 - **id:** `engine-print`
 - **Skill:** workspace, testing
 - **Inputs:** print frame copy — `path: packages/apps/src/text-editor-core/src/text-editor-print.ts:86`; print CSS — `path: packages/apps/src/text-editor-core/src/text-editor.css:1360`; print e2e — `path: packages/apps/e2e/docs-print.spec.ts:45`.
-- **Done when:** with the flag on, the print copy turns every screen break into `break-before: page` at the same atom and drops screen spacers; printed PDF of the shapes document breaks on the same blocks as the screen; the print e2e passes with both flag values.
-- **Verify with:** `pnpm --dir packages/apps exec playwright test e2e/docs-print.spec.ts`; PDF page comparison script in `tools/perf/page-engine/`; `pnpm run ci:local`
+- **Done when:** the print copy drops the engine's drawing and prints at the page text size; printed PDFs of the 100-page book and the shapes document match the old engine's page for page, from a wide and a narrow window; the print e2e passes. Print breaking from the screen's list is a later step (spec).
+- **Verify with:** `pnpm --dir packages/apps exec playwright test e2e/docs-print.spec.ts`; the PDF check in the PR body; `pnpm run ci:local`
 - **Parallel with:** none
 
 ### Chunk E: Switch and remove the library (Wouter reviews)
@@ -129,16 +129,16 @@ None left open. Answered by Wouter on 2026-12-31 and recorded in the spec (Decis
 - **id:** `engine-switch`
 - **Skill:** workspace
 - **Inputs:** library and patch — `path: packages/apps/package.json:104`, `path: package.json:118`.
-- **Done when:** the flag defaults to `engine`, then the flag, `tiptap-pagination-plus`, its patch, `.rm-*` CSS, `page-break-fill`, the old `page-rows` / `page-columns` wiring are removed; the root class is renamed. Before/after numbers for all sizes and both papers, compare 0, print check and e2e results in the PR body.
+- **Done when:** the engine is the only page engine; the flag, `tiptap-pagination-plus`, its patch, the library-only CSS and `page-break-fill` are removed (the `rm-*` class names the page view styles use stay). Before/after numbers for all sizes and both papers, compare 0, print check and e2e results in the PR body.
 - **Verify with:** `pnpm run ci:local`; full e2e; compare script; bench table in the PR body
 - **Parallel with:** none
 
 ## Test plan
 
-- [ ] Vitest: placement (line splits, whole boxes, oversize atoms, forced-break rules, early stop, random edits vs full reflow), measuring on a jsdom-free fake of rects, plugin never changes doc or history, flag defaults and None.
-- [ ] e2e: caret and selection across a split paragraph, IME-safe typing, remote edit above the viewport keeps the reader still (two tabs, as `e2e/docs-page-break-two-tabs.spec.ts`), print.
-- [ ] Bench in the PR body: open (editable, pages done) and typing p50/p95 at 1x/4x/6x, 100/500/1,000 pages, A4 and None; block-on-page diff.
-- [ ] Stories: the existing pagination stories (`text-editor-pagination.stories.tsx`) with both flag values.
+- [ ] Vitest: placement (line splits, whole boxes, oversize atoms, forced-break rules, early stop, random edits vs full reflow), measuring on a fake of rects, plugin never changes doc or history, no layout reads with pages off, print copy without drawing.
+- [ ] e2e: caret and selection across a split paragraph, a justified paragraph split across two pages, the page break e2e in two tabs (`e2e/docs-page-break-two-tabs.spec.ts`), print.
+- [ ] Bench in the PR body: open (editable, pages done) and typing p50/p95 at 1x/4x/6x, 100/500/1,000 pages, A4 and None; the engine's cost per key; block-on-page diff.
+- [ ] Stories: the existing pagination story (`text-editor-pagination.stories.tsx`) on the engine.
 
 ## Doc updates (only if user wants)
 
