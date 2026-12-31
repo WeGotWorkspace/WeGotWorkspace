@@ -40,39 +40,52 @@ type Split = {
   /** Document position of the first character of the pushed line. */
   pos: number;
   justified: boolean;
-  /** Right edge of the line before the page end, and of the text column, in screen px. */
+  /**
+   * Right edge of the last letter on the line before the page end, and on the paragraph's
+   * first line, in screen px: lines of justified text end at the same edge.
+   */
   lineRight: number;
-  columnRight: number;
+  firstLineRight: number;
 };
 
 /** Every paragraph a page end splits, from the drawn spacers. */
 async function splits(page: Page): Promise<Split[]> {
   return page.evaluate(() => {
     type View = { posAtDOM: (node: Node, offset: number) => number };
-    const root = document.querySelector(".ProseMirror") as HTMLElement & {
-      editor: { view: View };
-    };
+    const root = document.querySelector(".ProseMirror") as
+      (HTMLElement & { editor?: { view: View } }) | null;
+    if (!root?.editor) return [];
     const view = root.editor.view;
-    const style = getComputedStyle(root);
-    const box = root.getBoundingClientRect();
-    const scale = box.width / root.offsetWidth;
-    const columnRight = box.right - parseFloat(style.paddingRight) * scale;
+    const range = document.createRange();
+    const charRect = (node: Text, at: number) => {
+      range.setStart(node, at);
+      range.setEnd(node, at + 1);
+      return range.getBoundingClientRect();
+    };
+    /** Right edge of the last non-space character in `node` at or before `end`. */
+    const letterRight = (node: Text, end: number) => {
+      for (let i = end; i >= 0; i--) if (node.data[i].trim()) return charRect(node, i).right;
+      return NaN;
+    };
     const out: Split[] = [];
     for (const spacer of Array.from(root.querySelectorAll("[data-page-engine-spacer]"))) {
       const block = spacer.closest(".ProseMirror > *") as HTMLElement;
       const next = spacer.nextSibling;
       if (!block || !next || !(next instanceof Text) || !next.length) continue;
-      // The last character before the spacer ends the line before the page end.
+      // The text before the spacer ends the line before the page end.
       const before = spacer.previousSibling;
       if (!(before instanceof Text) || before.length < 2) continue;
-      const range = document.createRange();
-      range.setStart(before, before.length - 2);
-      range.setEnd(before, before.length - 1);
+      // The paragraph's first line ends where the next character starts a lower line.
+      const firstTop = charRect(before, 0).top;
+      let firstEnd = 0;
+      while (firstEnd + 1 < before.length && charRect(before, firstEnd + 1).top < firstTop + 2) {
+        firstEnd++;
+      }
       out.push({
         pos: view.posAtDOM(next, 0),
         justified: getComputedStyle(block).textAlign === "justify",
-        lineRight: range.getBoundingClientRect().right,
-        columnRight,
+        lineRight: letterRight(before, before.length - 1),
+        firstLineRight: letterRight(before, firstEnd),
       });
     }
     return out;
@@ -128,7 +141,7 @@ test.describe("Docs page engine (live app)", () => {
       // A justified line before a page end reaches the right edge, as with the old engine.
       const justified = all.find((split) => split.justified);
       expect(justified, "a justified paragraph split by a page end").toBeTruthy();
-      expect(Math.abs(justified!.columnRight - justified!.lineRight)).toBeLessThan(2);
+      expect(Math.abs(justified!.firstLineRight - justified!.lineRight)).toBeLessThan(1);
 
       // Arrows step over the page end one character at a time.
       const { pos } = all[0];
@@ -145,8 +158,14 @@ test.describe("Docs page engine (live app)", () => {
       await page.keyboard.down("Shift");
       for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowRight");
       await page.keyboard.up("Shift");
+      // The editor reads the browser's selection when its `selectionchange` arrives.
+      await expect
+        .poll(async () => {
+          const { from, to } = await selection(page);
+          return to - from;
+        })
+        .toBe(4);
       const selected = await selection(page);
-      expect(selected.to - selected.from).toBe(4);
       expect(selected.text).toHaveLength(4);
 
       // Typing at the start of the pushed line puts the text in the paragraph, and the page

@@ -118,7 +118,12 @@ async function run(browser, size, paper, engine, openRate) {
       const engineDiff = (name) => +((totalsAfter[name] - totalsBefore[name]) / keys.length).toFixed(2);
       const enginePerKeyMs =
         totalsBefore && totalsAfter
-          ? { measure: engineDiff("measureMs"), reflow: engineDiff("reflowMs"), render: engineDiff("renderMs") }
+          ? {
+              layout: engineDiff("layoutMs"),
+              measure: engineDiff("measureMs"),
+              reflow: engineDiff("reflowMs"),
+              render: engineDiff("renderMs"),
+            }
           : null;
       const per = (n) => +(((after[n] - before[n]) * 1000) / keys.length).toFixed(1);
       typing.push({
@@ -165,7 +170,7 @@ const cell = (r, rate) => {
 };
 const engineCell = (r, rate) => {
   const s = r.typing.find((x) => x.rate === rate)?.enginePerKeyMs;
-  return s ? `${(s.measure + s.reflow + s.render).toFixed(1)}` : "–";
+  return s ? `${(s.measure + s.reflow + s.render).toFixed(1)} (+${(s.layout ?? 0).toFixed(1)})` : "–";
 };
 const key = (r) => `${r.size}|${r.paper}|${r.engine}`;
 const groups = new Map();
@@ -184,7 +189,7 @@ for (const group of groups.values()) {
   console.log(`| ${first.size} | ${first.paper} | ${first.engine} | ${first.paper === "none" ? "–" : first.open.contentPages} | ${OPEN_RATES.map(open).join(" | ")} |`);
 }
 
-console.log(`\nTyping: key p50 / p95 (ms), keydown to the next painted frame; engine = pagination work per key: measure + reflow + drawing (ms).`);
+console.log(`\nTyping: key p50 / p95 (ms), keydown to the next painted frame; engine = pagination work per key: measure + reflow + drawing (ms), and in brackets the browser's layout after the key, which the first read forces (it would run before the paint anyway).`);
 console.log(`| Book | Paper | Engine | ${RATES.map((rate) => `${rate}x`).join(" | ")} | ${RATES.map((rate) => `Engine at ${rate}x`).join(" | ")} |`);
 console.log(`|---|---|---|${RATES.map(() => "---|").join("")}${RATES.map(() => "---|").join("")}`);
 for (const r of rows.filter((x) => x.typing.length)) {

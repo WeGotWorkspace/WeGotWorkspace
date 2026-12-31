@@ -68,7 +68,28 @@ export async function printedFramePdf(page: Page, index = 0): Promise<Buffer> {
   const html = await page.evaluate((at) => {
     const frame = window.__printedFrames?.[at];
     if (!frame?.contentDocument) throw new Error(`no printed frame at ${at}`);
-    return "<!doctype html>" + frame.contentDocument.documentElement.outerHTML;
+    // The new tab is `about:blank` and cannot load the app's stylesheets: carry the frame's
+    // rules over inline, and a base so the rest (images, fonts) resolves against the app.
+    const doc = frame.contentDocument;
+    const rules = Array.from(doc.styleSheets)
+      .map((sheet) => {
+        try {
+          return Array.from(sheet.cssRules, (rule) => rule.cssText).join("\n");
+        } catch {
+          return "";
+        }
+      })
+      .join("\n");
+    const copy = doc.documentElement.cloneNode(true) as HTMLElement;
+    copy.querySelectorAll("link[rel~='stylesheet'], style").forEach((el) => el.remove());
+    const head = copy.querySelector("head");
+    const style = document.createElement("style");
+    style.textContent = rules;
+    head?.prepend(style);
+    const base = document.createElement("base");
+    base.href = `${location.origin}/`;
+    head?.prepend(base);
+    return "<!doctype html>" + copy.outerHTML;
   }, index);
   const printTab = await page.context().newPage();
   try {

@@ -11,7 +11,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { SHAPES_PATH, SIZES, bookPath, chromium, newUserContext, openAndSettle, writeJson } from "./lib.mjs";
+import { SHAPES_PATH, SIZES, bookPath, sleep, chromium, newUserContext, openAndSettle, writeJson } from "./lib.mjs";
 
 const args = process.argv.slice(2);
 const docs = args.length ? args : [...SIZES.map(String), "shapes"];
@@ -29,8 +29,13 @@ async function read(browser, apiPath, engine, width) {
   page.setDefaultTimeout(900_000);
   try {
     const open = await openAndSettle(page, apiPath, { paper });
-    const result = await page.evaluate((r) => window.__pages.blocks(r), engine === "library" || rendered);
-    return { ...open, ...result };
+    const readBlocks = () => page.evaluate((r) => window.__pages.blocks(r), engine === "library" || rendered);
+    const result = await readBlocks();
+    // Read again a little later: a second read that differs means the first caught a redraw.
+    const again = engine === "library" ? null : (await sleep(5000), await readBlocks());
+    const changed = again ? JSON.stringify(again.blocks) !== JSON.stringify(result.blocks) : false;
+    if (changed) console.error(`${apiPath} ${width}: the drawing changed between two reads 5 s apart`);
+    return { ...open, ...result, later: changed ? again : null };
   } finally {
     await context.close();
   }
@@ -58,13 +63,17 @@ try {
     for (const width of widths) {
       const eng = await read(browser, apiPath, "engine", width);
       if (eng.blocks.length < 2) throw new Error(`${doc}: the document did not open (is it seeded?)`);
-      const diffs = [];
-      const n = Math.max(lib.blocks.length, eng.blocks.length);
-      for (let i = 0; i < n; i++) {
-        const a = lib.blocks[i];
-        const b = eng.blocks[i];
-        if (!a || !b || a[0] !== b[0] || a[1] !== b[1]) diffs.push({ block: i, library: a, engine: b });
-      }
+      const diffsOf = (blocks) => {
+        const out = [];
+        const n = Math.max(lib.blocks.length, blocks.length);
+        for (let i = 0; i < n; i++) {
+          const a = lib.blocks[i];
+          const b = blocks[i];
+          if (!a || !b || a[0] !== b[0] || a[1] !== b[1]) out.push({ block: i, library: a, engine: b });
+        }
+        return out;
+      };
+      const diffs = diffsOf(eng.blocks);
       // Pages that hold content. The library could draw an empty page past the end (its page
       // count settled in a capped number of passes): reported, not compared.
       const contentPages = (r) => Math.max(0, ...r.blocks.map((b) => b[1])) + 1;
@@ -78,6 +87,8 @@ try {
         drawnPages: [lib.pageCount, eng.pageCount],
         differingBlocks: diffs.length,
         firstDiffs: diffs.slice(0, 8),
+        // Set when the drawing changed between two reads: the differing blocks 5 s later.
+        differingLater: eng.later ? diffsOf(eng.later.blocks).length : undefined,
       };
       if (diffs.length || row.pages[0] !== row.pages[1]) failed = true;
       rows.push(row);

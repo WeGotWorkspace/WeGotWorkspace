@@ -37,7 +37,17 @@ function documentMarkdown(): string {
   return `${blocks.join("\n\n")}\n`;
 }
 
-type Person = { page: Page; context: BrowserContext; errors: string[]; name: string };
+type Person = {
+  page: Page;
+  context: BrowserContext;
+  errors: string[];
+  /** Saves refused with 412 while the other person saved: expected, the save path remerges. */
+  refusedSaves: number;
+  name: string;
+};
+
+/** The browser's own line for a refused save; the save path handles it (see docs-collab-*-412). */
+const REFUSED_SAVE = /Failed to load resource: .*status of 412/;
 
 /** Signed in with A4 pages as the default, cold cache, console errors collected. */
 async function open(
@@ -53,10 +63,12 @@ async function open(
     );
   });
   const page = await context.newPage();
-  const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(`pageerror: ${error.message}`));
+  const person: Person = { page, context, errors: [], refusedSaves: 0, name: user };
+  page.on("pageerror", (error) => person.errors.push(`pageerror: ${error.message}`));
   page.on("console", (message) => {
-    if (message.type() === "error") errors.push(`console: ${message.text()}`);
+    if (message.type() !== "error") return;
+    if (REFUSED_SAVE.test(message.text())) person.refusedSaves++;
+    else person.errors.push(`console: ${message.text()}`);
   });
   await page.goto(docsUrlForFile(apiPath));
   await expect(page.locator(".ProseMirror.text-editor-page-engine")).toBeVisible({
@@ -64,7 +76,7 @@ async function open(
   });
   await expect(page.locator(".ProseMirror")).toContainText("Paragraph 15:", { timeout: 45_000 });
   await expect.poll(() => pageCount(page), { timeout: 30_000 }).toBeGreaterThan(2);
-  return { page, context, errors, name: user };
+  return person;
 }
 
 // --- reading the editor --------------------------------------------------------------------
@@ -294,19 +306,44 @@ function paragraphText(page: Page, prefix: string): Promise<string> {
   }, prefix);
 }
 
-/** The page the paragraph starting with `prefix` starts on, as drawn. */
-function pageOfParagraph(page: Page, prefix: string): Promise<number> {
+/**
+ * The page the paragraph starting with `prefix` starts on, as drawn. Found through the
+ * document, not the DOM text: a remote caret's name label can sit inside the paragraph.
+ */
+async function pageOfParagraph(page: Page, prefix: string): Promise<number> {
+  return (await paragraphPlace(page, prefix)).page;
+}
+
+/**
+ * The page the paragraph starts on, how far below that page's top it starts and its own top
+ * margin (screen px).
+ */
+function paragraphPlace(
+  page: Page,
+  prefix: string,
+): Promise<{ page: number; below: number; margin: number }> {
   return page.evaluate((start) => {
-    const root = document.querySelector(".ProseMirror") as HTMLElement;
+    const root = document.querySelector(".ProseMirror") as Root & {
+      editor: { view: { nodeDOM: (pos: number) => Node | null } };
+    };
+    let at = -1;
+    root.editor.state.doc.descendants((node, pos) => {
+      if (at < 0 && node.isTextblock && node.textContent.startsWith(start)) at = pos;
+      return at < 0 && !node.isTextblock;
+    });
+    const block = at >= 0 ? root.editor.view.nodeDOM(at) : null;
+    if (!(block instanceof Element)) return { page: -1, below: NaN, margin: NaN };
     const ends = Array.from(root.querySelectorAll(".text-editor-page-chrome .breaker"))
       .map((el) => el.getBoundingClientRect().bottom)
       .sort((a, b) => a - b);
-    const block = Array.from(root.querySelectorAll(":scope > p")).find((p) =>
-      p.textContent?.startsWith(start),
-    );
-    if (!block) return -1;
     const top = block.getBoundingClientRect().top;
-    return ends.filter((bottom) => bottom <= top + 0.5).length;
+    const above = ends.filter((bottom) => bottom <= top + 0.5);
+    const scale = root.getBoundingClientRect().width / root.offsetWidth || 1;
+    return {
+      page: above.length,
+      below: above.length ? top - above[above.length - 1] : NaN,
+      margin: (parseFloat(getComputedStyle(block).marginTop) || 0) * scale,
+    };
   }, prefix);
 }
 
@@ -450,24 +487,19 @@ test.describe("Docs page engine: two people, live carets", () => {
       });
       await expectSamePages(a, b, "after B's page break");
       await expect.poll(() => pageOfParagraph(a.page, second)).toBe(before + 1);
-      const topOnPage = await a.page.evaluate((start) => {
-        const root = document.querySelector(".ProseMirror") as HTMLElement;
-        const block = Array.from(root.querySelectorAll(":scope > p")).find((p) =>
-          p.textContent?.startsWith(start),
-        );
-        const ends = Array.from(root.querySelectorAll(".text-editor-page-chrome .breaker"))
-          .map((el) => el.getBoundingClientRect().bottom)
-          .sort((x, y) => x - y);
-        const top = block!.getBoundingClientRect().top;
-        const pageTop = Math.max(...ends.filter((bottom) => bottom <= top + 0.5));
-        return top - pageTop;
-      }, second);
-      expect(topOnPage, "the paragraph after the break starts at the top of its page").toBeLessThan(
-        2,
-      );
+      // At the top of its page: below the page's top by its own margin only.
+      const place = await paragraphPlace(a.page, second);
+      expect(
+        Math.abs(place.below - place.margin),
+        "the paragraph after the break starts at the top of its page",
+      ).toBeLessThan(2);
 
       // 5. No duplicate or lost carets, no errors.
       await expectOneCaretEach(a, b);
+      test.info().annotations.push({
+        type: "saves refused with 412 (remerged by the save path)",
+        description: String(a.refusedSaves + b.refusedSaves),
+      });
       expect(a.errors, "console errors in A").toEqual([]);
       expect(b.errors, "console errors in B").toEqual([]);
     } finally {
