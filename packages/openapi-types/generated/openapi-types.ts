@@ -8894,11 +8894,6 @@ export interface operations {
                 starred?: boolean;
                 /** @description True lists only archived notes, false only the rest. Wins over `status`. */
                 archived?: boolean;
-                /**
-                 * @deprecated
-                 * @description Deprecated: use `archived`. `active` or `CANCELLED`; removed in #3146.
-                 */
-                status?: "active" | "CANCELLED";
             };
             header?: never;
             path?: never;
@@ -10317,11 +10312,6 @@ export interface operations {
                 limit?: number;
                 /** @description The `nextCursor` of the previous page; leave out for the first page. */
                 cursor?: string;
-                /**
-                 * @deprecated
-                 * @description Old paging, accepted one release (#3141); use `cursor`. Results to skip.
-                 */
-                offset?: number;
                 /** @description Where to look; all sources when left out. */
                 "sources[]"?: ("file" | "note" | "carddav")[];
                 /** @description File categories, such as `document`. */
@@ -10334,21 +10324,6 @@ export interface operations {
                 modifiedTo?: string;
                 /** @description Only files under this storage path, such as `users/alice`. */
                 pathPrefix?: string;
-                /**
-                 * @deprecated
-                 * @description Old name, kept one release (#3139); use `modifiedFrom`.
-                 */
-                modified_from?: string;
-                /**
-                 * @deprecated
-                 * @description Old name, kept one release (#3139); use `modifiedTo`.
-                 */
-                modified_to?: string;
-                /**
-                 * @deprecated
-                 * @description Old name, kept one release (#3139); use `pathPrefix`.
-                 */
-                path_prefix?: string;
             };
             header?: never;
             path?: never;
@@ -11739,11 +11714,6 @@ export interface operations {
                 since?: string;
                 /** @description Return messages before this ULID cursor (exclusive), for history backfill. Send the `nextCursor` of the last page. */
                 cursor?: string;
-                /**
-                 * @deprecated
-                 * @description Old name of `cursor`, kept one release (#3141).
-                 */
-                before?: string;
                 /** @description Page size cap. */
                 limit?: number;
             };

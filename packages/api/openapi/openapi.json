@@ -5767,16 +5767,6 @@
             }
           },
           {
-            "name": "offset",
-            "in": "query",
-            "deprecated": true,
-            "description": "Old paging, accepted one release (#3141); use `cursor`. Results to skip.",
-            "schema": {
-              "type": "integer",
-              "minimum": 0
-            }
-          },
-          {
             "name": "sources[]",
             "in": "query",
             "description": "Where to look; all sources when left out.",
@@ -5839,33 +5829,6 @@
             "schema": {
               "type": "string",
               "maxLength": 512
-            }
-          },
-          {
-            "name": "modified_from",
-            "in": "query",
-            "deprecated": true,
-            "description": "Old name, kept one release (#3139); use `modifiedFrom`.",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "modified_to",
-            "in": "query",
-            "deprecated": true,
-            "description": "Old name, kept one release (#3139); use `modifiedTo`.",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "path_prefix",
-            "in": "query",
-            "deprecated": true,
-            "description": "Old name, kept one release (#3139); use `pathPrefix`.",
-            "schema": {
-              "type": "string"
             }
           }
         ],
@@ -7376,16 +7339,6 @@
             "schema": {
               "type": "boolean"
             }
-          },
-          {
-            "name": "status",
-            "in": "query",
-            "deprecated": true,
-            "description": "Deprecated: use `archived`. `active` or `CANCELLED`; removed in #3146.",
-            "schema": {
-              "type": "string",
-              "enum": ["active", "CANCELLED"]
-            }
           }
         ],
         "responses": {
@@ -8677,15 +8630,6 @@
               "type": "string"
             },
             "description": "Return messages before this ULID cursor (exclusive), for history backfill. Send the `nextCursor` of the last page."
-          },
-          {
-            "name": "before",
-            "in": "query",
-            "deprecated": true,
-            "schema": {
-              "type": "string"
-            },
-            "description": "Old name of `cursor`, kept one release (#3141)."
           },
           {
             "name": "limit",
