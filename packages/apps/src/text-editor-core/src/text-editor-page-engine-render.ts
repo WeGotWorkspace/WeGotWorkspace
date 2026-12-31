@@ -224,6 +224,8 @@ function blockDecorations(
   // Pushes drawn on a node, summed per node (one margin each), and on the block's top padding.
   const margins = new Map<number, { margin: number; push: number }>();
   let padding = 0;
+  // The margins inside the block that collapsed through its top: padding stops that.
+  let innerMargin = 0;
   for (const { atom, push } of placed.pushes) {
     const anchor = block.anchors?.[atom];
     if (anchor) {
@@ -238,6 +240,7 @@ function blockDecorations(
           const chain = marginChain(box, element);
           if (chain.reachesBlock) {
             // A box at the block's top edge: the block stays, its content moves down.
+            if (padding === 0) innerMargin = chain.margin;
             padding += push;
             continue;
           }
@@ -276,10 +279,15 @@ function blockDecorations(
   }
   if (padding > 0 && element) {
     const drawn = styleNumber(element.getAttribute(PAGE_PAD_ATTR) ?? "");
-    const base = styleNumber(getComputedStyle(element).paddingTop) - drawn;
+    const style = getComputedStyle(element);
+    const base = styleNumber(style.paddingTop) - drawn;
+    const ownMargin = ownMarginTop(element);
+    // The padding ends the collapse: the inner margin now counts inside it, and the block
+    // keeps the margin it had (the larger of its own and the inner one) outside.
+    const inner = Math.min(innerMargin, padding);
     out.push(
       Decoration.node(pos, pos + node.nodeSize, {
-        style: `padding-top: ${exact(base + padding)} !important`,
+        style: `padding-top: ${exact(base + padding - inner)} !important; margin-top: ${exact(Math.max(ownMargin, inner))} !important`,
         [PAGE_PAD_ATTR]: String(padding),
       }),
     );

@@ -86,14 +86,27 @@ export function spacersIn(el: Element, top: number, scale: number): PageSpacer[]
   if (pad > 0) out.push({ top: 0, height: pad });
   for (const spacer of Array.from(el.querySelectorAll(`[${PAGE_SPACER_ATTR}]`))) {
     const rect = spacer.getBoundingClientRect();
-    out.push({ top: (rect.top - top) / scale, height: rect.height / scale, rect });
+    out.push({
+      top: snapLayout((rect.top - top) / scale),
+      height: snapLayout(rect.height / scale),
+      rect,
+    });
   }
   for (const pushed of Array.from(el.querySelectorAll(`[${PAGE_PUSH_ATTR}]`))) {
     const push = parseFloat(pushed.getAttribute(PAGE_PUSH_ATTR) ?? "") || 0;
     const rect = pushed.getBoundingClientRect();
-    out.push({ top: (rect.top - top) / scale - push, height: push });
+    out.push({ top: snapLayout((rect.top - top) / scale) - push, height: push });
   }
   return out;
+}
+
+/**
+ * Layout px on the browser's grid (1/64 px). Under Fit to width a screen distance divided by
+ * the scale lands between grid steps; the browser draws a push rounded to the grid, so the
+ * engine reads on it too, or each drawn push would drift by a fraction.
+ */
+export function snapLayout(value: number): number {
+  return Math.round(value * 64) / 64;
 }
 
 /** Layout px a screen y moves down by the spacers above `ref` (also a screen y). */
@@ -112,7 +125,7 @@ export function plainY(
   y: number,
   ref = y,
 ): number {
-  return (y - top) / scale - shiftAbove(spacers, top, scale, ref);
+  return snapLayout((y - top) / scale) - shiftAbove(spacers, top, scale, ref);
 }
 
 /** Where a box's document node is: its offset from the block's start and its own margin. */
@@ -326,7 +339,10 @@ export function measureBlocks(
     // The block's own push (a margin) or pull (a forced break) is drawn, not part of the flow.
     const push = parseFloat(el.getAttribute(PAGE_PUSH_ATTR) ?? "") || 0;
     const pull = parseFloat(el.getAttribute(PAGE_PULL_ATTR) ?? "") || 0;
-    blocks.push({ ...shape, gapBefore: (rect.top - previousBottom) / scale - push + pull });
+    blocks.push({
+      ...shape,
+      gapBefore: snapLayout((rect.top - previousBottom) / scale) - push + pull,
+    });
     previousBottom = rect.bottom;
     pos += node.nodeSize;
   }
