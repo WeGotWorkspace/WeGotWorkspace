@@ -1,3 +1,4 @@
+import { createTrackPresencePlugin } from "@/text-editor-core/src/text-editor-mark-presence";
 import { sharedDeviceSignedOut } from "@/lib/offline/core/shared-device-local-storage";
 import { mergeAttributes, type Attribute } from "@tiptap/core";
 import {
@@ -122,6 +123,9 @@ type GlobalAttributes = {
 export const DocsTrackChangesExtension = TrackChangesExtension.extend({
   addExtensions() {
     return [DocsInsertionMark, DocsDeletionMark, DocsFormatChangeMark];
+  },
+  addProseMirrorPlugins() {
+    return [...(this.parent?.() ?? []), createTrackPresencePlugin()];
   },
   addGlobalAttributes() {
     const parent = (this.parent?.() ?? []) as GlobalAttributes;
