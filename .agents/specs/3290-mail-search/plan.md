@@ -12,7 +12,7 @@ Draws from the shared-hosting request budget (Epic #2284): the body-text pass is
 
 ## Non-goals
 
-See spec.md. In short: no index or copy of message text on the server, no ranking or snippets, no attachment contents, no unified cross-app search, no phone build.
+See spec.md. In short: no index or copy of message text on the server, no ranking or snippets, no attachment contents, no unified cross-app search, no native phone app, nothing extra on the server for shared devices.
 
 ## What exists
 
@@ -66,16 +66,14 @@ Considered: indexing only bodies the device already keeps (full-message window) 
 ## Dependencies
 
 1. Chunk 1 (client worker and shared match rules) first.
-2. Chunk 2 (local index) after chunk 1. Decision (d) blocks it on phones only.
+2. Chunk 2 (local index) after chunk 1, on desktop and phone browsers alike.
 3. Chunk 3 (provider search for what is not local) after chunk 2: it needs the coverage window.
 4. Chunk 4 (fallbacks) after chunk 3.
 5. V last.
 
 ## Open decisions
 
-Options and advice are in spec.md, "Open product decisions". Decisions (a), (b), (c) and (e) are settled there. The product lead decides the rest.
-
-- [ ] (d) Phone budgets — blocks `mail-search-local-index` on phones and the phone rows of `mail-search-fallbacks`.
+None — every choice for this work is made. Decisions (a) to (e) and the shared-device rule are recorded in spec.md, "Open product decisions", under Decided, and in Epic #401.
 
 ## Invariants
 
@@ -106,8 +104,8 @@ Options and advice are in spec.md, "Open product decisions". Decisions (a), (b),
 - **id:** `mail-search-local-index`
 - **Skill:** workspace, api, security
 - **Inputs:** leader election helper. `path: packages/apps/src/lib/jmap-client/push/web-locks-leader.ts:28`; body fetch batches and pacer. `path: packages/apps/src/lib/offline/mail/mail-sync.ts:488`, `path: packages/apps/src/lib/offline/core/background-sync-pacer.ts:2`; `Email/get` reads whole messages, 50 per call. `path: packages/api/app/Services/Jmap/Methods/EmailGetMethod.php:35`
-- **Done when:** a lazy `@sqlite.org/sqlite-wasm` worker with `opfs-sahpool` and a pool named per user; one tab leads through `runWhileLeader`, others query over a `BroadcastChannel` and resend open queries on a leader change; FTS5 contentless with `contentless_delete=1` and the shared `MATCH` strings; envelopes and previews indexed from the Mail tables, new mail from `/changes`; a body-text pass, newest first, resumable, through the pacer, reusing `mail_bodies` where present, covering all mail the device lists (decision (e)); `Email/get` reads only the text part for a text-only call, up to `maxBodyValueBytes`, 100 Emails per call, and stores nothing (feature test against `FakeImapServer` with multipart, HTML-only, quoted-printable and base64 bodies); the coverage window per account is kept with the index; the storage gate covers OPFS (shared device and `off` keep nothing, the per-domain wipe deletes the pool); the index size has its own line in Settings → Mail; the bundle-size ratchet shows the WASM only in a lazy chunk; the traffic harness reports calls, IMAP time per call and hours to fill 10k and 100k messages, inside Epic #2284; a Playwright check with two tabs shows one pool owner and answers in both.
-- **Verify with:** `cd packages/api && php scripts/done-gate.php`; `pnpm test:apps-done-gate`; `node tools/bundle-size-ratchet.mjs check`; traffic harness report and Playwright two-tab check named in the chunk's PR
+- **Done when:** a lazy `@sqlite.org/sqlite-wasm` worker with `opfs-sahpool` and a pool named per user; one tab leads through `runWhileLeader`, others query over a `BroadcastChannel` and resend open queries on a leader change; FTS5 contentless with `contentless_delete=1` and the shared `MATCH` strings; envelopes and previews indexed from the Mail tables, new mail from `/changes`; a body-text pass, newest first, resumable, through the pacer, reusing `mail_bodies` where present, covering all mail the device lists (decision (e)); `Email/get` reads only the text part for a text-only call, up to `maxBodyValueBytes`, 100 Emails per call, and stores nothing (feature test against `FakeImapServer` with multipart, HTML-only, quoted-printable and base64 bodies); the coverage window per account is kept with the index; the storage gate covers OPFS (shared device and `off` keep nothing, the per-domain wipe deletes the pool); the index size has its own line in Settings → Mail; the bundle-size ratchet shows the WASM only in a lazy chunk; the body-text pass runs only while a Mail tab is visible, pauses on `saveData` and below 20 % battery when not charging where the browser reports it, and keeps each insert batch at about 50 ms of CPU with an adaptive batch size (Vitest with fake clock and fake APIs); the traffic harness reports calls, IMAP time per call and hours to fill 10k and 100k messages, inside Epic #2284; the real-phone check (one Safari, one Android Chrome, 10k and 100k) is run and its table added to this spec folder as `RESULTS.md`, tuning pacing and batch sizes; a Playwright check with two tabs shows one pool owner and answers in both.
+- **Verify with:** `cd packages/api && php scripts/done-gate.php`; `pnpm test:apps-done-gate`; `node tools/bundle-size-ratchet.mjs check`; traffic harness report, Playwright two-tab check and the real-phone `RESULTS.md` named in the chunk's PR
 - **Parallel with:** none
 
 ### Chunk 3: provider search for what is not local
@@ -124,7 +122,7 @@ Options and advice are in spec.md, "Open product decisions". Decisions (a), (b),
 - **id:** `mail-search-fallbacks`
 - **Skill:** workspace, testing
 - **Inputs:** plain `http://` installs exist and have no Web Locks. `path: packages/apps/src/lib/cross-tab/cross-tab-lock.ts:4`; the server-search hook reports `offline` and `incomplete`. `path: packages/apps/src/mail-core/src/use-mail-server-search.ts:16`
-- **Done when:** one capability check (secure context, OPFS, sync access handles, Worker, IndexedDB, storage-policy mode) picks local index, worker filter or in-memory filter; without a local index, or while it builds, search is the worker filter plus the provider search and the server's header and preview filter for everything outside the coverage window (all of it without an index); the UI says when the device index is still building; plain `http://`, a private window without OPFS, a shared device, and a failed WASM install each have a Vitest case that shows complete results; offline without a local index shows the existing "only mail on this device" state; UI copy goes through the product lead's UI review.
+- **Done when:** one capability check (secure context, OPFS, sync access handles, Worker, IndexedDB, storage-policy mode) picks local index, worker filter or in-memory filter; without a local index, or while it builds, search is the worker filter plus the provider search and the server's header and preview filter for everything outside the coverage window (all of it without an index); a shared device and `off` mode keep no index and no Mail data, and their text search goes through the server straight to the provider's IMAP search over the in-memory list plus the existing header and preview filter, with no new server code for this path; phone browsers take the same paths as desktop; the UI says when the device index is still building; plain `http://`, a private window without OPFS, a shared device, and a failed WASM install each have a Vitest case that shows complete results; offline without a local index shows the existing "only mail on this device" state; UI copy goes through the product lead's UI review.
 - **Verify with:** `pnpm test:apps-done-gate`
 - **Parallel with:** none
 
