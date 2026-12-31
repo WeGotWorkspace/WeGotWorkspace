@@ -219,7 +219,7 @@ final class GuestDocumentInviteTest extends WgwDatabaseTestCase
     {
         $bobShare = $this->shareOf('bob', '/groups/team/budget.md');
         $this->invite('bob', $bobShare, 'gina@outside.example', 'view')
-            ->assertForbidden()->assertJsonPath('jmapType', 'forbidden')->assertJsonPath('message', 'Only a team admin can invite people from outside to a Team item.');
+            ->assertForbidden()->assertJsonPath('jmapType', 'forbidden')->assertJsonPath('detail', 'Only a team admin can invite people from outside to a Team item.');
         $this->patchShare('bob', $bobShare, ['gina@outside.example' => ['access' => 'view']])->assertForbidden();
         $this->assertSame(0, DriveShareGrant::query()->count());
 
@@ -488,7 +488,7 @@ final class GuestDocumentInviteTest extends WgwDatabaseTestCase
         $this->app->make(TeamRoles::class)->dismiss('team', 'alice');
 
         $this->patchShare('alice', $shareId, [$username => ['access' => 'edit']])
-            ->assertForbidden()->assertJsonPath('jmapType', 'forbidden')->assertJsonPath('message', 'Only a team admin can invite people from outside to a Team item.');
+            ->assertForbidden()->assertJsonPath('jmapType', 'forbidden')->assertJsonPath('detail', 'Only a team admin can invite people from outside to a Team item.');
         $this->assertSame('view', DriveShareGrant::query()->sole()->access);
     }
 

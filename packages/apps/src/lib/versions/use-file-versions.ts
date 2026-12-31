@@ -59,14 +59,14 @@ export type FileVersionsState = {
 type Loaded = Pick<
   FileVersionsState,
   "versions" | "source" | "offlineContentIds" | "hasMore" | "status" | "error"
-> & { nextCursor: string | null };
+> & { nextBefore: string | null };
 
 const EMPTY: Loaded = {
   versions: [],
   source: null,
   offlineContentIds: new Set(),
   hasMore: false,
-  nextCursor: null,
+  nextBefore: null,
   status: "idle",
   error: null,
 };
@@ -189,11 +189,11 @@ export function useFileVersions(
   );
 
   const loadMore = useCallback(async () => {
-    if (!nodeId || !loaded.nextCursor || loaded.source !== "server") return;
+    if (!nodeId || !loaded.nextBefore || loaded.source !== "server") return;
     const run = generation.current;
     const page = await loadFileHistoryPage({
       file: { nodeId, path },
-      cursor: loaded.nextCursor,
+      before: loaded.nextBefore,
       online,
       source,
     });

@@ -22,7 +22,7 @@ const mockEditor: VersionHistoryEditor = {
 
 const emptySource: FileVersionsSource = {
   ...mockFileVersionsSource,
-  list: async () => ({ versions: [], nextCursor: null }),
+  list: async () => ({ versions: [], nextBefore: null }),
 };
 
 const failingSource: FileVersionsSource = {

@@ -11,7 +11,7 @@ import type { FileVersionsSource } from "@/lib/versions/file-versions-source";
  * Name, rename and restore answer as the server would, without changing the list.
  */
 export const mockFileVersionsSource: FileVersionsSource = {
-  list: async () => ({ versions: mockFileVersions, nextCursor: null }),
+  list: async () => ({ versions: mockFileVersions, nextBefore: null }),
   content: async (versionId) => {
     if (versionId === mockCorruptFileVersionId) {
       throw new FileVersionsRequestError("Version is corrupt", 409, "version_corrupt");

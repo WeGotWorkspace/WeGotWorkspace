@@ -33,7 +33,7 @@ export type LocalCheckpoint = {
 
 export type FileHistoryPage = {
   versions: FileVersion[];
-  nextCursor: string | null;
+  nextBefore: string | null;
   /** `cache`: the list stored for offline use; older versions may be missing. */
   source: "server" | "cache";
   cachedAt: number | null;
@@ -45,14 +45,14 @@ export type FileRef = { nodeId: string; path?: string | null };
 
 export async function loadFileHistoryPage(input: {
   file: FileRef;
-  cursor: string | null;
+  before: string | null;
   online: boolean;
   source: FileVersionsSource;
   signal?: AbortSignal;
   /** Page size, to reload a range that is longer than one page. */
   limit?: number;
 }): Promise<FileHistoryPage> {
-  const { file, cursor, online, source } = input;
+  const { file, before, online, source } = input;
   const db = versionsDb();
   if (online) {
     try {
@@ -77,8 +77,8 @@ export async function loadFileHistoryPage(input: {
   }
   const cached = db ? await readCachedHistory(db, file.nodeId) : null;
   return {
-    versions: cursor === null ? (cached?.versions ?? []) : [],
-    nextCursor: null,
+    versions: before === null ? (cached?.versions ?? []) : [],
+    nextBefore: null,
     source: "cache",
     cachedAt: cached?.cachedAt ?? null,
     offlineContentIds: db ? await cachedContentIds(db, file.nodeId) : new Set(),

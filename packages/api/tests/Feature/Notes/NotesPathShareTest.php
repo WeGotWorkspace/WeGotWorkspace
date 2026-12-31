@@ -48,7 +48,7 @@ final class NotesPathShareTest extends WgwDatabaseTestCase
                 'shareWith' => ['alice' => ['access' => $access]],
             ])
                 ->assertStatus(400)
-                ->assertJsonPath('jmapType', 'invalidProperties')->assertJsonPath('message', fn (string $m) => str_starts_with($m, 'Access level is not applicable'));
+                ->assertJsonPath('jmapType', 'invalidProperties')->assertJsonPath('detail', fn (string $m) => str_starts_with($m, 'Access level is not applicable'));
         }
     }
 
@@ -113,7 +113,7 @@ final class NotesPathShareTest extends WgwDatabaseTestCase
             'shareWith' => ['alice' => ['access' => 'full']],
         ])
             ->assertStatus(400)
-            ->assertJsonPath('jmapType', 'invalidProperties')->assertJsonPath('message', fn (string $m) => str_starts_with($m, 'Access level is not applicable'));
+            ->assertJsonPath('jmapType', 'invalidProperties')->assertJsonPath('detail', fn (string $m) => str_starts_with($m, 'Access level is not applicable'));
 
         $this->withBearer($ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => $notebookPath,
@@ -231,6 +231,6 @@ final class NotesPathShareTest extends WgwDatabaseTestCase
             'shareWith' => ['alice' => ['access' => 'full']],
         ])
             ->assertStatus(400)
-            ->assertJsonPath('jmapType', 'invalidProperties')->assertJsonPath('message', fn (string $m) => str_starts_with($m, 'Access level is not applicable'));
+            ->assertJsonPath('jmapType', 'invalidProperties')->assertJsonPath('detail', fn (string $m) => str_starts_with($m, 'Access level is not applicable'));
     }
 }

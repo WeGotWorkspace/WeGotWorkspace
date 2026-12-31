@@ -139,7 +139,7 @@ export function setFailure(
  */
 export async function fetchFileVersions(
   nodeId: string,
-  options: { cursor?: string | null; limit?: number; signal?: AbortSignal } = {},
+  options: { before?: string | null; limit?: number; signal?: AbortSignal } = {},
 ): Promise<FileVersionList> {
   const position = Math.max(0, Number.parseInt(options.before ?? "0", 10) || 0);
   const limit = options.limit ?? FILE_VERSIONS_PAGE_SIZE;

@@ -62,7 +62,7 @@ final class TeamDriveShareGatesTest extends WgwDatabaseTestCase
         $this->assertRefusedLikeUnknown($create, 'bob', 'groups/other', 'groups/nope');
         $this->assertRefusedLikeUnknown($create, 'alice', 'carol', 'ghost');
         $this->assertRefusedLikeUnknown($create, 'alice', 'groups/other', 'groups/nope');
-        $create('bob', 'carol')->assertStatus(400)->assertJsonPath('code', 'bad_request')->assertJsonPath('message', 'Unknown user.');
+        $create('bob', 'carol')->assertStatus(400)->assertJsonPath('code', 'bad_request')->assertJsonPath('detail', 'Unknown user.');
         $this->assertSame(0, DriveShareGrant::query()->count());
 
         $create('bob', 'alice')->assertCreated()->assertJsonPath('shareWith.alice.access', 'view');
@@ -144,7 +144,7 @@ final class TeamDriveShareGatesTest extends WgwDatabaseTestCase
         $this->asUser('bob')->shareJmap('PATCH', '/api/v1/files/shares/'.$shareId, [
             'updatedAt' => $this->updatedAt('bob', $shareId),
             'shareWith' => ['alice' => ['access' => 'full']],
-        ])->assertStatus(400)->assertJsonPath('error', 'Unknown user.');
+        ])->assertStatus(400)->assertJsonPath('detail', 'Unknown user.');
         $this->asUser('bob')->shareJmap('PATCH', '/api/v1/files/shares/'.$shareId, [
             'updatedAt' => $this->updatedAt('bob', $shareId),
             'shareWith' => ['carol@example.test' => ['access' => 'view']],
