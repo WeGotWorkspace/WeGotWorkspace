@@ -34,10 +34,14 @@ final class McpGrantService
      *   approvedAt: string|null,
      *   approvedUserAgent: string|null,
      *   scopes: list<string>,
-     *   lastUsedAt: string|null
+     *   lastUsedAt: string|null,
+     *   shareCalls: list<array{tool: string, outcome: string, createdAt: string, target: string|null}>
      * }>
+     *
+     * With `$withUsage` false, `lastUsedAt` is null and `shareCalls` empty: the
+     * audit log is not read (the JMAP state and push read, #3229).
      */
-    public function listForUser(User $user): array
+    public function listForUser(User $user, bool $withUsage = true): array
     {
         $username = (string) $user->username;
         $tokens = Passport::token()->newQuery()
@@ -72,7 +76,8 @@ final class McpGrantService
                 'approvedAt' => $consent['approvedAt'] ?? null,
                 'approvedUserAgent' => $consent['userAgent'] ?? null,
                 'scopes' => McpScopes::userFacingIds($scopeIds),
-                'lastUsedAt' => $this->lastUsedAt($username, $clientId),
+                'lastUsedAt' => $withUsage ? $this->lastUsedAt($username, $clientId) : null,
+                'shareCalls' => $withUsage ? $this->recentShareCalls($username, $clientId) : [],
             ];
         }
 
@@ -103,6 +108,41 @@ final class McpGrantService
         );
 
         return true;
+    }
+
+    /**
+     * Last 20 share-tool audit rows for this client, newest first.
+     *
+     * @return list<array{tool: string, outcome: string, createdAt: string, target: string|null}>
+     */
+    private function recentShareCalls(string $username, string $clientId): array
+    {
+        $rows = McpAuditEvent::query()
+            ->where('username', $username)
+            ->where('client_id', $clientId)
+            ->where('event_type', McpAuditLogger::TOOL_CALL)
+            ->whereIn('tool', McpScopes::shareToolNames())
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->limit(20)
+            ->get();
+
+        $calls = [];
+        foreach ($rows as $row) {
+            $tool = $row->tool;
+            if (! is_string($tool)) {
+                continue;
+            }
+            $target = $row->target;
+            $calls[] = [
+                'tool' => $tool,
+                'outcome' => (string) $row->outcome,
+                'createdAt' => IsoTime::fromUtcString((string) $row->created_at),
+                'target' => is_string($target) ? $target : null,
+            ];
+        }
+
+        return $calls;
     }
 
     private function grantIsActive(Token $token): bool

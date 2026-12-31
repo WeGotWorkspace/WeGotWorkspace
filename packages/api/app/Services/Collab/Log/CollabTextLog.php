@@ -49,7 +49,11 @@ final class CollabTextLog
      * Under the core's lock, with the state row it passes, so the base, the
      * position and the entries come from one generation.
      *
-     * @return array{body: string, etag: string, externalWrite: bool}
+     * `stateContentTag` names the text the stored state was written from, as the
+     * legacy read's `X-Wgw-Content-Tag` does (#2208): a client compares the state
+     * with the text only when both come from one save.
+     *
+     * @return array{body: string, etag: string, externalWrite: bool, stateContentTag: string|null}
      */
     public function load(CollabTextFields $app, CalendarObject $object, ?Model $row, string $documentId): array
     {
@@ -69,6 +73,7 @@ final class CollabTextLog
             'body' => CollabLogFrame::encode($header, (string) $base, $this->log->readEntries($this->log->entries($documentId, $position->epoch))),
             'etag' => $position->documentTag($base),
             'externalWrite' => $row !== null && $this->core->isExternalContentWrite($app, $row, $object),
+            'stateContentTag' => $row === null ? null : $this->core->stateContentTag($row),
         ];
     }
 

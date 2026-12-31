@@ -1,4 +1,5 @@
 import { USING, getTask, jmap1, threadEntries } from "../client/jmap.mjs";
+import { searchPrincipals } from "../client/file-shares.mjs";
 import { oracleResult } from "./result.mjs";
 
 /**
@@ -61,8 +62,8 @@ export function createVisibilityProbes({ client }) {
   return {
     async lists(p) {
       const [inv, princ, chans, lists] = await Promise.all([
-        c(p).request("GET", "/api/v1/calendars/scheduling/invitees"),
-        c(p).request("GET", "/api/v1/files/shares/principals?query="),
+        jmap1(c(p), USING.calendarSettings, "CalendarInvitee/get", { accountId: p, ids: null }),
+        searchPrincipals(c(p), p, ""),
         c(p).request("GET", "/api/v1/chat/channels"),
         jmap1(c(p), USING.tasks, "TaskList/get", { accountId: p, ids: null, properties: ["id", "wgw:groupSlug"] }),
       ]);
@@ -77,11 +78,11 @@ export function createVisibilityProbes({ client }) {
       } catch {
         teamMembers = [];
       }
-      const invList = inv.json?.list ?? [];
+      const invList = inv.list ?? [];
       return {
         invitees: invList.map((u) => u.username),
         inviteesShared: invList.filter((u) => u.sharesTeam && u.username !== p).map((u) => u.username),
-        sharePrincipals: (princ.json?.data ?? []).map((x) => x.principal),
+        sharePrincipals: princ.map((x) => x.principal),
         channels: chans.json?.list ?? [],
         groupTaskLists: (lists.list ?? []).map((l) => l["wgw:groupSlug"]).filter(Boolean),
         groupNotebooks: (books.list ?? []).map((b) => b.groupSlug ?? (b.id?.startsWith("group-") ? b.id.slice(6) : null)).filter(Boolean),

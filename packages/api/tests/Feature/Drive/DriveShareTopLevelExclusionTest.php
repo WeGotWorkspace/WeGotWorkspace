@@ -56,7 +56,7 @@ final class DriveShareTopLevelExclusionTest extends WgwDatabaseTestCase
             $payload['shareWith'] = ['carol' => ['access' => 'view']];
         }
 
-        $this->withBearer($this->ownerToken)->postJson('/api/v1/files/shares', $payload)
+        $this->withBearer($this->ownerToken)->shareJmap('POST', '/api/v1/files/shares', $payload)
             ->assertStatus(403)
             ->assertJsonPath('code', 'forbidden');
     }
@@ -64,25 +64,25 @@ final class DriveShareTopLevelExclusionTest extends WgwDatabaseTestCase
     public function test_at_path_reports_may_share_false_for_top_level_drive(): void
     {
         $this->withBearer($this->ownerToken)
-            ->getJson('/api/v1/files/shares/at-path?path='.urlencode('/users/bob'))
+            ->shareJmap('GET', '/api/v1/files/shares/at-path?path='.urlencode('/users/bob'))
             ->assertOk()
             ->assertJsonPath('data.myRights.mayShare', false);
 
         $this->withBearer($this->ownerToken)
-            ->getJson('/api/v1/files/shares/at-path?path='.urlencode('/groups/team'))
+            ->shareJmap('GET', '/api/v1/files/shares/at-path?path='.urlencode('/groups/team'))
             ->assertOk()
             ->assertJsonPath('data.myRights.mayShare', false);
     }
 
     public function test_nested_paths_remain_shareable(): void
     {
-        $this->withBearer($this->ownerToken)->postJson('/api/v1/files/shares', [
+        $this->withBearer($this->ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/nested.md',
             'kind' => 'public',
             'defaultAccess' => 'view',
         ])->assertCreated();
 
-        $this->withBearer($this->ownerToken)->postJson('/api/v1/files/shares', [
+        $this->withBearer($this->ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/groups/team/group-note.md',
             'kind' => 'member',
             'defaultAccess' => 'view',
@@ -90,7 +90,7 @@ final class DriveShareTopLevelExclusionTest extends WgwDatabaseTestCase
         ])->assertCreated();
 
         $this->withBearer($this->ownerToken)
-            ->getJson('/api/v1/files/shares/at-path?path='.urlencode('/users/bob/nested.md'))
+            ->shareJmap('GET', '/api/v1/files/shares/at-path?path='.urlencode('/users/bob/nested.md'))
             ->assertOk()
             ->assertJsonPath('data.myRights.mayShare', true);
     }

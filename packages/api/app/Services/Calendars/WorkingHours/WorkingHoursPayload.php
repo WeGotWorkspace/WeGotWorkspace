@@ -8,7 +8,7 @@ use App\Exceptions\ApiHttpException;
 use DateTimeZone;
 
 /**
- * The REST resource `GET|PUT /calendars/working-hours` (#2933). A PUT is
+ * The `WorkingHours` JMAP singleton (#2933, #3228). An update is
  * partial (`enabled`, `timeZone`, `days`; `days` replaces the whole list) and
  * checked in full before anything is written: a wrong type or format is 400;
  * an unknown zone, a range that does not end after it starts, a day listed

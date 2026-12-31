@@ -17,6 +17,10 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
 use Laravel\Passport\Passport;
+use Tests\Support\AdminOverJmap;
+use Tests\Support\Calendars\CalendarExtrasJmapClient;
+use Tests\Support\Calendars\CalendarExtrasOverJmap;
+use Tests\Support\Calendars\CalendarJmapResult;
 use Tests\Support\ConfiguresMcp;
 use Tests\Support\DriveTestFixtures;
 use Tests\Support\GuestTestFixtures;
@@ -31,6 +35,8 @@ use Tests\Support\WgwDatabaseTestCase;
  */
 final class ExternalUserGateTest extends WgwDatabaseTestCase
 {
+    use AdminOverJmap;
+    use CalendarExtrasOverJmap;
     use ConfiguresMcp;
     use DriveTestFixtures;
     use GuestTestFixtures;
@@ -64,7 +70,8 @@ final class ExternalUserGateTest extends WgwDatabaseTestCase
         $this->asGuest()->postJson('/api/v1/tasks/items/import', [])->assertForbidden();
         $this->asGuest()->postJson('/api/v1/contacts/cards/import', [])->assertForbidden();
         $this->asGuest()->postJson('/api/v1/contacts/imports/apple-archive', [])->assertForbidden();
-        $this->asGuest()->postJson('/api/v1/calendars/subscriptions', ['url' => 'https://example.test/x.ics'])->assertForbidden();
+        // Calendar subscriptions are JMAP `CalendarSubscription/set` (#3228); a guest has no calendar settings capability.
+        $this->assertUnknownCapability($this->guestCalendarExtras()->subscribe(['url' => 'https://example.test/x.ics']));
 
         $created = $this->jmap($this->guestToken, [JmapCapabilities::CORE, JmapCapabilities::CALENDARS], [
             ['Calendar/set', ['accountId' => $this->guest->username, 'create' => ['c1' => ['name' => 'Mine']]], 'a'],
@@ -135,7 +142,7 @@ final class ExternalUserGateTest extends WgwDatabaseTestCase
         $disk->put('users/bob/shared/plan.md', 'shared');
         $disk->put('users/bob/shared/notes.md', 'shared too');
         $disk->put('users/bob/private.md', 'private');
-        $this->asMember()->postJson('/api/v1/files/shares', [
+        $this->asMember()->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/shared',
             'kind' => 'member',
             'defaultAccess' => 'view',
@@ -171,32 +178,33 @@ final class ExternalUserGateTest extends WgwDatabaseTestCase
     {
         $path = '/users/'.$this->guest->username.'/plan.md';
 
-        $this->asGuest()->postJson('/api/v1/files/shares', [
+        $this->asGuest()->shareJmap('POST', '/api/v1/files/shares', [
             'path' => $path, 'kind' => 'public', 'defaultAccess' => 'view',
         ])->assertForbidden();
         $this->assertSame(0, DB::table('drive_shares')->count());
-        $this->asGuest()->getJson('/api/v1/files/shares/at-path?path='.rawurlencode($path))->assertForbidden();
+        $this->asGuest()->shareJmap('GET', '/api/v1/files/shares/at-path?path='.rawurlencode($path))->assertForbidden();
 
         // Nor a group path, of either kind: a guest belongs to no group.
         foreach ([$path, '/groups/team/plan.md'] as $anyPath) {
-            $this->asGuest()->postJson('/api/v1/files/shares', [
+            $this->asGuest()->shareJmap('POST', '/api/v1/files/shares', [
                 'path' => $anyPath, 'kind' => 'member', 'defaultAccess' => 'view',
             ])->assertForbidden();
         }
-        $this->asGuest()->postJson('/api/v1/files/shares', [
+        $this->asGuest()->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/groups/team/plan.md', 'kind' => 'public', 'defaultAccess' => 'view',
         ])->assertForbidden();
         $this->assertSame(0, DB::table('drive_shares')->count());
 
         // A member still shares their own file.
-        $this->asMember()->postJson('/api/v1/files/shares', [
+        $this->asMember()->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/plan.md', 'kind' => 'public', 'defaultAccess' => 'view',
         ])->assertSuccessful();
     }
 
     public function test_row_3_no_mail(): void
     {
-        $this->asGuest()->getJson('/api/v1/calendars/reply-mailbox')->assertForbidden();
+        $this->assertUnknownCapability($this->guestCalendarExtras()->setting('CalendarReplyMailbox'));
+        $this->assertUnknownCapability($this->guestCalendarExtras()->testReplyMailbox());
         $this->jmap($this->guestToken, [JmapCapabilities::CORE, JmapCapabilities::MAIL], [])
             ->assertStatus(400)->assertJsonPath('type', 'urn:ietf:params:jmap:error:unknownCapability');
     }
@@ -209,28 +217,44 @@ final class ExternalUserGateTest extends WgwDatabaseTestCase
 
     public function test_row_5_no_app_passwords(): void
     {
-        $this->asGuest()->getJson('/api/v1/settings/app-passwords')->assertForbidden();
-        $this->asGuest()->postJson('/api/v1/settings/app-passwords', ['name' => 'Phone'])->assertForbidden();
-        $this->asGuest()->getJson('/api/v1/settings/devices')->assertForbidden();
-        $this->asMember()->getJson('/api/v1/settings/app-passwords')->assertOk();
+        // App passwords and devices are JMAP types under account-security (#3229): not in a guest's Session.
+        $using = [JmapCapabilities::CORE, JmapCapabilities::ACCOUNT_SECURITY];
+        foreach (['AppPassword/get', 'Device/get', 'AppPassword/set'] as $method) {
+            $this->jmap($this->guestToken, $using, [[$method, ['accountId' => 'guest@example.com'], 'a']])
+                ->assertStatus(400)
+                ->assertJsonPath('type', 'urn:ietf:params:jmap:error:unknownCapability');
+        }
+        $session = $this->asGuest()->getJson('/api/v1/jmap/session')->assertOk();
+        $this->assertArrayNotHasKey(JmapCapabilities::ACCOUNT_SECURITY, (array) $session->json('capabilities'));
+        $member = $this->issueBearerTokenFor('bob');
+        $this->jmap($member, $using, [['AppPassword/get', ['accountId' => 'bob'], 'a']])
+            ->assertOk()
+            ->assertJsonPath('methodResponses.0.0', 'AppPassword/get');
     }
 
     public function test_row_6_no_admin_or_team_admin_surfaces(): void
     {
         $this->asGuest()->getJson('/api/v1/admin/state')->assertForbidden();
-        $this->asGuest()->getJson('/api/v1/teams/team/members')->assertForbidden();
-        $this->asGuest()->putJson('/api/v1/teams/team/admins/bob')->assertForbidden();
+        // Team rosters and member writes are JMAP (#3227): a guest's session has no teams capability.
+        $this->jmap($this->guestToken, [JmapCapabilities::CORE, JmapCapabilities::TEAMS], [
+            ['Team/set', ['accountId' => $this->guest->username, 'update' => ['team' => ['members/bob/isTeamAdmin' => true]]], 'c0'],
+        ])->assertStatus(400)->assertJsonPath('type', 'urn:ietf:params:jmap:error:unknownCapability');
+        $this->assertArrayNotHasKey(JmapCapabilities::TEAMS, $this->asGuest()->getJson('/api/v1/jmap/session')->assertOk()->json('capabilities'));
     }
 
     public function test_row_7_no_team_or_project_creation(): void
     {
         $this->asGuest()->projects()->create(['name' => 'X', 'groupSlug' => 'team'])->assertForbidden();
-        $this->asGuest()->postJson('/api/v1/admin/groups', ['name' => 'X'])->assertForbidden();
+        $this->adminJmap($this->guestToken, [['AdminTeam/set', ['accountId' => $this->guest->username, 'create' => ['t' => ['name' => 'x']]], 'c']])
+            ->assertStatus(400)
+            ->assertJsonPath('type', 'urn:ietf:params:jmap:error:unknownCapability');
     }
 
     public function test_row_8_no_mcp_or_ai_connectors(): void
     {
-        $this->asGuest()->getJson('/api/v1/settings/mcp-grants')->assertForbidden();
+        $this->jmap($this->guestToken, [JmapCapabilities::CORE, JmapCapabilities::ACCOUNT_SECURITY], [['McpGrant/get', ['accountId' => 'guest@example.com'], 'a']])
+            ->assertStatus(400)
+            ->assertJsonPath('type', 'urn:ietf:params:jmap:error:unknownCapability');
 
         $this->flushHeaders();
         $this->enableMcp();
@@ -241,10 +265,13 @@ final class ExternalUserGateTest extends WgwDatabaseTestCase
 
     public function test_row_9_no_member_directory_or_pickers(): void
     {
-        $this->asGuest()->getJson('/api/v1/files/shares/principals')->assertForbidden();
-        $this->asGuest()->getJson('/api/v1/files/shares/by-principal?principal=bob')->assertForbidden();
-        $this->asGuest()->getJson('/api/v1/calendars/scheduling/invitees')->assertForbidden();
-        $this->asGuest()->getJson('/api/v1/teams/team/member-candidates')->assertForbidden();
+        $this->asGuest()->shareJmap('GET', '/api/v1/files/shares/principals')->assertForbidden();
+        $this->asGuest()->shareJmap('GET', '/api/v1/files/shares/by-principal?principal=bob')->assertForbidden();
+        // The invitee picker is JMAP `CalendarInvitee/get` (#3228), under calendar settings.
+        $this->assertUnknownCapability($this->guestCalendarExtras()->invitees());
+        $this->jmap($this->guestToken, [JmapCapabilities::CORE, JmapCapabilities::TEAMS], [
+            ['TeamCandidate/query', ['accountId' => $this->guest->username, 'filter' => ['teamId' => 'team', 'text' => 'bob']], 'c0'],
+        ])->assertStatus(400)->assertJsonPath('type', 'urn:ietf:params:jmap:error:unknownCapability');
         $this->asGuest()->getJson('/api/v1/search/results?q=bob')->assertForbidden();
 
         // A guest is in no Team, so the colleague rule gives no colleagues.
@@ -259,15 +286,15 @@ final class ExternalUserGateTest extends WgwDatabaseTestCase
         $this->asMember()->postJson('/api/v1/chat/channels', ['name' => 'Mine', 'kind' => 'channel'])->assertCreated();
     }
 
-    public function test_row_11_jmap_session_leaves_out_mail_contacts_and_availability(): void
+    public function test_row_11_jmap_session_leaves_out_mail_contacts_availability_and_calendar_settings(): void
     {
         $session = $this->asGuest()->getJson('/api/v1/jmap/session')->assertOk();
         $capabilities = array_keys((array) $session->json('capabilities'));
-        foreach ([JmapCapabilities::MAIL, JmapCapabilities::CONTACTS, JmapCapabilities::AVAILABILITY, JmapCapabilities::QUOTA, JmapCapabilities::ADMIN] as $urn) {
+        foreach ([JmapCapabilities::MAIL, JmapCapabilities::CONTACTS, JmapCapabilities::AVAILABILITY, JmapCapabilities::QUOTA, JmapCapabilities::CALENDAR_SETTINGS] as $urn) {
             $this->assertNotContains($urn, $capabilities, $urn);
             $this->assertArrayNotHasKey($urn, (array) $session->json('primaryAccounts'));
         }
-        foreach ([JmapCapabilities::FILENODE, JmapCapabilities::NOTES, JmapCapabilities::CHAT] as $urn) {
+        foreach ([JmapCapabilities::FILENODE, JmapCapabilities::NOTES, JmapCapabilities::CHAT, JmapCapabilities::CALENDAR_INBOX] as $urn) {
             $this->assertContains($urn, $capabilities, $urn);
         }
 
@@ -275,7 +302,7 @@ final class ExternalUserGateTest extends WgwDatabaseTestCase
             JmapCapabilities::MAIL => [],
             JmapCapabilities::CONTACTS => [['AddressBook/get', ['accountId' => $this->guest->username], 'a']],
             JmapCapabilities::AVAILABILITY => [],
-            JmapCapabilities::ADMIN => [['AdminSettings/get', ['accountId' => $this->guest->username], 'a']],
+            JmapCapabilities::CALENDAR_SETTINGS => [['WorkingHours/get', ['accountId' => $this->guest->username, 'ids' => ['singleton']], 'a']],
         ];
         foreach ($calls as $urn => $methodCalls) {
             $this->jmap($this->guestToken, [JmapCapabilities::CORE, $urn], $methodCalls)
@@ -286,6 +313,7 @@ final class ExternalUserGateTest extends WgwDatabaseTestCase
         // A member keeps them, and a guest's Session state differs from a member's.
         $member = $this->asMember()->getJson('/api/v1/jmap/session')->assertOk();
         $this->assertArrayHasKey(JmapCapabilities::CONTACTS, (array) $member->json('capabilities'));
+        $this->assertArrayHasKey(JmapCapabilities::CALENDAR_SETTINGS, (array) $member->json('capabilities'));
         // The admin types are for instance admins only (#3231).
         $this->assertArrayNotHasKey(JmapCapabilities::ADMIN, (array) $member->json('capabilities'));
         $this->assertNotSame($member->json('state'), $session->json('state'));
@@ -329,8 +357,20 @@ final class ExternalUserGateTest extends WgwDatabaseTestCase
     public function test_what_a_guest_keeps(): void
     {
         $this->asGuest()->getJson('/api/v1/me')->assertOk();
-        $this->asGuest()->getJson('/api/v1/files/shared-with-me')->assertOk();
+        $this->asGuest()->shareJmap('GET', '/api/v1/files/shared-with-me')->assertOk();
         $this->asGuest()->getJson('/api/v1/notifications')->assertOk();
+    }
+
+    private function guestCalendarExtras(): CalendarExtrasJmapClient
+    {
+        return $this->calendarExtrasAs($this->guest->username, $this->guestToken);
+    }
+
+    /** A guest's request naming `urn:wgw:jmap:calendar-settings` is refused whole (REST was 403). */
+    private function assertUnknownCapability(CalendarJmapResult $result): void
+    {
+        $result->assertSetError('urn:ietf:params:jmap:error:unknownCapability');
+        $this->assertSame(400, $result->httpStatus());
     }
 
     private function asGuest(): static

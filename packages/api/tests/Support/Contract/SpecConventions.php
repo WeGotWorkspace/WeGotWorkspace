@@ -74,7 +74,6 @@ final class SpecConventions
     /** GETs that return one resource with an array field, not a list. */
     private const NOT_LISTS = [
         'GET /.well-known/jwks.json', // RFC 7517: a JWK Set is { "keys": [...] }.
-        'GET /calendars/working-hours',
         'GET /capabilities',
     ];
 

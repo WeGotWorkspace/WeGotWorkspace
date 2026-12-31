@@ -36,12 +36,12 @@ Both rotate in the same way: the old token gives the same answer for 60 seconds,
 
 ## Signing out
 
-- The person: `GET /api/v1/settings/devices` and `DELETE /api/v1/settings/devices/{deviceId}`. Someone else's device answers 404.
+- The person: the JMAP type `Device` (`urn:wgw:jmap:account-security`, #3229): `Device/query` and `Device/get` list them, `Device/set` with `destroy` signs one out at once. Someone else's device is `notFound`.
 - The app: `POST /api/v1/native/tokens/revocations` with its refresh token.
 - Sign-out everywhere, a password change or a disabled account end all devices, and a code that was on its way.
 
 ## Not built
 
-- The Settings screen for devices; the API is there.
+- The Settings screen for devices; the JMAP type is there.
 - Limits on what a device may do. Its token reaches everything the person reaches except admin, not only files.
 - Waking a device over push ([capacity doc](../realtime-capacity.md#native-clients)).

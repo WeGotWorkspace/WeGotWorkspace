@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useLivePull } from "@/lib/live/use-live-pull";
 import type { SettingsAPIOperations, SettingsMcpGrant } from "@/lib/models/settings-types";
 
 export function useSettingsMcpGrants(operations?: SettingsAPIOperations, enabled = true) {
@@ -29,6 +30,20 @@ export function useSettingsMcpGrants(operations?: SettingsAPIOperations, enabled
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  // A grant given or revoked elsewhere: re-read without the loading state (#3229).
+  useLivePull(
+    "McpGrants",
+    async () => {
+      if (!listMcpGrants) return;
+      try {
+        setGrants(await listMcpGrants());
+      } catch {
+        return false;
+      }
+    },
+    { enabled: enabled && !!listMcpGrants },
+  );
 
   const revoke = useCallback(
     async (clientId: string) => {

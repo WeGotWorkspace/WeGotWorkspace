@@ -45,7 +45,7 @@ const URL_GET = `/api/v1/files/collaboration?path=${encodeURIComponent(ROOM)}&no
 const T0 = Date.UTC(2026, 11, 1, 9, 0, 0);
 
 /**
- * A small stand-in for `POST files/versions/checkpoints` with the server's
+ * A small stand-in for `FileVersion/importCheckpoints` with the server's
  * rules: base check by hash, strict script apply, idempotent ids, merge links.
  */
 class FakeCheckpointServer {

@@ -49,14 +49,12 @@ See [ics-conversion-matrix.md](ics-conversion-matrix.md) for field mapping.
 | PUT | `/calendars/events/{eventId}` | Replace event |
 | PATCH | `/calendars/events/{eventId}` | Partial update |
 | DELETE | `/calendars/events/{eventId}` | Delete event |
-| GET | `/calendars/scheduling/invitees` | Colleagues (admins: every user), each with `sharesTeam`, plus `canSubmitEmail` |
-| GET | `/calendars/scheduling/notifications` | Own iTIP inbox |
-| POST | `/calendars/scheduling/notifications/{id}/respond` | RSVP (sends REPLY) |
-| DELETE | `/calendars/scheduling/notifications/{id}` | Dismiss without REPLY |
 | GET | `/calendar/rsvp/{token}` | Public RSVP preview |
 | POST | `/calendar/rsvp/{token}` | Public RSVP (guest) |
 
 Composite event ids in paths must be URL-encoded (`#` → `%23`). Scheduling inbox details: [scheduling.md](scheduling.md).
+
+The scheduling inbox, the invitee directory, subscriptions, working hours, availability settings and the reply mailbox are JMAP types (#3228): [jmap-calendar-extras.md](jmap-calendar-extras.md).
 
 ## Team collections in native apps
 
@@ -64,10 +62,7 @@ Team calendars, task lists and address books show up in each member's own CalDAV
 
 ## Team availability
 
-| Method | Path | Description |
-|--------|------|-------------|
-| GET | `/calendars/availability` | The caller's availability switch, Teams and per-calendar choices |
-| PUT | `/calendars/availability` | Partial update of those settings |
+The caller's switch, Teams and per-calendar choices are the `AvailabilitySettings` singleton of `urn:wgw:jmap:calendar-settings` ([jmap-calendar-extras.md](jmap-calendar-extras.md)).
 
 Busy periods are served over JMAP (`urn:wgw:jmap:availability`: `TeamMember/get`, `TeamMember/getAvailability`) and the CalDAV outbox free/busy report (no titles). See [availability.md](availability.md).
 

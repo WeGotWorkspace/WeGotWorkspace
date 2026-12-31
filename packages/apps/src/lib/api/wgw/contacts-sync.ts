@@ -2,7 +2,7 @@ import type { ContactCard } from "@/lib/models/contacts-types";
 import {
   addressBookChanges,
   connectedContacts,
-  contactCardChanges,
+  contactCardChangesFrom,
   getAddressBook,
   getCard,
   getCards,
@@ -52,9 +52,14 @@ type CachedCardMembership = { id: string; scope: string };
  * own copy of the account's card state; a run fetches each changed card once.
  * A full list of a book (on `cannotCalculateChanges`) takes the cards it lacks
  * out of that book only, and deletes those left in no book.
+ *
+ * The books' `/changes` go out together: the first book asks for the states of
+ * every book in one request (one call per distinct state, usually one), and the
+ * others take their answer from it.
  */
 function contactCardsInbound(
   username: string,
+  addressBookIds: readonly string[],
   opts?: { signal?: AbortSignal },
 ): ScopedInboundBinding<ContactCard, CachedCardMembership> {
   let pending = new Set<string>();
@@ -93,12 +98,25 @@ function contactCardsInbound(
       fetched.set(card.id, card);
     }
   };
+  // No token yet: changes since the empty state, as before (not a full list).
+  const readToken = async (bookId: string) =>
+    (await readSyncToken(username, bookId)) ?? INITIAL_JMAP_STATE;
+  let batch: Promise<Map<string, JmapChangesResponse | Error>> | null = null;
+  const changesSince = async (since: string): Promise<JmapChangesResponse> => {
+    batch ??= Promise.all(addressBookIds.map(readToken)).then((states) =>
+      contactCardChangesFrom([since, ...states]),
+    );
+    // A state the batch did not ask for (written since it started) asks on its own.
+    const answer = (await batch).get(since) ?? (await contactCardChangesFrom([since])).get(since);
+    if (!answer) throw new Error(`No ContactCard/changes answer for ${since}`);
+    if (answer instanceof Error) throw answer;
+    return answer;
+  };
   return {
-    // No token yet: changes since the empty state, as before (not a full list).
-    readToken: async (bookId) => (await readSyncToken(username, bookId)) ?? INITIAL_JMAP_STATE,
+    readToken,
     writeToken: (bookId, token) => writeSyncToken(username, bookId, token),
     changes: async (_bookId, since) => {
-      const changes = await contactCardChanges(since, opts);
+      const changes = await changesSince(since);
       queue(changes);
       return changes;
     },
@@ -161,7 +179,7 @@ async function syncContactCardScopes(
   addressBookIds: readonly string[],
   opts?: { signal?: AbortSignal },
 ): Promise<void> {
-  await runScopedInbound(addressBookIds, contactCardsInbound(username, opts));
+  await runScopedInbound(addressBookIds, contactCardsInbound(username, addressBookIds, opts));
 }
 
 export async function pullContactCardChangesForBook(

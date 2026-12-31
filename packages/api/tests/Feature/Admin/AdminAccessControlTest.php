@@ -30,7 +30,10 @@ final class AdminAccessControlTest extends WgwDatabaseTestCase
     public function test_guest_cannot_access_admin_endpoints(): void
     {
         $this->getJson('/api/v1/admin/state')->assertUnauthorized();
-        $this->postJson('/api/v1/admin/users', [])->assertUnauthorized();
+        $this->postJson('/api/v1/jmap', [
+            'using' => [JmapCapabilities::CORE, JmapCapabilities::ADMIN],
+            'methodCalls' => [['AdminUser/set', ['accountId' => 'alice', 'create' => ['new' => ['username' => 'intruder']]], 'c']],
+        ])->assertUnauthorized();
         $this->postJson('/api/v1/jmap', [
             'using' => [JmapCapabilities::CORE, JmapCapabilities::ADMIN],
             'methodCalls' => [['AdminSettings/get', ['accountId' => 'alice'], 'c']],
@@ -39,12 +42,14 @@ final class AdminAccessControlTest extends WgwDatabaseTestCase
 
     public function test_regular_users_cannot_access_admin_endpoints(): void
     {
-        foreach ([$this->userBearerToken(), $this->carolBearerToken()] as $token) {
+        foreach (['bob' => $this->userBearerToken(), 'carol' => $this->carolBearerToken()] as $user => $token) {
             $this->withBearer($token)->getJson('/api/v1/admin/state')->assertForbidden();
-            $this->withBearer($token)->postJson('/api/v1/admin/users', [
+            $this->adminJmap($token, [['AdminUser/set', ['accountId' => $user, 'create' => ['new' => [
                 'username' => 'intruder',
                 'password' => 'intruder-secret',
-            ])->assertForbidden();
+            ]]], 'c']])
+                ->assertStatus(400)
+                ->assertJsonPath('type', 'urn:ietf:params:jmap:error:unknownCapability');
         }
     }
 

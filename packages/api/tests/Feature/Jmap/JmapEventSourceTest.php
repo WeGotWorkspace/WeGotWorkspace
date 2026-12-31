@@ -8,7 +8,7 @@ use App\Models\CalendarInstance;
 use App\Services\Calendars\CalendarCollectionUris;
 use App\Services\Jmap\JmapCapabilities;
 use App\Services\Jmap\Push\JmapPushEventId;
-use App\Services\Jmap\Push\JmapPushStateResolver;
+use App\Services\Jmap\Push\PushSourceRegistry;
 use App\Support\WgwSettings;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Cache;
@@ -55,12 +55,12 @@ final class JmapEventSourceTest extends WgwDatabaseTestCase
         $stream = $this->parseEventStream((string) $response->getContent());
         $this->assertSame('state', $stream['event']);
         $this->assertSame(3000, $stream['retry']);
-        $this->assertSame($this->bobTypes(), array_keys($this->changedStates($stream, 'bob')));
+        $this->assertSame($this->memberTypes(), array_keys($this->changedStates($stream, 'bob')));
 
         $this->assertIsString($stream['id']);
         $this->assertStringStartsWith('v1;', $stream['id']);
         $hashes = $this->eventIdHashes($stream['id']);
-        $this->assertSame($this->bobTypes(), array_keys($hashes));
+        $this->assertSame($this->memberTypes(), array_keys($hashes));
         foreach ($hashes as $type => $hash) {
             $this->assertMatchesRegularExpression('/^[0-9a-f]{32}$/', $hash, $type);
         }
@@ -192,13 +192,15 @@ final class JmapEventSourceTest extends WgwDatabaseTestCase
         $this->seedEventViaPdo('bob', 'review.ics', $this->sampleIcs('Review'));
 
         $second = $this->readEventSource($token, '*', $first['id']);
-        $this->assertSame(['CalendarEvent', 'Calendar'], array_keys($this->changedStates($second, 'bob')));
+        // An own calendar holds the copies of invitations, so the scheduling inbox moves with it (#3228).
+        $changedTypes = ['CalendarEvent', 'Calendar', 'CalendarSchedulingNotification'];
+        $this->assertSame($changedTypes, array_keys($this->changedStates($second, 'bob')));
         $this->assertIsString($second['id']);
 
         $before = $this->eventIdHashes($first['id']);
         $after = $this->eventIdHashes($second['id']);
-        foreach ($this->bobTypes() as $type) {
-            if (in_array($type, ['CalendarEvent', 'Calendar'], true)) {
+        foreach ($this->memberTypes() as $type) {
+            if (in_array($type, $changedTypes, true)) {
                 $this->assertNotSame($before[$type], $after[$type], $type);
             } else {
                 $this->assertSame($before[$type], $after[$type], $type);
@@ -241,7 +243,7 @@ final class JmapEventSourceTest extends WgwDatabaseTestCase
     {
         $stream = $this->readEventSource($this->userBearerToken(), '*', $id);
 
-        $this->assertSame($this->bobTypes(), array_keys($this->changedStates($stream, 'bob')));
+        $this->assertSame($this->memberTypes(), array_keys($this->changedStates($stream, 'bob')));
     }
 
     public function test_unknown_types_in_a_well_formed_id_are_ignored(): void
@@ -266,7 +268,7 @@ final class JmapEventSourceTest extends WgwDatabaseTestCase
         // With that id, `*` sends every type except the two already confirmed.
         $all = $this->readEventSource($token, '*', $some['id']);
         $this->assertSame(
-            array_values(array_diff($this->bobTypes(), ['Note', 'FileNode'])),
+            array_values(array_diff($this->memberTypes(), ['Note', 'FileNode'])),
             array_keys($this->changedStates($all, 'bob')),
         );
 
@@ -339,9 +341,10 @@ final class JmapEventSourceTest extends WgwDatabaseTestCase
 
         $this->assertNotSame([], $queries);
         $this->assertCount(1, preg_grep('/\bapp_settings\b/', $queries));
-        // The shared Team mates read, plus the one batched read of every visible colleague's Teams that
-        // the `TeamAvailability` source makes (#2520); never one per colleague.
-        $this->assertCount(2, preg_grep('/\bgroupmembers\b/', $queries));
+        // The shared Team mates read, the one batched read of every visible colleague's Teams that
+        // the `TeamAvailability` source makes (#2520), and the one batched member read of the user's
+        // Teams that the `Team` source digests (#3227); never one per colleague or per Team.
+        $this->assertCount(3, preg_grep('/\bgroupmembers\b/', $queries));
         foreach ($queries as $sql) {
             // Change logs and per-item rows: a state read must not touch them.
             $this->assertDoesNotMatchRegularExpression(
@@ -352,12 +355,19 @@ final class JmapEventSourceTest extends WgwDatabaseTestCase
     }
 
     /**
-     * The push types bob's stream carries: every registered type but the admin ones (#3231).
+     * Every push type bob (a member) is sent: all but the admin-only types (urn:wgw:jmap:admin).
      *
      * @return list<string>
      */
-    private function bobTypes(): array
+    private function memberTypes(): array
     {
-        return app(JmapPushStateResolver::class)->enabledTypes(null, 'bob');
+        $types = [];
+        foreach (app(PushSourceRegistry::class)->sources() as $source) {
+            if ($source->capability() !== JmapCapabilities::ADMIN) {
+                $types = [...$types, ...$source->types()];
+            }
+        }
+
+        return array_values(array_intersect(app(PushSourceRegistry::class)->types(), $types));
     }
 }

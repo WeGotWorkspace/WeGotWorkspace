@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Jmap;
 
-use App\Models\User;
 use App\Services\Jmap\JmapCapabilities;
 use App\Services\Jmap\JmapMethodDispatcher;
 use App\Support\WgwSettings;
@@ -50,15 +49,17 @@ final class JmapQueryRefusesUnknownFiltersTest extends WgwDatabaseTestCase
     {
         $using = array_values(array_unique([JmapCapabilities::CORE, JmapCapabilities::FILENODE, $class::capability()]));
         if ($class::capability() === JmapCapabilities::ADMIN) {
-            // Only an admin's Session has the admin capability (#3231).
-            User::query()->where('username', 'bob')->update(['is_admin' => true]);
+            // Admin-only types (urn:wgw:jmap:admin): a member is refused before any filter is read.
+            $this->grantAdminRole('bob');
         }
 
-        $response = $this->withBearer($this->userBearerToken())->postJson('/api/v1/jmap', [
+        // The admin types are in an org admin's Session only (#3232).
+        $admin = $class::capability() === JmapCapabilities::ADMIN;
+        $response = $this->withBearer($admin ? $this->adminBearerToken() : $this->userBearerToken())->postJson('/api/v1/jmap', [
             'using' => $using,
             'methodCalls' => [[
                 $class::name(),
-                ['accountId' => 'bob', 'filter' => ['noSuchCondition' => 'x']],
+                ['accountId' => $admin ? 'alice' : 'bob', 'filter' => ['noSuchCondition' => 'x']],
                 'q',
             ]],
         ])->assertOk();

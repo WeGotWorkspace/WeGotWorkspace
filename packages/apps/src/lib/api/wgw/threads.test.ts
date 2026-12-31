@@ -13,6 +13,9 @@ import { wakeAfterCollectionWrite } from "@/lib/offline/core/collection-check-no
 vi.mock("@/lib/api/wgw/http", () => ({
   wgwFetch: vi.fn(),
   wgwApiBaseUrl: () => "/api/v1",
+  wgwIsGuestSession: () => false,
+  wgwGuestSharePath: () => null,
+  wgwSignedInUsername: () => "ada",
 }));
 vi.mock("@/lib/offline/core/collection-check-now", () => ({
   cachedCollectionAudience: vi.fn((_kind: string, ids: string[]) => ({ ids })),
@@ -189,6 +192,9 @@ describe("liveThreadClient over ThreadEntry (#3224)", () => {
     await liveThreadClient.list(TASK);
     vi.mocked(wgwFetch).mockRejectedValueOnce(new TypeError("Failed to fetch"));
 
-    await expect(liveThreadClient.list(TASK)).rejects.toBeInstanceOf(TypeError);
+    // Another task: the same list again within a moment is the tab's kept read.
+    await expect(liveThreadClient.list({ type: "task", id: "t2" })).rejects.toBeInstanceOf(
+      TypeError,
+    );
   });
 });

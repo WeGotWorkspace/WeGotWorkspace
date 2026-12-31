@@ -93,6 +93,17 @@ final class CollabLogHttp
         return response($body, 200, $headers);
     }
 
+    /**
+     * The text-fields log load names the text its state was written from (#2208),
+     * the same `X-Wgw-Content-Tag` the legacy `format=yjs` read sends.
+     *
+     * @return array<string, string>
+     */
+    public static function stateContentTagHeader(?string $tag): array
+    {
+        return $tag === null ? [] : [CollabExternalWrite::CONTENT_TAG_HEADER => $tag];
+    }
+
     public static function archive(string $body): Response
     {
         return response($body, 200, [

@@ -17,10 +17,14 @@ export const NOTES_CAPABILITY = "urn:wgw:jmap:notes";
 /** draft-ietf-jmap-tasks-07 (#3170): TaskList/* and Task/*. */
 export const TASKS_CAPABILITY = "urn:ietf:params:jmap:tasks";
 export const CHAT_CAPABILITY = "urn:wgw:jmap:chat";
+/** Vendor Drive shares and invitations (#3223): FileShare, FileShareInvite, FileSharePath. */
+export const FILESHARE_CAPABILITY = "urn:wgw:jmap:fileshare";
 /** WGW vendor capability (#3224): ThreadEntry/* — comment threads on Docs files, tasks and other subjects. */
 export const THREADS_CAPABILITY = "urn:wgw:jmap:threads";
 /** WGW vendor capability (#1909): TeamMember/get and TeamMember/getAvailability. */
 export const AVAILABILITY_CAPABILITY = "urn:wgw:jmap:availability";
+/** WGW vendor capability (#3227): Team/get|changes|set and TeamCandidate/query|get. */
+export const TEAMS_CAPABILITY = "urn:wgw:jmap:teams";
 /**
  * WGW vendor capability: Mailbox/get over the IMAP mailbox connected in Settings, with
  * RFC 8621 Mailbox objects. Becomes `urn:ietf:params:jmap:mail` once Email exists.
@@ -28,7 +32,8 @@ export const AVAILABILITY_CAPABILITY = "urn:wgw:jmap:availability";
 export const MAIL_CAPABILITY = "urn:wgw:jmap:mail";
 /** Vendor suite-wide notification inbox (the bell). */
 export const NOTIFICATIONS_CAPABILITY = "urn:wgw:jmap:notifications";
-/** Vendor instance administration; only an admin's Session has it (Epic #3216). */
+/** Vendor organization-admin capability: AdminUser and AdminTeam (#3230), the settings, jobs and
+ * backups (#3231). Admins only. */
 export const ADMIN_CAPABILITY = "urn:wgw:jmap:admin";
 /** RFC 9404 Blob/upload and Blob/get. */
 export const BLOB_CAPABILITY = "urn:ietf:params:jmap:blob";
@@ -54,6 +59,10 @@ export const FILENODE_STARS_CAPABILITY = "https://wegotworkspace.org/jmap/fileno
 export const DRIVE_CONTEXT_CAPABILITY = "https://wegotworkspace.org/jmap/drive-context";
 /** RFC 9425 Quota/get: one Drive quota per writable root (#1500). */
 export const QUOTA_CAPABILITY = "urn:ietf:params:jmap:quota";
+/** Vendor account security (#3229): AppPassword, Device and McpGrant of the caller. */
+export const ACCOUNT_SECURITY_CAPABILITY = "urn:wgw:jmap:account-security";
+/** WGW vendor capability (#3225): FileVersion/* — version history of text files. */
+export const VERSIONS_CAPABILITY = "urn:wgw:jmap:versions";
 /** Vendor (#3221): the caller's own `UserSettings` singleton (profile and account settings). */
 export const SETTINGS_CAPABILITY = "urn:wgw:jmap:settings";
 

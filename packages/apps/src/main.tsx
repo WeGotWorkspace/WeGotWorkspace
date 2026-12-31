@@ -24,7 +24,7 @@ if (
     hostname: location.hostname,
   })
 ) {
-  // Never reloads a page in a call; see sw-update.ts.
+  // Never reloads a page in a call; see sw-update.ts. Also starts the shell fill (#3275).
   void import("@/lib/offline/core/sw-update-register").then(({ registerServiceWorkerUpdates }) =>
     registerServiceWorkerUpdates(),
   );

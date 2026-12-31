@@ -16,7 +16,7 @@ import {
   sortContactCardsForList,
 } from "@/contacts-core/src/contacts-display-utils";
 import { contactDisplayName } from "@/lib/models/contacts-display";
-import { firstEnabledAddressBookId } from "@/contacts-core/src/contacts-addressbook-color";
+import { firstEnabledAddressBookId } from "@/contacts-core/src/contacts-addressbook-ids";
 import {
   canWriteContactGroup,
   cardWithAddedGroupMembers,

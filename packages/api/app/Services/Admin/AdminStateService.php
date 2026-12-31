@@ -34,8 +34,8 @@ final class AdminStateService
     ) {}
 
     /**
-     * Users and Teams for the deprecated `GET /admin/state`: the admin page still reads them
-     * there until they move to JMAP (#3230). The instance settings are `AdminSettings` (#3231).
+     * Users and Teams for the deprecated `GET /admin/state` (the upgrade test and team-sim). The
+     * admin page reads `AdminUser` and `AdminTeam` (#3230); the settings are `AdminSettings` (#3231).
      *
      * @return array{users: list<array<string, mixed>>, groups: list<array<string, mixed>>}
      */

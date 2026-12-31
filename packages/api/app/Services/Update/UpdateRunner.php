@@ -359,6 +359,7 @@ final class UpdateRunner
             $this->store->clearCancelRequest();
             self::writeStatus('downloading', $beforeVersion, $targetVersion);
             $this->store->cleanupTemporaryData();
+            $this->files->removeStaleSpaceProbe($this->install->installRoot());
             @mkdir(dirname($this->store->absolutePath($this->store->packageKey())), 0775, true);
             $this->packages->downloadPackage($packageUrl, $this->store->absolutePath($this->store->packageKey()), $beforeVersion, $targetVersion);
             $this->packages->verifyChecksum($this->store->absolutePath($this->store->packageKey()), $checksum);

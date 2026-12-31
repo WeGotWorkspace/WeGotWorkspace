@@ -6,12 +6,17 @@ namespace Tests\Feature\Jmap;
 
 use App\Events\EventDispatch;
 use App\Events\WorkspaceEvent;
+use App\Http\Middleware\AuthenticateWgwApi;
 use App\Services\Chat\ChatChannelRepository;
 use App\Services\Contacts\AddressBookProvisioner;
 use App\Services\Jmap\FileNodes\FileNodeSyncState;
+use App\Services\Jmap\JmapAccountStateCodec;
+use App\Services\Jmap\Push\JmapPushEventId;
 use App\Services\Jmap\Push\JmapPushStateResolver;
 use App\Services\Tasks\TaskListRepository;
+use App\Services\Teams\TeamObjects;
 use App\Support\WgwSettings;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Ramsey\Uuid\Uuid;
@@ -133,13 +138,15 @@ final class JmapPushStateGoldenTest extends WgwDatabaseTestCase
         $this->seedSharedTeam('team', 'carol');
         $this->dump('15 carol joins the team');
 
-        // Share ids are random and part of the grant pairs: pin them.
+        // Share ids are random and part of the grant pairs: pin them. The FileShare state
+        // hashes each share's timestamps, so the clock is pinned too.
+        Carbon::setTestNow('2030-01-01 12:00:00');
         $n = 0;
         Str::createUuidsUsing(static function () use (&$n) {
             return Uuid::fromString(sprintf('00000000-0000-4000-8000-%012d', ++$n));
         });
         $this->createDriveDirectory('/users/alice', 'Shared');
-        $shareId = (string) $this->withBearer($alice)->postJson('/api/v1/files/shares', [
+        $shareId = (string) $this->withBearer($alice)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/alice/Shared',
             'kind' => 'member',
             'defaultAccess' => 'view',
@@ -147,8 +154,9 @@ final class JmapPushStateGoldenTest extends WgwDatabaseTestCase
         ])->assertCreated()->json('data.id');
         $this->dump('16 share with carol');
 
-        $this->withBearer($alice)->deleteJson('/api/v1/files/shares/'.$shareId)->assertSuccessful();
+        $this->withBearer($alice)->shareJmap('DELETE', '/api/v1/files/shares/'.$shareId)->assertSuccessful();
         $this->dump('17 share revoked');
+        Carbon::setTestNow();
 
         $project = $this->withBearer($alice)->projects()->create(['teamSlug' => 'team', 'name' => 'Launch']);
         $this->assertContains($project->getStatusCode(), [200, 201]);
@@ -183,6 +191,9 @@ final class JmapPushStateGoldenTest extends WgwDatabaseTestCase
     private function dump(string $name): void
     {
         $dump = [];
+        // The resolver runs outside a request here: drop the principal the last HTTP call left on the
+        // app's request, or the admin gate would read its token role instead of `users.is_admin`.
+        request()->attributes->remove(AuthenticateWgwApi::PRINCIPAL_ATTRIBUTE);
         foreach (['bob', 'alice', 'carol'] as $user) {
             $resolver = app()->make(JmapPushStateResolver::class);
             $types = $resolver->enabledTypes(null, $user);
@@ -196,9 +207,33 @@ final class JmapPushStateGoldenTest extends WgwDatabaseTestCase
                 $seq = app(FileNodeSyncState::class)->seqOf($user, $state);
                 $states['FileNode']['state'] = $seq.substr($state, strpos($state, '.'));
             }
+            if (isset($states['Team'])) {
+                $states['Team'] = $this->teamStateBySlug($states['Team']['state']);
+            }
             $dump[$user] = $states;
         }
         $this->dumps[$name] = $dump;
+    }
+
+    /**
+     * The `Team` state is keyed on the auto-increment group principal id (not stable on MySQL):
+     * dump it keyed on the Team slug instead, with the id hash of that form.
+     *
+     * @return array{state: string, hash: string}
+     */
+    private function teamStateBySlug(string $state): array
+    {
+        $tokens = JmapAccountStateCodec::decompose($state);
+        $this->assertIsArray($tokens, $state);
+        $slugs = app(TeamObjects::class)->slugsOfPrincipalIds(array_map(strval(...), array_keys($tokens)));
+        $bySlug = [];
+        foreach ($tokens as $id => $token) {
+            $this->assertArrayHasKey((int) $id, $slugs, $state);
+            $bySlug[$slugs[(int) $id]] = $token;
+        }
+        $normalized = JmapAccountStateCodec::compose($bySlug);
+
+        return ['state' => $normalized, 'hash' => JmapPushEventId::hash('Team', $normalized)];
     }
 
     /**

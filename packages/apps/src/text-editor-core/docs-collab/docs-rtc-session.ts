@@ -38,11 +38,8 @@ import {
   SYNC_UPDATE,
 } from "@/text-editor-core/docs-collab/docs-collab-mesh-sync";
 import { DocsCollabMeshStateCheck } from "@/text-editor-core/docs-collab/docs-collab-mesh-state-check";
-import {
-  YJS_HTTP_IDLE_POLL_MS,
-  YJS_HTTP_POLL_MS,
-  type YjsHttpPollMode,
-} from "@/text-editor-core/docs-collab/docs-collab-http-wire";
+import { httpFallbackPollDelayMs } from "@/text-editor-core/docs-collab/docs-collab-http-poll-cadence";
+import type { YjsHttpPollMode } from "@/text-editor-core/docs-collab/docs-collab-http-wire";
 import { DocsCollabPrincipalReuse } from "@/text-editor-core/docs-collab/docs-collab-principal-reuse";
 import type {
   DocsCollabMeshMessage,
@@ -419,7 +416,7 @@ export class DocsRtcSession {
       delete intervals.maxDelayMs;
       return;
     }
-    const delay = mode === "fast" ? YJS_HTTP_POLL_MS : YJS_HTTP_IDLE_POLL_MS;
+    const delay = httpFallbackPollDelayMs(mode);
     intervals.steadyMs = delay;
     intervals.connectingMs = Math.min(intervals.connectingMs, delay);
     intervals.maxDelayMs = delay;

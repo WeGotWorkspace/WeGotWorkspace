@@ -68,11 +68,9 @@ The old mailbox client (`/api/v1/mail/*`, `PUT /api/v1/settings/mail`) was remov
 | Route | Access |
 |-------|--------|
 | `GET /api/v1/admin/state` | admin |
-| `POST/PATCH/DELETE /api/v1/admin/users/{username}` | admin |
-| `POST/PATCH/DELETE /api/v1/admin/groups/{group}` | admin |
-| `PUT/DELETE /api/v1/admin/groups/{group}/members/{username}` | admin |
+| JMAP `AdminUser/*`, `AdminTeam/*` (`urn:wgw:jmap:admin`, #3230) | admin |
 
-Settings, the security policy, storage, updates, backups, search reindex and the test mail are JMAP types behind `urn:wgw:jmap:admin` (admins only, #3231): `AdminSettings`, `AdminSecurityPolicy` (with `/impact`), `AdminStorage`, `AdminJob` (`update`, `search_reindex`), `AdminBackup` and `AdminMailDelivery/test`, on `POST /api/v1/jmap`. `GET /api/v1/admin/state` returns only `users` and `groups`.
+Settings, the security policy, storage, updates, backups, search reindex and the test mail are JMAP types behind `urn:wgw:jmap:admin` (admins only, #3231): `AdminSettings`, `AdminSecurityPolicy` (with `/impact`), `AdminStorage`, `AdminJob` (`update`, `search_reindex`), `AdminBackup` and `AdminMailDelivery/test`, on `POST /api/v1/jmap`.
 
 ## Installer
 

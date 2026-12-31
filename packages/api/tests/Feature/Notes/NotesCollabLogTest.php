@@ -54,6 +54,31 @@ final class NotesCollabLogTest extends WgwDatabaseTestCase
         $this->withBearer($this->bob())->get('/api/v1/notes/items/'.$id.'?format=yjs')->assertOk();
     }
 
+    public function test_the_load_names_the_text_its_state_was_written_from(): void
+    {
+        $id = $this->noteSavedThroughTheApp('Inside', 'Body');
+        $written = '"'.sha1("Body\0Inside").'"';
+
+        // The same tag the legacy read sends (#2208), so the client checks the state against the text.
+        $this->load($id)->assertOk()->assertHeader(CollabExternalWrite::CONTENT_TAG_HEADER, $written);
+        $this->withBearer($this->bob())->get('/api/v1/notes/items/'.$id.'?format=yjs')
+            ->assertHeader(CollabExternalWrite::CONTENT_TAG_HEADER, $written);
+
+        // A fold without text moves the state, not the text it was written from.
+        $this->fold($id, "\x01folded", 0, null, null, null)->assertOk();
+        $this->load($id)->assertHeader(CollabExternalWrite::CONTENT_TAG_HEADER, $written);
+    }
+
+    public function test_a_fold_with_text_names_its_own_text_on_the_next_load(): void
+    {
+        $id = $this->noteSavedThroughTheApp('Inside', 'Body');
+
+        $this->fold($id, "\x01again", 0, 'New body', 'Inside', '"'.sha1("Body\0Inside").'"')
+            ->assertOk()
+            ->assertJsonPath('textWritten', true);
+        $this->load($id)->assertHeader(CollabExternalWrite::CONTENT_TAG_HEADER, '"'.sha1("New body\0Inside").'"');
+    }
+
     public function test_load_append_and_fold_with_the_setting_on(): void
     {
         config(['wgw.collab.epochs' => true]);

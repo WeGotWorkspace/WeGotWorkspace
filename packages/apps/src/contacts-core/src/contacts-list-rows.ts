@@ -1,6 +1,6 @@
 import type { ContactCard } from "@/lib/models/contacts-types";
 import { groupContactCardsBySection } from "@/contacts-core/src/contacts-display-utils";
-import { firstEnabledAddressBookId } from "@/contacts-core/src/contacts-addressbook-color";
+import { firstEnabledAddressBookId } from "@/contacts-core/src/contacts-addressbook-ids";
 import type { ContactsAddressBookSelectBook } from "@/contacts-core/src/contacts-address-book-select";
 
 /**

@@ -20,9 +20,13 @@ import { FakeMailServer } from "@/lib/offline/mail/mail-fake-jmap";
 import { MAIL_FILL_PAGE } from "@/lib/offline/mail/mail-sync";
 
 // The browser-wide pacer spaces background requests seconds apart; here they run at once.
-vi.mock("@/lib/api/wgw/mail-jmap-session", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/api/wgw/mail-jmap-session")>()),
-  paced: <T>(_priority: string, task: () => Promise<T>) => task(),
+vi.mock("@/lib/offline/core/background-sync-pacer", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/offline/core/background-sync-pacer")>()),
+  backgroundSyncPacer: () => ({
+    acquire: async () => {},
+    reportSuccess: () => {},
+    reportRateLimited: () => {},
+  }),
 }));
 
 const username = "fill-user";

@@ -52,6 +52,7 @@ export { JmapMethodError, JmapRequestError, JmapSetItemError } from "./core/erro
 export type { JmapClientOptions, JmapFetch } from "./core/JmapClient.js";
 export { JmapClient } from "./core/JmapClient.js";
 export {
+  ADMIN_CAPABILITY,
   BLOB_ASSEMBLY_CAPABILITY,
   BLOB_CAPABILITY,
   CALENDARS_CAPABILITY,
@@ -66,12 +67,15 @@ export {
   DRIVE_CONTEXT_CAPABILITY,
   NOTES_CAPABILITY,
   NOTIFICATIONS_CAPABILITY,
-  ADMIN_CAPABILITY,
   QUOTA_CAPABILITY,
+  ACCOUNT_SECURITY_CAPABILITY,
   SETTINGS_CAPABILITY,
   TASKS_CAPABILITY,
+  VERSIONS_CAPABILITY,
   CHAT_CAPABILITY,
+  FILESHARE_CAPABILITY,
   AVAILABILITY_CAPABILITY,
+  TEAMS_CAPABILITY,
   type GetResponse,
   type JmapId,
   type JmapInvocation,

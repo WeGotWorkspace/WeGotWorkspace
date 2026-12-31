@@ -111,9 +111,10 @@ const LIVE_PULL_SOURCES = {
     coalesce: { minGapMs: 0 },
     tier0: { kind: "wake", wakeRoom: ["team", "project"] },
   },
-  // An invitation is personal: the server names the invitees (`X-Wgw-Notified`).
+  // An invitation is personal: the server names the invitees (`X-Wgw-Notified`). The inbox has
+  // its own type since #3228; its state also moves when the invitee's event copy does.
   CalendarInvitations: {
-    pushTypes: ["CalendarEvent"],
+    pushTypes: ["CalendarSchedulingNotification"],
     coalesce: { minGapMs: 0 },
     tier0: { kind: "none" },
   },
@@ -152,11 +153,46 @@ const LIVE_PULL_SOURCES = {
   },
   // Mail (#401): the server rings when a fetch or a write changes a mail account the user may use.
   Mail: { pushTypes: ["Email"], coalesce: { minGapMs: 0 }, tier0: { kind: "none" } },
+  // Personal account security lists (#3229): only the user's own sessions change them.
+  AppPasswords: { pushTypes: ["AppPassword"], coalesce: { minGapMs: 0 }, tier0: { kind: "none" } },
+  McpGrants: { pushTypes: ["McpGrant"], coalesce: { minGapMs: 0 }, tier0: { kind: "none" } },
+  // Every save of a text file moves its open head, so this rings while someone types: the gap
+  // keeps an open history panel to one page pull per two seconds (#3225).
+  Versions: {
+    pushTypes: ["FileVersion"],
+    coalesce: { minGapMs: 2_000 },
+    tier0: { kind: "none" },
+  },
+  // Share dialogs and Shared with me (#3223). A share names its sharees (`X-Wgw-Notified`);
+  // a member's shared roots also arrive as FileNode changes.
+  FileShares: {
+    pushTypes: ["FileShare"],
+    coalesce: { minGapMs: 0 },
+    tier0: { kind: "none" },
+  },
   // The caller's own profile and settings (#3221). Personal: a save in another tab or device,
   // an admin's role change or a Team join reaches it through the bell; no peer wakes it.
   UserSettings: {
     pushTypes: ["UserSettings"],
     coalesce: { minGapMs: 0 },
+    tier0: { kind: "none" },
+  },
+  // Personal calendar settings (#3228): only the owner writes them, so no room hears of it.
+  CalendarSettings: {
+    pushTypes: ["WorkingHours", "AvailabilitySettings", "CalendarReplyMailbox"],
+    coalesce: { minGapMs: 0 },
+    tier0: { kind: "none" },
+  },
+  // Team rosters (#3227): the member headers and the members dialog; a member write wakes the Team room.
+  Teams: {
+    pushTypes: ["Team"],
+    coalesce: { minGapMs: 0 },
+    tier0: { kind: "wake", wakeRoom: "team" },
+  },
+  // Admin Users and Teams (#3230): only admins get these types; other admin tabs re-read the lists.
+  AdminDirectory: {
+    pushTypes: ["AdminUser", "AdminTeam"],
+    coalesce: { minGapMs: 1_000 },
     tier0: { kind: "none" },
   },
   // The admin page (#3231): the update and search-reindex jobs, and the updater's backups. The

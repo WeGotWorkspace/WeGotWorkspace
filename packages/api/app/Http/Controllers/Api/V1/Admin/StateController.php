@@ -8,8 +8,9 @@ use App\Services\Admin\AdminStateService;
 use Illuminate\Http\JsonResponse;
 
 /**
- * Deprecated: users and Teams only, until they move to JMAP (#3230). The instance settings
- * that used to come with them are the JMAP `AdminSettings` object (#3231).
+ * Deprecated: the users and Teams list, kept for the upgrade test (a release from before
+ * `AdminUser`) and team-sim. The admin page reads `AdminUser` and `AdminTeam` (#3230) and the
+ * instance settings as `AdminSettings` (#3231).
  */
 final class StateController
 {

@@ -49,6 +49,8 @@ export const liveTierSpecs = [
   "docs-collab-doorbell",
   "docs-collab-external-write",
   "docs-collab-invited-guest",
+  "docs-collab-log-mixed-room",
+  "docs-collab-orphan-save-412",
   "docs-collab-push-heartbeat",
   "docs-collab-racing-open",
   "docs-collab-reload-before-save",
@@ -73,8 +75,10 @@ export const liveTierSpecs = [
   "docs-page-break-two-tabs",
   "docs-print",
   "docs-second-tab-principal-roster",
+  "docs-share-rights-offline",
   "docs-suggestion-reaction-author",
   "docs-tags",
+  "docs-version-history-push",
   "docs-version-restore",
   "drive-content-remote-edit",
   "drive-file-node-push",
@@ -89,6 +93,8 @@ export const liveTierSpecs = [
   "drive-offline-home",
   "drive-offline-indicator",
   "drive-selection-download",
+  "drive-share-dialog-push",
+  "drive-share-push",
   "drive-tags",
   "drive-tags-bulk",
   "drive-upload-batch-dialog",
@@ -199,11 +205,14 @@ export const liveTierSpecs = [
   "rtc-idle-poll",
   "rtc-signal-names-mixed",
   "server-outage",
+  "settings-app-passwords-push",
   "settings-calendar-availability",
   "settings-calendar-working-hours",
+  "settings-calendar-working-hours-push",
   "settings-dialog-stays-open",
   "settings-offline-clear-cache",
   "settings-offline-mode",
+  "settings-team-members-push",
   "sheets-a11y",
   "sheets-app",
   "sheets-cell-type",
@@ -226,6 +235,7 @@ export const liveTierSpecs = [
   "sheets-offline-open",
   "sheets-print",
   "sheets-range-validation",
+  "sheets-share-revoked",
   "sheets-slow-read-keeps-content",
   "sheets-too-large",
   "sheets-touch",
@@ -259,6 +269,7 @@ export const liveTierSpecs = [
   "tasks-subtasks-live",
   "tasks-tags-offline",
   "tasks-thread-live",
+  "teams-members-push",
   "traffic-hidden-tab-recovery",
   "two-factor",
   "two-factor-policy",
@@ -312,6 +323,13 @@ export const calendarSyncMatrixSpecPattern = /calendar-sync-matrix\.spec\.ts/;
  */
 export const meetChatSyncMatrixSpecPattern = /meet-chat-sync-matrix\.spec\.ts/;
 
+/**
+ * Requests per view open: each read once. Runs on the production build in the
+ * nightly matrix job, because the dev server's React StrictMode runs every
+ * effect twice and the counts would not be what a person's browser sends.
+ */
+export const viewOpenBudgetSpecPattern = /view-open-request-budget\.spec\.ts/;
+
 /** Real-time chaos suite (#1091). Parallel, and not part of the Storybook tier. */
 export const chaosTierSpecPattern = /rtc-chaos\.spec\.ts/;
 
@@ -324,7 +342,7 @@ export const relayTierSpecPattern = /rtc-relay\.spec\.ts/;
  * `playwright.pwa.config.mjs` runs it. Not part of the Storybook or live tier.
  */
 export const pwaTierSpecPattern =
-  /(drive-offline-tree|pwa-offline-reload|pwa-update-activates|pwa-update-call-guard)\.spec\.ts/;
+  /(drive-offline-tree|pwa-offline-before-fill|pwa-offline-reload|pwa-route-before-fill|pwa-shell-fill-offline|pwa-update-activates|pwa-update-call-guard|pwa-update-during-fill)\.spec\.ts/;
 
 /**
  * Traffic budget measurement (#2292): several minutes per scenario against the

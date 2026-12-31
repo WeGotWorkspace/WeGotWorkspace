@@ -144,7 +144,7 @@ final class JmapQuotaTest extends WgwDatabaseTestCase
     {
         app(WgwStorage::class)->files()->makeDirectory('users/alice/shared');
         $this->writeFile('users/alice/shared/x.bin', 'shared bytes');
-        $this->withBearer($this->issueBearerTokenFor('alice'))->postJson('/api/v1/files/shares', [
+        $this->withBearer($this->issueBearerTokenFor('alice'))->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/alice/shared',
             'kind' => 'member',
             'defaultAccess' => 'edit',

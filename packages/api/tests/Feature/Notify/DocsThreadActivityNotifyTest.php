@@ -128,7 +128,7 @@ final class DocsThreadActivityNotifyTest extends WgwDatabaseTestCase
 
     public function test_mention_in_body_auto_subscribes_to_subsequent_activity(): void
     {
-        $this->asBob()->postJson('/api/v1/files/shares', [
+        $this->asBob()->shareJmap('POST', '/api/v1/files/shares', [
             'path' => self::PATH,
             'kind' => 'member',
             'defaultAccess' => 'view',
@@ -188,7 +188,7 @@ final class DocsThreadActivityNotifyTest extends WgwDatabaseTestCase
 
     private function shareWithAliceComment(): void
     {
-        $this->asBob()->postJson('/api/v1/files/shares', [
+        $this->asBob()->shareJmap('POST', '/api/v1/files/shares', [
             'path' => self::PATH,
             'kind' => 'member',
             'defaultAccess' => 'view',

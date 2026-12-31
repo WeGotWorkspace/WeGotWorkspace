@@ -189,7 +189,9 @@ describe("useDocsCollabSave while someone keeps typing (#1533)", () => {
     });
     expect(persistCollabSave).toHaveBeenCalledTimes(1);
 
-    // Typed during the save; its own timer fires while that save still runs.
+    // Typed during the save; its own timer fires while that save still runs. The bound
+    // editor writes the typing into the doc, which tells the save it was edited (#3311).
+    refs.ydocRef.current?.getText("typing").insert(0, " and more");
     act(() => result.current.onMarkdownChange(() => "first and more"));
     await act(async () => {
       await vi.advanceTimersByTimeAsync(SAVE_MAX_WAIT_MS + 500);

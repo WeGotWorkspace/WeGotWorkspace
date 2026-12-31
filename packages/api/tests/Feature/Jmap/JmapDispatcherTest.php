@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Jmap;
 
-use App\Services\Guest\ExternalUserGate;
 use App\Services\Jmap\Capabilities\JmapCapabilitySet;
 use App\Services\Jmap\JmapCapabilities;
 use Illuminate\Testing\TestResponse;
@@ -54,8 +53,11 @@ final class JmapDispatcherTest extends WgwDatabaseTestCase
         $response->assertJsonPath('methodResponses.0.1.hello', 'world');
         $response->assertJsonPath('methodResponses.0.1.nested.a', 1);
         $response->assertJsonPath('methodResponses.0.2', 'c0');
-        // Derived session state: document version + digest of bob's capabilities (no admin).
-        $response->assertJsonPath('sessionState', app(JmapCapabilitySet::class)->without(app(ExternalUserGate::class)->excludedJmapCapabilities('bob'))->sessionState());
+        // Derived session state: document version + the digest of this user's capabilities (a
+        // member has no urn:wgw:jmap:admin), the same state the user's Session shows.
+        $session = $this->withBearer($this->userBearerToken())->getJson('/api/v1/jmap/session')->assertOk();
+        $response->assertJsonPath('sessionState', $session->json('state'));
+        $this->assertNotSame(app(JmapCapabilitySet::class)->sessionState(), $response->json('sessionState'));
         $this->assertStringStartsWith(JmapCapabilities::SESSION_STATE.';', $response->json('sessionState'));
     }
 

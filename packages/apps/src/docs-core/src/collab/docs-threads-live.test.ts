@@ -13,6 +13,9 @@ import { createDocsThreadsLiveClient } from "./docs-threads-live";
 vi.mock("@/lib/api/wgw/http", () => ({
   wgwFetch: vi.fn(),
   wgwApiBaseUrl: () => "/api/v1",
+  wgwIsGuestSession: () => false,
+  wgwGuestSharePath: () => null,
+  wgwSignedInUsername: () => "ada",
 }));
 vi.mock("@/lib/live/wake/wake-after-write", () => ({ wakeAfterWrite: vi.fn() }));
 vi.mock("@/lib/live/wake/wake-targets", () => ({

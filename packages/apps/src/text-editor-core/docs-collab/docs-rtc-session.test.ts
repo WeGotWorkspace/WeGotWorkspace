@@ -48,6 +48,7 @@ type CapturedMeshOptions = {
   shouldAcceptOffer?: (from: string) => boolean;
   onPollError?: (error: unknown) => void;
   onSendFailed?: (remoteId: string) => void;
+  pollIntervals?: { steadyMs: number; maxDelayMs?: number };
 };
 
 const captured = vi.hoisted(() => ({
@@ -765,6 +766,43 @@ describe("DocsRtcSession join access and single session", () => {
     await session.leave();
   });
 
+  it("sends no local document update while its right is unknown or read", async () => {
+    const noted = vi.spyOn(DocsCollabHttpSync.prototype, "noteLocalUpdate");
+    const doc = new Y.Doc();
+    const session = new DocsRtcSession({
+      apiBase: "/api/v1/rooms",
+      room: "docs/viewer-local-update.md",
+      rtcSettings: DEFAULT_RTC_SETTINGS,
+      getYDoc: () => doc,
+    });
+    const update = Uint8Array.of(SYNC_UPDATE, 1, 2);
+
+    // Before any ticket: the right is unknown and reads as `read`.
+    expect(session.myAccess()).toBe("read");
+    session.noteLocalUpdate(Uint8Array.of(1, 2));
+    session.broadcast({ type: "sync", u: update });
+    session.sendTo("p1", { type: "sync", u: update });
+
+    // The join ticket says `read`.
+    captured.mesh.join.mockResolvedValueOnce({
+      peerId: "me",
+      peers: [],
+      ticket: collabTicket({ peer: "me", access: "read" }),
+    });
+    await session.join("Viewer");
+    expect(session.myAccess()).toBe("read");
+    session.noteLocalUpdate(Uint8Array.of(1, 2));
+    session.broadcast({ type: "sync", u: update });
+    session.sendTo("p1", { type: "sync", u: update });
+
+    expect(noted).not.toHaveBeenCalled();
+    expect(captured.mesh.broadcastJson).not.toHaveBeenCalledWith(expect.anything(), update);
+    expect(captured.mesh.sendJsonTo).not.toHaveBeenCalledWith("p1", expect.anything(), update);
+    expect(captured.mesh.sendMailbox).not.toHaveBeenCalled();
+    await session.leave();
+    noted.mockRestore();
+  });
+
   it("logs duplicate-session when two sessions join the same room", async () => {
     const first = createSession();
     const second = createSession();
@@ -1036,5 +1074,61 @@ describe("DocsRtcSession HTTP mailbox delivery", () => {
     const received = new Y.Doc();
     handleSyncMessage((syncs[0] as { u: Uint8Array }).u, received);
     expect(received.getText("note-title").toString()).toBe("Carets 179");
+  });
+});
+
+describe("DocsRtcSession HTTP fallback poll cap (#3259)", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(0);
+    vi.clearAllMocks();
+    resetPrincipalLinkRegistryForTests();
+    captured.bindingOptions = null;
+    captured.meshOptions = null;
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("lets the mesh poll every 10 s for a pair that stays unlinked and quiet, and 1 s on an edit", async () => {
+    const doc = new Y.Doc();
+    const session = new DocsRtcSession({
+      apiBase: "/api/v1/rooms",
+      room: "docs/unlinkable-pair.md",
+      rtcSettings: DEFAULT_RTC_SETTINGS,
+      getYDoc: () => doc,
+    });
+    const onPollData = captured.meshOptions?.onPollData as unknown as (data: unknown) => void;
+    const peers = [
+      { id: "peer-b", name: "Bea", user: "member", access: "write", caps: ["yjs-http"] },
+    ];
+    onPollData({ peers, messages: [] });
+    const intervals = () => captured.meshOptions?.pollIntervals;
+
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(intervals()).toMatchObject({ steadyMs: 1_000, maxDelayMs: 1_000 });
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(intervals()).toMatchObject({ steadyMs: 2_000, maxDelayMs: 2_000 });
+    await vi.advanceTimersByTimeAsync(90_000);
+    expect(intervals()).toMatchObject({ steadyMs: 10_000, maxDelayMs: 10_000 });
+
+    captured.mesh.kickPoll.mockClear();
+    const remote = new Y.Doc();
+    remote.getText("t").insert(0, "hi");
+    onPollData({
+      peers,
+      messages: [
+        {
+          from: "peer-b",
+          type: "yjs",
+          payload: encodeYjsHttpPayload(Y.encodeStateAsUpdate(remote), 1),
+        },
+      ],
+    });
+    expect(intervals()).toMatchObject({ steadyMs: 1_000, maxDelayMs: 1_000 });
+    expect(captured.mesh.kickPoll).toHaveBeenCalled();
+
+    await session.leave();
   });
 });

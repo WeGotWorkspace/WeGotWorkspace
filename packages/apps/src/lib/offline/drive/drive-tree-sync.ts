@@ -227,7 +227,11 @@ async function crawlFolders(
     const shared = await fetchDriveSharedWithMe({ signal });
     await upsertDriveEntriesInBulk(
       username,
-      shared.map((item) => ({ entry: item.entry as WgwDriveDirectoryEntry, area: "share" })),
+      // A row without an entry (a share whose folder is gone, or one the server sends
+      // without it) has nothing to file; one such row must not drop the whole list.
+      shared.flatMap((item) =>
+        item.entry ? [{ entry: item.entry as WgwDriveDirectoryEntry, area: "share" as const }] : [],
+      ),
     );
   } catch {
     if (signal?.aborted) return { completed: false, changed: true, keptUnsavedPaths: [] };

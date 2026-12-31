@@ -11,6 +11,7 @@ import { dismissSidebarOverlay } from "@/workspace-shell/src/sidebar-breakpoint"
 import { WorkspaceSidebarAccountFooter } from "@/workspace-shell/src/workspace-app-layout";
 import { FileDropOverlay } from "@/file-drop-overlay/src/file-drop-overlay";
 import { cn } from "@/lib/utils";
+import { useStableHandler } from "@/lib/use-stable-items";
 import { TooltipProvider } from "@/ui/tooltip";
 import {
   loadCalendarDirectoryGroups,
@@ -28,7 +29,7 @@ import {
   contactsAddressBookDialogLabelsFrom,
 } from "@/contacts-core/src/contacts-addressbook-dialog";
 import { contactDisplayName } from "@/lib/models/contacts-display";
-import { firstEnabledAddressBookId } from "@/contacts-core/src/contacts-addressbook-color";
+import { firstEnabledAddressBookId } from "@/contacts-core/src/contacts-addressbook-ids";
 import {
   ContactsCreateGroupDialog,
   contactsCreateGroupDialogLabelsFrom,
@@ -196,6 +197,10 @@ export function ContactsWorkspace({
   const appleContacts = useContactsAppleContactsSource(session.user.username);
   const pendingCardIds = useContactsPendingSync(offlineUsername, data.cards.length);
   const failedSyncCount = useContactsFailedSync(offlineUsername, data.cards.length);
+
+  // Stable so a landed sync page does not repaint every memoised list row.
+  const onSwipeDelete = useStableHandler((id: string) => openDeleteConfirm([id]));
+  const onSwipeRemoveFromGroup = useStableHandler((id: string) => removeFromGroup([id]));
 
   const handleRetrySync = useCallback(async () => {
     if (!offlineUsername) return;
@@ -449,8 +454,8 @@ export function ContactsWorkspace({
             handleSelect,
             enterSelectionFor,
             itemDragHandlers,
-            onSwipeDelete: (id) => openDeleteConfirm([id]),
-            onSwipeRemoveFromGroup: (id) => removeFromGroup([id]),
+            onSwipeDelete,
+            onSwipeRemoveFromGroup,
             selectionBar,
             onRefreshList,
             pendingCardIds,

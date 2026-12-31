@@ -2,8 +2,6 @@
 
 declare(strict_types=1);
 
-use App\Http\Controllers\Api\V1\Admin\FederationClientsController;
-use App\Http\Controllers\Api\V1\Admin\FederationProviderController;
 use App\Http\Controllers\Federation\AuthorizeController;
 use App\Http\Controllers\Federation\ConsentController;
 use App\Http\Controllers\Federation\DiscoveryController;
@@ -36,15 +34,3 @@ Route::prefix('oidc')->middleware([EnsureFederationProviderEnabled::class, 'thro
     Route::get('consent', [ConsentController::class, 'show'])->middleware('web');
     Route::post('consent', [ConsentController::class, 'store'])->middleware('web');
 });
-
-// Admin API (org admin). Same stack as `routes/api.php` admin routes; documented in openapi.json.
-Route::middleware(['api', 'wgw.auth', 'throttle:wgw-api', 'wgw.role:admin'])
-    ->prefix('api/v1/admin/federation')
-    ->group(function (): void {
-        Route::get('provider', [FederationProviderController::class, 'show']);
-        Route::put('provider', [FederationProviderController::class, 'update']);
-        Route::get('clients', [FederationClientsController::class, 'index']);
-        Route::post('clients', [FederationClientsController::class, 'store']);
-        Route::delete('clients/{clientId}', [FederationClientsController::class, 'destroy'])
-            ->where('clientId', '[A-Za-z0-9_-]{1,64}');
-    });

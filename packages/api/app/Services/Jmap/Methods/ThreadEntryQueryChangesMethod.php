@@ -16,6 +16,8 @@ use App\Services\Threads\Jmap\ThreadEntryReader;
  * `added` with its index, so a client fetches the changed entries with
  * ThreadEntry/get. A state from another thread, or one that expired, is
  * `cannotCalculateChanges`; more changes than `maxChanges` is `tooManyChanges`.
+ * The change rows are read first; the whole thread is read only when something
+ * changed, so a poll that finds nothing reads the change rows and a count.
  */
 final class ThreadEntryQueryChangesMethod implements JmapMethodInterface
 {
@@ -53,10 +55,21 @@ final class ThreadEntryQueryChangesMethod implements JmapMethodInterface
             throw new JmapMethodException('invalidArguments', 'maxChanges must be null or a positive integer.');
         }
 
-        [$changes, $thread] = $this->readSubject($this->reader, fn (ThreadEntryReader $reader): array => [
-            $reader->threadChanges($username, $filter['subjectType'], $filter['subjectId'], $since),
-            $reader->thread($username, $filter['subjectType'], $filter['subjectId']),
-        ]);
+        $changes = $this->readSubject($this->reader, fn (ThreadEntryReader $reader): array => $reader->threadChanges($username, $filter['subjectType'], $filter['subjectId'], $since));
+        if ($changes['changed'] === [] && $changes['destroyed'] === []) {
+            // The common answer (every push ring, every Docs backup poll): nothing to place, so
+            // only the size of the thread, never the thread itself.
+            return [
+                'accountId' => $username,
+                'oldQueryState' => $since,
+                'newQueryState' => $changes['newState'],
+                'total' => $this->readSubject($this->reader, fn (ThreadEntryReader $reader): int => $reader->threadSize($username, $filter['subjectType'], $filter['subjectId'])),
+                'removed' => [],
+                'added' => [],
+            ];
+        }
+
+        $thread = $this->readSubject($this->reader, fn (ThreadEntryReader $reader): array => $reader->thread($username, $filter['subjectType'], $filter['subjectId']));
         $index = array_flip(array_map(static fn (array $entry): string => (string) $entry['id'], $thread['entries']));
         $added = [];
         foreach ($changes['changed'] as $id) {

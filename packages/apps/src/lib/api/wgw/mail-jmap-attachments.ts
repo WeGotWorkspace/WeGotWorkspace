@@ -1,4 +1,4 @@
-import { toApiRelativePath } from "@/lib/api/wgw/drive-jmap";
+import { toApiRelativePath } from "@/lib/api/wgw/wgw-jmap-client";
 import { wgwFetch } from "@/lib/api/wgw/http";
 import { attachmentDownloadUrl } from "@/lib/api/wgw/mail-jmap-writes";
 import { looksOffline } from "@/lib/api/wgw/mail-jmap-session";

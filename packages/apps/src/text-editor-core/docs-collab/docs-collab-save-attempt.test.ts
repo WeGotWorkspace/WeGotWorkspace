@@ -1,11 +1,17 @@
 /** @vitest-environment jsdom */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { setCollabLogSavesForTests } from "@/lib/collab/collab-log-io";
 import * as Y from "yjs";
 import { rememberSidecarEtag, resetSidecarEtagsForTests } from "@/lib/collab/docs-collab-etag";
 import { MAX_REMERGE_ROUNDS, persistCollabSave } from "./docs-collab-save-attempt";
 import { markRestoredFrom, pendingRestoredFrom } from "./docs-collab-version-save";
 import type { DocsCollabUrls } from "./docs-collab-types";
 import { isArchivedRefusal, isExternalWriteRefusal } from "@/lib/collab/docs-collab-utils";
+
+// These mocks speak the legacy wire (`format=yjs`, full-state PUT).
+// `collab-app-conformance.test.ts` runs both wires (#2446).
+beforeAll(() => setCollabLogSavesForTests(false));
+afterAll(() => setCollabLogSavesForTests(null));
 
 const { reportDocsSyncConflicts } = vi.hoisted(() => ({ reportDocsSyncConflicts: vi.fn() }));
 

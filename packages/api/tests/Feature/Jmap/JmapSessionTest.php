@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Jmap;
 
-use App\Services\Guest\ExternalUserGate;
 use App\Services\Jmap\Capabilities\JmapCapabilitySet;
 use App\Services\Jmap\JmapCapabilities;
 use Tests\Support\CalendarsTestFixtures;
@@ -48,8 +47,9 @@ final class JmapSessionTest extends WgwDatabaseTestCase
         }
 
         $this->assertSame('bob', $session['username']);
-        // Derived session state: document version + digest of bob's capabilities (no admin).
-        $this->assertSame(app(JmapCapabilitySet::class)->without(app(ExternalUserGate::class)->excludedJmapCapabilities('bob'))->sessionState(), $session['state']);
+        // Derived session state: document version + the digest of bob's capabilities (a member
+        // has no urn:wgw:jmap:admin, so it differs from the digest of every capability).
+        $this->assertSame(app(JmapCapabilitySet::class)->without([JmapCapabilities::ADMIN])->sessionState(), $session['state']);
         $this->assertStringStartsWith(JmapCapabilities::SESSION_STATE.';', $session['state']);
     }
 

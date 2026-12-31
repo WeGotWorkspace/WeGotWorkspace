@@ -1,7 +1,7 @@
 import {
   enabledAddressBookIds,
   firstEnabledAddressBookId,
-} from "@/contacts-core/src/contacts-addressbook-color";
+} from "@/contacts-core/src/contacts-addressbook-ids";
 import { compareContactCardsForList } from "@/contacts-core/src/contacts-display-utils";
 import { contactDisplayName } from "@/lib/models/contacts-display";
 import type { ContactCard, ContactCardPatch } from "@/lib/models/contacts-types";

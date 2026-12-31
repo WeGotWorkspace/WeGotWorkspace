@@ -80,7 +80,7 @@ final class DriveRootListingRightsTest extends WgwDatabaseTestCase
     public function test_a_grant_inside_another_home_does_not_give_rights_on_that_home(): void
     {
         $this->seedPrivateFile('carol', 'shared.md', 'for bob');
-        $this->withBearer($this->carolBearerToken())->postJson('/api/v1/files/shares', [
+        $this->withBearer($this->carolBearerToken())->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/carol/shared.md',
             'kind' => 'member',
             'defaultAccess' => 'view',

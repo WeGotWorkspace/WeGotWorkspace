@@ -1,7 +1,6 @@
 import { defaultMailDeliveryState } from "@/lib/models/admin-mail-delivery";
 import type {
   WgwAdminSettings,
-  WgwAdminStateResponse,
   WgwAdminStorageResponse,
   WgwSearchReindexStateResponse,
   WgwUpdateProgressResponse,
@@ -19,8 +18,8 @@ import type {
 } from "@/lib/models/admin-types";
 
 /**
- * The admin page's data from its wire shapes: Users and Teams from `GET /admin/state` (until
- * #3230), everything else from the admin JMAP objects (#3231).
+ * The admin page's data from the admin JMAP objects (#3231). Users and Teams are mapped in
+ * `admin-directory.ts` (#3230).
  */
 function coerceUpdateBackupItem(input: AdminUpdateBackupItem): AdminUpdateBackupItem {
   return {
@@ -148,31 +147,6 @@ export function mapWgwStorageToUI(response: WgwAdminStorageResponse): AdminStora
       kind,
       fileCount: byKind.get(kind)?.fileCount ?? 0,
       bytes: byKind.get(kind)?.bytes ?? 0,
-    })),
-  };
-}
-
-/** Users and Teams (`GET /admin/state`, until #3230) as the admin page holds them. */
-export function mapWgwAdminDirectoryToUI(
-  state: WgwAdminStateResponse,
-): Pick<AdminUIData, "users" | "groups"> {
-  return {
-    users: state.users.map((user) => ({
-      id: user.id,
-      username: user.username,
-      email: user.email,
-      displayName: user.displayName,
-      groups: user.groups,
-      createdAt: user.createdAt,
-      enabled: user.enabled !== false,
-      isAdmin: user.isAdmin === true,
-      mfaEnabled: (user as { mfaEnabled?: unknown }).mfaEnabled === true,
-    })),
-    groups: state.groups.map((group) => ({
-      id: group.id,
-      name: group.name,
-      displayName: group.displayName,
-      teamAdmins: group.teamAdmins,
     })),
   };
 }

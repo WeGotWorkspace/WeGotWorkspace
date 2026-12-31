@@ -7,6 +7,7 @@ import {
   meetChatSyncMatrixSpecPattern,
   notesSyncMatrixSpecPattern,
   tasksSyncMatrixSpecPattern,
+  viewOpenBudgetSpecPattern,
 } from "./e2e/live-tier.mjs";
 
 const ci = !!process.env.CI;
@@ -33,7 +34,8 @@ function productionAppServer(server) {
 }
 
 /**
- * The Notes, Tasks, Docs, Contacts, Calendar and Meet chat sync matrices on
+ * The Notes, Tasks, Docs, Contacts, Calendar and Meet chat sync matrices, and
+ * the view-open request budget (production build only), on
  * the live tier (same servers and setup as `playwright.live.config.mjs`). One case drives up to two browsers and waits
  * for a reconnect, so a case gets more time than a live spec.
  *
@@ -54,6 +56,7 @@ export default defineConfig({
     contactsSyncMatrixSpecPattern,
     calendarSyncMatrixSpecPattern,
     meetChatSyncMatrixSpecPattern,
+    viewOpenBudgetSpecPattern,
   ],
   timeout: 180_000,
   fullyParallel: true,

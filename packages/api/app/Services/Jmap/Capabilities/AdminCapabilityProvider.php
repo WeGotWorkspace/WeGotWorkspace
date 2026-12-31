@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace App\Services\Jmap\Capabilities;
 
-use App\Services\Jmap\Admin\AdminAccess;
+use App\Services\Jmap\Admin\AdminJmapGate;
 use App\Services\Jmap\JmapCapabilities;
 
 /**
- * Vendor urn:wgw:jmap:admin (Epic #3216): instance administration. No feature gate; the
- * Session of anyone who is not an admin leaves it out, and every admin method checks the
- * role again ({@see AdminAccess}).
+ * urn:wgw:jmap:admin: the organization admin's types (AdminUser and AdminTeam, #3230).
+ * Always on for the install; {@see AdminJmapGate} leaves it out of every Session but an
+ * admin's, so a member or a Team admin never sees it and `using` refuses it.
  */
 final class AdminCapabilityProvider implements JmapCapabilityProviderInterface
 {

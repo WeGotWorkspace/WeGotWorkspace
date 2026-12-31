@@ -24,6 +24,9 @@ vi.mock("@/lib/api/wgw/http", () => ({
   wgwFetch: (...args: unknown[]) => wgwFetch(...args),
   wgwFetchPrincipal: vi.fn(),
   wgwSettingsStateRead: { read: vi.fn() },
+  wgwIsGuestSession: () => false,
+  wgwGuestSharePath: () => null,
+  wgwSignedInUsername: () => "bob",
 }));
 
 vi.mock("@/lib/offline/core/collection-check-now", () => ({
@@ -369,8 +372,11 @@ describe("opening Notes over JMAP", () => {
 
     const lists = await openNotesLists();
 
-    // First listing: page 1 at q1, page 2 at q2 (moved). Second listing: both at q2.
-    expect(sent).toHaveLength(4);
+    // First listing: page 1 at q1, page 2 at q2 (moved). Second listing: page 1
+    // asked again at q2; page 2 at q2 is the answer just heard, reused by the
+    // tab's read cache.
+    expect(sent).toHaveLength(3);
+    expect(sent[2]!.map(([name]) => name)).toEqual(["Notebook/get", "Note/query", "Note/get"]);
     expect(lists.notes).toHaveLength(600);
   });
 });

@@ -1,4 +1,4 @@
-import { toApiRelativePath } from "@/lib/api/wgw/drive-jmap";
+import { toApiRelativePath } from "@/lib/api/wgw/wgw-jmap-client";
 import { wgwApiBaseUrl, wgwFetch } from "@/lib/api/wgw/http";
 import type { MailRemoteImage } from "@/lib/models/mail-types";
 

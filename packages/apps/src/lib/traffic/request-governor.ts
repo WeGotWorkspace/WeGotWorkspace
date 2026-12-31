@@ -155,7 +155,7 @@ export function classifyRequest(
   if (verb === "HEAD") return "foreground";
   const path = url.pathname;
   if (COALESCE_PATHS.some((pattern) => pattern.test(path))) return "coalesce";
-  // Only the inbox poll: `calendars/scheduling/notifications` is a list the user waits for.
+  // Only the bell inbox poll is paced by path.
   if (path === `${apiPrefix}/notifications`) return "background";
   if (BACKGROUND_PATHS.some((pattern) => pattern.test(path))) return "background";
   return "foreground";
@@ -360,6 +360,11 @@ export class RequestGovernor {
     // A bucket that holds less than one token would never release a request.
     this.options.burst = Math.max(1, budget.burst);
     this.tokens = Math.min(this.tokens, this.options.burst);
+  }
+
+  /** The shared brake holds background and bulk work now (a 429, 503 or network failure). */
+  isBraked(): boolean {
+    return this.brakeUntil > this.options.now();
   }
 
   /**

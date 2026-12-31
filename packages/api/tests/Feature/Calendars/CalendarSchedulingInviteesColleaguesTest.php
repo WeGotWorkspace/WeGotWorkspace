@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Calendars;
 
 use App\Models\Principal;
+use Tests\Support\Calendars\CalendarExtrasOverJmap;
 use Tests\Support\CalendarsTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
@@ -18,6 +19,7 @@ use Tests\Support\WgwDatabaseTestCase;
  */
 final class CalendarSchedulingInviteesColleaguesTest extends WgwDatabaseTestCase
 {
+    use CalendarExtrasOverJmap;
     use CalendarsTestFixtures;
 
     /** These tests set up their own Teams; the fixture Team would make bob and carol colleagues. */
@@ -112,9 +114,8 @@ final class CalendarSchedulingInviteesColleaguesTest extends WgwDatabaseTestCase
      */
     private function invitees(string $username): array
     {
-        $body = $this->withBearer($this->issueBearerTokenFor($username))
-            ->getJson('/api/v1/calendars/scheduling/invitees')
-            ->assertOk()
+        $body = $this->calendarExtrasAs($username)->invitees()
+            ->assertSucceeded()
             ->assertJsonStructure(['list' => [['username', 'email', 'name', 'sharesTeam']], 'canSubmitEmail'])
             ->json();
         $this->assertIsArray($body);

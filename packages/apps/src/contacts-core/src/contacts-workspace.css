@@ -74,7 +74,7 @@
   background-color: color-mix(in oklch, var(--workspace-accent) 18%, transparent);
 }
 
-/* Row meta: the address book (dot + name). */
+/* Row meta: the address book by name (no colour). */
 .contacts-list-panel__book {
   @apply inline-flex min-w-0 items-center gap-1.5;
 }

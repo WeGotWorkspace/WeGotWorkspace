@@ -10,6 +10,7 @@ use App\Services\Contacts\AddressBookCollectionUris;
 use App\Services\Contacts\ContactCardMapper;
 use App\Services\Jmap\JmapCapabilities;
 use Illuminate\Testing\TestResponse;
+use Tests\Support\AdminOverJmap;
 use Tests\Support\ContactsTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
@@ -19,6 +20,7 @@ use Tests\Support\WgwDatabaseTestCase;
  */
 final class JmapContactsCardMoveTest extends WgwDatabaseTestCase
 {
+    use AdminOverJmap;
     use ContactsTestFixtures;
 
     protected function setUp(): void
@@ -149,15 +151,11 @@ final class JmapContactsCardMoveTest extends WgwDatabaseTestCase
 
     private function joinStudioGroup(string $username): string
     {
-        $this->withBearer($this->adminBearerToken())
-            ->postJson('/api/v1/admin/groups', [
-                'name' => 'studio',
-                'displayName' => 'Studio',
-            ])
-            ->assertNoContent();
-        $this->withBearer($this->adminBearerToken())
-            ->putJson('/api/v1/admin/groups/studio/members/'.$username)
-            ->assertNoContent();
+        $this->assertAdminSetOk($this->adminCreateTeam($this->adminBearerToken(), 'alice', [
+            'name' => 'studio',
+            'displayName' => 'Studio',
+        ]));
+        $this->assertAdminSetOk($this->adminSetTeamMember($this->adminBearerToken(), 'alice', 'studio', $username, true));
 
         return AddressBookCollectionUris::groupApiId('studio');
     }
