@@ -40,7 +40,7 @@ function Pane({ name, width }: { name: string; width: number }) {
     observer.current?.disconnect();
     if (!host) return;
     observer.current = new MutationObserver(() => {
-      const count = host.querySelector("[data-rm-pagination]")?.children.length ?? 0;
+      const count = host.querySelector(".text-editor-page-chrome")?.children.length ?? 0;
       const seen = state.current.rounds;
       if (count > 0 && count !== seen.at(-1)) seen.push(count);
     });
@@ -75,12 +75,12 @@ function FittedAndFullSize() {
 function pagesOfBlocks(pane: Element): { count: number; blocks: string[] } {
   const dom = pane.querySelector(".ProseMirror");
   if (!dom) return { count: 0, blocks: [] };
-  const breakers = Array.from(dom.querySelectorAll("[data-rm-pagination] .breaker")).map(
-    (el) => el.getBoundingClientRect().bottom,
-  );
+  const breakers = Array.from(dom.querySelectorAll(".text-editor-page-chrome .breaker"))
+    .map((el) => el.getBoundingClientRect().bottom)
+    .sort((a, b) => a - b);
   const pageOf = (y: number) => breakers.filter((bottom) => bottom <= y + 0.5).length;
   const blocks = Array.from(dom.children)
-    .filter((el) => !el.matches("[data-rm-pagination], .rm-first-page-header"))
+    .filter((el) => !el.matches("[data-page-engine-widget]"))
     .map((el) => {
       const rect = el.getBoundingClientRect();
       return `${pageOf(rect.top)}-${pageOf(rect.bottom - 1)}`;

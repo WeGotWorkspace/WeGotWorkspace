@@ -8,7 +8,6 @@ import {
   changedBlocks,
   textEditorPageEngineSnapshot,
 } from "@/text-editor-core/src/text-editor-page-engine";
-import { TEXT_EDITOR_PAGE_ENGINE_STORAGE_KEY } from "@/text-editor-core/src/text-editor-page-engine-flag";
 
 const A4 = { format: "a4", orientation: "portrait", layout: "pages" } as const;
 const LINE = 10;
@@ -117,13 +116,11 @@ afterAll(() => {
 afterEach(() => {
   for (const editor of editors.splice(0)) editor.destroy();
   FakeResizeObserver.all = [];
-  window.localStorage.removeItem(TEXT_EDITOR_PAGE_ENGINE_STORAGE_KEY);
 });
 
 const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
 async function engineEditor(content: unknown): Promise<Editor> {
-  window.localStorage.setItem(TEXT_EDITOR_PAGE_ENGINE_STORAGE_KEY, "engine");
   const element = document.createElement("div");
   document.body.append(element);
   const editor = new Editor({
@@ -249,7 +246,6 @@ describe("TextEditorPageEngine", () => {
   });
 
   it("waits until the root is at page width", async () => {
-    window.localStorage.setItem(TEXT_EDITOR_PAGE_ENGINE_STORAGE_KEY, "engine");
     const element = document.createElement("div");
     document.body.append(element);
     const editor = new Editor({

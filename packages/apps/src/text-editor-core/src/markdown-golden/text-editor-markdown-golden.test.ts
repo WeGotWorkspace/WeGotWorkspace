@@ -53,7 +53,6 @@ const SETS = {
 
 afterEach(() => {
   destroyGoldenEditors();
-  document.head.querySelectorAll("style[data-rm-pagination-style]").forEach((s) => s.remove());
 });
 
 describe("Markdown golden round trip", () => {

@@ -553,9 +553,9 @@
 }
 
 /*
- * Docs pages (#1810). `tiptap-pagination-plus` draws page ends as full-width floats
- * inside the editor root; text lines flow past them. The root is the page column; the
- * gaps between pages take the desk colour. The class is only on while pages show.
+ * Docs pages (#1810, #3308). The page engine (`text-editor-page-engine.ts`) moves lines and
+ * boxes past each page end and draws the page ends over the root. The root is the page
+ * column; the gaps between pages take the desk colour. The class is only on while pages show.
  */
 /* Screen only: print lays out its own pages from `@page`. */
 @media screen {
@@ -569,18 +569,17 @@
     background-color: var(--paper-sheet-bg);
   }
 
-  /* Fill and pull come from `text-editor-page-break-fill.ts`: the break reaches its page end. */
+  /* Fill and pull come from the page engine's placement: the break reaches its page end. */
   .text-editor-prose.rm-with-pagination > [data-type="page-break"] {
     height: var(--page-break-fill, 1.5rem);
     margin-block: calc(-1 * var(--page-break-pull, 0px)) 0;
   }
 
   /*
-   * A box that keeps its own layout (table, code block, image) cannot flow past a page end:
-   * the browser moves it below. One taller than the space left keeps getting pushed, and
-   * pages run away. So with pages on, each table row is its own box (rows break between
-   * pages, like a word processor), code blocks wrap and flow, and every box is capped at
-   * one page of content.
+   * A box that keeps its own layout (table, code block, image) moves to the next page whole.
+   * One taller than a page could not fit anywhere. So with pages on, each table row is its
+   * own box (rows break between pages, like a word processor), code blocks wrap and flow,
+   * and every box is capped at one page of content.
    */
   .text-editor-prose.rm-with-pagination table {
     display: block;
@@ -651,29 +650,14 @@
     background-color: var(--paper-sheet-bg);
   }
 
-  /* Page ends hold no content yet (no headers or footers): a click there reaches the text. */
-  .text-editor-prose.rm-with-pagination :is([data-rm-pagination], .rm-first-page-header) {
-    pointer-events: none;
-  }
-
-  /*
-   * The library makes each page's top and bottom margin an inline box. On its own text
-   * line that adds the line's descender gap (~7px) to the margin, which print does not
-   * have, so every screen page held a little less than its printed page.
-   */
-  .text-editor-prose.rm-with-pagination :is(.rm-page-header, .rm-page-footer) {
-    vertical-align: top;
-  }
-
   .text-editor-sheet--paginated {
     overflow-x: auto;
   }
 }
 
 /*
- * Docs page engine (#3308, behind a flag): the document is laid out without page floats.
- * The root keeps the page margins as padding. The library's own stylesheet shows an empty
- * paragraph as a table and is not media-scoped; the engine keeps that layout so the page
+ * Docs page engine (#3308): the root keeps the page margins as padding. An empty paragraph
+ * lays out as a table, as `tiptap-pagination-plus` (the engine before) had it, so the page
  * breaks stay the same.
  */
 /*
@@ -1444,10 +1428,6 @@
   }
 
   /* Pages are screen-only: print paginates by `@page` (paper size set by the Docs editor). */
-  .text-editor-prose.rm-with-pagination :is([data-rm-pagination], .rm-first-page-header) {
-    display: none !important;
-  }
-
   .text-editor-prose.rm-with-pagination {
     width: auto !important;
     min-height: 0 !important;
@@ -1455,7 +1435,7 @@
     border: 0 !important;
   }
 
-  /* The library's table rules are not media-scoped; print our tables as tables. */
+  /* Print our tables as tables. */
   .text-editor-prose.rm-with-pagination table {
     display: table;
   }

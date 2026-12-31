@@ -40,8 +40,8 @@ export function replacePageBreakComments(root: HTMLElement): void {
 
 /**
  * Forced page break: a block atom stored as `<!-- pagebreak -->`. On screen a thin dashed
- * line; in print `break-after: page`. With pages on, the fill plugin in
- * `text-editor-page-break-fill.ts` stretches it to the end of its page.
+ * line; in print `break-after: page`. With pages on, the page engine stretches it to the
+ * end of its page.
  *
  * It is in the shared schema (like `DocsImage`) so every helper editor that saves a Doc
  * keeps it; only the Docs slash menu offers it.

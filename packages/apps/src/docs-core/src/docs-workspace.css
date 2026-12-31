@@ -430,18 +430,18 @@
   text-box: trim-start cap alphabetic;
 }
 
-/* With pages the first block follows the first page's top margin (a header float), or the
- * page engine's page ends (#3308), which come first in the root and take no room. */
+/* With pages the first block follows the page ends (#3308), which come first in the root and
+ * take no room. */
 .docs-workspace__editor
   .text-editor:not(.text-editor--view-source)
   .ProseMirror
-  > :is(.rm-first-page-header, .text-editor-page-chrome:first-child)
+  > .text-editor-page-chrome:first-child
   + *,
 .docs-workspace__editor
   .text-editor--view-source
   .text-editor__formatted
   .ProseMirror
-  > :is(.rm-first-page-header, .text-editor-page-chrome:first-child)
+  > .text-editor-page-chrome:first-child
   + * {
   margin-top: 0;
   text-box: trim-start cap alphabetic;
@@ -694,7 +694,7 @@
     border: 1px solid var(--text-editor-page-border);
   }
 
-  /* The library's gap carries its own hairlines and overhangs the page by 2px: drop both. */
+  /* The gap between the page ends carries no hairlines of its own. */
   .docs-workspace .rm-with-pagination .breaker > .rm-pagination-gap {
     width: 100% !important;
     margin-inline: 0 !important;
@@ -712,7 +712,7 @@
     border-radius: var(--docs-page-radius) var(--docs-page-radius) 0 0;
   }
 
-  /* Page engine (#3308): its page ends carry no inline sizes; the 1px edge is inside each. */
+  /* The 1px edge is inside each page end: one more px than the page margin. */
   .docs-workspace .text-editor-page-engine .breaker > .rm-page-footer {
     height: calc(var(--rm-margin-bottom) + 1px);
   }

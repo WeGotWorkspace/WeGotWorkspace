@@ -29,7 +29,6 @@ COPY INSTALL.md README.md LICENSE THIRD_PARTY_NOTICES.md ./
 COPY packages ./packages
 COPY apps ./apps
 COPY tools ./tools
-COPY patches ./patches
 
 RUN corepack enable \
     && pnpm install --frozen-lockfile \

@@ -1,7 +1,7 @@
 /**
  * Docs page engine (#3308): page breaks as data.
  *
- * `tiptap-pagination-plus` makes breaks with one full-width float per page end: the browser
+ * `tiptap-pagination-plus` (the engine before) made breaks with one full-width float per page end: the browser
  * pushes every line box (and every box that keeps its own layout, such as a table row or an
  * image) that would overlap a page end down past it. This module computes the same breaks in
  * plain arithmetic, from the document measured once without pages:
@@ -11,8 +11,8 @@
  *   everything after it moves with it;
  * - an atom taller than a page's content area stays where it is (the float layout cannot place
  *   it either);
- * - a forced page break fills to the next page end, with the rules of
- *   `text-editor-page-break-fill.ts`.
+ * - a forced page break fills to the next page end, with the rules the old engine's
+ *   `page-break-fill` plugin had.
  *
  * The result is a list "atom k of block X starts page N". After an edit only the changed
  * blocks are replaced; placement restarts at the first of them and stops as soon as a later
@@ -74,7 +74,7 @@ export type ReflowResult = {
 };
 
 const EPS = 0.01;
-/** Half a pixel: the tolerance of the float layout and of `page-break-fill`. */
+/** Half a pixel: the tolerance of the old float layout, kept for the same breaks. */
 const HALF_PX = 0.5;
 
 export function contentHeight(geometry: PageGeometry): number {
@@ -150,7 +150,7 @@ export function pushPastBands(geometry: PageGeometry, top: number, bottom: numbe
 }
 
 /**
- * Where a forced break ends (`pageEndForBreak` + `breakFillEnd` in `page-break-fill`): at the
+ * Where a forced break ends (as the old `page-break-fill` plugin had it): at the
  * first page end at or below the content before it, or the next one when it follows another
  * break (two breaks in a row leave an empty page). With content after it, it runs through the
  * band so the next block starts at the top of the next page; at the very end it stops at the

@@ -30,17 +30,14 @@ import { renderPageDecorations } from "@/text-editor-core/src/text-editor-page-e
 import { textEditorPageBox, type TextEditorPageSetup } from "@/lib/page-format";
 
 /**
- * Docs page engine (#3308), behind `text-editor-page-engine-flag.ts`. Replaces
- * `tiptap-pagination-plus`: the document is laid out without pages, measured once into
- * atoms, and the page breaks are worked out in `text-editor-page-flow.ts`. After an edit
- * only the changed top-level blocks are measured again, in one read pass, and placement
- * stops as soon as later blocks start where they did.
+ * Docs page engine (#3308), in place of `tiptap-pagination-plus` with the same page breaks:
+ * the document is laid out without pages, measured once into atoms, and the page breaks are
+ * worked out in `text-editor-page-flow.ts`. After an edit only the changed top-level blocks
+ * are measured again, in one read pass, and placement stops as soon as later blocks start
+ * where they did. `text-editor-page-engine-render.ts` draws the breaks as decorations.
  *
- * This step computes the breaks and the page count; it draws nothing yet (#3308 plan,
- * chunk `engine-render`). With the flag on, the document shows as one long sheet at page
- * width, with the page view's table, code and image rules. Table columns and rows taller
- * than a page still come from `page-columns` and `page-rows` (chunk `engine-tables`
- * replaces them); when their decorations change, the blocks holding tables are measured again.
+ * Table column widths and rows taller than a page come from `page-columns` and `page-rows`;
+ * when their decorations change, the blocks holding tables are measured again.
  */
 
 /** Space between two pages on screen, in CSS px, and the 1px border drawn on each side of it. */
@@ -608,12 +605,7 @@ export function createTextEditorPageEngine(setup: TextEditorPageSetup, enabled: 
   return TextEditorPageEngine.configure({ setup, enabled });
 }
 
-/** True when `editor` runs the page engine (not the library). */
-export function hasTextEditorPageEngine(editor: Editor): boolean {
-  return engineStorage(editor) != null;
-}
-
-/** Push a new page setup or pages on/off into a live editor running the engine. */
+/** Push a new page setup or pages on/off into a live editor. */
 export function applyTextEditorPageEngineSetup(
   editor: Editor,
   setup: TextEditorPageSetup,
@@ -627,7 +619,7 @@ export function applyTextEditorPageEngineSetup(
   editor.view.dispatch(editor.state.tr.setMeta(pageEngineKey, true).setMeta("addToHistory", false));
 }
 
-/** The engine's current breaks, or null (library, pages off, or not measured yet). */
+/** The engine's current breaks, or null (no pages, pages off, or not measured yet). */
 export function textEditorPageEngineSnapshot(editor: Editor): PageEngineSnapshot | null {
   return engineStorage(editor)?.snapshot ?? null;
 }

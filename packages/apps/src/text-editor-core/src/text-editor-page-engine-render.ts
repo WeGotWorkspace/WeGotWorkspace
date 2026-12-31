@@ -19,7 +19,7 @@ import {
  *   engine's page floats did the same, so the line before stays an ordinary wrapped line
  *   (justified text keeps its justification).
  * - A box moved to the next page (a table row, an image, an empty paragraph) gets a top margin.
- * - A forced break gets the fill and pull of `page-break-fill`, from the placement.
+ * - A forced break gets its fill and pull (`--page-break-fill`, `--page-break-pull`) from the placement.
  * - The page ends (bottom margin, gap, next top margin) are drawn by one widget holding an
  *   absolutely positioned element per page end, with the old engine's classes, so the page
  *   view's styles draw them the same. They take no part in the layout.
@@ -28,7 +28,7 @@ import {
 const CHROME_CLASS = "text-editor-page-chrome";
 const SPACER_CLASS = "text-editor-page-spacer";
 
-/** A forced break's values: two decimals, as `page-break-fill` wrote them. */
+/** A forced break's values: two decimals, as the old engine wrote them. */
 function px(value: number): string {
   return `${Math.round(value * 100) / 100}px`;
 }
