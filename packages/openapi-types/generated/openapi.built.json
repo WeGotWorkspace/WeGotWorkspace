@@ -70,11 +70,6 @@
                     "refreshExpiresIn": {
                         "type": "integer"
                     },
-                    "refresh_expires_in": {
-                        "type": "integer",
-                        "deprecated": true,
-                        "description": "Old name, kept one release (#3139); use `refreshExpiresIn`."
-                    },
                     "role": {
                         "type": "string",
                         "enum": [
@@ -280,42 +275,17 @@
                     "sqlitePath": {
                         "type": "string"
                     },
-                    "sqlite_path": {
-                        "type": "string",
-                        "deprecated": true,
-                        "description": "Old name, kept one release (#3139); use `sqlitePath`."
-                    },
                     "mysqlHost": {
                         "type": "string"
-                    },
-                    "mysql_host": {
-                        "type": "string",
-                        "deprecated": true,
-                        "description": "Old name, kept one release (#3139); use `mysqlHost`."
                     },
                     "mysqlPort": {
                         "type": "integer"
                     },
-                    "mysql_port": {
-                        "type": "integer",
-                        "deprecated": true,
-                        "description": "Old name, kept one release (#3139); use `mysqlPort`."
-                    },
                     "mysqlDb": {
                         "type": "string"
                     },
-                    "mysql_db": {
-                        "type": "string",
-                        "deprecated": true,
-                        "description": "Old name, kept one release (#3139); use `mysqlDb`."
-                    },
                     "mysqlUser": {
                         "type": "string"
-                    },
-                    "mysql_user": {
-                        "type": "string",
-                        "deprecated": true,
-                        "description": "Old name, kept one release (#3139); use `mysqlUser`."
                     }
                 }
             },
@@ -337,11 +307,6 @@
                     },
                     "insideWebRoot": {
                         "type": "boolean"
-                    },
-                    "inside_web_root": {
-                        "type": "boolean",
-                        "deprecated": true,
-                        "description": "Old name, kept one release (#3139); use `insideWebRoot`."
                     }
                 },
                 "required": [
@@ -365,11 +330,6 @@
                     "dbDriver": {
                         "$ref": "#/components/schemas/InstallerDbDriver"
                     },
-                    "db_driver": {
-                        "$ref": "#/components/schemas/InstallerDbDriver",
-                        "deprecated": true,
-                        "description": "Old name, kept one release (#3139); use `dbDriver`."
-                    },
                     "db": {
                         "$ref": "#/components/schemas/InstallerDbState"
                     },
@@ -379,42 +339,17 @@
                     "baseUri": {
                         "type": "string"
                     },
-                    "base_uri": {
-                        "type": "string",
-                        "deprecated": true,
-                        "description": "Old name, kept one release (#3139); use `baseUri`."
-                    },
                     "enableFiles": {
                         "type": "boolean"
-                    },
-                    "enable_files": {
-                        "type": "boolean",
-                        "deprecated": true,
-                        "description": "Old name, kept one release (#3139); use `enableFiles`."
                     },
                     "enableCalendars": {
                         "type": "boolean"
                     },
-                    "enable_calendars": {
-                        "type": "boolean",
-                        "deprecated": true,
-                        "description": "Old name, kept one release (#3139); use `enableCalendars`."
-                    },
                     "enableContacts": {
                         "type": "boolean"
                     },
-                    "enable_contacts": {
-                        "type": "boolean",
-                        "deprecated": true,
-                        "description": "Old name, kept one release (#3139); use `enableContacts`."
-                    },
                     "showBrowserUi": {
                         "type": "boolean"
-                    },
-                    "show_browser_ui": {
-                        "type": "boolean",
-                        "deprecated": true,
-                        "description": "Old name, kept one release (#3139); use `showBrowserUi`."
                     },
                     "checks": {
                         "$ref": "#/components/schemas/InstallerChecks"
@@ -422,59 +357,24 @@
                     "alreadyInstalled": {
                         "type": "boolean"
                     },
-                    "already_installed": {
-                        "type": "boolean",
-                        "deprecated": true,
-                        "description": "Old name, kept one release (#3139); use `alreadyInstalled`."
-                    },
                     "adminUpdatesUrl": {
                         "type": "string"
-                    },
-                    "admin_updates_url": {
-                        "type": "string",
-                        "deprecated": true,
-                        "description": "Old name, kept one release (#3139); use `adminUpdatesUrl`."
                     },
                     "adminUsername": {
                         "type": "string"
                     },
-                    "admin_username": {
-                        "type": "string",
-                        "deprecated": true,
-                        "description": "Old name, kept one release (#3139); use `adminUsername`."
-                    },
                     "adminEmail": {
                         "type": "string"
-                    },
-                    "admin_email": {
-                        "type": "string",
-                        "deprecated": true,
-                        "description": "Old name, kept one release (#3139); use `adminEmail`."
                     },
                     "adminDisplayName": {
                         "type": "string"
                     },
-                    "admin_display_name": {
-                        "type": "string",
-                        "deprecated": true,
-                        "description": "Old name, kept one release (#3139); use `adminDisplayName`."
-                    },
                     "dataDir": {
                         "$ref": "#/components/schemas/InstallerDataDir"
-                    },
-                    "data_dir": {
-                        "$ref": "#/components/schemas/InstallerDataDir",
-                        "deprecated": true,
-                        "description": "Old name, kept one release (#3139); use `dataDir`."
                     },
                     "dbFromEnv": {
                         "type": "boolean",
                         "description": "Whether the database settings come from the environment, so the database step is skipped."
-                    },
-                    "db_from_env": {
-                        "type": "boolean",
-                        "description": "Old name, kept one release (#3139); use `dbFromEnv`. Whether the database settings come from the environment, so the database step is skipped.",
-                        "deprecated": true
                     }
                 },
                 "required": [
@@ -514,11 +414,6 @@
                     },
                     "errorCode": {
                         "$ref": "#/components/schemas/InstallerErrorCode"
-                    },
-                    "error_code": {
-                        "$ref": "#/components/schemas/InstallerErrorCode",
-                        "deprecated": true,
-                        "description": "Old name, kept one release (#3139); use `errorCode`."
                     },
                     "redirect": {
                         "type": "string"
@@ -1095,26 +990,11 @@
                     "packageUrl": {
                         "type": "string"
                     },
-                    "package_url": {
-                        "type": "string",
-                        "deprecated": true,
-                        "description": "Old name, kept one release (#3139); use `packageUrl`."
-                    },
                     "checksumSha256": {
                         "type": "string"
                     },
-                    "checksum_sha256": {
-                        "type": "string",
-                        "deprecated": true,
-                        "description": "Old name, kept one release (#3139); use `checksumSha256`."
-                    },
                     "checksumSignature": {
                         "type": "string"
-                    },
-                    "checksum_signature": {
-                        "type": "string",
-                        "deprecated": true,
-                        "description": "Old name, kept one release (#3139); use `checksumSignature`."
                     }
                 },
                 "required": [
@@ -1734,11 +1614,6 @@
                     "size": {
                         "type": "integer"
                     },
-                    "time": {
-                        "type": "integer",
-                        "deprecated": true,
-                        "description": "Unix seconds. Read modifiedAt; this field leaves in the release that removes the old shapes (#3146)."
-                    },
                     "modifiedAt": {
                         "type": "string",
                         "format": "date-time",
@@ -1768,7 +1643,6 @@
                     "path",
                     "name",
                     "size",
-                    "time",
                     "modifiedAt",
                     "permissions",
                     "myRights"
@@ -1944,11 +1818,6 @@
                     },
                     "location": {
                         "type": "string"
-                    },
-                    "data": {
-                        "$ref": "#/components/schemas/DriveListing",
-                        "deprecated": true,
-                        "description": "Deprecated: location and the list as files, sent for one release (#3120). Read the top-level fields."
                     }
                 }
             },
@@ -6606,14 +6475,6 @@
                         },
                         "description": "RRULE-only; clients expand instances per JMAP Tasks draft. RFC 8984 form, the same as calendar events: byDay as NDay objects, byMonth as strings, with byHour/byMinute/bySecond (#3145)."
                     },
-                    "recurrenceRulesLegacy": {
-                        "type": "array",
-                        "items": {
-                            "$ref": "#/components/schemas/TaskRecurrenceRule"
-                        },
-                        "deprecated": true,
-                        "description": "Old form, kept one release (#3145); use `recurrenceRules`. The same rules with byDay as iCalendar strings and byMonth as numbers. Sent whenever recurrenceRules is; ignored on writes."
-                    },
                     "excludedRecurrenceDates": {
                         "type": "array",
                         "items": {
@@ -6779,16 +6640,9 @@
                     "recurrenceRules": {
                         "type": "array",
                         "items": {
-                            "anyOf": [
-                                {
-                                    "$ref": "#/components/schemas/CalendarRecurrenceRule"
-                                },
-                                {
-                                    "$ref": "#/components/schemas/TaskRecurrenceRule"
-                                }
-                            ]
+                            "$ref": "#/components/schemas/CalendarRecurrenceRule"
                         },
-                        "description": "RFC 8984 form (CalendarRecurrenceRule). For one release the old TaskRecurrenceRule form is also accepted, per rule (#3145): iCalendar byDay strings and numeric byMonth values are read as the old form."
+                        "description": "RFC 8984 form, the same as calendar events."
                     },
                     "excludedRecurrenceDates": {
                         "type": "array",
@@ -6937,16 +6791,9 @@
                     "recurrenceRules": {
                         "type": "array",
                         "items": {
-                            "anyOf": [
-                                {
-                                    "$ref": "#/components/schemas/CalendarRecurrenceRule"
-                                },
-                                {
-                                    "$ref": "#/components/schemas/TaskRecurrenceRule"
-                                }
-                            ]
+                            "$ref": "#/components/schemas/CalendarRecurrenceRule"
                         },
-                        "description": "RFC 8984 form (CalendarRecurrenceRule). For one release the old TaskRecurrenceRule form is also accepted, per rule (#3145): iCalendar byDay strings and numeric byMonth values are read as the old form."
+                        "description": "RFC 8984 form, the same as calendar events."
                     },
                     "excludedRecurrenceDates": {
                         "type": "array",
@@ -7445,7 +7292,6 @@
                     "title",
                     "size",
                     "modifiedAt",
-                    "modifiedTime",
                     "tokenScore",
                     "metadata"
                 ],
@@ -7497,11 +7343,6 @@
                         "format": "date-time",
                         "description": "When the source last changed, UTC; null when unknown."
                     },
-                    "modifiedTime": {
-                        "type": "integer",
-                        "deprecated": true,
-                        "description": "Deprecated: read `modifiedAt`. The same time in Unix seconds, 0 when unknown; removed in #3146."
-                    },
                     "snippet": {
                         "type": [
                             "string",
@@ -7552,14 +7393,6 @@
                         ],
                         "format": "date-time"
                     },
-                    "modified_from": {
-                        "type": [
-                            "integer",
-                            "null"
-                        ],
-                        "deprecated": true,
-                        "description": "Old name, kept one release (#3139); use `modifiedFrom`."
-                    },
                     "modifiedTo": {
                         "type": [
                             "string",
@@ -7567,27 +7400,11 @@
                         ],
                         "format": "date-time"
                     },
-                    "modified_to": {
-                        "type": [
-                            "integer",
-                            "null"
-                        ],
-                        "deprecated": true,
-                        "description": "Old name, kept one release (#3139); use `modifiedTo`."
-                    },
                     "pathPrefix": {
                         "type": [
                             "string",
                             "null"
                         ]
-                    },
-                    "path_prefix": {
-                        "type": [
-                            "string",
-                            "null"
-                        ],
-                        "deprecated": true,
-                        "description": "Old name, kept one release (#3139); use `pathPrefix`."
                     }
                 },
                 "additionalProperties": false,
@@ -7600,8 +7417,6 @@
                     "list",
                     "query",
                     "limit",
-                    "offset",
-                    "hasMore",
                     "sources",
                     "filters",
                     "nextCursor"
@@ -7619,16 +7434,6 @@
                     "limit": {
                         "type": "integer"
                     },
-                    "offset": {
-                        "type": "integer",
-                        "deprecated": true,
-                        "description": "Old paging, kept one release (#3141); use `nextCursor`."
-                    },
-                    "hasMore": {
-                        "type": "boolean",
-                        "deprecated": true,
-                        "description": "Old paging, kept one release (#3141); use `nextCursor`."
-                    },
                     "sources": {
                         "type": "array",
                         "items": {
@@ -7637,50 +7442,6 @@
                     },
                     "filters": {
                         "$ref": "#/components/schemas/UnifiedSearchFilters"
-                    },
-                    "data": {
-                        "type": "object",
-                        "required": [
-                            "query",
-                            "limit",
-                            "offset",
-                            "hasMore",
-                            "sources",
-                            "filters",
-                            "results"
-                        ],
-                        "properties": {
-                            "query": {
-                                "type": "string"
-                            },
-                            "limit": {
-                                "type": "integer"
-                            },
-                            "offset": {
-                                "type": "integer"
-                            },
-                            "hasMore": {
-                                "type": "boolean"
-                            },
-                            "sources": {
-                                "type": "array",
-                                "items": {
-                                    "type": "string"
-                                }
-                            },
-                            "filters": {
-                                "$ref": "#/components/schemas/UnifiedSearchFilters"
-                            },
-                            "results": {
-                                "type": "array",
-                                "items": {
-                                    "$ref": "#/components/schemas/UnifiedSearchResult"
-                                }
-                            }
-                        },
-                        "additionalProperties": false,
-                        "deprecated": true,
-                        "description": "Deprecated: the same fields with the list as results, sent for one release (#3120). Read the top-level fields."
                     },
                     "nextCursor": {
                         "type": [
@@ -8029,11 +7790,6 @@
                     },
                     "myRights": {
                         "$ref": "#/components/schemas/DriveRights"
-                    },
-                    "data": {
-                        "$ref": "#/components/schemas/DriveShare",
-                        "deprecated": true,
-                        "description": "Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146)."
                     }
                 },
                 "additionalProperties": false
@@ -8049,14 +7805,6 @@
                         "items": {
                             "$ref": "#/components/schemas/DriveShare"
                         }
-                    },
-                    "data": {
-                        "type": "array",
-                        "items": {
-                            "$ref": "#/components/schemas/DriveShare"
-                        },
-                        "deprecated": true,
-                        "description": "Deprecated: the same items as list, sent for one release so a cached older app keeps working (#3120). Read list."
                     }
                 },
                 "additionalProperties": false
@@ -8151,19 +7899,12 @@
             "DriveShareDeletedResponse": {
                 "type": "object",
                 "required": [
-                    "deleted",
-                    "data"
+                    "deleted"
                 ],
                 "properties": {
                     "deleted": {
                         "type": "boolean",
                         "const": true
-                    },
-                    "data": {
-                        "type": "string",
-                        "const": "Deleted",
-                        "deprecated": true,
-                        "description": "Deprecated: sent for one release so a cached older app keeps working (#3138). The status code says it was deleted; leaves with #3146."
                     }
                 },
                 "additionalProperties": false
@@ -8261,11 +8002,6 @@
                     "existingAccount": {
                         "type": "boolean",
                         "description": "No mail could be sent and the address already has a guest account here: the item is shared with that account and no link is returned. The person signs in the way they always do."
-                    },
-                    "data": {
-                        "$ref": "#/components/schemas/DriveShareInvite",
-                        "deprecated": true,
-                        "description": "Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146)."
                     }
                 },
                 "additionalProperties": false
@@ -8439,14 +8175,6 @@
                         "items": {
                             "$ref": "#/components/schemas/DriveSharedWithMeEntry"
                         }
-                    },
-                    "data": {
-                        "type": "array",
-                        "items": {
-                            "$ref": "#/components/schemas/DriveSharedWithMeEntry"
-                        },
-                        "deprecated": true,
-                        "description": "Deprecated: the same items as list, sent for one release so a cached older app keeps working (#3120). Read list."
                     }
                 },
                 "additionalProperties": false
@@ -8764,11 +8492,6 @@
                     },
                     "myRights": {
                         "$ref": "#/components/schemas/DriveRights"
-                    },
-                    "data": {
-                        "$ref": "#/components/schemas/DriveShareAtPath",
-                        "deprecated": true,
-                        "description": "Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146)."
                     }
                 },
                 "additionalProperties": false
@@ -8921,14 +8644,6 @@
                         "items": {
                             "$ref": "#/components/schemas/DriveSharePrincipalEntry"
                         }
-                    },
-                    "data": {
-                        "type": "array",
-                        "items": {
-                            "$ref": "#/components/schemas/DriveSharePrincipalEntry"
-                        },
-                        "deprecated": true,
-                        "description": "Deprecated: the same items as list, sent for one release so a cached older app keeps working (#3120). Read list."
                     }
                 },
                 "additionalProperties": false
@@ -8971,11 +8686,6 @@
                             "type": "string",
                             "format": "uuid"
                         }
-                    },
-                    "data": {
-                        "$ref": "#/components/schemas/DriveShareRevokeAllPublicResult",
-                        "deprecated": true,
-                        "description": "Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146)."
                     }
                 },
                 "additionalProperties": false
@@ -9077,11 +8787,6 @@
                     "queriedPrincipalType": {
                         "$ref": "#/components/schemas/DriveShareEffectiveGrantPrincipalType",
                         "description": "Type inferred from the principal query parameter (user, group, or email)."
-                    },
-                    "data": {
-                        "$ref": "#/components/schemas/DriveShareByPrincipal",
-                        "deprecated": true,
-                        "description": "Deprecated: principal, queriedPrincipalType and the list as entries, sent for one release (#3120). Read the top-level fields."
                     }
                 },
                 "additionalProperties": false
@@ -10333,7 +10038,6 @@
                     "body",
                     "categories",
                     "archived",
-                    "status",
                     "etag"
                 ],
                 "additionalProperties": false,
@@ -10363,19 +10067,6 @@
                     "archived": {
                         "type": "boolean",
                         "description": "An archived note is read-only until it is restored."
-                    },
-                    "status": {
-                        "type": [
-                            "string",
-                            "null"
-                        ],
-                        "enum": [
-                            "FINAL",
-                            "CANCELLED",
-                            null
-                        ],
-                        "deprecated": true,
-                        "description": "Deprecated: read `archived`. The stored VJOURNAL STATUS; removed in #3146."
                     },
                     "etag": {
                         "type": "string"
@@ -10436,20 +10127,7 @@
                     },
                     "archived": {
                         "type": "boolean",
-                        "description": "True archives the note, false restores it. Wins over `status` when both are sent."
-                    },
-                    "status": {
-                        "type": [
-                            "string",
-                            "null"
-                        ],
-                        "enum": [
-                            "FINAL",
-                            "CANCELLED",
-                            null
-                        ],
-                        "deprecated": true,
-                        "description": "Deprecated: send `archived`. CANCELLED archives, FINAL restores; removed in #3146."
+                        "description": "True archives the note, false restores it."
                     },
                     "uid": {
                         "type": "string",
@@ -10498,20 +10176,7 @@
                     },
                     "archived": {
                         "type": "boolean",
-                        "description": "True archives the note, false restores it. Wins over `status` when both are sent."
-                    },
-                    "status": {
-                        "type": [
-                            "string",
-                            "null"
-                        ],
-                        "enum": [
-                            "FINAL",
-                            "CANCELLED",
-                            null
-                        ],
-                        "deprecated": true,
-                        "description": "Deprecated: send `archived`. CANCELLED archives, FINAL restores; removed in #3146."
+                        "description": "True archives the note, false restores it."
                     },
                     "yjs": {
                         "type": "array",
@@ -11174,11 +10839,6 @@
                         "items": {
                             "$ref": "#/components/schemas/ChatMessage"
                         }
-                    },
-                    "hasMore": {
-                        "type": "boolean",
-                        "deprecated": true,
-                        "description": "Old paging, kept one release (#3141); use `nextCursor`."
                     },
                     "nextCursor": {
                         "type": [
@@ -11979,53 +11639,25 @@
                 }
             },
             "RtcNetClass": {
-                "anyOf": [
-                    {
-                        "type": "string",
-                        "enum": [
-                            "open",
-                            "symmetric",
-                            "udp_blocked",
-                            "unknown"
-                        ]
-                    },
-                    {
-                        "type": "string",
-                        "enum": [
-                            "udp-blocked"
-                        ],
-                        "deprecated": true,
-                        "description": "Name from before #3144. Accepted, and what rosters show, until the removal release."
-                    }
+                "type": "string",
+                "enum": [
+                    "open",
+                    "symmetric",
+                    "udp_blocked",
+                    "unknown"
                 ],
                 "description": "Network class the peer measured for itself before joining."
             },
             "RtcPeerCapability": {
-                "anyOf": [
-                    {
-                        "type": "string",
-                        "enum": [
-                            "bin",
-                            "ice_batch",
-                            "ticket",
-                            "meet_dc",
-                            "yjs_http",
-                            "relay_jit",
-                            "since_ack"
-                        ]
-                    },
-                    {
-                        "type": "string",
-                        "enum": [
-                            "ice-batch",
-                            "meet-dc",
-                            "yjs-http",
-                            "relay-jit",
-                            "since-ack"
-                        ],
-                        "deprecated": true,
-                        "description": "Names from before #3144. Accepted, and listed on rosters next to the new name, until the removal release."
-                    }
+                "type": "string",
+                "enum": [
+                    "bin",
+                    "ice_batch",
+                    "ticket",
+                    "meet_dc",
+                    "yjs_http",
+                    "relay_jit",
+                    "since_ack"
                 ],
                 "description": "Wire capability a peer advertises at join. Stored on the peer row and mirrored on rosters."
             },
@@ -12327,29 +11959,16 @@
                         "type": "string"
                     },
                     "type": {
-                        "anyOf": [
-                            {
-                                "type": "string",
-                                "enum": [
-                                    "offer",
-                                    "answer",
-                                    "ice",
-                                    "bye",
-                                    "chat",
-                                    "yjs",
-                                    "yjs_sv",
-                                    "relay_hint"
-                                ]
-                            },
-                            {
-                                "type": "string",
-                                "enum": [
-                                    "yjs-sv",
-                                    "relay-hint"
-                                ],
-                                "deprecated": true,
-                                "description": "Names from before #3144. Mailboxes still deliver these until the removal release."
-                            }
+                        "type": "string",
+                        "enum": [
+                            "offer",
+                            "answer",
+                            "ice",
+                            "bye",
+                            "chat",
+                            "yjs",
+                            "yjs_sv",
+                            "relay_hint"
                         ],
                         "description": "`relay_hint` is server-inserted only: a client that sends it is answered with `bad_type`."
                     },
@@ -12410,26 +12029,14 @@
                         "type": "string"
                     },
                     "type": {
-                        "anyOf": [
-                            {
-                                "type": "string",
-                                "enum": [
-                                    "offer",
-                                    "answer",
-                                    "ice",
-                                    "bye",
-                                    "yjs",
-                                    "yjs_sv"
-                                ]
-                            },
-                            {
-                                "type": "string",
-                                "enum": [
-                                    "yjs-sv"
-                                ],
-                                "deprecated": true,
-                                "description": "Name from before #3144. Accepted until the removal release."
-                            }
+                        "type": "string",
+                        "enum": [
+                            "offer",
+                            "answer",
+                            "ice",
+                            "bye",
+                            "yjs",
+                            "yjs_sv"
                         ]
                     },
                     "payload": {}
@@ -12702,11 +12309,6 @@
                     "path": {
                         "type": "string",
                         "description": "Current virtual drive path, with a leading slash."
-                    },
-                    "data": {
-                        "$ref": "#/components/schemas/DriveFileNodeLocation",
-                        "deprecated": true,
-                        "description": "Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146)."
                     }
                 },
                 "additionalProperties": false
@@ -14284,11 +13886,6 @@
                     "otpauthUri": {
                         "type": "string",
                         "description": "`otpauth://totp/…` URI; the client draws the QR code from it."
-                    },
-                    "otpauth_uri": {
-                        "type": "string",
-                        "description": "Old name, kept one release (#3139); use `otpauthUri`. `otpauth://totp/…` URI; the client draws the QR code from it.",
-                        "deprecated": true
                     }
                 }
             },
@@ -14303,12 +13900,6 @@
                     "recoveryCode": {
                         "type": "string",
                         "maxLength": 64
-                    },
-                    "recovery_code": {
-                        "type": "string",
-                        "maxLength": 64,
-                        "deprecated": true,
-                        "description": "Old name, kept one release (#3139); use `recoveryCode`."
                     }
                 },
                 "example": {
@@ -14373,17 +13964,6 @@
                             "type": "string",
                             "pattern": "^[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}$"
                         }
-                    },
-                    "recovery_codes": {
-                        "type": "array",
-                        "minItems": 10,
-                        "maxItems": 10,
-                        "description": "Old name, kept one release (#3139); use `recoveryCodes`. Ten new recovery codes, 16 lowercase hex characters in groups of four. Shown once; the previous set no longer works.",
-                        "items": {
-                            "type": "string",
-                            "pattern": "^[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}$"
-                        },
-                        "deprecated": true
                     }
                 }
             },
@@ -14430,11 +14010,6 @@
                     },
                     "otpauthUri": {
                         "type": "string"
-                    },
-                    "otpauth_uri": {
-                        "type": "string",
-                        "deprecated": true,
-                        "description": "Old name, kept one release (#3139); use `otpauthUri`."
                     },
                     "davPasswordUsedAt": {
                         "type": [
@@ -16165,14 +15740,6 @@
                         "items": {
                             "$ref": "#/components/schemas/DriveSharePendingInvite"
                         }
-                    },
-                    "data": {
-                        "type": "array",
-                        "items": {
-                            "$ref": "#/components/schemas/DriveSharePendingInvite"
-                        },
-                        "deprecated": true,
-                        "description": "Deprecated: the same items as list, sent for one release so a cached older app keeps working (#3120). Read list."
                     }
                 },
                 "additionalProperties": false
@@ -16468,11 +16035,6 @@
                     "refreshExpiresIn": {
                         "type": "integer"
                     },
-                    "refresh_expires_in": {
-                        "type": "integer",
-                        "deprecated": true,
-                        "description": "Old name, kept one release (#3139); use `refreshExpiresIn`."
-                    },
                     "username": {
                         "type": "string"
                     },
@@ -16739,11 +16301,6 @@
                         "type": "string",
                         "description": "`otpauth://totp/…` URI; the client draws the QR code from it."
                     },
-                    "otpauth_uri": {
-                        "type": "string",
-                        "description": "Old name, kept one release (#3139); use `otpauthUri`. `otpauth://totp/…` URI; the client draws the QR code from it.",
-                        "deprecated": true
-                    },
                     "skippable": {
                         "type": "boolean",
                         "description": "Whether the step can still be skipped: true until the policy's deadline."
@@ -16847,16 +16404,6 @@
                     "code": {
                         "type": "string",
                         "description": "Stable machine code (not_found, rate_limited). Clients classify on the HTTP status and this field."
-                    },
-                    "error": {
-                        "type": "string",
-                        "deprecated": true,
-                        "description": "Old error body, kept one release (#3142): the same sentence as `detail`; on the realtime routes the machine code. Read `detail` and `code`."
-                    },
-                    "message": {
-                        "type": "string",
-                        "deprecated": true,
-                        "description": "Old realtime error body, kept one release (#3142): the sentence now in `detail`."
                     }
                 }
             },
@@ -17243,41 +16790,18 @@
                             "type": "string"
                         },
                         "description": "Starred paths."
-                    },
-                    "data": {
-                        "type": "object",
-                        "required": [
-                            "paths"
-                        ],
-                        "properties": {
-                            "paths": {
-                                "type": "array",
-                                "items": {
-                                    "type": "string"
-                                }
-                            }
-                        },
-                        "deprecated": true,
-                        "description": "Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146)."
                     }
                 }
             },
             "DriveUpdatedResponse": {
                 "type": "object",
                 "required": [
-                    "starred",
-                    "data"
+                    "starred"
                 ],
                 "properties": {
                     "starred": {
                         "type": "boolean",
                         "description": "Whether the path is starred now."
-                    },
-                    "data": {
-                        "type": "string",
-                        "const": "Updated",
-                        "deprecated": true,
-                        "description": "Deprecated: sent for one release so a cached older app keeps working (#3138). The status code says it was updated; leaves with #3146."
                     }
                 }
             },
@@ -17298,7 +16822,7 @@
                 }
             },
             "CalendarEventImportFailed": {
-                "description": "Nothing was imported: the shared error body (code nothing_imported, error names the first reason) with each per-item reason under errors. A missing id or unreadable body is a plain Error with code bad_request.",
+                "description": "Nothing was imported: the shared error body (code nothing_imported, detail names the first reason) with each per-item reason under errors. A missing id or unreadable body is a plain Error with code bad_request.",
                 "allOf": [
                     {
                         "$ref": "#/components/schemas/ProblemDetails"
@@ -17335,7 +16859,7 @@
                 ]
             },
             "ContactCardImportFailed": {
-                "description": "Nothing was imported: the shared error body (code nothing_imported, error names the first reason) with each per-item reason under errors. A missing id or unreadable body is a plain Error with code bad_request.",
+                "description": "Nothing was imported: the shared error body (code nothing_imported, detail names the first reason) with each per-item reason under errors. A missing id or unreadable body is a plain Error with code bad_request.",
                 "allOf": [
                     {
                         "$ref": "#/components/schemas/ProblemDetails"
@@ -17440,7 +16964,7 @@
                 "description": "Deprecated (#3145): the pre-RFC-8984 form tasks used before, with byDay as iCalendar weekday strings (\"MO\", \"1MO\", \"-1FR\") and byMonth as numbers, no byHour/byMinute/bySecond. Tasks now use CalendarRecurrenceRule, like calendar events. For one release responses also carry this form under recurrenceRulesLegacy and writes accept it; removed in #3146."
             },
             "TaskImportFailed": {
-                "description": "Nothing was imported: the shared error body (code nothing_imported, error names the first reason) with each per-item reason under errors. A missing id or unreadable body is a plain Error with code bad_request.",
+                "description": "Nothing was imported: the shared error body (code nothing_imported, detail names the first reason) with each per-item reason under errors. A missing id or unreadable body is a plain Error with code bad_request.",
                 "allOf": [
                     {
                         "$ref": "#/components/schemas/ProblemDetails"
@@ -17515,7 +17039,7 @@
                 ]
             },
             "CollabLogProblem": {
-                "description": "A refusal of the collab log routes (#2446): RFC 9457 problem details, sent as application/problem+json. `code` is the stable machine code; `error` repeats it for the shared collab client (#3085 phase 1). `epoch_changed` adds `epoch` (the document's current epoch) and `archived` (whether the client's own epoch can still be fetched from the archive route).",
+                "description": "A refusal of the collab log routes (#2446): RFC 9457 problem details, sent as application/problem+json. `code` is the stable machine code. `epoch_changed` adds `epoch` (the document's current epoch) and `archived` (whether the client's own epoch can still be fetched from the archive route).",
                 "allOf": [
                     {
                         "$ref": "#/components/schemas/ProblemDetails"
@@ -17523,18 +17047,12 @@
                     {
                         "type": "object",
                         "required": [
-                            "code",
-                            "error"
+                            "code"
                         ],
                         "properties": {
                             "code": {
                                 "type": "string",
                                 "description": "`epoch_changed`, `epochs_disabled`, `client_outdated`, `epoch_archive_gone`, `collab_update_too_large`, `collab_log_full`, `collab_base_too_large`, `markdown_too_large`, `precondition_failed`, `precondition_required`, `external_write`, `invalid_body`, `invalid_fold`, `invalid_epoch`, `not_found`, `forbidden`, `title_required`, or another code of the shared collab save."
-                            },
-                            "error": {
-                                "type": "string",
-                                "description": "Deprecated: the same value as `code`.",
-                                "deprecated": true
                             },
                             "epoch": {
                                 "type": "string",
@@ -18406,7 +17924,7 @@
                 }
             },
             "Deprecation": {
-                "description": "RFC 9745: this answer still carries its old `data` copy, sent for one release so a cached older app keeps working. The value is when that copy became deprecated; #3146 removes it.",
+                "description": "RFC 9745: this route is deprecated. The value is when it became deprecated.",
                 "schema": {
                     "type": "string",
                     "example": "@1798243200"
