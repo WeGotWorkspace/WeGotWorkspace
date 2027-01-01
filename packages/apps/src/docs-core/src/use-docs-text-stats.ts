@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Editor } from "@tiptap/react";
 import { DocsTextStatsCache, type DocsTextStats } from "@/docs-core/src/docs-text-stats";
 import type { DocsOutlineItem } from "@/docs-core/src/docs-outline";
@@ -10,6 +10,43 @@ import {
 } from "@/text-editor-core/src/text-editor-track-changes";
 
 const EMPTY: DocsTextStats = { wordCount: 0, characterCount: 0, outline: [] };
+
+export type DocsTextCounts = { wordCount: number; characterCount: number };
+
+const NO_COUNTS: DocsTextCounts = { wordCount: 0, characterCount: 0 };
+
+/**
+ * The word and character count, outside React state: they change on almost every key, and only
+ * the footer shows them. As state of the Docs workspace they rendered the whole workspace,
+ * sidebar included, again on every key (#3308). Read with {@link useDocsTextCounts}.
+ */
+export class DocsTextCountsStore {
+  private counts = NO_COUNTS;
+  private readonly listeners = new Set<() => void>();
+
+  get = (): DocsTextCounts => this.counts;
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  };
+
+  set(next: DocsTextCounts) {
+    if (
+      next.wordCount === this.counts.wordCount &&
+      next.characterCount === this.counts.characterCount
+    ) {
+      return;
+    }
+    this.counts = { wordCount: next.wordCount, characterCount: next.characterCount };
+    for (const listener of this.listeners) listener();
+  }
+}
+
+/** The counts of a {@link DocsTextCountsStore}; renders the caller when they change. */
+export function useDocsTextCounts(store: DocsTextCountsStore): DocsTextCounts {
+  return useSyncExternalStore(store.subscribe, store.get, store.get);
+}
 
 /**
  * The document's source text in parts that join to `getAcceptedTextEditorContent`:
@@ -26,7 +63,7 @@ export function docsSourceParts(
   return [getAcceptedTextEditorContent(editor, format)];
 }
 
-function sameOutline(a: readonly DocsOutlineItem[], b: readonly DocsOutlineItem[]): boolean {
+function sameOutline(a: DocsOutlineItem[], b: DocsOutlineItem[]): boolean {
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) {
     if (a[i].level !== b[i].level || a[i].text !== b[i].text) return false;
@@ -50,26 +87,47 @@ export function useDocsTextStats(
   withOutline: boolean,
   viewSource = false,
 ): { stats: DocsTextStats; refresh: () => void; countSource: (text: string) => void } {
-  const [stats, setStats] = useState<DocsTextStats>(EMPTY);
+  const { outline, counts, refresh, countSource } = useDocsTextStatsStore(
+    editor,
+    format,
+    withOutline,
+    viewSource,
+  );
+  const { wordCount, characterCount } = useDocsTextCounts(counts);
+  const stats = useMemo(
+    () => ({ wordCount, characterCount, outline }),
+    [wordCount, characterCount, outline],
+  );
+  return { stats, refresh, countSource };
+}
+
+/**
+ * {@link useDocsTextStats} with the counts in a store: the caller renders again only when the
+ * outline changes, and whatever shows the counts reads them with {@link useDocsTextCounts}.
+ */
+export function useDocsTextStatsStore(
+  editor: Editor | null,
+  format: TextEditorContentFormat,
+  withOutline: boolean,
+  viewSource = false,
+): {
+  outline: DocsOutlineItem[];
+  counts: DocsTextCountsStore;
+  refresh: () => void;
+  countSource: (text: string) => void;
+} {
+  const [outline, setOutline] = useState<DocsOutlineItem[]>(EMPTY.outline);
+  const [counts] = useState(() => new DocsTextCountsStore());
   const cacheRef = useRef<DocsTextStatsCache | null>(null);
 
   const apply = useCallback(
     (parts: readonly string[]) => {
       cacheRef.current ??= new DocsTextStatsCache();
       const next = cacheRef.current.read(parts, withOutline);
-      setStats((prev) => {
-        const outline = sameOutline(prev.outline, next.outline) ? prev.outline : next.outline;
-        if (
-          prev.wordCount === next.wordCount &&
-          prev.characterCount === next.characterCount &&
-          outline === prev.outline
-        ) {
-          return prev;
-        }
-        return { ...next, outline };
-      });
+      setOutline((prev) => (sameOutline(prev, next.outline) ? prev : next.outline));
+      counts.set(next);
     },
-    [withOutline],
+    [withOutline, counts],
   );
 
   const refresh = useCallback(() => {
@@ -84,7 +142,8 @@ export function useDocsTextStats(
 
   useEffect(() => {
     if (!editor || editor.isDestroyed) {
-      setStats(EMPTY);
+      setOutline(EMPTY.outline);
+      counts.set(NO_COUNTS);
       return;
     }
     let timer: ReturnType<typeof setTimeout> | null = null;
@@ -102,12 +161,12 @@ export function useDocsTextStats(
       editor.off("transaction", schedule);
       if (timer !== null) clearTimeout(timer);
     };
-  }, [editor, refresh]);
+  }, [editor, refresh, counts]);
 
   // Outside source view, read on a new editor and again when source view closes.
   useEffect(() => {
     if (!viewSource) refresh();
   }, [refresh, viewSource]);
 
-  return { stats, refresh, countSource };
+  return { outline, counts, refresh, countSource };
 }
