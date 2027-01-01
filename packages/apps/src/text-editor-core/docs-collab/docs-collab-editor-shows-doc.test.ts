@@ -24,8 +24,7 @@ vi.mock("@tiptap/y-tiptap", async (importOriginal) => {
 
 /**
  * #3266: a save checks that the editor shows the Y.Doc (#3311) without copying and converting
- * a long document every time: once it did, it still does while every change to the body went
- * through the editor's binding.
+ * a long document: while the editor's binding draws the doc's body, it shows it.
  */
 
 const editors: Editor[] = [];
@@ -60,17 +59,17 @@ function sync(from: Y.Doc, to: Y.Doc): void {
   Y.applyUpdate(to, Y.encodeStateAsUpdate(from, Y.encodeStateVector(to)));
 }
 
-describe("editorShowsYDoc compares in full once (#3266)", () => {
-  it("answers from the binding after the first comparison, through my own edits", () => {
+describe("editorShowsYDoc trusts the binding (#3266)", () => {
+  it("answers from the binding, through my own edits", () => {
     const { mine } = twoTabs("# Plan\n\nFirst line");
     const editor = liveEditor(mine);
     expect(editorShowsYDoc(editor, mine)).toBe(true);
-    expect(conversions.count).toBe(1);
+    expect(conversions.count).toBe(0);
 
     editor.commands.insertContentAt(editor.state.doc.content.size - 1, " and more");
     editor.commands.insertContentAt(editor.state.doc.content.size - 1, "!");
     expect(editorShowsYDoc(editor, mine)).toBe(true);
-    expect(conversions.count).toBe(1);
+    expect(conversions.count).toBe(0);
   });
 
   it("still answers from the binding after a peer's edit it drew", () => {
@@ -82,10 +81,10 @@ describe("editorShowsYDoc compares in full once (#3266)", () => {
 
     expect(editor.getText()).toContain("First line from Ben");
     expect(editorShowsYDoc(editor, mine)).toBe(true);
-    expect(conversions.count).toBe(1);
+    expect(conversions.count).toBe(0);
   });
 
-  it("compares in full again after a body change its binding did not draw", () => {
+  it("compares in full when its binding no longer draws the body", () => {
     const { mine, theirs } = twoTabs("First line");
     const editor = liveEditor(mine);
     expect(editorShowsYDoc(editor, mine)).toBe(true);
@@ -97,7 +96,7 @@ describe("editorShowsYDoc compares in full once (#3266)", () => {
     sync(theirs, mine);
 
     expect(editorShowsYDoc(editor, mine)).toBe(false);
-    expect(conversions.count).toBe(2);
+    expect(conversions.count).toBe(1);
   });
 
   it("is false for a destroyed editor", () => {
@@ -114,6 +113,6 @@ describe("editorShowsYDoc compares in full once (#3266)", () => {
     expect(editorShowsYDoc(editor, mine)).toBe(true);
     mine.getMap("comments").set("c1", "a comment");
     expect(editorShowsYDoc(editor, mine)).toBe(true);
-    expect(conversions.count).toBe(1);
+    expect(conversions.count).toBe(0);
   });
 });

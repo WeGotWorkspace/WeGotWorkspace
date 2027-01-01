@@ -7,7 +7,6 @@ import type { Awareness } from "y-protocols/awareness";
 import type * as Y from "yjs";
 import { type TextEditorContentFormat } from "@/text-editor-core/src/text-editor-content";
 import { collabEditorContentGetter } from "./docs-collab-editor-getter";
-import { checkEditorShowsYDocWhenIdle } from "./docs-collab-editor-shows-doc";
 import {
   TextEditorFormatBar,
   type TextEditorFormatBarConfig,
@@ -244,11 +243,6 @@ export function DocsCollabEditor({
     if (!isLiveEditor(editor)) return;
     editor.commands.updateUser(user);
   }, [editor, user]);
-
-  useEffect(() => {
-    if (!isLiveEditor(editor)) return;
-    return checkEditorShowsYDocWhenIdle(editor, ydoc);
-  }, [editor, ydoc]);
 
   useEffect(() => {
     // A rebuilt editor's old instance is already destroyed here (#1738).
