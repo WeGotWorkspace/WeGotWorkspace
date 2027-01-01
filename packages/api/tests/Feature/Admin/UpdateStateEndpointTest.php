@@ -8,12 +8,18 @@ use App\Models\Principal;
 use App\Services\Update\HostingQuotaProbe;
 use App\Storage\WgwStorage;
 use Illuminate\Support\Facades\File;
+use Tests\Support\AdminOverJmap;
 use Tests\Support\LegacyAdministratorsTeam;
 use Tests\Support\WgwDatabaseTestCase;
 use Tests\Support\WgwTestDisks;
 
 final class UpdateStateEndpointTest extends WgwDatabaseTestCase
 {
+    use AdminOverJmap;
+
+    /** The progress properties: the old progress poll's read, without checks or backups. */
+    private const PROGRESS = ['id', 'inProgress', 'phase', 'current', 'download', 'phaseProgress', 'cancelRequested', 'cancelAllowed'];
+
     private string $dataDir = '';
 
     protected function setUp(): void
@@ -59,13 +65,11 @@ final class UpdateStateEndpointTest extends WgwDatabaseTestCase
             ], JSON_UNESCAPED_SLASHES)."\n",
         );
 
-        $this->withBearer($token)
-            ->getJson('/api/v1/admin/updates/state')
-            ->assertOk()
-            ->assertJsonPath('inProgress', true)
-            ->assertJsonPath('phase', 'extracting')
-            ->assertJsonPath('phaseProgress.completed', 100)
-            ->assertJsonPath('phaseProgress.total', 200);
+        $job = $this->adminJob($token, 'update');
+        $this->assertTrue($job['inProgress']);
+        $this->assertSame('extracting', $job['phase']);
+        $this->assertSame(100, $job['phaseProgress']['completed']);
+        $this->assertSame(200, $job['phaseProgress']['total']);
     }
 
     public function test_update_state_clears_stale_orphan_progress_without_lock_file(): void
@@ -87,12 +91,10 @@ final class UpdateStateEndpointTest extends WgwDatabaseTestCase
             ], JSON_UNESCAPED_SLASHES)."\n",
         );
 
-        $this->withBearer($token)
-            ->getJson('/api/v1/admin/updates/state')
-            ->assertOk()
-            ->assertJsonPath('inProgress', false)
-            ->assertJsonPath('phase', null)
-            ->assertJsonPath('phaseProgress', null);
+        $job = $this->adminJob($token, 'update');
+        $this->assertFalse($job['inProgress']);
+        $this->assertNull($job['phase']);
+        $this->assertNull($job['phaseProgress']);
 
         $raw = app(WgwStorage::class)->data()->get('updates/state.json');
         $decoded = json_decode($raw, true);
@@ -100,20 +102,20 @@ final class UpdateStateEndpointTest extends WgwDatabaseTestCase
         $this->assertArrayNotHasKey('phase', $decoded);
     }
 
-    public function test_polling_the_update_state_runs_the_quota_command_once_per_cache_window(): void
+    public function test_reading_the_update_job_runs_the_quota_command_once_per_cache_window(): void
     {
         $runs = $this->fakeQuotaCommand();
         $token = $this->adminToken();
 
         foreach (range(1, 5) as $_) {
-            $this->assertSame('1.5 GB', $this->quotaRow($this->withBearer($token)->getJson('/api/v1/admin/updates/state')->assertOk()->json('checks'))['detail']);
+            $this->assertSame('1.5 GB', $this->quotaRow($this->adminJob($token, 'update')['checks'])['detail']);
         }
         $this->withBearer($token)->getJson('/api/v1/admin/state')->assertOk();
         // Six polls, one shell (#2150).
         $this->assertSame(1, $this->countRuns($runs));
 
         $this->travel(HostingQuotaProbe::CACHE_SECONDS + 1)->seconds();
-        $this->withBearer($token)->getJson('/api/v1/admin/updates/state')->assertOk();
+        $this->adminJob($token, 'update');
         $this->assertSame(2, $this->countRuns($runs));
     }
 
@@ -123,14 +125,14 @@ final class UpdateStateEndpointTest extends WgwDatabaseTestCase
         $runs = $this->fakeQuotaCommand();
         $token = $this->adminToken();
 
-        $checks = $this->withBearer($token)->getJson('/api/v1/admin/updates/state')->assertOk()->json('checks');
+        $checks = $this->adminJob($token, 'update')['checks'];
 
         $this->assertSame(0, $this->countRuns($runs));
         $this->assertSame('unknown', $this->quotaRow($checks)['status']);
         $this->assertSame('Unknown (quota command unavailable on this host)', $this->quotaRow($checks)['detail']);
     }
 
-    public function test_update_progress_returns_only_lock_phase_and_progress(): void
+    public function test_update_progress_properties_return_only_lock_phase_and_progress(): void
     {
         $token = $this->adminToken();
         $recentAt = date('c');
@@ -142,21 +144,19 @@ final class UpdateStateEndpointTest extends WgwDatabaseTestCase
             'latest' => ['version' => '0.1.43'],
         ], JSON_UNESCAPED_SLASHES)."\n");
 
-        $this->withBearer($token)
-            ->getJson('/api/v1/admin/updates/progress')
-            ->assertOk()
-            ->assertExactJson([
-                'inProgress' => true,
-                'phase' => 'downloading',
-                'current' => ['from' => '0.1.42', 'to' => '0.1.43', 'at' => $recentAt],
-                'download' => ['downloadedBytes' => 10, 'totalBytes' => 40, 'percent' => 25, 'updatedAt' => $recentAt],
-                'phaseProgress' => null,
-                'cancelRequested' => false,
-                'cancelAllowed' => true,
-            ]);
+        $this->assertSame([
+            'id' => 'update',
+            'inProgress' => true,
+            'phase' => 'downloading',
+            'current' => ['from' => '0.1.42', 'to' => '0.1.43', 'at' => $recentAt],
+            'download' => ['downloadedBytes' => 10, 'totalBytes' => 40, 'percent' => 25, 'updatedAt' => $recentAt],
+            'phaseProgress' => null,
+            'cancelRequested' => false,
+            'cancelAllowed' => true,
+        ], $this->adminJob($token, 'update', self::PROGRESS));
     }
 
-    public function test_polling_update_progress_runs_no_checks_and_lists_no_backups(): void
+    public function test_reading_update_progress_runs_no_checks_and_lists_no_backups(): void
     {
         $runs = $this->fakeQuotaCommand();
         $token = $this->adminToken();
@@ -164,7 +164,7 @@ final class UpdateStateEndpointTest extends WgwDatabaseTestCase
         file_put_contents($this->dataDir.'/updates/backup/wgw-backup-1.zip', 'zip');
 
         foreach (range(1, 5) as $_) {
-            $progress = $this->withBearer($token)->getJson('/api/v1/admin/updates/progress')->assertOk()->json();
+            $progress = $this->adminJob($token, 'update', self::PROGRESS);
             $this->assertIsArray($progress);
             $this->assertFalse($progress['inProgress']);
             $this->assertArrayNotHasKey('checks', $progress);
@@ -172,9 +172,9 @@ final class UpdateStateEndpointTest extends WgwDatabaseTestCase
         }
         $this->assertSame(0, $this->countRuns($runs));
 
-        // The full state still lists the backup and runs the capacity checks.
-        $state = $this->withBearer($token)->getJson('/api/v1/admin/updates/state')->assertOk();
-        $this->assertNotSame([], $state->json('backups'));
+        // The full job still runs the capacity checks; the backup is an AdminBackup object.
+        $this->assertNotSame([], $this->adminJob($token, 'update')['checks']);
+        $this->assertNotSame([], $this->adminBackups($token));
         $this->assertSame(1, $this->countRuns($runs));
     }
 
@@ -187,12 +187,10 @@ final class UpdateStateEndpointTest extends WgwDatabaseTestCase
             'current' => ['from' => '0.1.42', 'to' => '0.1.43', 'at' => $staleAt],
         ], JSON_UNESCAPED_SLASHES)."\n");
 
-        $this->withBearer($token)
-            ->getJson('/api/v1/admin/updates/progress')
-            ->assertOk()
-            ->assertJsonPath('inProgress', false)
-            ->assertJsonPath('phase', null)
-            ->assertJsonPath('current', null);
+        $progress = $this->adminJob($token, 'update', self::PROGRESS);
+        $this->assertFalse($progress['inProgress']);
+        $this->assertNull($progress['phase']);
+        $this->assertNull($progress['current']);
     }
 
     /**

@@ -2,7 +2,8 @@
 // relay frames, the tree's own state, and which track a tile plays.
 import type { BrowserContext, Page } from "@playwright/test";
 import { adminDeleteTeam } from "./admin-jmap";
-import { api, OWNER } from "./live-matrix";
+import { saveAdminSettings } from "./admin-settings";
+import { OWNER } from "./live-matrix";
 
 /** Same key as `MEET_RELAY_DEV_OVERRIDE_KEY` in `meet-relay-stats.ts`. */
 const OVERRIDE_KEY = "wgw.dev.meetRelayTree";
@@ -23,10 +24,7 @@ export type RelayTreeState = {
 
 /** The admin switch "Relay tree for large calls". */
 export async function setRelaySwitch(on: boolean): Promise<void> {
-  const res = await api(OWNER, "PUT", "/admin/settings", { values: { meet_relay_tree: on } });
-  if (res.status !== 200 && res.status !== 204) {
-    throw new Error(`set meet_relay_tree: ${res.status} ${JSON.stringify(res.json)}`);
-  }
+  await saveAdminSettings({ values: { meet_relay_tree: on } });
 }
 
 /** Remove a Team a spec made; ignores one that is already gone. */

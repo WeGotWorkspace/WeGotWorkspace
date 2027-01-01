@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Jmap;
 
 use App\Exceptions\ApiHttpException;
+use App\Services\Jmap\Admin\AdminJmapMethods;
 use App\Services\Jmap\Admin\Federation\FederationClientChangesMethod;
 use App\Services\Jmap\Admin\Federation\FederationClientGetMethod;
 use App\Services\Jmap\Admin\Federation\FederationClientQueryChangesMethod;
@@ -451,6 +452,8 @@ final class JmapMethodDispatcher
         FederationClientQueryMethod::class,
         FederationClientQueryChangesMethod::class,
         FederationClientSetMethod::class,
+        // urn:wgw:jmap:admin (instance administration, admins only)
+        ...AdminJmapMethods::METHODS,
     ];
 
     /** @var array<string, class-string<JmapMethodInterface>> method name => handler class */

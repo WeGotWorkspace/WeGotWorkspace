@@ -12,7 +12,7 @@ import {
  * Admin → Updates on a real Apache ZIP install, from tools/e2e-zip-update.sh.
  * The script installed the previous build, marked its sw.js, and serves a
  * signed candidate release over HTTPS. This spec seeds data, runs the update
- * through the Admin API (the same request the Updates pane sends), and checks
+ * through the Admin API (the same calls the Updates pane makes), and checks
  * what browsers and users see afterwards.
  */
 
@@ -163,6 +163,119 @@ async function activeWorkerIsPrevious(
   return null;
 }
 
+type UpdateState = {
+  installedVersion?: string;
+  inProgress?: boolean;
+  updateAvailable?: boolean;
+  latest?: { version?: string };
+  lastResult?: { ok?: boolean; message?: string } | null;
+};
+
+type Updater = {
+  check(): Promise<UpdateState>;
+  apply(version: string): Promise<{ ok?: boolean; message?: string }>;
+  state(): Promise<UpdateState>;
+};
+
+const ADMIN_USING = ["urn:ietf:params:jmap:core", "urn:wgw:jmap:admin"];
+
+/**
+ * The installed build's updater calls. A build that advertises `urn:wgw:jmap:admin` runs
+ * the update through `AdminJob/set` and reads it with `AdminJob/get` (#3231). MODE=release
+ * installs the published release, which can predate that and still has the REST jobs;
+ * drop the REST branch once the published release serves `AdminJob`.
+ */
+async function adminUpdater(
+  request: APIRequestContext,
+  headers: Record<string, string>,
+  accountId: string,
+): Promise<Updater> {
+  const session = await request.get("/api/v1/jmap/session", { headers });
+  expect(session.status(), await session.text()).toBe(200);
+  const capabilities = (
+    (await session.json()) as { capabilities?: Record<string, unknown> }
+  ).capabilities;
+  if (capabilities?.["urn:wgw:jmap:admin"]) {
+    const call = async (
+      name: string,
+      args: Record<string, unknown>,
+      timeout?: number,
+    ): Promise<Record<string, unknown>> => {
+      const response = await request.post("/api/v1/jmap", {
+        headers,
+        data: {
+          using: ADMIN_USING,
+          methodCalls: [[name, { accountId, ...args }, "0"]],
+        },
+        timeout,
+      });
+      const text = await response.text();
+      expect(response.status(), text).toBe(200);
+      const [method, result] = (
+        JSON.parse(text) as {
+          methodResponses: [string, Record<string, unknown>][];
+        }
+      ).methodResponses[0]!;
+      expect(method, text).toBe(name);
+      return result;
+    };
+    const state = async () => {
+      const got = await call("AdminJob/get", { ids: ["update"] });
+      return ((got.list as UpdateState[] | undefined) ?? [])[0] ?? {};
+    };
+    const start = async (job: Record<string, unknown>, timeout?: number) => {
+      const set = await call(
+        "AdminJob/set",
+        { create: { job: { kind: "update", ...job } } },
+        timeout,
+      );
+      expect(
+        (set.notCreated as Record<string, unknown> | undefined)?.job,
+        JSON.stringify(set),
+      ).toBeUndefined();
+    };
+    return {
+      async check() {
+        await start({ action: "check" });
+        return state();
+      },
+      async apply(version) {
+        await start({ action: "apply", version }, 600_000);
+        // A cancelled run is still "created"; its outcome is the job's last result.
+        return (await state()).lastResult ?? {};
+      },
+      state,
+    };
+  }
+
+  return {
+    async check() {
+      const checked = await request.post("/api/v1/admin/update-jobs", {
+        headers,
+        data: { type: "check" },
+      });
+      expect(checked.status(), await checked.text()).toBe(202);
+      return (await checked.json()) as UpdateState;
+    },
+    async apply(version) {
+      const applied = await request.post("/api/v1/admin/update-jobs", {
+        headers,
+        data: { type: "apply", version },
+        timeout: 600_000,
+      });
+      expect(applied.status(), await applied.text()).toBe(202);
+      return (await applied.json()) as { ok?: boolean; message?: string };
+    },
+    async state() {
+      const state = await request.get("/api/v1/admin/updates/state", {
+        headers,
+      });
+      expect(state.status()).toBe(200);
+      return (await state.json()) as UpdateState;
+    },
+  };
+}
+
 test("Admin update replaces the running app, keeps data and sign-ins", async ({
   browser,
   request,
@@ -190,39 +303,16 @@ test("Admin update replaces the running app, keeps data and sign-ins", async ({
     displayName: "Zip update e2e",
   });
 
-  // The update, through the endpoints the Admin → Updates pane calls.
-  const checked = await request.post("/api/v1/admin/update-jobs", {
-    headers: admin,
-    data: { type: "check" },
-  });
-  expect(checked.status(), await checked.text()).toBe(202);
-  const checkBody = (await checked.json()) as {
-    updateAvailable?: boolean;
-    latest?: { version?: string };
-  };
+  // The update, through the calls the Admin → Updates pane makes.
+  const updater = await adminUpdater(request, admin, adminUser);
+  const checkBody = await updater.check();
   expect(checkBody.latest?.version).toBe(targetVersion);
   expect(checkBody.updateAvailable).toBe(true);
 
-  const applied = await request.post("/api/v1/admin/update-jobs", {
-    headers: admin,
-    data: { type: "apply", version: targetVersion },
-    timeout: 600_000,
-  });
-  expect(applied.status(), await applied.text()).toBe(202);
-  const applyBody = (await applied.json()) as {
-    ok?: boolean;
-    message?: string;
-  };
+  const applyBody = await updater.apply(targetVersion);
   expect(applyBody.ok, applyBody.message).toBe(true);
 
-  const state = await request.get("/api/v1/admin/updates/state", {
-    headers: admin,
-  });
-  expect(state.status()).toBe(200);
-  const stateBody = (await state.json()) as {
-    installedVersion?: string;
-    inProgress?: boolean;
-  };
+  const stateBody = await updater.state();
   expect(stateBody.installedVersion).toBe(targetVersion);
   expect(stateBody.inProgress).toBe(false);
 

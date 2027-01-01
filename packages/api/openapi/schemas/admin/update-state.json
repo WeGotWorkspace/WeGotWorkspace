@@ -353,27 +353,5 @@
         "type": "boolean"
       }
     }
-  },
-  "UpdateProgressStateResponse": {
-    "type": "object",
-    "required": ["state"],
-    "properties": {
-      "state": {
-        "$ref": "#/components/schemas/UpdateProgress"
-      }
-    }
-  },
-  "UpdateLog": {
-    "type": "object",
-    "required": ["lines"],
-    "properties": {
-      "lines": {
-        "type": "array",
-        "items": {
-          "type": "string"
-        },
-        "description": "Log lines, oldest first."
-      }
-    }
   }
 }

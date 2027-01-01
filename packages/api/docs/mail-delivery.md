@@ -2,11 +2,11 @@
 
 Instance outbound mail for recovery, invites, and other product sends. It does not read a mailbox; the IMAP/SMTP mail client was removed (#1573). Product consumers call `App\Services\MailDelivery\MailDeliveryService::send()` — the Admin test-send button uses that same method. See [mail/README.md](mail/README.md).
 
-Authoritative HTTP contract: `openapi/openapi.json` (`GET /admin/state` `mailDelivery`, `PUT /admin/settings`, `POST /admin/mail-delivery/test`).
+Admin contract: JMAP capability `urn:wgw:jmap:admin` (#3231). `AdminSettings/get` serves `mailDelivery`; `AdminSettings/set` saves the `mail_delivery_*` keys in `values` (and `clearSmtpPassword`); `AdminMailDelivery/test` (`to` optional, else the admin's own address) sends the test message and answers `{ accepted, status, transport, at, message }`.
 
 ## Settings
 
-Stored as `mail_delivery_*`. The older `mail_smtp_*` keys only prefill the Admin form when no delivery host is set. SMTP password is AES-256-GCM; GET returns `smtpPasswordSet` only. Omitted or empty PUT password leaves the stored secret; `clearSmtpPassword: true` clears it.
+Stored as `mail_delivery_*`. The older `mail_smtp_*` keys only prefill the Admin form when no delivery host is set. SMTP password is AES-256-GCM; `AdminSettings/get` returns `smtpPasswordSet` only. An omitted or empty password in `AdminSettings/set` leaves the stored secret; `clearSmtpPassword: true` clears it.
 
 Default Laravel mailer in `config/mail.php` stays `log`. Runtime mailer name is `wgw`, built from these settings.
 

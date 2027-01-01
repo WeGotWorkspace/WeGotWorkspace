@@ -1,0 +1,71 @@
+{
+  "AdminSettings": {
+    "type": "object",
+    "description": "The JMAP `AdminSettings` object (urn:wgw:jmap:admin, #3231): the instance settings the admin page edits, one object with the id `singleton`. Read with `AdminSettings/get`, followed with `AdminSettings/changes` and the push type `AdminSettings`, written with `AdminSettings/set` (update of `singleton`: schema AdminSettingsUpdate; create and destroy get the SetError `singleton`). Only an admin's Session has the capability. Replaces the settings part of `GET /admin/state`.",
+    "required": ["id", "mail", "mailDelivery", "rtc", "apps", "webdav", "mcp", "appUrl", "updateChannel", "logoutUrl", "securityWarnings"],
+    "properties": {
+      "id": { "type": "string", "enum": ["singleton"] },
+      "mail": { "$ref": "#/components/schemas/AdminMailSettings" },
+      "mailDelivery": { "$ref": "#/components/schemas/AdminMailDeliveryState" },
+      "rtc": { "$ref": "#/components/schemas/AdminRtcSettings" },
+      "apps": { "$ref": "#/components/schemas/AdminAppsSettings" },
+      "webdav": { "$ref": "#/components/schemas/AdminWebdavSettings" },
+      "mcp": { "$ref": "#/components/schemas/AdminMcpSettings" },
+      "appUrl": { "type": "string", "description": "APP_URL without a trailing slash; empty when not set." },
+      "updateChannel": { "type": "string", "enum": ["stable", "beta", "edge"] },
+      "logoutUrl": { "type": "string" },
+      "securityWarnings": {
+        "type": "array",
+        "items": { "$ref": "#/components/schemas/AdminSecurityWarning" },
+        "description": "Configuration problems the admin should fix. Empty when there are none."
+      }
+    }
+  },
+  "AdminSettingsUpdate": {
+    "type": "object",
+    "description": "The update of `singleton` in `AdminSettings/set` (#3231). Replaces `PUT /admin/settings`, `PUT /admin/settings/app-url` and `PUT /admin/updates/channel`; applied in this order. Another property is the SetError `invalidProperties`. A refusal keeps the old REST message in `description`, its code in `code` and its HTTP status in `status` (an unwritable .env or a running update is `forbidden` with status 409, an invalid address `invalidProperties` with status 422).",
+    "properties": {
+      "values": {
+        "$ref": "#/components/schemas/AdminSettingsValueMap",
+        "writeOnly": true,
+        "description": "Setting key to new value; keys not named stay as they are."
+      },
+      "clearSmtpPassword": { "type": "boolean", "writeOnly": true, "description": "Clears the stored mail delivery SMTP secret." },
+      "clearTurnSecret": { "type": "boolean", "writeOnly": true, "description": "Clears the TURN relay secret." },
+      "appUrl": { "type": "string", "description": "Writes APP_URL to packages/api/.env." },
+      "updateChannel": { "type": "string", "enum": ["stable", "beta", "edge"] }
+    },
+    "example": { "values": { "timezone": "UTC" } }
+  },
+  "AdminJob": {
+    "type": "object",
+    "description": "The JMAP `AdminJob` object (urn:wgw:jmap:admin, #3231): a long admin job, one per kind, the kind as id: `update` (the updater: check, apply, progress, log) and `search_reindex` (the search index rebuild). `AdminJob/get` (asking `update` for progress properties only skips the environment checks, and for `logLines` only reads just the log), `AdminJob/changes` (names the job that moved) and the push type `AdminJob`, so progress arrives on push. `AdminJob/set`: create `{ kind: \"update\", action: \"check\" }`, `{ kind: \"update\", action: \"apply\", version }` or `{ kind: \"search_reindex\" }` starts a run (the created id is the kind); update `{ cancelRequested: true }` stops the running job, `{ logLines: [] }` on `update` clears the update log; destroy is `forbidden`. Replaces `/admin/updates/*`, `/admin/update-jobs` and `/admin/search/jobs`. The other properties of `update` are those of UpdateStateResponse without `backups` (they are AdminBackup objects); those of `search_reindex` are those of AdminSearchReindexState.",
+    "required": ["id", "kind", "inProgress", "phase", "phaseProgress", "cancelRequested", "cancelAllowed"],
+    "properties": {
+      "id": { "type": "string", "enum": ["update", "search_reindex"] },
+      "kind": { "type": "string", "enum": ["update", "search_reindex"] },
+      "inProgress": { "type": "boolean" },
+      "phase": { "type": ["string", "null"] },
+      "phaseProgress": { "oneOf": [{ "$ref": "#/components/schemas/UpdatePhaseProgress" }, { "type": "null" }] },
+      "cancelRequested": { "type": "boolean" },
+      "cancelAllowed": { "type": "boolean" },
+      "logLines": { "type": "array", "items": { "type": "string" }, "description": "The job's log, oldest first." }
+    },
+    "additionalProperties": true
+  },
+  "AdminBackup": {
+    "type": "object",
+    "description": "The JMAP `AdminBackup` object (urn:wgw:jmap:admin, #3231): a backup the updater made, id = file name. `AdminBackup/get`, `/query` (one page at a time: `position`, `limit`, `total`), `/changes` and `/queryChanges` (`cannotCalculateChanges` for an older state: read the list again), and the push type `AdminBackup`. `AdminBackup/set` destroy deletes a backup; create and update are `forbidden`. A downloadable ZIP has a `blobId`: `POST /jmap/download-tickets/{accountId}` issues a ticket for it, so the browser downloads it natively. Replaces `GET` and `DELETE /admin/backups/{name}`.",
+    "allOf": [
+      { "$ref": "#/components/schemas/UpdateBackupItem" },
+      {
+        "type": "object",
+        "required": ["id", "blobId"],
+        "properties": {
+          "id": { "type": "string" },
+          "blobId": { "type": ["string", "null"], "description": "`ab-{name}`; null when the backup is not downloadable." }
+        }
+      }
+    ]
+  }
+}

@@ -62,19 +62,6 @@ describe("useAdminBackupMutations", () => {
     expect(showError).toHaveBeenCalledWith("Manual backup creation endpoint is not available yet.");
   });
 
-  it("opens the backup url when download is not injected", async () => {
-    const open = vi.spyOn(window, "open").mockImplementation(() => null);
-    const { result } = renderBackups();
-    await act(async () => {
-      await result.current.downloadBackup("release 1/backup.zip");
-    });
-    expect(open).toHaveBeenCalledWith(
-      "/api/v1/admin/updates/backups/release%201%2Fbackup.zip",
-      "_blank",
-    );
-    open.mockRestore();
-  });
-
   it("uses the injected download and surfaces its failure", async () => {
     const downloadBackup = vi.fn().mockRejectedValue(new Error("denied"));
     const { result, showError } = renderBackups({ downloadBackup });

@@ -104,7 +104,7 @@ final class SpecConventionsRulesTest extends TestCase
         $okAndSaved = $this->json(['type' => 'object', 'properties' => ['ok' => ['type' => 'boolean'], 'saved' => ['type' => 'array']]]);
         $violations = $this->check([
             '/admin/settings' => ['put' => ['operationId' => 'replaceAdminSettings', 'responses' => ['200' => $okAndSaved]]],
-            '/admin/search/jobs' => ['post' => ['operationId' => 'startSearchJob', 'responses' => ['202' => $okAndSaved]]],
+            '/installer/action' => ['post' => ['operationId' => 'runInstallerAction', 'responses' => ['200' => $okAndSaved]]],
             '/admin/settings/state' => ['get' => ['operationId' => 'getSettingsState', 'responses' => ['200' => $this->json(['type' => 'object', 'properties' => ['saved' => ['type' => 'array']]])]]],
         ]);
 
@@ -345,8 +345,8 @@ final class SpecConventionsRulesTest extends TestCase
     public function test_a_single_resource_with_one_array_field_is_not_a_list(): void
     {
         $violations = $this->check([
-            '/admin/storage' => ['get' => [
-                'operationId' => 'getAdminStorage',
+            '/capabilities' => ['get' => [
+                'operationId' => 'getCapabilities',
                 'responses' => ['200' => $this->json(['type' => 'object', 'properties' => [
                     'days' => ['type' => 'array', 'items' => ['type' => 'object']],
                     'theme' => ['type' => 'string'],

@@ -56,58 +56,44 @@ final class AdminEndpointsTest extends WgwDatabaseTestCase
         $state = $this->withBearer($token)
             ->getJson('/api/v1/admin/state');
         $state->assertOk()
-            ->assertJsonPath('currentUser', 'alice')
+            ->assertJsonStructure(['users', 'groups'])
+            ->assertJsonMissingPath('mail')
+            ->assertJsonMissingPath('updates');
+
+        $this->adminSettingsResponse($token)
+            ->assertOk()
             ->assertJsonStructure([
-                'users',
-                'groups',
                 'mail',
                 'mailDelivery' => ['config', 'capability', 'lastTestSend'],
                 'rtc',
                 'apps',
                 'webdav',
-                'updates' => ['installedVersion', 'schemaVersion', 'backups'],
                 'logoutUrl',
             ]);
 
-        $log = $this->withBearer($token)
-            ->getJson('/api/v1/admin/updates/log');
-        $log->assertOk()->assertJsonPath('lines.0', '[2026-01-01T00:00:00+00:00] test line');
+        $this->assertSame(
+            ['[2026-01-01T00:00:00+00:00] test line'],
+            $this->adminJob($token, 'update', ['id', 'logLines'])['logLines'],
+        );
+        $this->assertNull($this->updateAdminJob($token, 'update', ['logLines' => []]));
+        $this->assertSame([], $this->adminJob($token, 'update', ['id', 'logLines'])['logLines']);
 
-        $this->withBearer($token)
-            ->deleteJson('/api/v1/admin/updates/log')
-            ->assertNoContent();
+        $update = $this->adminJob($token, 'update');
+        foreach (['installedVersion', 'schemaVersion', 'compatible', 'updateAvailable'] as $key) {
+            $this->assertArrayHasKey($key, $update);
+        }
+        $this->assertArrayNotHasKey('backups', $update);
 
-        $this->withBearer($token)
-            ->getJson('/api/v1/admin/updates/state')
-            ->assertOk()
-            ->assertJsonStructure([
-                'installedVersion',
-                'schemaVersion',
-                'backups',
-                'compatible',
-                'updateAvailable',
-            ]);
+        $this->assertNull($this->saveAdminSettings($token, ['timezone' => 'Europe/Amsterdam']));
+        $this->assertSame('Europe/Amsterdam', $this->adminSettingsObject($token)['webdav']['timezone']);
 
-        $this->withBearer($token)
-            ->putJson('/api/v1/admin/settings', [
-                'values' => ['timezone' => 'Europe/Amsterdam'],
-            ])
-            ->assertOk()
-            ->assertJsonFragment(['saved' => ['timezone']]);
+        $this->assertNull($this->saveAdminSettings($token, [
+            'rtc_stun_url' => 'stun:stun.example.test:3478,stuns:stun-backup.example.test:5349',
+            'rtc_turn_url' => 'turn:turn.example.test:3478?transport=udp,turns:turn-backup.example.test:5349?transport=tcp',
+            'rtc_turn_secret' => 'rtc-secret',
+        ]));
 
-        $this->withBearer($token)
-            ->putJson('/api/v1/admin/settings', [
-                'values' => [
-                    'rtc_stun_url' => 'stun:stun.example.test:3478,stuns:stun-backup.example.test:5349',
-                    'rtc_turn_url' => 'turn:turn.example.test:3478?transport=udp,turns:turn-backup.example.test:5349?transport=tcp',
-                    'rtc_turn_secret' => 'rtc-secret',
-                ],
-            ])
-            ->assertOk();
-
-        $this->withBearer($token)
-            ->getJson('/api/v1/admin/state')
-            ->assertOk()
+        $this->adminSettingsResponse($token)
             ->assertJsonPath('rtc.turnSecretSet', true)
             ->assertJsonPath('rtc.stunUrls', 'stun:stun.example.test:3478, stuns:stun-backup.example.test:5349')
             ->assertJsonPath('rtc.turnUrls', 'turn:turn.example.test:3478?transport=udp, turns:turn-backup.example.test:5349?transport=tcp');

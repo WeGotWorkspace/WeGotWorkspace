@@ -9,11 +9,13 @@ use App\Services\MailDelivery\DeliveryResult;
 use App\Services\MailDelivery\MailDeliveryConfig;
 use App\Services\Settings\SettingKeys;
 use Illuminate\Support\Facades\Mail;
+use Tests\Support\AdminOverJmap;
 use Tests\Support\AdminTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
 final class AdminMailDeliveryTest extends WgwDatabaseTestCase
 {
+    use AdminOverJmap;
     use AdminTestFixtures;
 
     protected function setUp(): void
@@ -31,7 +33,7 @@ final class AdminMailDeliveryTest extends WgwDatabaseTestCase
     public function test_admin_state_exposes_mail_delivery_without_password_or_available(): void
     {
         $token = $this->adminBearerToken();
-        $response = $this->withBearer($token)->getJson('/api/v1/admin/state');
+        $response = $this->adminSettingsResponse($token);
         $response->assertOk()
             ->assertJsonPath('mailDelivery.config.transport', 'auto')
             ->assertJsonPath('mailDelivery.config.from', '')
@@ -59,21 +61,20 @@ final class AdminMailDeliveryTest extends WgwDatabaseTestCase
     {
         $token = $this->adminBearerToken();
 
-        $this->withBearer($token)
-            ->putJson('/api/v1/admin/settings', [
-                'values' => [
-                    SettingKeys::MAIL_DELIVERY_FROM => 'ops@example.test',
-                    SettingKeys::MAIL_DELIVERY_TRANSPORT => MailDeliveryConfig::TRANSPORT_PHP,
-                    SettingKeys::MAIL_DELIVERY_SMTP_HOST => 'smtp.example.test',
-                    SettingKeys::MAIL_DELIVERY_SMTP_PORT => 587,
-                    SettingKeys::MAIL_DELIVERY_SMTP_SECURITY => 'starttls',
-                    SettingKeys::MAIL_DELIVERY_SMTP_USERNAME => 'relay',
-                    SettingKeys::MAIL_DELIVERY_SMTP_PASSWORD => 'super-secret',
-                ],
-            ])
+        $this->adminSettingsPut($token, [
+            'values' => [
+                SettingKeys::MAIL_DELIVERY_FROM => 'ops@example.test',
+                SettingKeys::MAIL_DELIVERY_TRANSPORT => MailDeliveryConfig::TRANSPORT_PHP,
+                SettingKeys::MAIL_DELIVERY_SMTP_HOST => 'smtp.example.test',
+                SettingKeys::MAIL_DELIVERY_SMTP_PORT => 587,
+                SettingKeys::MAIL_DELIVERY_SMTP_SECURITY => 'starttls',
+                SettingKeys::MAIL_DELIVERY_SMTP_USERNAME => 'relay',
+                SettingKeys::MAIL_DELIVERY_SMTP_PASSWORD => 'super-secret',
+            ],
+        ])
             ->assertOk();
 
-        $state = $this->withBearer($token)->getJson('/api/v1/admin/state');
+        $state = $this->adminSettingsResponse($token);
         $state->assertOk()
             ->assertJsonPath('mailDelivery.config.from', 'ops@example.test')
             ->assertJsonPath('mailDelivery.config.smtpUsername', 'relay')
@@ -84,17 +85,15 @@ final class AdminMailDeliveryTest extends WgwDatabaseTestCase
         $this->assertNotSame('', $stored);
         $this->assertNotSame('super-secret', $stored);
 
-        $this->withBearer($token)
-            ->putJson('/api/v1/admin/settings', [
-                'values' => [
-                    SettingKeys::MAIL_DELIVERY_FROM => 'noreply@example.test',
-                    SettingKeys::MAIL_DELIVERY_SMTP_PASSWORD => '',
-                ],
-            ])
+        $this->adminSettingsPut($token, [
+            'values' => [
+                SettingKeys::MAIL_DELIVERY_FROM => 'noreply@example.test',
+                SettingKeys::MAIL_DELIVERY_SMTP_PASSWORD => '',
+            ],
+        ])
             ->assertOk();
 
-        $this->withBearer($token)
-            ->getJson('/api/v1/admin/state')
+        $this->adminSettingsResponse($token)
             ->assertOk()
             ->assertJsonPath('mailDelivery.config.from', 'noreply@example.test')
             ->assertJsonPath('mailDelivery.config.smtpPasswordSet', true);
@@ -103,35 +102,31 @@ final class AdminMailDeliveryTest extends WgwDatabaseTestCase
     public function test_clear_smtp_password_and_conflict(): void
     {
         $token = $this->adminBearerToken();
-        $this->withBearer($token)
-            ->putJson('/api/v1/admin/settings', [
-                'values' => [
-                    SettingKeys::MAIL_DELIVERY_FROM => 'ops@example.test',
-                    SettingKeys::MAIL_DELIVERY_SMTP_PASSWORD => 'keep-me',
-                ],
-            ])
+        $this->adminSettingsPut($token, [
+            'values' => [
+                SettingKeys::MAIL_DELIVERY_FROM => 'ops@example.test',
+                SettingKeys::MAIL_DELIVERY_SMTP_PASSWORD => 'keep-me',
+            ],
+        ])
             ->assertOk();
 
-        $this->withBearer($token)
-            ->putJson('/api/v1/admin/settings', [
-                'values' => [
-                    SettingKeys::MAIL_DELIVERY_SMTP_PASSWORD => 'new-secret',
-                ],
-                'clearSmtpPassword' => true,
-            ])
+        $this->adminSettingsPut($token, [
+            'values' => [
+                SettingKeys::MAIL_DELIVERY_SMTP_PASSWORD => 'new-secret',
+            ],
+            'clearSmtpPassword' => true,
+        ])
             ->assertStatus(400);
 
-        $this->withBearer($token)
-            ->putJson('/api/v1/admin/settings', [
-                'values' => [
-                    SettingKeys::MAIL_DELIVERY_FROM => 'ops@example.test',
-                ],
-                'clearSmtpPassword' => true,
-            ])
+        $this->adminSettingsPut($token, [
+            'values' => [
+                SettingKeys::MAIL_DELIVERY_FROM => 'ops@example.test',
+            ],
+            'clearSmtpPassword' => true,
+        ])
             ->assertOk();
 
-        $this->withBearer($token)
-            ->getJson('/api/v1/admin/state')
+        $this->adminSettingsResponse($token)
             ->assertOk()
             ->assertJsonPath('mailDelivery.config.smtpPasswordSet', false);
     }
@@ -140,29 +135,25 @@ final class AdminMailDeliveryTest extends WgwDatabaseTestCase
     {
         Mail::fake();
         $token = $this->adminBearerToken();
-        $this->withBearer($token)
-            ->putJson('/api/v1/admin/settings', [
-                'values' => [
-                    SettingKeys::MAIL_DELIVERY_FROM => 'ops@example.test',
-                    SettingKeys::MAIL_DELIVERY_TRANSPORT => MailDeliveryConfig::TRANSPORT_PHP,
-                ],
-            ])
+        $this->adminSettingsPut($token, [
+            'values' => [
+                SettingKeys::MAIL_DELIVERY_FROM => 'ops@example.test',
+                SettingKeys::MAIL_DELIVERY_TRANSPORT => MailDeliveryConfig::TRANSPORT_PHP,
+            ],
+        ])
             ->assertOk();
 
-        $this->withBearer($token)
-            ->postJson('/api/v1/admin/mail-delivery/test', ['to' => 'alice@example.test'])
+        $this->adminMailTest($token, ['to' => 'alice@example.test'])
             ->assertOk()
             ->assertJsonPath('accepted', true)
             ->assertJsonPath('status', DeliveryResult::ACCEPTED_BY_TRANSPORT);
 
-        $testJson = $this->withBearer($token)
-            ->getJson('/api/v1/admin/state')
+        $testJson = $this->adminSettingsResponse($token)
             ->json('mailDelivery.lastTestSend');
         $this->assertIsArray($testJson);
         $this->assertArrayNotHasKey('available', $testJson);
 
-        $this->withBearer($token)
-            ->getJson('/api/v1/admin/state')
+        $this->adminSettingsResponse($token)
             ->assertOk()
             ->assertJsonPath('mailDelivery.lastTestSend.status', DeliveryResult::ACCEPTED_BY_TRANSPORT)
             ->assertJsonPath('mailDelivery.lastTestSend.accepted', true);
@@ -172,22 +163,19 @@ final class AdminMailDeliveryTest extends WgwDatabaseTestCase
     {
         Mail::fake();
         $token = $this->adminBearerToken();
-        $this->withBearer($token)
-            ->putJson('/api/v1/admin/settings', [
-                'values' => [
-                    SettingKeys::MAIL_DELIVERY_TRANSPORT => MailDeliveryConfig::TRANSPORT_PHP,
-                ],
-            ])
+        $this->adminSettingsPut($token, [
+            'values' => [
+                SettingKeys::MAIL_DELIVERY_TRANSPORT => MailDeliveryConfig::TRANSPORT_PHP,
+            ],
+        ])
             ->assertOk();
 
-        $this->withBearer($token)
-            ->postJson('/api/v1/admin/mail-delivery/test', ['to' => 'alice@example.test'])
+        $this->adminMailTest($token, ['to' => 'alice@example.test'])
             ->assertOk()
             ->assertJsonPath('accepted', true)
             ->assertJsonPath('status', DeliveryResult::ACCEPTED_BY_TRANSPORT);
 
-        $this->withBearer($token)
-            ->getJson('/api/v1/admin/state')
+        $this->adminSettingsResponse($token)
             ->assertOk()
             ->assertJsonPath('mailDelivery.config.from', '')
             ->assertJsonPath('mailDelivery.capability.probes.fromConfigured', false)

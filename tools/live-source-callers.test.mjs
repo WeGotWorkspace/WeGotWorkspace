@@ -98,6 +98,10 @@ const SERVER_ONLY_TYPES = {
     "no web client yet: the admin federation types (#3232) are read by the wegot CLI; an admin screen declares it",
   FederationClient:
     "no web client yet: the admin federation types (#3232) are read by the wegot CLI; an admin screen declares it",
+  AdminSettings:
+    "admin page: read on open and after each own write (#3231); a ring would overwrite a settings form being edited",
+  AdminSecurityPolicy:
+    "admin page: read on open and after each own write (#3231); a ring would overwrite the policy form being edited",
 };
 
 function serverTypes() {

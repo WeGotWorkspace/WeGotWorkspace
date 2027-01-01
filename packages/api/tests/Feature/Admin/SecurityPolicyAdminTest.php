@@ -14,6 +14,7 @@ use App\Services\Auth\AuthTokenService;
 use App\Services\Auth\Policy\SecurityPolicy;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Artisan;
+use Tests\Support\AdminOverJmap;
 use Tests\Support\TwoFactorTestHelpers;
 use Tests\Support\WgwDatabaseTestCase;
 
@@ -24,6 +25,7 @@ use Tests\Support\WgwDatabaseTestCase;
  */
 final class SecurityPolicyAdminTest extends WgwDatabaseTestCase
 {
+    use AdminOverJmap;
     use TwoFactorTestHelpers;
 
     protected function setUp(): void
@@ -40,14 +42,13 @@ final class SecurityPolicyAdminTest extends WgwDatabaseTestCase
 
     public function test_defaults_change_nothing(): void
     {
-        $this->asAdmin()->getJson('/api/v1/admin/security-policy')
-            ->assertOk()
-            ->assertJsonPath('twoFactor', 'off')
-            ->assertJsonPath('protocolSignIn', 'account_password_allowed')
-            ->assertJsonPath('graceDays', 7)
-            ->assertJsonPath('twoFactorDeadline', null)
-            ->assertJsonPath('protocolDeadline', null)
-            ->assertJsonPath('changes', []);
+        $policy = $this->policy();
+        $this->assertSame('off', $policy['twoFactor']);
+        $this->assertSame('account_password_allowed', $policy['protocolSignIn']);
+        $this->assertSame(7, $policy['graceDays']);
+        $this->assertNull($policy['twoFactorDeadline']);
+        $this->assertNull($policy['protocolDeadline']);
+        $this->assertSame([], $policy['changes']);
         $this->signInWithPassword('bob')->assertOk()->assertJsonPath('status', 'ok');
         $this->dav('bob', 'secret')->assertStatus(207);
         $this->assertSame('bob', $this->meet('bob', 'secret'));
@@ -57,70 +58,65 @@ final class SecurityPolicyAdminTest extends WgwDatabaseTestCase
     {
         $this->turnOnMfa('alice');
 
-        $state = $this->asAdmin()->putJson('/api/v1/admin/security-policy', [
+        $state = $this->savePolicy([
             'twoFactor' => 'everyone',
             'protocolSignIn' => 'app_passwords_only',
             'graceDays' => 14,
-        ])->assertOk();
+        ]);
 
-        $state->assertJsonPath('twoFactor', 'everyone')
-            ->assertJsonPath('protocolSignIn', 'app_passwords_only')
-            ->assertJsonPath('graceDays', 14)
-            ->assertJsonPath('twoFactorDeadline', Carbon::now()->addDays(14)->utc()->toIso8601String())
-            ->assertJsonPath('protocolDeadline', Carbon::now()->addDays(14)->utc()->toIso8601String());
+        $this->assertSame('everyone', $state['twoFactor']);
+        $this->assertSame('app_passwords_only', $state['protocolSignIn']);
+        $this->assertSame(14, $state['graceDays']);
+        $this->assertSame(Carbon::now()->addDays(14)->utc()->toIso8601String(), $state['twoFactorDeadline']);
+        $this->assertSame(Carbon::now()->addDays(14)->utc()->toIso8601String(), $state['protocolDeadline']);
         $this->assertSame(3, SecurityPolicyChange::query()->where('actor', 'alice')->count());
         $this->assertSame(
             ['off', 'everyone'],
             [SecurityPolicyChange::query()->where('setting', SecurityPolicy::TWO_FACTOR)->value('old_value'), SecurityPolicyChange::query()->where('setting', SecurityPolicy::TWO_FACTOR)->value('new_value')],
         );
-        $this->assertCount(3, (array) $state->json('changes'));
+        $this->assertCount(3, (array) $state['changes']);
 
         // Saving the same values again logs nothing.
-        $this->asAdmin()->putJson('/api/v1/admin/security-policy', ['twoFactor' => 'everyone'])->assertOk();
+        $this->savePolicy(['twoFactor' => 'everyone']);
         $this->assertSame(3, SecurityPolicyChange::query()->count());
     }
 
     public function test_the_deadline_starts_when_a_policy_gets_stricter_and_stays_when_it_relaxes(): void
     {
         $this->turnOnMfa('alice');
-        $this->asAdmin()->putJson('/api/v1/admin/security-policy', ['twoFactor' => 'everyone', 'graceDays' => 7])->assertOk();
+        $this->savePolicy(['twoFactor' => 'everyone', 'graceDays' => 7]);
         $first = Carbon::now()->addDays(7)->utc()->toIso8601String();
         Carbon::setTestNow(Carbon::now()->addDays(2));
 
-        $this->asAdmin()->putJson('/api/v1/admin/security-policy', ['twoFactor' => 'admins'])
-            ->assertJsonPath('twoFactorDeadline', $first);
+        $this->assertSame($first, $this->savePolicy(['twoFactor' => 'admins'])['twoFactorDeadline']);
         // Stricter again: a new deadline for the people it newly covers, while admins
         // keep the deadline that started when the policy first left off.
-        $this->asAdmin()->putJson('/api/v1/admin/security-policy', ['twoFactor' => 'everyone'])
-            ->assertJsonPath('twoFactorDeadline', Carbon::now()->addDays(7)->utc()->toIso8601String());
+        $this->assertSame(Carbon::now()->addDays(7)->utc()->toIso8601String(), $this->savePolicy(['twoFactor' => 'everyone'])['twoFactorDeadline']);
         $this->assertSame($first, app(SecurityPolicy::class)->twoFactorDeadlineFor('alice')?->utc()->toIso8601String());
-        $this->asAdmin()->putJson('/api/v1/admin/security-policy', ['twoFactor' => 'off'])
-            ->assertJsonPath('twoFactorDeadline', null);
+        $this->assertNull($this->savePolicy(['twoFactor' => 'off'])['twoFactorDeadline']);
         $this->assertNull(AppSetting::getValue(SecurityPolicy::TWO_FACTOR_SINCE));
         $this->assertNull(AppSetting::getValue(SecurityPolicy::TWO_FACTOR_ADMINS_SINCE));
     }
 
     public function test_an_admin_without_two_factor_cannot_require_it(): void
     {
-        $this->asAdmin()->putJson('/api/v1/admin/security-policy', ['twoFactor' => 'admins'])
-            ->assertStatus(409)
-            ->assertJsonPath('code', 'mfa_required_for_policy');
-        $this->asAdmin()->putJson('/api/v1/admin/security-policy', ['twoFactor' => 'everyone'])->assertStatus(409);
+        $this->assertSame('mfa_required_for_policy', $this->refusePolicy(['twoFactor' => 'admins'], 409)['code'] ?? null);
+        $this->refusePolicy(['twoFactor' => 'everyone'], 409);
         $this->assertSame(0, SecurityPolicyChange::query()->count());
 
         // The protocol policy does not need it.
-        $this->asAdmin()->putJson('/api/v1/admin/security-policy', ['protocolSignIn' => 'app_passwords_only'])->assertOk();
+        $this->savePolicy(['protocolSignIn' => 'app_passwords_only']);
     }
 
     public function test_invalid_values_are_refused(): void
     {
         $this->turnOnMfa('alice');
 
-        $this->asAdmin()->putJson('/api/v1/admin/security-policy', ['twoFactor' => 'some'])->assertStatus(422);
-        $this->asAdmin()->putJson('/api/v1/admin/security-policy', ['protocolSignIn' => 'maybe'])->assertStatus(422);
-        $this->asAdmin()->putJson('/api/v1/admin/security-policy', ['graceDays' => 91])->assertStatus(422);
-        $this->asAdmin()->putJson('/api/v1/admin/security-policy', ['graceDays' => -1])->assertStatus(422);
-        $this->asAdmin()->putJson('/api/v1/admin/security-policy', ['graceDays' => 'soon'])->assertStatus(422);
+        $this->refusePolicy(['twoFactor' => 'some'], 422);
+        $this->refusePolicy(['protocolSignIn' => 'maybe'], 422);
+        $this->refusePolicy(['graceDays' => 91], 422);
+        $this->refusePolicy(['graceDays' => -1], 422);
+        $this->refusePolicy(['graceDays' => 'soon'], 422);
         $this->assertSame(0, SecurityPolicyChange::query()->count());
     }
 
@@ -128,14 +124,15 @@ final class SecurityPolicyAdminTest extends WgwDatabaseTestCase
     {
         $carol = app(AuthTokenService::class)->issueForUsername('carol')['access_token'];
 
-        $this->withBearer($carol)->getJson('/api/v1/admin/security-policy')->assertForbidden();
-        $this->withBearer($carol)->putJson('/api/v1/admin/security-policy', ['protocolSignIn' => 'off'])->assertForbidden();
-        $this->withBearer($carol)->getJson('/api/v1/admin/security-policy/impact')->assertForbidden();
+        $this->assertAdminCapabilityRefused($carol, 'AdminSecurityPolicy/get', ['ids' => ['singleton']], 'carol');
+        $this->assertAdminCapabilityRefused($carol, 'AdminSecurityPolicy/set', ['update' => ['singleton' => ['protocolSignIn' => 'off']]], 'carol');
+        $this->assertAdminCapabilityRefused($carol, 'AdminSecurityPolicy/impact', [], 'carol');
+        $this->assertNull(AppSetting::getValue(SecurityPolicy::PROTOCOL));
     }
 
     public function test_the_generic_settings_save_cannot_change_the_policy(): void
     {
-        $this->asAdmin()->putJson('/api/v1/admin/settings', [
+        $this->saveAdminSettings($this->adminToken(), [
             'two_factor_policy' => 'everyone',
             'protocol_sign_in_policy' => 'off',
             'security_policy_grace_days' => 0,
@@ -152,22 +149,24 @@ final class SecurityPolicyAdminTest extends WgwDatabaseTestCase
         User::query()->where('username', 'bob')->update(['dav_password_used_at' => Carbon::now()->subDays(3)]);
         User::query()->where('username', 'alice')->update(['dav_password_used_at' => Carbon::now()->subDays(40)]);
 
-        $everyone = $this->asAdmin()->getJson('/api/v1/admin/security-policy/impact?twoFactor=everyone&protocolSignIn=app_passwords_only')->assertOk();
-        $this->assertSame(['alice', 'bob'], array_column((array) $everyone->json('twoFactorPending'), 'username'));
-        $this->assertSame(['bob'], array_column((array) $everyone->json('davAccountPassword'), 'username'));
-        $this->assertSame('Bob', $everyone->json('davAccountPassword.0.displayName'));
-        $this->assertSame([], $everyone->json('davClients'));
+        $everyone = $this->impact(['twoFactor' => 'everyone', 'protocolSignIn' => 'app_passwords_only']);
+        $this->assertSame(['alice', 'bob'], array_column((array) $everyone['twoFactorPending'], 'username'));
+        $this->assertSame(['bob'], array_column((array) $everyone['davAccountPassword'], 'username'));
+        $this->assertSame('Bob', $everyone['davAccountPassword'][0]['displayName']);
+        $this->assertSame([], $everyone['davClients']);
 
-        $admins = $this->asAdmin()->getJson('/api/v1/admin/security-policy/impact?twoFactor=admins')->assertOk();
-        $this->assertSame(['alice'], array_column((array) $admins->json('twoFactorPending'), 'username'));
+        $admins = $this->impact(['twoFactor' => 'admins']);
+        $this->assertSame(['alice'], array_column((array) $admins['twoFactorPending'], 'username'));
 
         app(AppPasswordService::class)->create('carol', 'Phone');
         $plain = app(AppPasswordService::class)->create('carol', 'Laptop')['password'];
         $this->dav('carol', $plain)->assertStatus(207);
-        $off = $this->asAdmin()->getJson('/api/v1/admin/security-policy/impact?protocolSignIn=off')->assertOk();
-        $this->assertSame(['bob', 'carol'], array_column((array) $off->json('davClients'), 'username'));
+        $off = $this->impact(['protocolSignIn' => 'off']);
+        $this->assertSame(['bob', 'carol'], array_column((array) $off['davClients'], 'username'));
 
-        $this->asAdmin()->getJson('/api/v1/admin/security-policy/impact?twoFactor=all')->assertStatus(422);
+        [$name, $error] = $this->adminMethod($this->adminToken(), 'AdminSecurityPolicy/impact', ['twoFactor' => 'all']);
+        $this->assertSame('error', $name);
+        $this->assertSame('invalidArguments', $error['type']);
     }
 
     public function test_guests_and_federated_people_are_never_pending(): void
@@ -175,19 +174,19 @@ final class SecurityPolicyAdminTest extends WgwDatabaseTestCase
         User::query()->where('username', 'bob')->update(['origin' => User::ORIGIN_FEDERATED]);
         User::query()->where('username', 'carol')->update(['origin' => User::ORIGIN_GUEST]);
 
-        $impact = $this->asAdmin()->getJson('/api/v1/admin/security-policy/impact?twoFactor=everyone')->assertOk();
+        $impact = $this->impact(['twoFactor' => 'everyone']);
 
-        $this->assertSame(['alice'], array_column((array) $impact->json('twoFactorPending'), 'username'));
+        $this->assertSame(['alice'], array_column((array) $impact['twoFactorPending'], 'username'));
     }
 
     public function test_the_state_shows_skips(): void
     {
         $this->turnOnMfa('alice');
-        $this->asAdmin()->putJson('/api/v1/admin/security-policy', ['twoFactor' => 'everyone', 'graceDays' => 7])->assertOk();
+        $this->savePolicy(['twoFactor' => 'everyone', 'graceDays' => 7]);
         $challenge = (string) $this->signInWithPassword('bob')->json('challenge');
         $this->postJson('/api/v1/auth/mfa-challenges/'.$challenge.'/skip')->assertOk();
 
-        $pending = collect((array) $this->asAdmin()->getJson('/api/v1/admin/security-policy')->json('affected.twoFactorPending'))->keyBy('username');
+        $pending = collect((array) $this->policy()['affected']['twoFactorPending'])->keyBy('username');
 
         $this->assertSame(1, $pending['bob']['skips']);
         $this->assertNotNull($pending['bob']['lastSkippedAt']);
@@ -200,7 +199,7 @@ final class SecurityPolicyAdminTest extends WgwDatabaseTestCase
         $this->turnOnMfa('carol');
         User::query()->where('username', 'carol')->update(['dav_password_used_at' => Carbon::now()->subDay()]);
 
-        $this->asAdmin()->putJson('/api/v1/admin/security-policy', ['protocolSignIn' => 'app_passwords_only'])->assertOk();
+        $this->savePolicy(['protocolSignIn' => 'app_passwords_only']);
 
         $rows = Notification::query()->where('domain', 'security')->get();
         $this->assertSame(['bob'], $rows->pluck('principal')->all());
@@ -220,7 +219,7 @@ final class SecurityPolicyAdminTest extends WgwDatabaseTestCase
         );
 
         // Saving it again changes nothing and sends nothing.
-        $this->asAdmin()->putJson('/api/v1/admin/security-policy', ['protocolSignIn' => 'app_passwords_only'])->assertOk();
+        $this->savePolicy(['protocolSignIn' => 'app_passwords_only']);
         $this->assertSame(1, Notification::query()->where('domain', 'security')->count());
     }
 
@@ -231,10 +230,10 @@ final class SecurityPolicyAdminTest extends WgwDatabaseTestCase
         User::query()->where('username', 'alice')->update(['dav_password_used_at' => Carbon::now()->subDay()]);
 
         // admins covers alice, who has two-factor on: nobody to tell.
-        $this->asAdmin()->putJson('/api/v1/admin/security-policy', ['twoFactor' => 'admins', 'graceDays' => 7])->assertOk();
+        $this->savePolicy(['twoFactor' => 'admins', 'graceDays' => 7]);
         $this->assertSame(0, Notification::query()->where('domain', 'security')->count());
 
-        $this->asAdmin()->putJson('/api/v1/admin/security-policy', ['twoFactor' => 'everyone'])->assertOk();
+        $this->savePolicy(['twoFactor' => 'everyone']);
         $rows = Notification::query()->where('domain', 'security')->get();
         $this->assertSame(['bob'], $rows->pluck('principal')->all());
         $this->assertSame('/settings/security', $rows->first()?->navigate);
@@ -246,8 +245,8 @@ final class SecurityPolicyAdminTest extends WgwDatabaseTestCase
         $this->assertStringContainsString('accepts only app passwords from '.Carbon::now()->addDays(7)->utc()->format('j F Y').'.', (string) $bell['body']);
 
         // Saving it again, or relaxing it, sends nothing.
-        $this->asAdmin()->putJson('/api/v1/admin/security-policy', ['twoFactor' => 'everyone'])->assertOk();
-        $this->asAdmin()->putJson('/api/v1/admin/security-policy', ['twoFactor' => 'admins'])->assertOk();
+        $this->savePolicy(['twoFactor' => 'everyone']);
+        $this->savePolicy(['twoFactor' => 'admins']);
         $this->assertSame(1, Notification::query()->where('domain', 'security')->count());
     }
 
@@ -256,10 +255,10 @@ final class SecurityPolicyAdminTest extends WgwDatabaseTestCase
         $this->turnOnMfa('alice');
         User::query()->where('username', 'bob')->update(['dav_password_used_at' => Carbon::now()->subDay()]);
 
-        $this->asAdmin()->putJson('/api/v1/admin/security-policy', [
+        $this->savePolicy([
             'twoFactor' => 'everyone',
             'protocolSignIn' => 'app_passwords_only',
-        ])->assertOk();
+        ]);
 
         $this->assertSame(['bob'], Notification::query()->where('domain', 'security')->pluck('principal')->all());
     }
@@ -278,8 +277,54 @@ final class SecurityPolicyAdminTest extends WgwDatabaseTestCase
         $this->signInWithPassword('alice')->assertJsonPath('status', 'ok');
     }
 
-    private function asAdmin(): static
+    private function adminToken(): string
     {
-        return $this->withBearer(app(AuthTokenService::class)->issueForUsername('alice')['access_token']);
+        return (string) app(AuthTokenService::class)->issueForUsername('alice')['access_token'];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function policy(): array
+    {
+        return $this->adminSingleton($this->adminToken(), 'AdminSecurityPolicy');
+    }
+
+    /**
+     * Saves the policy (it must be accepted) and returns it as read back.
+     *
+     * @param  array<string, mixed>  $patch
+     * @return array<string, mixed>
+     */
+    private function savePolicy(array $patch): array
+    {
+        $error = $this->adminSingletonUpdate($this->adminToken(), 'AdminSecurityPolicy', $patch);
+        $this->assertNull($error, 'Policy refused: '.json_encode($error));
+
+        return $this->policy();
+    }
+
+    /**
+     * A save the server must refuse with this status; the SetError.
+     *
+     * @param  array<string, mixed>  $patch
+     * @return array<string, mixed>
+     */
+    private function refusePolicy(array $patch, int $status): array
+    {
+        $error = $this->adminSingletonUpdate($this->adminToken(), 'AdminSecurityPolicy', $patch);
+        $this->assertNotNull($error, 'The policy was saved.');
+        $this->assertSame($status, $error['status'] ?? null);
+
+        return $error;
+    }
+
+    /**
+     * @param  array<string, string>  $proposed
+     * @return array<string, mixed>
+     */
+    private function impact(array $proposed): array
+    {
+        return $this->adminOk($this->adminToken(), 'AdminSecurityPolicy/impact', $proposed);
     }
 }

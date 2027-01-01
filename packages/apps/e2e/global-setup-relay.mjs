@@ -14,32 +14,50 @@ export default async function globalSetup() {
 
   const token = await adminAccessToken();
   const secret = process.env.WGW_TURN_SECRET ?? "devsecret";
-  const saved = await adminFetch(token, "/api/v1/admin/settings", {
-    method: "PUT",
-    body: JSON.stringify({
-      values: {
-        rtc_stun_url: `stun:${turnHost}:3478`,
-        // TCP only. Docker Desktop on macOS delivers published UDP into the
-        // container but drops the reply. A UDP URL still produces a candidate
-        // Chrome can nominate as prflx, so the selected pair is not relay.
-        rtc_turn_url: `turn:${turnHost}:3478?transport=tcp`,
-        rtc_turn_secret: secret,
+  const saved = await adminJmap(token, "AdminSettings/set", {
+    update: {
+      singleton: {
+        values: {
+          rtc_stun_url: `stun:${turnHost}:3478`,
+          // TCP only. Docker Desktop on macOS delivers published UDP into the
+          // container but drops the reply. A UDP URL still produces a candidate
+          // Chrome can nominate as prflx, so the selected pair is not relay.
+          rtc_turn_url: `turn:${turnHost}:3478?transport=tcp`,
+          rtc_turn_secret: secret,
+        },
       },
-    }),
+    },
   });
-  if (!saved.ok) {
+  if (!saved.ok || saved.result?.notUpdated?.singleton) {
     throw new Error(`Admin TURN settings failed (${saved.status}): ${saved.text}`);
   }
 
-  const state = await adminFetch(token, "/api/v1/admin/state");
+  const state = await adminJmap(token, "AdminSettings/get", { ids: ["singleton"] });
   if (!state.ok) {
-    throw new Error(`Admin state failed (${state.status}): ${state.text}`);
+    throw new Error(`Admin settings failed (${state.status}): ${state.text}`);
   }
-  const body = JSON.parse(state.text);
-  const turnUrls = String(body.rtc?.turnUrls ?? "");
-  if (body.rtc?.turnSecretSet !== true || !turnUrls.includes(turnHost)) {
+  const settings = state.result?.list?.[0] ?? {};
+  const turnUrls = String(settings.rtc?.turnUrls ?? "");
+  if (settings.rtc?.turnSecretSet !== true || !turnUrls.includes(turnHost)) {
     throw new Error(`TURN is not configured: ${state.text}`);
   }
+}
+
+/**
+ * One `urn:wgw:jmap:admin` method call (#3231) as the admin; the account id is the username.
+ * `ok` is false on an HTTP error or a method-level error.
+ */
+async function adminJmap(token, method, args) {
+  const response = await adminFetch(token, "/api/v1/jmap", {
+    method: "POST",
+    body: JSON.stringify({
+      using: ["urn:ietf:params:jmap:core", "urn:wgw:jmap:admin"],
+      methodCalls: [[method, { accountId: username, ...args }, "0"]],
+    }),
+  });
+  if (!response.ok) return { ...response, result: null };
+  const [name, result] = JSON.parse(response.text).methodResponses?.[0] ?? [];
+  return { ...response, ok: name === method, result };
 }
 
 async function adminAccessToken() {

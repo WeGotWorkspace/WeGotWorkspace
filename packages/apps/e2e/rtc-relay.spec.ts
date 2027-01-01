@@ -468,9 +468,23 @@ function configuredTurn(): Record<string, string> {
   };
 }
 
-async function putSettings(api: APIRequestContext, data: Record<string, unknown>): Promise<void> {
-  const response = await api.put(`${API}/api/v1/admin/settings`, { data });
-  expect(response.ok(), await response.text()).toBeTruthy();
+/** `AdminSettings/set` (#3231) as the `admin` account; `patch` is the singleton patch. */
+async function putSettings(api: APIRequestContext, patch: Record<string, unknown>): Promise<void> {
+  const response = await api.post(`${API}/api/v1/jmap`, {
+    data: {
+      using: ["urn:ietf:params:jmap:core", "urn:wgw:jmap:admin"],
+      methodCalls: [
+        ["AdminSettings/set", { accountId: "admin", update: { singleton: patch } }, "0"],
+      ],
+    },
+  });
+  const text = await response.text();
+  expect(response.ok(), text).toBeTruthy();
+  const [name, args] = (
+    JSON.parse(text) as { methodResponses: [string, Record<string, unknown>][] }
+  ).methodResponses[0]!;
+  expect(name, text).toBe("AdminSettings/set");
+  expect((args.notUpdated as Record<string, unknown> | undefined)?.singleton, text).toBeUndefined();
 }
 
 async function typeIntoDoc(page: Page, text: string): Promise<void> {

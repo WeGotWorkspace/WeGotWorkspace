@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test, type BrowserContext, type Page, type Request } from "./helpers/live-test";
+import { saveAdminSettings } from "./helpers/admin-settings";
 import { api, openUser, OWNER, passwordFor } from "./helpers/live-matrix";
 import { installMeetDataChannelProbe, meetDcOpenCount } from "./helpers/meet-guest-chat";
 import { TrafficMeter } from "./helpers/traffic-meter";
@@ -92,9 +93,7 @@ for (const people of SIZES) {
     const members = users.slice(0, people);
     // The cap is a fixed 12. Pass video on stays tied to more than 8 people, as
     // when this was first measured (#2627), so the numbers stay comparable.
-    await api(OWNER, "PUT", "/admin/settings", {
-      values: { meet_relay_tree: people > 8 },
-    });
+    await saveAdminSettings({ values: { meet_relay_tree: people > 8 } });
     const channelId = await teamChannel(`Join budget ${people} ${Date.now().toString(36)}`);
     const opened: Person[] = [];
 

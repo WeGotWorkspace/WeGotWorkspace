@@ -74,6 +74,10 @@ final class PushSourceConformanceTest extends WgwDatabaseTestCase
         'federationidentities' => JmapPushAdminFederationStateTest::class,
         'federationinvitations' => JmapPushAdminFederationStateTest::class,
         'federationclients' => JmapPushAdminFederationStateTest::class,
+        'adminsettings' => JmapPushAdminStateTest::class,
+        'adminsecuritypolicy' => JmapPushAdminStateTest::class,
+        'adminjobs' => JmapPushAdminStateTest::class,
+        'adminbackups' => JmapPushAdminStateTest::class,
     ];
 
     /** Sources written to through the generic world; keys of the `writes()` table. */
@@ -123,8 +127,11 @@ final class PushSourceConformanceTest extends WgwDatabaseTestCase
                 $recorded = [...$recorded, ...array_keys($types)];
             }
         }
-        // TeamAvailability was added after the golden timeline; its own state test pins its state.
-        $missing = array_diff(app(PushSourceRegistry::class)->types(), array_unique($recorded), ['TeamAvailability']);
+        // TeamAvailability was added after the golden timeline, and the admin types (#3231) are
+        // left out of it; their own state tests pin their states.
+        $missing = array_diff(app(PushSourceRegistry::class)->types(), array_unique($recorded), [
+            'TeamAvailability', ...JmapPushStateGoldenTest::ADMIN_TYPES,
+        ]);
 
         $this->assertSame([], array_values($missing), 'Record the new type in the golden timeline (JmapPushStateGoldenTest).');
     }

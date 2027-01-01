@@ -3,6 +3,7 @@ import { withCallerSignal } from "./caller-signal.js";
 import { isReadOnly, isSharedRead, type JmapReadCache } from "./read-cache.js";
 import {
   ACCOUNT_SECURITY_CAPABILITY,
+  ADMIN_CAPABILITY,
   CALENDARS_CAPABILITY,
   CONTACTS_CAPABILITY,
   CORE_CAPABILITY,
@@ -106,6 +107,8 @@ export class JmapClient {
     const hasTasks = TASKS_CAPABILITY in session.capabilities;
     const hasAccountSecurity = ACCOUNT_SECURITY_CAPABILITY in session.capabilities;
     const hasFileShares = FILESHARE_CAPABILITY in session.capabilities;
+    // The admin page needs no app (#3231): an instance with every app off still has it.
+    const hasAdmin = ADMIN_CAPABILITY in session.capabilities;
     if (
       !hasCalendars &&
       !hasContacts &&
@@ -113,7 +116,8 @@ export class JmapClient {
       !hasFileNodes &&
       !hasTasks &&
       !hasAccountSecurity &&
-      !hasFileShares
+      !hasFileShares &&
+      !hasAdmin
     ) {
       throw new JmapRequestError(
         `Server does not advertise ${CALENDARS_CAPABILITY}, ${CONTACTS_CAPABILITY}, ${NOTES_CAPABILITY}, ${FILENODE_CAPABILITY}, ${TASKS_CAPABILITY}, or ${FILESHARE_CAPABILITY}`,

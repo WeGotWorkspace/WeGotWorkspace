@@ -137,29 +137,15 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Admin aggregate state */
+        /**
+         * Users and Teams for the admin page (deprecated)
+         * @deprecated
+         * @description Deprecated: the admin page reads users and Teams here until they move to JMAP (#3230). The instance settings, security policy, storage, update and search jobs, backups and the test mail are JMAP types under `urn:wgw:jmap:admin` (#3231): AdminSettings, AdminSecurityPolicy, AdminStorage, AdminJob, AdminBackup and the method AdminMailDelivery/test.
+         */
         get: operations["getAdminState"];
         put?: never;
         post?: never;
         delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/admin/updates/log": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Read update process log lines */
-        get: operations["getAdminUpdatesLog"];
-        put?: never;
-        post?: never;
-        /** Clear update process log */
-        delete: operations["deleteAdminUpdatesLog"];
         options?: never;
         head?: never;
         patch?: never;
@@ -263,143 +249,6 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/admin/settings": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Save admin-managed app settings */
-        put: operations["updateAdminSettings"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/admin/updates/state": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Update subsystem state snapshot */
-        get: operations["getAdminUpdatesState"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/admin/backups/{name}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Download an update backup archive */
-        get: operations["getAdminBackup"];
-        put?: never;
-        post?: never;
-        /** Delete an update backup archive */
-        delete: operations["deleteAdminBackup"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/admin/search/jobs": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Start search reindex */
-        post: operations["createAdminSearchJob"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/admin/search/jobs/{jobId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /** Cancel search job */
-        delete: operations["deleteAdminSearchJob"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/admin/search/jobs/current": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Search job state */
-        get: operations["getCurrentAdminSearchJob"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/admin/update-jobs": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Start update job */
-        post: operations["createAdminUpdateJob"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/admin/update-jobs/{jobId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /** Cancel update job */
-        delete: operations["deleteAdminUpdateJob"];
         options?: never;
         head?: never;
         patch?: never;
@@ -838,23 +687,6 @@ export interface paths {
          * @description RFC 8620 §3 batched method calls with ResultReference resolution (§3.7). Always returns HTTP 200 for structurally valid batches; individual method failures travel as ["error", {...}, callId] invocations inside methodResponses. Non-2xx (problem details, §3.6.1) is reserved for malformed JSON, non-Request bodies, unsupported `using` capabilities, and size limits, plus 507 when a write the batch needed (a blob assembly step, a Blob/upload join) was refused because the disk or hosting quota is full (#1500; FileNode/set reports that as the overQuota SetError instead). ICS/vCard payload bounds: per-object 512 KiB for iCalendar, 2 MiB for a vCard (4 MiB for a group card, whose member lines do not count toward the property cap); 64 combined nested VEVENT+VTODO+VALARM (excluding VTIMEZONE); 512 vCard properties. CalendarEvent/set and ContactCard/set map payload_too_large and payload_too_complex to SetError type tooLarge (description keeps the guard message). CalendarEvent/get and ContactCard/get place an over-cap id in notFound and still return other ids; query methods omit the over-cap id. A create whose `uid` is already taken (in the address book for ContactCard/set, in the calendar for CalendarEvent/set) answers the SetError `invalidProperties` with `properties: ["uid"]` and a description naming the duplicate; clients match on `properties` containing `uid`, not on the text. Note/set ignores a client `uid`, so it has no duplicate-UID answer; a clash of Notebook, Calendar or AddressBook ids answers `invalidProperties` with `properties: ["id"]`.
          */
         post: operations["callJmap"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/admin/mail-delivery/test": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Send a platform email delivery test via MailDeliveryService::send() */
-        post: operations["testAdminMailDelivery"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1406,23 +1238,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/admin/settings/app-url": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Set APP_URL from an admin-confirmed address */
-        put: operations["updateAdminSettingsAppUrl"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/csp-reports": {
         parameters: {
             query?: never;
@@ -1434,23 +1249,6 @@ export interface paths {
         put?: never;
         /** Accept a Content-Security-Policy report */
         post: operations["createCspReport"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/admin/updates/channel": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Choose the update channel for the web updater */
-        put: operations["updateAdminUpdatesChannel"];
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1726,23 +1524,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/admin/updates/progress": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Update progress only (lock, phase, progress): no checks, no backup listing */
-        get: operations["getAdminUpdatesProgress"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/settings/totp": {
         parameters: {
             query?: never;
@@ -1935,23 +1716,6 @@ export interface paths {
          * @description Any signed-in user may read any stored image by id. The id is looked up in the image table before any storage path is built. Images stay readable while outside previews are switched off, so previews already on messages keep showing.
          */
         get: operations["getLinkPreviewImage"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/admin/storage": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Drive storage by file kind, from the FileNode index */
-        get: operations["getAdminStorage"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2188,50 +1952,6 @@ export interface paths {
         put?: never;
         /** Sign out the native device that holds this refresh token */
         post: operations["revokeNativeTokens"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/admin/security-policy": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Read the security policy, who it affects and its recent changes
-         * @description #3049. Install-wide (one install is one tenant on SaaS).
-         */
-        get: operations["getAdminSecurityPolicy"];
-        /**
-         * Change the security policy
-         * @description #3049. Each changed value is stored with the admin and the time. A two-factor value other than `off` needs two-factor on for the saving admin. Making `protocolSignIn` `app_passwords_only` leaves an inbox notice for everyone without two-factor who used their account password over DAV or Meet in the last 30 days.
-         */
-        put: operations["updateAdminSecurityPolicy"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/admin/security-policy/impact": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Who a proposed security policy affects
-         * @description #3049. For the confirm that names the people before a stricter value is saved.
-         */
-        get: operations["getAdminSecurityPolicyImpact"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3270,20 +2990,10 @@ export interface components {
              */
             updateChannel: "stable" | "beta" | "edge";
         };
+        /** @description Deprecated `GET /admin/state`: users and Teams only, until #3230 moves them to JMAP. The settings that came with them are the JMAP object AdminSettings (#3231). */
         AdminStateResponse: {
             users: components["schemas"]["AdminUserSummary"][];
             groups: components["schemas"]["AdminGroupSummary"][];
-            mail: components["schemas"]["AdminMailSettings"];
-            mailDelivery: components["schemas"]["AdminMailDeliveryState"];
-            rtc: components["schemas"]["AdminRtcSettings"];
-            apps: components["schemas"]["AdminAppsSettings"];
-            webdav: components["schemas"]["AdminWebdavSettings"];
-            updates: components["schemas"]["UpdateStateResponse"];
-            mcp: components["schemas"]["AdminMcpSettings"];
-            currentUser: string;
-            logoutUrl: string;
-            /** @description Configuration problems the admin should fix. Empty when there are none. */
-            securityWarnings: components["schemas"]["AdminSecurityWarning"][];
         };
         UpdateApplyResponse: components["schemas"]["UpdateApplyResult"];
         /**
@@ -6133,7 +5843,7 @@ export interface components {
         };
         /** @description JMAP Session resource (RFC 8620 §2). One account per authenticated principal; accountId is the raw username. All URLs are absolute. */
         JmapSession: {
-            /** @description Session-level capabilities. `urn:ietf:params:jmap:core` carries the limits object; `urn:ietf:params:jmap:calendars` (draft-ietf-jmap-calendars-27 §1.5.1), `urn:ietf:params:jmap:contacts` (RFC 9610 §1.3), and `urn:ietf:params:jmap:filenode` (draft-ietf-jmap-filenode-14 §2.1) are empty objects — their capability objects live per account in accountCapabilities. The vendor envelopes `urn:wgw:jmap:notes` (Notes over CalDAV VJOURNAL) and `urn:wgw:jmap:chat` (Meet chat channels/messages over CalDAV VJOURNAL; ChatChannel get+changes+set and ChatMessage get+changes+query+set; the REST /chat writes are deprecated) follow the same shape. The vendor capability `urn:wgw:jmap:availability` (Team availability: TeamMember/get and TeamMember/getAvailability, schemas CalendarAvailabilityTeamMember* and CalendarAvailabilityGet*) is an empty object here; its account object is CalendarAvailabilityAccountCapability. It is advertised while calendars are enabled. The vendor capability `urn:wgw:jmap:mail` (Mailbox/get over the IMAP mailbox connected in Settings, schema MailMailbox; RFC 8621 Mailbox objects, read-only, no Email yet) is an empty object here; its account object is MailAccountCapability. It follows the calendars gate, and each Mailbox/get logs in once and counts with saving and testing the mailbox (serverUnavailable with retryAfter when spent; serverFail with the IMAP code when the mailbox cannot be opened). The vendor capability `urn:wgw:jmap:settings` (#3221) is an empty object here; its account object is `{ pushType: "UserSettings" }`. UserSettings/get|changes|set read and update the caller's own profile and settings, one object with the id `singleton` (schema SettingsUserSettings; the update is SettingsProfileRequest; create and destroy get the SetError `singleton`). It is advertised to every signed-in user, invited guests included, who may read but not set it. `urn:ietf:params:jmap:quota` (RFC 9425) is an empty object here and in accountCapabilities; Quota/get|changes|query|queryChanges return one `octets` Drive quota per writable root (personal drive and each writable group drive), ids `dq-{rootNodeId}`, `hardLimit = used + free disk space`, and no Drive quota when free space is unknown or `urn:ietf:params:jmap:filenode` is not in `using`. `urn:ietf:params:jmap:blob` (RFC 9404) is an empty object here; its account object has maxSizeBlobSet, maxDataSources (within the step budget, raised to the RFC floor of 64), and empty supportedTypeNames / supportedDigestAlgorithms (Blob/upload, Blob/get with id and size only). The WGW extensions `https://wegotworkspace.org/jmap/blob-assembly` (BlobAssembly/set|append|finish|get; account object maxSizeAssembly, stepBudgetBytes, assemblyTtlSeconds), `https://wegotworkspace.org/jmap/filenode-version-check` (the FileNode/set update property expectedBlobId, the FileNode/set argument destroyExpectedBlobIds { nodeId: blobId } for ids in destroy, SetError versionMismatch, FileNode property contentHashPending), `https://wegotworkspace.org/jmap/filenode-client-modified` (`modified` on a FileNode/set create or update becomes the file's modification time; more than a day ahead becomes the server's time; the updated entry returns the stored value), and `https://wegotworkspace.org/jmap/filenode-share-flags` (FileNode/get property shareFlags { hasShares, hasPublicShare, hasTeamShare } with the caller's own shares; members only) are empty objects here; see packages/api/docs/files/jmap-blob-assembly.md. The WGW extension `https://wegotworkspace.org/jmap/filenode-tree` (#2063) is an empty object here and in accountCapabilities: with it in `using`, FileNode/query takes the top-level arguments `idAfter` (ascending node id keyset over the unfiltered visible tree; no filter, sort only `id`, no position) and `asOfState` (only nodes created at or before that state's sequence), and FileNode/get returns `path`, the node's virtual path; see packages/api/docs/files/jmap-filenode-design.md. The WGW extension `https://wegotworkspace.org/jmap/filenode-stars` (#3222) is an empty object here and in accountCapabilities: with it in `using`, FileNode/get returns `isStarred` (the caller's own star; false for a guest), FileNode/set updates it (a boolean; a root cannot be starred), and FileNode/query takes the filter condition `isStarred`; the app uses it instead of the REST files/star and files/starred, which stay deprecated for the CLI. The WGW capability `https://wegotworkspace.org/jmap/drive-context` (#3222) holds `roots` here; its account object holds the signed-in user's Drive context `{ name, role (admin|user), roots }`, which replaces the REST files/context. Neither appears on a share-link guest session. The capability `https://wegotworkspace.org/jmap/native-client` holds contractVersion, oldestContractVersion and minimumClientVersion, the same values as GET /native/discovery. The capability `https://wegotworkspace.org/jmap/methods` (#3088) holds `methods`, every method this session can call mapped to the capability URN it needs in `using`, and `cli`, naming hints per data type for the CLI (`name`, `columns`, `hidden`), the JMAP counterpart of `x-wgw-cli`. It also appears on a share-link guest session, listing only the guest methods, and `using` accepts it. The vendor capability `urn:wgw:jmap:teams` (#3227: Team/get, Team/changes and Team/set with schema Team, TeamCandidate/query, TeamCandidate/queryChanges and TeamCandidate/get with schema TeamCandidate) is an empty object here; its account object is TeamsAccountCapability. It is always advertised, except to an external user. Feature-gated-off domains are absent */
+            /** @description Session-level capabilities. `urn:ietf:params:jmap:core` carries the limits object; `urn:ietf:params:jmap:calendars` (draft-ietf-jmap-calendars-27 §1.5.1), `urn:ietf:params:jmap:contacts` (RFC 9610 §1.3), and `urn:ietf:params:jmap:filenode` (draft-ietf-jmap-filenode-14 §2.1) are empty objects — their capability objects live per account in accountCapabilities. The vendor envelopes `urn:wgw:jmap:notes` (Notes over CalDAV VJOURNAL) and `urn:wgw:jmap:chat` (Meet chat channels/messages over CalDAV VJOURNAL; ChatChannel get+changes+set and ChatMessage get+changes+query+set; the REST /chat writes are deprecated) follow the same shape. The vendor capability `urn:wgw:jmap:availability` (Team availability: TeamMember/get and TeamMember/getAvailability, schemas CalendarAvailabilityTeamMember* and CalendarAvailabilityGet*) is an empty object here; its account object is CalendarAvailabilityAccountCapability. It is advertised while calendars are enabled. The vendor capability `urn:wgw:jmap:mail` (Mailbox/get over the IMAP mailbox connected in Settings, schema MailMailbox; RFC 8621 Mailbox objects, read-only, no Email yet) is an empty object here; its account object is MailAccountCapability. It follows the calendars gate, and each Mailbox/get logs in once and counts with saving and testing the mailbox (serverUnavailable with retryAfter when spent; serverFail with the IMAP code when the mailbox cannot be opened). The vendor capability `urn:wgw:jmap:settings` (#3221) is an empty object here; its account object is `{ pushType: "UserSettings" }`. UserSettings/get|changes|set read and update the caller's own profile and settings, one object with the id `singleton` (schema SettingsUserSettings; the update is SettingsProfileRequest; create and destroy get the SetError `singleton`). It is advertised to every signed-in user, invited guests included, who may read but not set it. The vendor capability `urn:wgw:jmap:admin` (instance administration) is an empty object here and in accountCapabilities, and only an admin's Session has it; a member naming it in `using` gets unknownCapability, and every admin method checks the role again (forbidden). Its types (#3231): AdminSettings, AdminSecurityPolicy and AdminStorage (one object `singleton` each; AdminSecurityPolicy/impact previews a policy), AdminJob (`update` and `search_reindex`, progress on push), AdminBackup (downloaded through a download ticket) and the method AdminMailDelivery/test; schemas AdminSettings, AdminSettingsUpdate, AdminSecurityPolicy, AdminStorage, AdminJob, AdminBackup and AdminMailDeliveryTestResponse. `urn:ietf:params:jmap:quota` (RFC 9425) is an empty object here and in accountCapabilities; Quota/get|changes|query|queryChanges return one `octets` Drive quota per writable root (personal drive and each writable group drive), ids `dq-{rootNodeId}`, `hardLimit = used + free disk space`, and no Drive quota when free space is unknown or `urn:ietf:params:jmap:filenode` is not in `using`. `urn:ietf:params:jmap:blob` (RFC 9404) is an empty object here; its account object has maxSizeBlobSet, maxDataSources (within the step budget, raised to the RFC floor of 64), and empty supportedTypeNames / supportedDigestAlgorithms (Blob/upload, Blob/get with id and size only). The WGW extensions `https://wegotworkspace.org/jmap/blob-assembly` (BlobAssembly/set|append|finish|get; account object maxSizeAssembly, stepBudgetBytes, assemblyTtlSeconds), `https://wegotworkspace.org/jmap/filenode-version-check` (the FileNode/set update property expectedBlobId, the FileNode/set argument destroyExpectedBlobIds { nodeId: blobId } for ids in destroy, SetError versionMismatch, FileNode property contentHashPending), `https://wegotworkspace.org/jmap/filenode-client-modified` (`modified` on a FileNode/set create or update becomes the file's modification time; more than a day ahead becomes the server's time; the updated entry returns the stored value), and `https://wegotworkspace.org/jmap/filenode-share-flags` (FileNode/get property shareFlags { hasShares, hasPublicShare, hasTeamShare } with the caller's own shares; members only) are empty objects here; see packages/api/docs/files/jmap-blob-assembly.md. The WGW extension `https://wegotworkspace.org/jmap/filenode-tree` (#2063) is an empty object here and in accountCapabilities: with it in `using`, FileNode/query takes the top-level arguments `idAfter` (ascending node id keyset over the unfiltered visible tree; no filter, sort only `id`, no position) and `asOfState` (only nodes created at or before that state's sequence), and FileNode/get returns `path`, the node's virtual path; see packages/api/docs/files/jmap-filenode-design.md. The WGW extension `https://wegotworkspace.org/jmap/filenode-stars` (#3222) is an empty object here and in accountCapabilities: with it in `using`, FileNode/get returns `isStarred` (the caller's own star; false for a guest), FileNode/set updates it (a boolean; a root cannot be starred), and FileNode/query takes the filter condition `isStarred`; the app uses it instead of the REST files/star and files/starred, which stay deprecated for the CLI. The WGW capability `https://wegotworkspace.org/jmap/drive-context` (#3222) holds `roots` here; its account object holds the signed-in user's Drive context `{ name, role (admin|user), roots }`, which replaces the REST files/context. Neither appears on a share-link guest session. The capability `https://wegotworkspace.org/jmap/native-client` holds contractVersion, oldestContractVersion and minimumClientVersion, the same values as GET /native/discovery. The capability `https://wegotworkspace.org/jmap/methods` (#3088) holds `methods`, every method this session can call mapped to the capability URN it needs in `using`, and `cli`, naming hints per data type for the CLI (`name`, `columns`, `hidden`), the JMAP counterpart of `x-wgw-cli`. It also appears on a share-link guest session, listing only the guest methods, and `using` accepts it. The vendor capability `urn:wgw:jmap:teams` (#3227: Team/get, Team/changes and Team/set with schema Team, TeamCandidate/query, TeamCandidate/queryChanges and TeamCandidate/get with schema TeamCandidate) is an empty object here; its account object is TeamsAccountCapability. It is always advertised, except to an external user. Feature-gated-off domains are absent */
             capabilities: {
                 [key: string]: Record<string, never>;
             };
@@ -6237,7 +5947,10 @@ export interface components {
             /** @description Optional recipient. Defaults to the admin principal email. */
             to?: string;
         };
-        AdminMailDeliveryTestResponse: components["schemas"]["AdminMailDeliveryLastTestSend"];
+        /** @description The answer of the JMAP method `AdminMailDelivery/test` (urn:wgw:jmap:admin, #3231): `accountId` plus the outcome of the test send. Arguments: `accountId` and an optional `to` (the admin's own address when left out). Past the rate limit the method error is `rateLimit`; an invalid address is `invalidArguments`. */
+        AdminMailDeliveryTestResponse: components["schemas"]["AdminMailDeliveryLastTestSend"] & {
+            accountId?: string;
+        };
         /** @description One iTIP scheduling-inbox row (RFC 6638), later-mappable to JMAP CalendarEventNotification. */
         CalendarSchedulingNotification: {
             /** @description Scheduling object URI (inbox resource name). */
@@ -8280,6 +7993,7 @@ export interface components {
             /** Format: date-time */
             at: string;
         };
+        /** @description The JMAP `AdminSecurityPolicy` object (urn:wgw:jmap:admin, #3231), id `singleton`: `AdminSecurityPolicy/get`, `/changes`, `/set` (update of `singleton`: schema AdminSecurityPolicySaveRequest; an admin without two-factor asking for a stricter value gets the SetError `forbidden` with `code: mfa_required_for_policy`) and the push type `AdminSecurityPolicy`. `AdminSecurityPolicy/impact` with `twoFactor` and `protocolSignIn` answers AdminSecurityPolicyImpact plus `accountId`. Replaces `/admin/security-policy`. */
         AdminSecurityPolicy: {
             /** @enum {string} */
             twoFactor: "off" | "admins" | "everyone";
@@ -8393,7 +8107,7 @@ export interface components {
         AdminSearchReindexStateResponse: {
             state: components["schemas"]["AdminSearchReindexState"];
         };
-        /** @description Drive storage use, per kind of file. */
+        /** @description Drive storage use, per kind of file: the JMAP `AdminStorage` object (urn:wgw:jmap:admin, #3231), id `singleton`, read with `AdminStorage/get` and `/changes`. Read-only, no push type. Replaces `GET /admin/storage`. */
         AdminStorage: {
             usedBytes: number;
             fileCount: number;
@@ -8757,6 +8471,66 @@ export interface components {
             email: string;
             /** @description Already a member of this Team. */
             isMember: boolean;
+        };
+        /** @description The JMAP `AdminSettings` object (urn:wgw:jmap:admin, #3231): the instance settings the admin page edits, one object with the id `singleton`. Read with `AdminSettings/get`, followed with `AdminSettings/changes` and the push type `AdminSettings`, written with `AdminSettings/set` (update of `singleton`: schema AdminSettingsUpdate; create and destroy get the SetError `singleton`). Only an admin's Session has the capability. Replaces the settings part of `GET /admin/state`. */
+        AdminSettings: {
+            /** @enum {string} */
+            id: "singleton";
+            mail: components["schemas"]["AdminMailSettings"];
+            mailDelivery: components["schemas"]["AdminMailDeliveryState"];
+            rtc: components["schemas"]["AdminRtcSettings"];
+            apps: components["schemas"]["AdminAppsSettings"];
+            webdav: components["schemas"]["AdminWebdavSettings"];
+            mcp: components["schemas"]["AdminMcpSettings"];
+            /** @description APP_URL without a trailing slash; empty when not set. */
+            appUrl: string;
+            /** @enum {string} */
+            updateChannel: "stable" | "beta" | "edge";
+            logoutUrl: string;
+            /** @description Configuration problems the admin should fix. Empty when there are none. */
+            securityWarnings: components["schemas"]["AdminSecurityWarning"][];
+        };
+        /**
+         * @description The update of `singleton` in `AdminSettings/set` (#3231). Replaces `PUT /admin/settings`, `PUT /admin/settings/app-url` and `PUT /admin/updates/channel`; applied in this order. Another property is the SetError `invalidProperties`. A refusal keeps the old REST message in `description`, its code in `code` and its HTTP status in `status` (an unwritable .env or a running update is `forbidden` with status 409, an invalid address `invalidProperties` with status 422).
+         * @example {
+         *       "values": {
+         *         "timezone": "UTC"
+         *       }
+         *     }
+         */
+        AdminSettingsUpdate: {
+            /** @description Setting key to new value; keys not named stay as they are. */
+            values?: components["schemas"]["AdminSettingsValueMap"];
+            /** @description Clears the stored mail delivery SMTP secret. */
+            clearSmtpPassword?: boolean;
+            /** @description Clears the TURN relay secret. */
+            clearTurnSecret?: boolean;
+            /** @description Writes APP_URL to packages/api/.env. */
+            appUrl?: string;
+            /** @enum {string} */
+            updateChannel?: "stable" | "beta" | "edge";
+        };
+        /** @description The JMAP `AdminJob` object (urn:wgw:jmap:admin, #3231): a long admin job, one per kind, the kind as id: `update` (the updater: check, apply, progress, log) and `search_reindex` (the search index rebuild). `AdminJob/get` (asking `update` for progress properties only skips the environment checks, and for `logLines` only reads just the log), `AdminJob/changes` (names the job that moved) and the push type `AdminJob`, so progress arrives on push. `AdminJob/set`: create `{ kind: "update", action: "check" }`, `{ kind: "update", action: "apply", version }` or `{ kind: "search_reindex" }` starts a run (the created id is the kind); update `{ cancelRequested: true }` stops the running job, `{ logLines: [] }` on `update` clears the update log; destroy is `forbidden`. Replaces `/admin/updates/*`, `/admin/update-jobs` and `/admin/search/jobs`. The other properties of `update` are those of UpdateStateResponse without `backups` (they are AdminBackup objects); those of `search_reindex` are those of AdminSearchReindexState. */
+        AdminJob: {
+            /** @enum {string} */
+            id: "update" | "search_reindex";
+            /** @enum {string} */
+            kind: "update" | "search_reindex";
+            inProgress: boolean;
+            phase: string | null;
+            phaseProgress: components["schemas"]["UpdatePhaseProgress"] | null;
+            cancelRequested: boolean;
+            cancelAllowed: boolean;
+            /** @description The job's log, oldest first. */
+            logLines?: string[];
+        } & {
+            [key: string]: unknown;
+        };
+        /** @description The JMAP `AdminBackup` object (urn:wgw:jmap:admin, #3231): a backup the updater made, id = file name. `AdminBackup/get`, `/query` (one page at a time: `position`, `limit`, `total`), `/changes` and `/queryChanges` (`cannotCalculateChanges` for an older state: read the list again), and the push type `AdminBackup`. `AdminBackup/set` destroy deletes a backup; create and update are `forbidden`. A downloadable ZIP has a `blobId`: `POST /jmap/download-tickets/{accountId}` issues a ticket for it, so the browser downloads it natively. Replaces `GET` and `DELETE /admin/backups/{name}`. */
+        AdminBackup: components["schemas"]["UpdateBackupItem"] & {
+            id: string;
+            /** @description `ab-{name}`; null when the backup is not downloadable. */
+            blobId: string | null;
         };
     };
     responses: {
@@ -9137,7 +8911,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Admin state */
+            /** @description Users and Teams */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -9145,48 +8919,6 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["AdminStateResponse"];
                 };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-        };
-    };
-    getAdminUpdatesLog: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Update log lines */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["UpdateLog"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-        };
-    };
-    deleteAdminUpdatesLog: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Log cleared */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
@@ -9376,232 +9108,6 @@ export interface operations {
                     "application/json": components["schemas"]["DavCapabilities"];
                 };
             };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-        };
-    };
-    updateAdminSettings: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["AdminSettingsSaveRequest"];
-            };
-        };
-        responses: {
-            /** @description Settings saved */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AdminSettingsSaveResponse"];
-                };
-            };
-            /** @description Invalid settings (e.g. new password + clearSmtpPassword) */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-        };
-    };
-    getAdminUpdatesState: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Update state */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["UpdateStateResponse"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-        };
-    };
-    getAdminBackup: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                name: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Backup ZIP stream */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/zip": string;
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-        };
-    };
-    deleteAdminBackup: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                name: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Updated backup state */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["UpdateStateResponse"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-        };
-    };
-    createAdminSearchJob: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The reindex job started or is already running. */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AdminSearchReindexResult"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            503: components["responses"]["ServiceUnavailable"];
-        };
-    };
-    deleteAdminSearchJob: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                jobId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Cancelled */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AdminSearchReindexStateResponse"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-        };
-    };
-    getCurrentAdminSearchJob: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description State */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AdminSearchReindexState"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-        };
-    };
-    createAdminUpdateJob: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Accepted */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["UpdateStateResponse"] | components["schemas"]["UpdateApplyResult"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-        };
-    };
-    deleteAdminUpdateJob: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                jobId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Cancelled */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["UpdateProgressStateResponse"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
         };
@@ -11001,7 +10507,7 @@ export interface operations {
                 "X-WGW-Rtc-Peers"?: string;
             };
             path: {
-                /** @description `*` or a comma-separated list of type names: Note, Notebook, CalendarEvent, Calendar, ContactCard, AddressBook, ChatMessage, ChatChannel, FileNode, Task, TaskList, Notification, DocThread, ThreadEntry, RtcRoom, Project, ProjectCollaborator, MeetCall, TeamAvailability, Email, AppPassword, Device, McpGrant, FileVersion, FileShare, UserSettings, CalendarSchedulingNotification, CalendarSubscription, WorkingHours, AvailabilitySettings, CalendarReplyMailbox, Team, AdminUser, AdminTeam, FederationProvider, FederationPartner, FederationIdentity, FederationInvitation, FederationClient. Unknown names are ignored. */
+                /** @description `*` or a comma-separated list of type names: Note, Notebook, CalendarEvent, Calendar, ContactCard, AddressBook, ChatMessage, ChatChannel, FileNode, Task, TaskList, Notification, DocThread, ThreadEntry, RtcRoom, Project, ProjectCollaborator, MeetCall, TeamAvailability, Email, AppPassword, Device, McpGrant, FileVersion, FileShare, UserSettings, CalendarSchedulingNotification, CalendarSubscription, WorkingHours, AvailabilitySettings, CalendarReplyMailbox, Team, AdminUser, AdminTeam, FederationProvider, FederationPartner, FederationIdentity, FederationInvitation, FederationClient, AdminSettings, AdminSecurityPolicy, AdminJob, AdminBackup. Unknown names are ignored. */
                 types: string;
                 /** @description Accepted for RFC compatibility; every response closes after one block. */
                 closeafter: "state" | "no";
@@ -11102,50 +10608,6 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["JmapProblemDetails"];
-                };
-            };
-        };
-    };
-    testAdminMailDelivery: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["AdminMailDeliveryTestRequest"];
-            };
-        };
-        responses: {
-            /** @description Delivery result (accepted_by_transport is not inbox placement) */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AdminMailDeliveryTestResponse"];
-                };
-            };
-            /** @description Invalid message */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            /** @description Rate limited */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -12467,51 +11929,6 @@ export interface operations {
             };
         };
     };
-    updateAdminSettingsAppUrl: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AdminAppUrlSaveRequest"];
-            };
-        };
-        responses: {
-            /** @description APP_URL saved */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AdminAppUrlSaveRequest"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            /** @description packages/api/.env was not written: it is missing or read-only, its folder is read-only, or the config is cached. The error names the cause and the APP_URL line to add by hand. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Address is not http or https, or includes user info, a query, or a path other than the install base */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
     createCspReport: {
         parameters: {
             query?: never;
@@ -12548,51 +11965,6 @@ export interface operations {
             };
             /** @description Too many reports from this address */
             429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    updateAdminUpdatesChannel: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AdminUpdateChannelSaveRequest"];
-            };
-        };
-        responses: {
-            /** @description Update channel saved */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AdminUpdateChannelSaveResponse"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            /** @description Docker install, or an update is running */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Channel is not stable, beta, or edge */
-            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -13415,28 +12787,6 @@ export interface operations {
             };
         };
     };
-    getAdminUpdatesProgress: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Update progress */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["UpdateProgress"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-        };
-    };
     createSettingsTotp: {
         parameters: {
             query?: never;
@@ -14056,28 +13406,6 @@ export interface operations {
             };
         };
     };
-    getAdminStorage: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Used bytes and file count per kind (images, video, documents, spreadsheets, other) */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AdminStorage"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-        };
-    };
     createChatChannelFileAccess: {
         parameters: {
             query?: never;
@@ -14549,106 +13877,6 @@ export interface operations {
             };
             /** @description Too many attempts from this address */
             429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    getAdminSecurityPolicy: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The policy */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AdminSecurityPolicy"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-        };
-    };
-    updateAdminSecurityPolicy: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AdminSecurityPolicySaveRequest"];
-            };
-        };
-        responses: {
-            /** @description Saved; the new state */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AdminSecurityPolicy"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            /** @description The saving admin has two-factor off (`mfa_required_for_policy`) */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unknown value (`invalid_request`) */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    getAdminSecurityPolicyImpact: {
-        parameters: {
-            query?: {
-                twoFactor?: "off" | "admins" | "everyone";
-                protocolSignIn?: "account_password_allowed" | "app_passwords_only" | "off";
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The affected people */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AdminSecurityPolicyImpact"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            /** @description Unknown value (`invalid_request`) */
-            422: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -211,7 +211,7 @@ export type AdminUpdateState = {
   lastResult: AdminUpdateResult | null;
 };
 
-/** The cheap progress part of the update state (GET /admin/updates/progress, #2242). */
+/** The cheap progress part of the update state (`AdminJob` `update`, progress properties). */
 export type AdminUpdateProgress = Pick<
   AdminUpdateState,
   | "inProgress"
@@ -290,8 +290,13 @@ export type AdminAPIOperations = AdminSecurityPolicyOperations & {
     opts?: { signal?: AbortSignal },
   ) => Promise<AdminUpdateState>;
   refreshUpdateState: (opts?: { signal?: AbortSignal }) => Promise<AdminUpdateState>;
-  /** Lock, phase and progress only: no server checks, no backup listing. */
-  refreshUpdateProgress: (opts?: { signal?: AbortSignal }) => Promise<AdminUpdateProgress>;
+  /** Update lock, phase and progress (no server checks, no backups) and the search job. */
+  refreshJobProgress: (opts?: { signal?: AbortSignal }) => Promise<{
+    update: AdminUpdateProgress;
+    searchReindex: AdminSearchReindexState;
+  }>;
+  /** The backups the updater keeps. */
+  refreshBackups: (opts?: { signal?: AbortSignal }) => Promise<AdminUpdateBackupItem[]>;
   applyUpdate: (version?: string, opts?: { signal?: AbortSignal }) => Promise<AdminUpdateState>;
   cancelUpdate: (opts?: { signal?: AbortSignal }) => Promise<AdminUpdateState>;
   startSearchReindex: (opts?: { signal?: AbortSignal }) => Promise<AdminSearchReindexState>;

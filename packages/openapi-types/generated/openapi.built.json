@@ -1449,6 +1449,7 @@
             },
             "AdminStateResponse": {
                 "type": "object",
+                "description": "Deprecated `GET /admin/state`: users and Teams only, until #3230 moves them to JMAP. The settings that came with them are the JMAP object AdminSettings (#3231).",
                 "properties": {
                     "users": {
                         "type": "array",
@@ -1461,55 +1462,11 @@
                         "items": {
                             "$ref": "#/components/schemas/AdminGroupSummary"
                         }
-                    },
-                    "mail": {
-                        "$ref": "#/components/schemas/AdminMailSettings"
-                    },
-                    "mailDelivery": {
-                        "$ref": "#/components/schemas/AdminMailDeliveryState"
-                    },
-                    "rtc": {
-                        "$ref": "#/components/schemas/AdminRtcSettings"
-                    },
-                    "apps": {
-                        "$ref": "#/components/schemas/AdminAppsSettings"
-                    },
-                    "webdav": {
-                        "$ref": "#/components/schemas/AdminWebdavSettings"
-                    },
-                    "updates": {
-                        "$ref": "#/components/schemas/UpdateStateResponse"
-                    },
-                    "mcp": {
-                        "$ref": "#/components/schemas/AdminMcpSettings"
-                    },
-                    "currentUser": {
-                        "type": "string"
-                    },
-                    "logoutUrl": {
-                        "type": "string"
-                    },
-                    "securityWarnings": {
-                        "type": "array",
-                        "items": {
-                            "$ref": "#/components/schemas/AdminSecurityWarning"
-                        },
-                        "description": "Configuration problems the admin should fix. Empty when there are none."
                     }
                 },
                 "required": [
                     "users",
-                    "groups",
-                    "mail",
-                    "mailDelivery",
-                    "rtc",
-                    "apps",
-                    "webdav",
-                    "updates",
-                    "mcp",
-                    "currentUser",
-                    "logoutUrl",
-                    "securityWarnings"
+                    "groups"
                 ]
             },
             "UpdateApplyResponse": {
@@ -9440,7 +9397,7 @@
                 "properties": {
                     "capabilities": {
                         "type": "object",
-                        "description": "Session-level capabilities. `urn:ietf:params:jmap:core` carries the limits object; `urn:ietf:params:jmap:calendars` (draft-ietf-jmap-calendars-27 §1.5.1), `urn:ietf:params:jmap:contacts` (RFC 9610 §1.3), and `urn:ietf:params:jmap:filenode` (draft-ietf-jmap-filenode-14 §2.1) are empty objects — their capability objects live per account in accountCapabilities. The vendor envelopes `urn:wgw:jmap:notes` (Notes over CalDAV VJOURNAL) and `urn:wgw:jmap:chat` (Meet chat channels/messages over CalDAV VJOURNAL; ChatChannel get+changes+set and ChatMessage get+changes+query+set; the REST /chat writes are deprecated) follow the same shape. The vendor capability `urn:wgw:jmap:availability` (Team availability: TeamMember/get and TeamMember/getAvailability, schemas CalendarAvailabilityTeamMember* and CalendarAvailabilityGet*) is an empty object here; its account object is CalendarAvailabilityAccountCapability. It is advertised while calendars are enabled. The vendor capability `urn:wgw:jmap:mail` (Mailbox/get over the IMAP mailbox connected in Settings, schema MailMailbox; RFC 8621 Mailbox objects, read-only, no Email yet) is an empty object here; its account object is MailAccountCapability. It follows the calendars gate, and each Mailbox/get logs in once and counts with saving and testing the mailbox (serverUnavailable with retryAfter when spent; serverFail with the IMAP code when the mailbox cannot be opened). The vendor capability `urn:wgw:jmap:settings` (#3221) is an empty object here; its account object is `{ pushType: \"UserSettings\" }`. UserSettings/get|changes|set read and update the caller's own profile and settings, one object with the id `singleton` (schema SettingsUserSettings; the update is SettingsProfileRequest; create and destroy get the SetError `singleton`). It is advertised to every signed-in user, invited guests included, who may read but not set it. `urn:ietf:params:jmap:quota` (RFC 9425) is an empty object here and in accountCapabilities; Quota/get|changes|query|queryChanges return one `octets` Drive quota per writable root (personal drive and each writable group drive), ids `dq-{rootNodeId}`, `hardLimit = used + free disk space`, and no Drive quota when free space is unknown or `urn:ietf:params:jmap:filenode` is not in `using`. `urn:ietf:params:jmap:blob` (RFC 9404) is an empty object here; its account object has maxSizeBlobSet, maxDataSources (within the step budget, raised to the RFC floor of 64), and empty supportedTypeNames / supportedDigestAlgorithms (Blob/upload, Blob/get with id and size only). The WGW extensions `https://wegotworkspace.org/jmap/blob-assembly` (BlobAssembly/set|append|finish|get; account object maxSizeAssembly, stepBudgetBytes, assemblyTtlSeconds), `https://wegotworkspace.org/jmap/filenode-version-check` (the FileNode/set update property expectedBlobId, the FileNode/set argument destroyExpectedBlobIds { nodeId: blobId } for ids in destroy, SetError versionMismatch, FileNode property contentHashPending), `https://wegotworkspace.org/jmap/filenode-client-modified` (`modified` on a FileNode/set create or update becomes the file's modification time; more than a day ahead becomes the server's time; the updated entry returns the stored value), and `https://wegotworkspace.org/jmap/filenode-share-flags` (FileNode/get property shareFlags { hasShares, hasPublicShare, hasTeamShare } with the caller's own shares; members only) are empty objects here; see packages/api/docs/files/jmap-blob-assembly.md. The WGW extension `https://wegotworkspace.org/jmap/filenode-tree` (#2063) is an empty object here and in accountCapabilities: with it in `using`, FileNode/query takes the top-level arguments `idAfter` (ascending node id keyset over the unfiltered visible tree; no filter, sort only `id`, no position) and `asOfState` (only nodes created at or before that state's sequence), and FileNode/get returns `path`, the node's virtual path; see packages/api/docs/files/jmap-filenode-design.md. The WGW extension `https://wegotworkspace.org/jmap/filenode-stars` (#3222) is an empty object here and in accountCapabilities: with it in `using`, FileNode/get returns `isStarred` (the caller's own star; false for a guest), FileNode/set updates it (a boolean; a root cannot be starred), and FileNode/query takes the filter condition `isStarred`; the app uses it instead of the REST files/star and files/starred, which stay deprecated for the CLI. The WGW capability `https://wegotworkspace.org/jmap/drive-context` (#3222) holds `roots` here; its account object holds the signed-in user's Drive context `{ name, role (admin|user), roots }`, which replaces the REST files/context. Neither appears on a share-link guest session. The capability `https://wegotworkspace.org/jmap/native-client` holds contractVersion, oldestContractVersion and minimumClientVersion, the same values as GET /native/discovery. The capability `https://wegotworkspace.org/jmap/methods` (#3088) holds `methods`, every method this session can call mapped to the capability URN it needs in `using`, and `cli`, naming hints per data type for the CLI (`name`, `columns`, `hidden`), the JMAP counterpart of `x-wgw-cli`. It also appears on a share-link guest session, listing only the guest methods, and `using` accepts it. The vendor capability `urn:wgw:jmap:teams` (#3227: Team/get, Team/changes and Team/set with schema Team, TeamCandidate/query, TeamCandidate/queryChanges and TeamCandidate/get with schema TeamCandidate) is an empty object here; its account object is TeamsAccountCapability. It is always advertised, except to an external user. Feature-gated-off domains are absent",
+                        "description": "Session-level capabilities. `urn:ietf:params:jmap:core` carries the limits object; `urn:ietf:params:jmap:calendars` (draft-ietf-jmap-calendars-27 §1.5.1), `urn:ietf:params:jmap:contacts` (RFC 9610 §1.3), and `urn:ietf:params:jmap:filenode` (draft-ietf-jmap-filenode-14 §2.1) are empty objects — their capability objects live per account in accountCapabilities. The vendor envelopes `urn:wgw:jmap:notes` (Notes over CalDAV VJOURNAL) and `urn:wgw:jmap:chat` (Meet chat channels/messages over CalDAV VJOURNAL; ChatChannel get+changes+set and ChatMessage get+changes+query+set; the REST /chat writes are deprecated) follow the same shape. The vendor capability `urn:wgw:jmap:availability` (Team availability: TeamMember/get and TeamMember/getAvailability, schemas CalendarAvailabilityTeamMember* and CalendarAvailabilityGet*) is an empty object here; its account object is CalendarAvailabilityAccountCapability. It is advertised while calendars are enabled. The vendor capability `urn:wgw:jmap:mail` (Mailbox/get over the IMAP mailbox connected in Settings, schema MailMailbox; RFC 8621 Mailbox objects, read-only, no Email yet) is an empty object here; its account object is MailAccountCapability. It follows the calendars gate, and each Mailbox/get logs in once and counts with saving and testing the mailbox (serverUnavailable with retryAfter when spent; serverFail with the IMAP code when the mailbox cannot be opened). The vendor capability `urn:wgw:jmap:settings` (#3221) is an empty object here; its account object is `{ pushType: \"UserSettings\" }`. UserSettings/get|changes|set read and update the caller's own profile and settings, one object with the id `singleton` (schema SettingsUserSettings; the update is SettingsProfileRequest; create and destroy get the SetError `singleton`). It is advertised to every signed-in user, invited guests included, who may read but not set it. The vendor capability `urn:wgw:jmap:admin` (instance administration) is an empty object here and in accountCapabilities, and only an admin's Session has it; a member naming it in `using` gets unknownCapability, and every admin method checks the role again (forbidden). Its types (#3231): AdminSettings, AdminSecurityPolicy and AdminStorage (one object `singleton` each; AdminSecurityPolicy/impact previews a policy), AdminJob (`update` and `search_reindex`, progress on push), AdminBackup (downloaded through a download ticket) and the method AdminMailDelivery/test; schemas AdminSettings, AdminSettingsUpdate, AdminSecurityPolicy, AdminStorage, AdminJob, AdminBackup and AdminMailDeliveryTestResponse. `urn:ietf:params:jmap:quota` (RFC 9425) is an empty object here and in accountCapabilities; Quota/get|changes|query|queryChanges return one `octets` Drive quota per writable root (personal drive and each writable group drive), ids `dq-{rootNodeId}`, `hardLimit = used + free disk space`, and no Drive quota when free space is unknown or `urn:ietf:params:jmap:filenode` is not in `using`. `urn:ietf:params:jmap:blob` (RFC 9404) is an empty object here; its account object has maxSizeBlobSet, maxDataSources (within the step budget, raised to the RFC floor of 64), and empty supportedTypeNames / supportedDigestAlgorithms (Blob/upload, Blob/get with id and size only). The WGW extensions `https://wegotworkspace.org/jmap/blob-assembly` (BlobAssembly/set|append|finish|get; account object maxSizeAssembly, stepBudgetBytes, assemblyTtlSeconds), `https://wegotworkspace.org/jmap/filenode-version-check` (the FileNode/set update property expectedBlobId, the FileNode/set argument destroyExpectedBlobIds { nodeId: blobId } for ids in destroy, SetError versionMismatch, FileNode property contentHashPending), `https://wegotworkspace.org/jmap/filenode-client-modified` (`modified` on a FileNode/set create or update becomes the file's modification time; more than a day ahead becomes the server's time; the updated entry returns the stored value), and `https://wegotworkspace.org/jmap/filenode-share-flags` (FileNode/get property shareFlags { hasShares, hasPublicShare, hasTeamShare } with the caller's own shares; members only) are empty objects here; see packages/api/docs/files/jmap-blob-assembly.md. The WGW extension `https://wegotworkspace.org/jmap/filenode-tree` (#2063) is an empty object here and in accountCapabilities: with it in `using`, FileNode/query takes the top-level arguments `idAfter` (ascending node id keyset over the unfiltered visible tree; no filter, sort only `id`, no position) and `asOfState` (only nodes created at or before that state's sequence), and FileNode/get returns `path`, the node's virtual path; see packages/api/docs/files/jmap-filenode-design.md. The WGW extension `https://wegotworkspace.org/jmap/filenode-stars` (#3222) is an empty object here and in accountCapabilities: with it in `using`, FileNode/get returns `isStarred` (the caller's own star; false for a guest), FileNode/set updates it (a boolean; a root cannot be starred), and FileNode/query takes the filter condition `isStarred`; the app uses it instead of the REST files/star and files/starred, which stay deprecated for the CLI. The WGW capability `https://wegotworkspace.org/jmap/drive-context` (#3222) holds `roots` here; its account object holds the signed-in user's Drive context `{ name, role (admin|user), roots }`, which replaces the REST files/context. Neither appears on a share-link guest session. The capability `https://wegotworkspace.org/jmap/native-client` holds contractVersion, oldestContractVersion and minimumClientVersion, the same values as GET /native/discovery. The capability `https://wegotworkspace.org/jmap/methods` (#3088) holds `methods`, every method this session can call mapped to the capability URN it needs in `using`, and `cli`, naming hints per data type for the CLI (`name`, `columns`, `hidden`), the JMAP counterpart of `x-wgw-cli`. It also appears on a share-link guest session, listing only the guest methods, and `using` accepts it. The vendor capability `urn:wgw:jmap:teams` (#3227: Team/get, Team/changes and Team/set with schema Team, TeamCandidate/query, TeamCandidate/queryChanges and TeamCandidate/get with schema TeamCandidate) is an empty object here; its account object is TeamsAccountCapability. It is always advertised, except to an external user. Feature-gated-off domains are absent",
                         "additionalProperties": {
                             "type": "object"
                         }
@@ -9774,7 +9731,20 @@
                 }
             },
             "AdminMailDeliveryTestResponse": {
-                "$ref": "#/components/schemas/AdminMailDeliveryLastTestSend"
+                "description": "The answer of the JMAP method `AdminMailDelivery/test` (urn:wgw:jmap:admin, #3231): `accountId` plus the outcome of the test send. Arguments: `accountId` and an optional `to` (the admin's own address when left out). Past the rate limit the method error is `rateLimit`; an invalid address is `invalidArguments`.",
+                "allOf": [
+                    {
+                        "$ref": "#/components/schemas/AdminMailDeliveryLastTestSend"
+                    },
+                    {
+                        "type": "object",
+                        "properties": {
+                            "accountId": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                ]
             },
             "CalendarSchedulingNotification": {
                 "type": "object",
@@ -16641,6 +16611,7 @@
             },
             "AdminSecurityPolicy": {
                 "type": "object",
+                "description": "The JMAP `AdminSecurityPolicy` object (urn:wgw:jmap:admin, #3231), id `singleton`: `AdminSecurityPolicy/get`, `/changes`, `/set` (update of `singleton`: schema AdminSecurityPolicySaveRequest; an admin without two-factor asking for a stricter value gets the SetError `forbidden` with `code: mfa_required_for_policy`) and the push type `AdminSecurityPolicy`. `AdminSecurityPolicy/impact` with `twoFactor` and `protocolSignIn` answers AdminSecurityPolicyImpact plus `accountId`. Replaces `/admin/security-policy`.",
                 "required": [
                     "twoFactor",
                     "protocolSignIn",
@@ -16948,7 +16919,7 @@
             },
             "AdminStorage": {
                 "type": "object",
-                "description": "Drive storage use, per kind of file.",
+                "description": "Drive storage use, per kind of file: the JMAP `AdminStorage` object (urn:wgw:jmap:admin, #3231), id `singleton`, read with `AdminStorage/get` and `/changes`. Read-only, no push type. Replaces `GET /admin/storage`.",
                 "required": [
                     "usedBytes",
                     "fileCount",
@@ -18233,6 +18204,199 @@
                     "email",
                     "isMember"
                 ]
+            },
+            "AdminSettings": {
+                "type": "object",
+                "description": "The JMAP `AdminSettings` object (urn:wgw:jmap:admin, #3231): the instance settings the admin page edits, one object with the id `singleton`. Read with `AdminSettings/get`, followed with `AdminSettings/changes` and the push type `AdminSettings`, written with `AdminSettings/set` (update of `singleton`: schema AdminSettingsUpdate; create and destroy get the SetError `singleton`). Only an admin's Session has the capability. Replaces the settings part of `GET /admin/state`.",
+                "required": [
+                    "id",
+                    "mail",
+                    "mailDelivery",
+                    "rtc",
+                    "apps",
+                    "webdav",
+                    "mcp",
+                    "appUrl",
+                    "updateChannel",
+                    "logoutUrl",
+                    "securityWarnings"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "enum": [
+                            "singleton"
+                        ]
+                    },
+                    "mail": {
+                        "$ref": "#/components/schemas/AdminMailSettings"
+                    },
+                    "mailDelivery": {
+                        "$ref": "#/components/schemas/AdminMailDeliveryState"
+                    },
+                    "rtc": {
+                        "$ref": "#/components/schemas/AdminRtcSettings"
+                    },
+                    "apps": {
+                        "$ref": "#/components/schemas/AdminAppsSettings"
+                    },
+                    "webdav": {
+                        "$ref": "#/components/schemas/AdminWebdavSettings"
+                    },
+                    "mcp": {
+                        "$ref": "#/components/schemas/AdminMcpSettings"
+                    },
+                    "appUrl": {
+                        "type": "string",
+                        "description": "APP_URL without a trailing slash; empty when not set."
+                    },
+                    "updateChannel": {
+                        "type": "string",
+                        "enum": [
+                            "stable",
+                            "beta",
+                            "edge"
+                        ]
+                    },
+                    "logoutUrl": {
+                        "type": "string"
+                    },
+                    "securityWarnings": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/AdminSecurityWarning"
+                        },
+                        "description": "Configuration problems the admin should fix. Empty when there are none."
+                    }
+                }
+            },
+            "AdminSettingsUpdate": {
+                "type": "object",
+                "description": "The update of `singleton` in `AdminSettings/set` (#3231). Replaces `PUT /admin/settings`, `PUT /admin/settings/app-url` and `PUT /admin/updates/channel`; applied in this order. Another property is the SetError `invalidProperties`. A refusal keeps the old REST message in `description`, its code in `code` and its HTTP status in `status` (an unwritable .env or a running update is `forbidden` with status 409, an invalid address `invalidProperties` with status 422).",
+                "properties": {
+                    "values": {
+                        "$ref": "#/components/schemas/AdminSettingsValueMap",
+                        "writeOnly": true,
+                        "description": "Setting key to new value; keys not named stay as they are."
+                    },
+                    "clearSmtpPassword": {
+                        "type": "boolean",
+                        "writeOnly": true,
+                        "description": "Clears the stored mail delivery SMTP secret."
+                    },
+                    "clearTurnSecret": {
+                        "type": "boolean",
+                        "writeOnly": true,
+                        "description": "Clears the TURN relay secret."
+                    },
+                    "appUrl": {
+                        "type": "string",
+                        "description": "Writes APP_URL to packages/api/.env."
+                    },
+                    "updateChannel": {
+                        "type": "string",
+                        "enum": [
+                            "stable",
+                            "beta",
+                            "edge"
+                        ]
+                    }
+                },
+                "example": {
+                    "values": {
+                        "timezone": "UTC"
+                    }
+                }
+            },
+            "AdminJob": {
+                "type": "object",
+                "description": "The JMAP `AdminJob` object (urn:wgw:jmap:admin, #3231): a long admin job, one per kind, the kind as id: `update` (the updater: check, apply, progress, log) and `search_reindex` (the search index rebuild). `AdminJob/get` (asking `update` for progress properties only skips the environment checks, and for `logLines` only reads just the log), `AdminJob/changes` (names the job that moved) and the push type `AdminJob`, so progress arrives on push. `AdminJob/set`: create `{ kind: \"update\", action: \"check\" }`, `{ kind: \"update\", action: \"apply\", version }` or `{ kind: \"search_reindex\" }` starts a run (the created id is the kind); update `{ cancelRequested: true }` stops the running job, `{ logLines: [] }` on `update` clears the update log; destroy is `forbidden`. Replaces `/admin/updates/*`, `/admin/update-jobs` and `/admin/search/jobs`. The other properties of `update` are those of UpdateStateResponse without `backups` (they are AdminBackup objects); those of `search_reindex` are those of AdminSearchReindexState.",
+                "required": [
+                    "id",
+                    "kind",
+                    "inProgress",
+                    "phase",
+                    "phaseProgress",
+                    "cancelRequested",
+                    "cancelAllowed"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "enum": [
+                            "update",
+                            "search_reindex"
+                        ]
+                    },
+                    "kind": {
+                        "type": "string",
+                        "enum": [
+                            "update",
+                            "search_reindex"
+                        ]
+                    },
+                    "inProgress": {
+                        "type": "boolean"
+                    },
+                    "phase": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "phaseProgress": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/UpdatePhaseProgress"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
+                    },
+                    "cancelRequested": {
+                        "type": "boolean"
+                    },
+                    "cancelAllowed": {
+                        "type": "boolean"
+                    },
+                    "logLines": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "The job's log, oldest first."
+                    }
+                },
+                "additionalProperties": true
+            },
+            "AdminBackup": {
+                "type": "object",
+                "description": "The JMAP `AdminBackup` object (urn:wgw:jmap:admin, #3231): a backup the updater made, id = file name. `AdminBackup/get`, `/query` (one page at a time: `position`, `limit`, `total`), `/changes` and `/queryChanges` (`cannotCalculateChanges` for an older state: read the list again), and the push type `AdminBackup`. `AdminBackup/set` destroy deletes a backup; create and update are `forbidden`. A downloadable ZIP has a `blobId`: `POST /jmap/download-tickets/{accountId}` issues a ticket for it, so the browser downloads it natively. Replaces `GET` and `DELETE /admin/backups/{name}`.",
+                "allOf": [
+                    {
+                        "$ref": "#/components/schemas/UpdateBackupItem"
+                    },
+                    {
+                        "type": "object",
+                        "required": [
+                            "id",
+                            "blobId"
+                        ],
+                        "properties": {
+                            "id": {
+                                "type": "string"
+                            },
+                            "blobId": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ],
+                                "description": "`ab-{name}`; null when the backup is not downloadable."
+                            }
+                        }
+                    }
+                ]
             }
         },
         "responses": {
@@ -18709,7 +18873,9 @@
                 "tags": [
                     "Admin"
                 ],
-                "summary": "Admin aggregate state",
+                "summary": "Users and Teams for the admin page (deprecated)",
+                "deprecated": true,
+                "description": "Deprecated: the admin page reads users and Teams here until they move to JMAP (#3230). The instance settings, security policy, storage, update and search jobs, backups and the test mail are JMAP types under `urn:wgw:jmap:admin` (#3231): AdminSettings, AdminSecurityPolicy, AdminStorage, AdminJob, AdminBackup and the method AdminMailDelivery/test.",
                 "security": [
                     {
                         "bearerAuth": []
@@ -18717,7 +18883,7 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "Admin state",
+                        "description": "Users and Teams",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -18725,63 +18891,6 @@
                                 }
                             }
                         }
-                    },
-                    "401": {
-                        "$ref": "#/components/responses/Unauthorized"
-                    },
-                    "403": {
-                        "$ref": "#/components/responses/Forbidden"
-                    }
-                },
-                "x-wgw-access": "admin"
-            }
-        },
-        "/admin/updates/log": {
-            "get": {
-                "operationId": "getAdminUpdatesLog",
-                "tags": [
-                    "Admin"
-                ],
-                "summary": "Read update process log lines",
-                "security": [
-                    {
-                        "bearerAuth": []
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "Update log lines",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/UpdateLog"
-                                }
-                            }
-                        }
-                    },
-                    "401": {
-                        "$ref": "#/components/responses/Unauthorized"
-                    },
-                    "403": {
-                        "$ref": "#/components/responses/Forbidden"
-                    }
-                },
-                "x-wgw-access": "admin"
-            },
-            "delete": {
-                "operationId": "deleteAdminUpdatesLog",
-                "tags": [
-                    "Admin"
-                ],
-                "summary": "Clear update process log",
-                "security": [
-                    {
-                        "bearerAuth": []
-                    }
-                ],
-                "responses": {
-                    "204": {
-                        "description": "Log cleared"
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
@@ -19106,390 +19215,6 @@
                     }
                 },
                 "x-wgw-access": "user"
-            }
-        },
-        "/admin/settings": {
-            "put": {
-                "operationId": "updateAdminSettings",
-                "tags": [
-                    "Admin"
-                ],
-                "summary": "Save admin-managed app settings",
-                "security": [
-                    {
-                        "bearerAuth": []
-                    }
-                ],
-                "requestBody": {
-                    "required": false,
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "$ref": "#/components/schemas/AdminSettingsSaveRequest"
-                            }
-                        }
-                    }
-                },
-                "responses": {
-                    "200": {
-                        "description": "Settings saved",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/AdminSettingsSaveResponse"
-                                }
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Invalid settings (e.g. new password + clearSmtpPassword)",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ProblemDetails"
-                                }
-                            }
-                        }
-                    },
-                    "401": {
-                        "$ref": "#/components/responses/Unauthorized"
-                    },
-                    "403": {
-                        "$ref": "#/components/responses/Forbidden"
-                    }
-                },
-                "x-wgw-access": "admin"
-            }
-        },
-        "/admin/updates/state": {
-            "get": {
-                "operationId": "getAdminUpdatesState",
-                "tags": [
-                    "Admin"
-                ],
-                "summary": "Update subsystem state snapshot",
-                "security": [
-                    {
-                        "bearerAuth": []
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "Update state",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/UpdateStateResponse"
-                                }
-                            }
-                        }
-                    },
-                    "401": {
-                        "$ref": "#/components/responses/Unauthorized"
-                    },
-                    "403": {
-                        "$ref": "#/components/responses/Forbidden"
-                    }
-                },
-                "x-wgw-access": "admin"
-            }
-        },
-        "/admin/backups/{name}": {
-            "get": {
-                "operationId": "getAdminBackup",
-                "tags": [
-                    "Admin"
-                ],
-                "summary": "Download an update backup archive",
-                "security": [
-                    {
-                        "bearerAuth": []
-                    }
-                ],
-                "parameters": [
-                    {
-                        "name": "name",
-                        "in": "path",
-                        "required": true,
-                        "schema": {
-                            "type": "string"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "Backup ZIP stream",
-                        "content": {
-                            "application/zip": {
-                                "schema": {
-                                    "type": "string",
-                                    "format": "binary"
-                                }
-                            }
-                        }
-                    },
-                    "400": {
-                        "$ref": "#/components/responses/BadRequest"
-                    },
-                    "401": {
-                        "$ref": "#/components/responses/Unauthorized"
-                    },
-                    "403": {
-                        "$ref": "#/components/responses/Forbidden"
-                    }
-                },
-                "x-wgw-access": "admin"
-            },
-            "delete": {
-                "operationId": "deleteAdminBackup",
-                "tags": [
-                    "Admin"
-                ],
-                "summary": "Delete an update backup archive",
-                "security": [
-                    {
-                        "bearerAuth": []
-                    }
-                ],
-                "parameters": [
-                    {
-                        "name": "name",
-                        "in": "path",
-                        "required": true,
-                        "schema": {
-                            "type": "string"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "Updated backup state",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/UpdateStateResponse"
-                                }
-                            }
-                        }
-                    },
-                    "400": {
-                        "$ref": "#/components/responses/BadRequest"
-                    },
-                    "401": {
-                        "$ref": "#/components/responses/Unauthorized"
-                    },
-                    "403": {
-                        "$ref": "#/components/responses/Forbidden"
-                    }
-                },
-                "x-wgw-access": "admin"
-            }
-        },
-        "/admin/search/jobs": {
-            "post": {
-                "operationId": "createAdminSearchJob",
-                "tags": [
-                    "Admin"
-                ],
-                "summary": "Start search reindex",
-                "security": [
-                    {
-                        "bearerAuth": []
-                    }
-                ],
-                "responses": {
-                    "202": {
-                        "description": "The reindex job started or is already running.",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/AdminSearchReindexResult"
-                                }
-                            }
-                        }
-                    },
-                    "400": {
-                        "$ref": "#/components/responses/BadRequest"
-                    },
-                    "401": {
-                        "$ref": "#/components/responses/Unauthorized"
-                    },
-                    "403": {
-                        "$ref": "#/components/responses/Forbidden"
-                    },
-                    "503": {
-                        "$ref": "#/components/responses/ServiceUnavailable"
-                    }
-                },
-                "x-wgw-access": "admin"
-            }
-        },
-        "/admin/search/jobs/{jobId}": {
-            "delete": {
-                "operationId": "deleteAdminSearchJob",
-                "tags": [
-                    "Admin"
-                ],
-                "summary": "Cancel search job",
-                "security": [
-                    {
-                        "bearerAuth": []
-                    }
-                ],
-                "parameters": [
-                    {
-                        "name": "jobId",
-                        "in": "path",
-                        "required": true,
-                        "schema": {
-                            "type": "string"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "Cancelled",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/AdminSearchReindexStateResponse"
-                                }
-                            }
-                        }
-                    },
-                    "400": {
-                        "$ref": "#/components/responses/BadRequest"
-                    },
-                    "401": {
-                        "$ref": "#/components/responses/Unauthorized"
-                    },
-                    "403": {
-                        "$ref": "#/components/responses/Forbidden"
-                    }
-                },
-                "x-wgw-access": "admin"
-            }
-        },
-        "/admin/search/jobs/current": {
-            "get": {
-                "operationId": "getCurrentAdminSearchJob",
-                "tags": [
-                    "Admin"
-                ],
-                "summary": "Search job state",
-                "security": [
-                    {
-                        "bearerAuth": []
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "State",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/AdminSearchReindexState"
-                                }
-                            }
-                        }
-                    },
-                    "401": {
-                        "$ref": "#/components/responses/Unauthorized"
-                    },
-                    "403": {
-                        "$ref": "#/components/responses/Forbidden"
-                    }
-                },
-                "x-wgw-access": "admin"
-            }
-        },
-        "/admin/update-jobs": {
-            "post": {
-                "operationId": "createAdminUpdateJob",
-                "tags": [
-                    "Admin"
-                ],
-                "summary": "Start update job",
-                "security": [
-                    {
-                        "bearerAuth": []
-                    }
-                ],
-                "responses": {
-                    "202": {
-                        "description": "Accepted",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "oneOf": [
-                                        {
-                                            "$ref": "#/components/schemas/UpdateStateResponse"
-                                        },
-                                        {
-                                            "$ref": "#/components/schemas/UpdateApplyResult"
-                                        }
-                                    ]
-                                }
-                            }
-                        }
-                    },
-                    "400": {
-                        "$ref": "#/components/responses/BadRequest"
-                    },
-                    "401": {
-                        "$ref": "#/components/responses/Unauthorized"
-                    },
-                    "403": {
-                        "$ref": "#/components/responses/Forbidden"
-                    }
-                },
-                "x-wgw-access": "admin"
-            }
-        },
-        "/admin/update-jobs/{jobId}": {
-            "delete": {
-                "operationId": "deleteAdminUpdateJob",
-                "tags": [
-                    "Admin"
-                ],
-                "summary": "Cancel update job",
-                "security": [
-                    {
-                        "bearerAuth": []
-                    }
-                ],
-                "parameters": [
-                    {
-                        "name": "jobId",
-                        "in": "path",
-                        "required": true,
-                        "schema": {
-                            "type": "string"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "Cancelled",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/UpdateProgressStateResponse"
-                                }
-                            }
-                        }
-                    },
-                    "400": {
-                        "$ref": "#/components/responses/BadRequest"
-                    },
-                    "401": {
-                        "$ref": "#/components/responses/Unauthorized"
-                    },
-                    "403": {
-                        "$ref": "#/components/responses/Forbidden"
-                    }
-                },
-                "x-wgw-access": "admin"
             }
         },
         "/files/children": {
@@ -21878,7 +21603,7 @@
                         "name": "types",
                         "in": "path",
                         "required": true,
-                        "description": "`*` or a comma-separated list of type names: Note, Notebook, CalendarEvent, Calendar, ContactCard, AddressBook, ChatMessage, ChatChannel, FileNode, Task, TaskList, Notification, DocThread, ThreadEntry, RtcRoom, Project, ProjectCollaborator, MeetCall, TeamAvailability, Email, AppPassword, Device, McpGrant, FileVersion, FileShare, UserSettings, CalendarSchedulingNotification, CalendarSubscription, WorkingHours, AvailabilitySettings, CalendarReplyMailbox, Team, AdminUser, AdminTeam, FederationProvider, FederationPartner, FederationIdentity, FederationInvitation, FederationClient. Unknown names are ignored.",
+                        "description": "`*` or a comma-separated list of type names: Note, Notebook, CalendarEvent, Calendar, ContactCard, AddressBook, ChatMessage, ChatChannel, FileNode, Task, TaskList, Notification, DocThread, ThreadEntry, RtcRoom, Project, ProjectCollaborator, MeetCall, TeamAvailability, Email, AppPassword, Device, McpGrant, FileVersion, FileShare, UserSettings, CalendarSchedulingNotification, CalendarSubscription, WorkingHours, AvailabilitySettings, CalendarReplyMailbox, Team, AdminUser, AdminTeam, FederationProvider, FederationPartner, FederationIdentity, FederationInvitation, FederationClient, AdminSettings, AdminSecurityPolicy, AdminJob, AdminBackup. Unknown names are ignored.",
                         "schema": {
                             "type": "string",
                             "maxLength": 512,
@@ -22083,69 +21808,6 @@
                         }
                     }
                 }
-            }
-        },
-        "/admin/mail-delivery/test": {
-            "post": {
-                "operationId": "testAdminMailDelivery",
-                "tags": [
-                    "Admin"
-                ],
-                "summary": "Send a platform email delivery test via MailDeliveryService::send()",
-                "security": [
-                    {
-                        "bearerAuth": []
-                    }
-                ],
-                "requestBody": {
-                    "required": false,
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "$ref": "#/components/schemas/AdminMailDeliveryTestRequest"
-                            }
-                        }
-                    }
-                },
-                "responses": {
-                    "200": {
-                        "description": "Delivery result (accepted_by_transport is not inbox placement)",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/AdminMailDeliveryTestResponse"
-                                }
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Invalid message",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ProblemDetails"
-                                }
-                            }
-                        }
-                    },
-                    "401": {
-                        "$ref": "#/components/responses/Unauthorized"
-                    },
-                    "403": {
-                        "$ref": "#/components/responses/Forbidden"
-                    },
-                    "429": {
-                        "description": "Rate limited",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ProblemDetails"
-                                }
-                            }
-                        }
-                    }
-                },
-                "x-wgw-access": "admin"
             }
         },
         "/auth/password-resets": {
@@ -24515,72 +24177,6 @@
                 "x-wgw-cli": false
             }
         },
-        "/admin/settings/app-url": {
-            "put": {
-                "operationId": "updateAdminSettingsAppUrl",
-                "tags": [
-                    "Admin"
-                ],
-                "summary": "Set APP_URL from an admin-confirmed address",
-                "security": [
-                    {
-                        "bearerAuth": []
-                    }
-                ],
-                "requestBody": {
-                    "required": true,
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "$ref": "#/components/schemas/AdminAppUrlSaveRequest"
-                            }
-                        }
-                    }
-                },
-                "responses": {
-                    "200": {
-                        "description": "APP_URL saved",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/AdminAppUrlSaveRequest"
-                                }
-                            }
-                        }
-                    },
-                    "400": {
-                        "$ref": "#/components/responses/BadRequest"
-                    },
-                    "401": {
-                        "$ref": "#/components/responses/Unauthorized"
-                    },
-                    "403": {
-                        "$ref": "#/components/responses/Forbidden"
-                    },
-                    "409": {
-                        "description": "packages/api/.env was not written: it is missing or read-only, its folder is read-only, or the config is cached. The error names the cause and the APP_URL line to add by hand.",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ProblemDetails"
-                                }
-                            }
-                        }
-                    },
-                    "422": {
-                        "description": "Address is not http or https, or includes user info, a query, or a path other than the install base",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ProblemDetails"
-                                }
-                            }
-                        }
-                    }
-                },
-                "x-wgw-access": "admin"
-            }
-        },
         "/csp-reports": {
             "post": {
                 "operationId": "createCspReport",
@@ -24632,72 +24228,6 @@
                 },
                 "x-wgw-access": "guest",
                 "x-wgw-cli": false
-            }
-        },
-        "/admin/updates/channel": {
-            "put": {
-                "operationId": "updateAdminUpdatesChannel",
-                "tags": [
-                    "Admin"
-                ],
-                "summary": "Choose the update channel for the web updater",
-                "security": [
-                    {
-                        "bearerAuth": []
-                    }
-                ],
-                "requestBody": {
-                    "required": true,
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "$ref": "#/components/schemas/AdminUpdateChannelSaveRequest"
-                            }
-                        }
-                    }
-                },
-                "responses": {
-                    "200": {
-                        "description": "Update channel saved",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/AdminUpdateChannelSaveResponse"
-                                }
-                            }
-                        }
-                    },
-                    "400": {
-                        "$ref": "#/components/responses/BadRequest"
-                    },
-                    "401": {
-                        "$ref": "#/components/responses/Unauthorized"
-                    },
-                    "403": {
-                        "$ref": "#/components/responses/Forbidden"
-                    },
-                    "409": {
-                        "description": "Docker install, or an update is running",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ProblemDetails"
-                                }
-                            }
-                        }
-                    },
-                    "422": {
-                        "description": "Channel is not stable, beta, or edge",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ProblemDetails"
-                                }
-                            }
-                        }
-                    }
-                },
-                "x-wgw-access": "admin"
             }
         },
         "/jmap/download-tickets/{accountId}": {
@@ -26142,39 +25672,6 @@
                 }
             }
         },
-        "/admin/updates/progress": {
-            "get": {
-                "operationId": "getAdminUpdatesProgress",
-                "tags": [
-                    "Admin"
-                ],
-                "summary": "Update progress only (lock, phase, progress): no checks, no backup listing",
-                "security": [
-                    {
-                        "bearerAuth": []
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "Update progress",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/UpdateProgress"
-                                }
-                            }
-                        }
-                    },
-                    "401": {
-                        "$ref": "#/components/responses/Unauthorized"
-                    },
-                    "403": {
-                        "$ref": "#/components/responses/Forbidden"
-                    }
-                },
-                "x-wgw-access": "admin"
-            }
-        },
         "/settings/totp": {
             "post": {
                 "operationId": "createSettingsTotp",
@@ -27113,39 +26610,6 @@
                 }
             }
         },
-        "/admin/storage": {
-            "get": {
-                "operationId": "getAdminStorage",
-                "tags": [
-                    "Admin"
-                ],
-                "summary": "Drive storage by file kind, from the FileNode index",
-                "security": [
-                    {
-                        "bearerAuth": []
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "Used bytes and file count per kind (images, video, documents, spreadsheets, other)",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/AdminStorage"
-                                }
-                            }
-                        }
-                    },
-                    "401": {
-                        "$ref": "#/components/responses/Unauthorized"
-                    },
-                    "403": {
-                        "$ref": "#/components/responses/Forbidden"
-                    }
-                },
-                "x-wgw-access": "admin"
-            }
-        },
         "/chat/channels/{channelId}/file-access": {
             "post": {
                 "operationId": "createChatChannelFileAccess",
@@ -27876,176 +27340,6 @@
                 },
                 "x-wgw-access": "guest",
                 "x-wgw-cli": false
-            }
-        },
-        "/admin/security-policy": {
-            "get": {
-                "operationId": "getAdminSecurityPolicy",
-                "tags": [
-                    "Admin"
-                ],
-                "summary": "Read the security policy, who it affects and its recent changes",
-                "description": "#3049. Install-wide (one install is one tenant on SaaS).",
-                "security": [
-                    {
-                        "bearerAuth": []
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "The policy",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/AdminSecurityPolicy"
-                                }
-                            }
-                        }
-                    },
-                    "401": {
-                        "$ref": "#/components/responses/Unauthorized"
-                    },
-                    "403": {
-                        "$ref": "#/components/responses/Forbidden"
-                    }
-                },
-                "x-wgw-access": "admin"
-            },
-            "put": {
-                "operationId": "updateAdminSecurityPolicy",
-                "tags": [
-                    "Admin"
-                ],
-                "summary": "Change the security policy",
-                "description": "#3049. Each changed value is stored with the admin and the time. A two-factor value other than `off` needs two-factor on for the saving admin. Making `protocolSignIn` `app_passwords_only` leaves an inbox notice for everyone without two-factor who used their account password over DAV or Meet in the last 30 days.",
-                "security": [
-                    {
-                        "bearerAuth": []
-                    }
-                ],
-                "requestBody": {
-                    "required": true,
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "$ref": "#/components/schemas/AdminSecurityPolicySaveRequest"
-                            }
-                        }
-                    }
-                },
-                "responses": {
-                    "200": {
-                        "description": "Saved; the new state",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/AdminSecurityPolicy"
-                                }
-                            }
-                        }
-                    },
-                    "401": {
-                        "$ref": "#/components/responses/Unauthorized"
-                    },
-                    "403": {
-                        "$ref": "#/components/responses/Forbidden"
-                    },
-                    "409": {
-                        "description": "The saving admin has two-factor off (`mfa_required_for_policy`)",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ProblemDetails"
-                                }
-                            }
-                        }
-                    },
-                    "422": {
-                        "description": "Unknown value (`invalid_request`)",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ProblemDetails"
-                                }
-                            }
-                        }
-                    }
-                },
-                "x-wgw-access": "admin"
-            }
-        },
-        "/admin/security-policy/impact": {
-            "get": {
-                "operationId": "getAdminSecurityPolicyImpact",
-                "tags": [
-                    "Admin"
-                ],
-                "summary": "Who a proposed security policy affects",
-                "description": "#3049. For the confirm that names the people before a stricter value is saved.",
-                "security": [
-                    {
-                        "bearerAuth": []
-                    }
-                ],
-                "parameters": [
-                    {
-                        "name": "twoFactor",
-                        "in": "query",
-                        "required": false,
-                        "schema": {
-                            "type": "string",
-                            "enum": [
-                                "off",
-                                "admins",
-                                "everyone"
-                            ],
-                            "default": "off"
-                        }
-                    },
-                    {
-                        "name": "protocolSignIn",
-                        "in": "query",
-                        "required": false,
-                        "schema": {
-                            "type": "string",
-                            "enum": [
-                                "account_password_allowed",
-                                "app_passwords_only",
-                                "off"
-                            ],
-                            "default": "account_password_allowed"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "The affected people",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/AdminSecurityPolicyImpact"
-                                }
-                            }
-                        }
-                    },
-                    "401": {
-                        "$ref": "#/components/responses/Unauthorized"
-                    },
-                    "403": {
-                        "$ref": "#/components/responses/Forbidden"
-                    },
-                    "422": {
-                        "description": "Unknown value (`invalid_request`)",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ProblemDetails"
-                                }
-                            }
-                        }
-                    }
-                },
-                "x-wgw-access": "admin"
             }
         },
         "/auth/mfa-challenges/{challenge}/verification": {

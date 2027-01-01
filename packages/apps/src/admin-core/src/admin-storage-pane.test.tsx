@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/ui/tooltip";
 import { AdminStoragePane } from "@/admin-core/src/admin-storage-pane";
 import { MOCK_ADMIN_STORAGE } from "@/admin-core/src/admin-mock-operations";
-import { mapWgwStorageToUI } from "@/lib/api/wgw/admin";
+import { mapWgwStorageToUI } from "@/lib/api/wgw/admin-map";
 
 function renderPane(ui: ReactElement) {
   return render(<TooltipProvider>{ui}</TooltipProvider>);

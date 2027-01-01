@@ -15,12 +15,14 @@ use App\Services\Settings\SettingKeys;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use Laravel\Passport\Passport;
+use Tests\Support\AdminOverJmap;
 use Tests\Support\AdminTestFixtures;
 use Tests\Support\ConfiguresMcp;
 use Tests\Support\WgwDatabaseTestCase;
 
 final class McpKillSwitchTest extends WgwDatabaseTestCase
 {
+    use AdminOverJmap;
     use AdminTestFixtures;
     use ConfiguresMcp;
 
@@ -68,10 +70,9 @@ final class McpKillSwitchTest extends WgwDatabaseTestCase
         $client = $this->mcpClient();
         $tokenId = $this->issueMcpGrant($user, $client, [McpScopes::DRIVE]);
 
-        $this->withBearer($this->adminBearerToken())
-            ->putJson('/api/v1/admin/settings', [
-                'values' => [SettingKeys::MCP_ENABLED => false],
-            ])
+        $this->adminSettingsPut($this->adminBearerToken(), [
+            'values' => [SettingKeys::MCP_ENABLED => false],
+        ])
             ->assertOk();
 
         $this->assertTrue((bool) Passport::token()->newQuery()->find($tokenId)?->revoked);
@@ -193,10 +194,9 @@ final class McpKillSwitchTest extends WgwDatabaseTestCase
     private function turnMcpOffViaAdminSettings(): void
     {
         $this->enableMcp();
-        $this->withBearer($this->adminBearerToken())
-            ->putJson('/api/v1/admin/settings', [
-                'values' => [SettingKeys::MCP_ENABLED => false],
-            ])
+        $this->adminSettingsPut($this->adminBearerToken(), [
+            'values' => [SettingKeys::MCP_ENABLED => false],
+        ])
             ->assertOk();
         $this->assertFalse(app(McpEnabled::class)->isOn());
     }

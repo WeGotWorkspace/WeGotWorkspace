@@ -54,6 +54,13 @@ final class JmapCliHints
         'FederationInvitation' => ['name' => 'admin federation invitations', 'columns' => ['homeAddress', 'expiresAt', 'id']],
         'FederationClient' => ['name' => 'admin federation clients', 'columns' => ['name', 'origin', 'id']],
         'ThreadEntry' => ['name' => 'threads entries', 'columns' => ['createdAt', 'kind', 'body', 'id']],
+        // Instance administration (urn:wgw:jmap:admin, #3231): admins only.
+        'AdminSettings' => ['name' => 'admin settings'],
+        'AdminSecurityPolicy' => ['name' => 'admin security-policy'],
+        'AdminStorage' => ['name' => 'admin storage'],
+        'AdminJob' => ['name' => 'admin jobs', 'columns' => ['id', 'inProgress', 'phase']],
+        'AdminBackup' => ['name' => 'admin backups', 'columns' => ['name', 'sizeBytes', 'modifiedAt', 'id']],
+        'AdminMailDelivery' => ['name' => 'admin mail-delivery'],
         // Read mirrors for sync; REST owns these (wgw notes, wgw chat).
         'Note' => ['hidden' => true],
         'Notebook' => ['hidden' => true],

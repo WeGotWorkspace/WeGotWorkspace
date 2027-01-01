@@ -62,6 +62,27 @@ final class SecurityPolicyAdmin
     }
 
     /**
+     * What `state()` is made of without who it affects: the stored policy values and the
+     * newest change id. Cheap enough for a push check; `affected` is left out because it
+     * loads every local user and MFA row.
+     *
+     * @return array{twoFactor: string, protocolSignIn: string, graceDays: int, twoFactorDeadline: string|null, protocolDeadline: string|null, lastChangeId: int}
+     */
+    public function stateInputs(): array
+    {
+        $policy = new SecurityPolicy($this->admins);
+
+        return [
+            'twoFactor' => $policy->twoFactor(),
+            'protocolSignIn' => $policy->protocol(),
+            'graceDays' => $policy->graceDays(),
+            'twoFactorDeadline' => self::iso($policy->twoFactorDeadline()),
+            'protocolDeadline' => self::iso($policy->protocolDeadline()),
+            'lastChangeId' => (int) SecurityPolicyChange::query()->max('id'),
+        ];
+    }
+
+    /**
      * Who a policy affects: covered people without two-factor (with their
      * skips), people without two-factor who used the account password over DAV
      * or Meet in the last 30 days, and everyone whose DAV clients signed in at

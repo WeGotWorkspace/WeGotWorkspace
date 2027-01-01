@@ -109,38 +109,16 @@
     },
     "required": ["config", "capability", "lastTestSend"]
   },
-  "AdminMailDeliveryTestRequest": {
-    "type": "object",
-    "additionalProperties": false,
-    "properties": {
-      "to": {
-        "type": "string",
-        "description": "Optional recipient. Defaults to the admin principal email."
-      }
-    }
-  },
   "AdminMailDeliveryTestResponse": {
-    "$ref": "#/components/schemas/AdminMailDeliveryLastTestSend"
-  },
-  "AdminSettingsSaveRequest": {
-    "type": "object",
-    "properties": {
-      "values": {
-        "$ref": "#/components/schemas/AdminSettingsValueMap"
-      },
-      "clearSmtpPassword": {
-        "type": "boolean",
-        "description": "When true, clears the stored mail_delivery SMTP secret. Cannot be combined with a new password."
-      }
-    },
-    "example": {
-      "values": {
-        "timezone": "UTC"
-      }
-    }
+    "description": "The answer of the JMAP method `AdminMailDelivery/test` (urn:wgw:jmap:admin, #3231): `accountId` plus the outcome of the test send. Arguments: `accountId` and an optional `to` (the admin's own address when left out). Past the rate limit the method error is `rateLimit`; an invalid address is `invalidArguments`.",
+    "allOf": [
+      { "$ref": "#/components/schemas/AdminMailDeliveryLastTestSend" },
+      { "type": "object", "properties": { "accountId": { "type": "string" } } }
+    ]
   },
   "AdminStateResponse": {
     "type": "object",
+    "description": "Deprecated `GET /admin/state`: users and Teams only, until #3230 moves them to JMAP. The settings that came with them are the JMAP object AdminSettings (#3231).",
     "properties": {
       "users": {
         "type": "array",
@@ -153,56 +131,9 @@
         "items": {
           "$ref": "#/components/schemas/AdminGroupSummary"
         }
-      },
-      "mail": {
-        "$ref": "#/components/schemas/AdminMailSettings"
-      },
-      "mailDelivery": {
-        "$ref": "#/components/schemas/AdminMailDeliveryState"
-      },
-      "rtc": {
-        "$ref": "#/components/schemas/AdminRtcSettings"
-      },
-      "apps": {
-        "$ref": "#/components/schemas/AdminAppsSettings"
-      },
-      "webdav": {
-        "$ref": "#/components/schemas/AdminWebdavSettings"
-      },
-      "updates": {
-        "$ref": "#/components/schemas/UpdateStateResponse"
-      },
-      "mcp": {
-        "$ref": "#/components/schemas/AdminMcpSettings"
-      },
-      "currentUser": {
-        "type": "string"
-      },
-      "logoutUrl": {
-        "type": "string"
-      },
-      "securityWarnings": {
-        "type": "array",
-        "items": {
-          "$ref": "#/components/schemas/AdminSecurityWarning"
-        },
-        "description": "Configuration problems the admin should fix. Empty when there are none."
       }
     },
-    "required": [
-      "users",
-      "groups",
-      "mail",
-      "mailDelivery",
-      "rtc",
-      "apps",
-      "webdav",
-      "updates",
-      "mcp",
-      "currentUser",
-      "logoutUrl",
-      "securityWarnings"
-    ]
+    "required": ["users", "groups"]
   },
   "AdminSecurityWarning": {
     "type": "object",

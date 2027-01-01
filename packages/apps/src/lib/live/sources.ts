@@ -195,6 +195,10 @@ const LIVE_PULL_SOURCES = {
     coalesce: { minGapMs: 1_000 },
     tier0: { kind: "none" },
   },
+  // The admin page (#3231): the update and search-reindex jobs, and the updater's backups. The
+  // server rings every admin; no peer wakes them.
+  AdminJobs: { pushTypes: ["AdminJob"], coalesce: { minGapMs: 0 }, tier0: { kind: "none" } },
+  AdminBackups: { pushTypes: ["AdminBackup"], coalesce: { minGapMs: 0 }, tier0: { kind: "none" } },
 } as const satisfies Record<string, LiveSourceDeclaration>;
 
 export const LIVE_SOURCES = {

@@ -6,6 +6,7 @@ namespace Tests\Feature\Meet;
 
 use App\Services\Settings\SettingKeys;
 use Illuminate\Testing\TestResponse;
+use Tests\Support\AdminOverJmap;
 use Tests\Support\MeetTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
@@ -15,6 +16,7 @@ use Tests\Support\WgwDatabaseTestCase;
  */
 final class MeetVideoFramesRolloutTest extends WgwDatabaseTestCase
 {
+    use AdminOverJmap;
     use MeetTestFixtures;
 
     protected function setUp(): void
@@ -90,8 +92,7 @@ final class MeetVideoFramesRolloutTest extends WgwDatabaseTestCase
         // The served tree follows the build; the admin row shows what is stored.
         $this->pinMeetBuild('0.1.132-edge.57');
 
-        $this->withBearer($this->adminBearerToken())
-            ->getJson('/api/v1/admin/state')
+        $this->adminSettingsResponse($this->adminBearerToken())
             ->assertOk()
             ->assertJsonPath('rtc.relayTree', false);
     }

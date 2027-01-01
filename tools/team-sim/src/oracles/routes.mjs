@@ -10,7 +10,7 @@ export function loadTemplates(openapiFile) {
       out.push(templateMatcher(method.toUpperCase(), path));
     }
   }
-  // Literal segments first, so /admin/search/jobs/current wins over /admin/search/jobs/{jobId}.
+  // Literal segments first, so a literal path segment wins over a {param} in the same place.
   return out.sort((a, b) => b.literals - a.literals);
 }
 

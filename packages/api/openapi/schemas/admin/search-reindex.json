@@ -73,16 +73,5 @@
         }
       }
     }
-  },
-  "AdminSearchReindexStateResponse": {
-    "type": "object",
-    "required": [
-      "state"
-    ],
-    "properties": {
-      "state": {
-        "$ref": "#/components/schemas/AdminSearchReindexState"
-      }
-    }
   }
 }

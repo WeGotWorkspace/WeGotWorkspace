@@ -74,8 +74,6 @@ final class SpecConventions
     /** GETs that return one resource with an array field, not a list. */
     private const NOT_LISTS = [
         'GET /.well-known/jwks.json', // RFC 7517: a JWK Set is { "keys": [...] }.
-        'GET /admin/security-policy',
-        'GET /admin/storage', // one resource with a per-kind breakdown
         'GET /capabilities',
     ];
 
@@ -83,8 +81,6 @@ final class SpecConventions
      * Answers whose "ok" is a result that can be false, not a repeat of the status code.
      */
     private const OK_AS_RESULT = [
-        'POST /admin/search/jobs', // the reindex job's outcome
-        'POST /admin/update-jobs', // the update run's outcome
         'POST /installer/action', // a wizard step's outcome, shown next to its error
     ];
 

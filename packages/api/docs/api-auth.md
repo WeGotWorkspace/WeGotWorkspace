@@ -290,15 +290,15 @@ The deadline of a rule is its `since` time plus `graceDays`. `since` is set when
 
 With `off`, Basic is refused before the protocol sign-in limiter and the verified-password memory, so it does not count as a failed attempt. A browser session that reaches DAV with its cookie is not a protocol client and keeps working. After the two-factor deadline, a user the two-factor rule covers is also refused the account password over Basic, whatever `protocolSignIn` says.
 
-**Admin routes** (admins only):
+**Admin methods** (JMAP, capability `urn:wgw:jmap:admin`, admins only; the account id is the admin's username):
 
-| Route | Body | Answer |
+| Method | Arguments | Answer |
 | --- | --- | --- |
-| `GET /api/v1/admin/security-policy` | | `{ twoFactor, protocolSignIn, graceDays, twoFactorDeadline, protocolDeadline, affected, changes }` |
-| `GET /api/v1/admin/security-policy/impact?twoFactor=…&protocolSignIn=…` | | `{ twoFactorPending, davAccountPassword, davClients }`, each a list of `{ username, displayName, skips, lastSkippedAt }` |
-| `PUT /api/v1/admin/security-policy` | any of `twoFactor`, `protocolSignIn`, `graceDays` | the state above; 409 `mfa_required_for_policy` when an admin without two-factor saves `admins` or `everyone`; 422 `invalid_request` for an unknown value |
+| `AdminSecurityPolicy/get` | `ids: ["singleton"]` | `list[0]`: `{ twoFactor, protocolSignIn, graceDays, twoFactorDeadline, protocolDeadline, affected, changes }` |
+| `AdminSecurityPolicy/impact` | `twoFactor`, `protocolSignIn` (`off` and `account_password` when left out) | `{ twoFactorPending, davAccountPassword, davClients }`, each a list of `{ username, displayName, skips, lastSkippedAt }`; reads only |
+| `AdminSecurityPolicy/set` | `update: { singleton: { … } }` with any of `twoFactor`, `protocolSignIn`, `graceDays` | `updated.singleton`; a refusal is `notUpdated.singleton` `{ type, description, code, status }`: `forbidden` with `code: mfa_required_for_policy` when an admin without two-factor saves `admins` or `everyone`, `invalidProperties` for an unknown value |
 
-The generic settings routes cannot change these keys. Every change is a row in `security_policy_changes` (actor, setting, old and new value, time) and a `security_policy_changed` log line. Switching to `app_passwords_only` sends the inbox notification `security.app_password_needed` to everyone who used the account password over DAV in the last 30 days.
+`AdminSettings/set` cannot change these keys. Every change is a row in `security_policy_changes` (actor, setting, old and new value, time) and a `security_policy_changed` log line. Switching to `app_passwords_only` sends the inbox notification `security.app_password_needed` to everyone who used the account password over DAV in the last 30 days.
 
 From the server (actor `cli`, no two-factor check, the way back when no admin can sign in):
 

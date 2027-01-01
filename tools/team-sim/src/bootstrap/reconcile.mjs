@@ -1,5 +1,6 @@
 import { USING, jmap1, setOk } from "../client/jmap.mjs";
 import { personaPassword } from "../instance/config.mjs";
+import { jmap1, setOk, USING } from "../client/jmap.mjs";
 
 /** Outgoing mail to the project's own MailHog. Each value is needed; see spec "Outgoing mail". */
 export const MAIL_SETTINGS = Object.freeze({
@@ -52,10 +53,11 @@ export function planReconcile({ world, date, server, infra }) {
 /** Reads what planReconcile needs from the server (as the dev `admin` service account) and the registry. */
 export async function readServer(admin, registry) {
   const state = await admin.get("/api/v1/admin/state");
+  const settings = await jmap1(admin, USING.admin, "AdminSettings/get", { accountId: admin.username, ids: ["singleton"] });
   return {
     users: state.users,
     groups: state.groups,
-    mail: state.mailDelivery?.config,
+    mail: settings.list?.[0]?.mailDelivery?.config,
     infra: new Set(registry.all().filter((o) => ["channel", "tasklist", "folder"].includes(o.type) && o.status !== "deleted").map((o) => o.key)),
   };
 }
@@ -78,7 +80,7 @@ export async function applyPlan({ admin, writes, registry, infraCreate, log = ()
         await adminSet(admin, "AdminTeam/set", { update: { [w.slug]: { [`memberIds/${w.username}`]: true } } }, describe(w));
         break;
       case "mail.settings":
-        await admin.put("/api/v1/admin/settings", { values: w.values });
+        setOk(await jmap1(admin, USING.admin, "AdminSettings/set", { accountId: admin.username, update: { singleton: { values: w.values } } }), "mail settings");
         break;
       case "infra.create": {
         const ids = await infraCreate(w.item);

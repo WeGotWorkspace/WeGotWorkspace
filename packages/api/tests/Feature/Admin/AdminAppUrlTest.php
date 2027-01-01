@@ -6,11 +6,13 @@ namespace Tests\Feature\Admin;
 
 use Dotenv\Dotenv;
 use Illuminate\Testing\TestResponse;
+use Tests\Support\AdminOverJmap;
 use Tests\Support\AdminTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
 final class AdminAppUrlTest extends WgwDatabaseTestCase
 {
+    use AdminOverJmap;
     use AdminTestFixtures;
 
     private string $envDir = '';
@@ -47,19 +49,18 @@ final class AdminAppUrlTest extends WgwDatabaseTestCase
     {
         $before = (string) file_get_contents($this->envDir.'/.env');
 
-        $this->withBearer($this->userBearerToken())
-            ->putJson('/api/v1/admin/settings/app-url', ['url' => 'https://wgw.example'])
-            ->assertForbidden();
+        // The capability is not in a member's Session: the request is refused whole.
+        $this->adminSettingsPut($this->userBearerToken(), ['appUrl' => 'https://wgw.example'], 'bob')
+            ->assertStatus(400)
+            ->assertJsonPath('type', 'urn:ietf:params:jmap:error:unknownCapability');
 
         $this->assertSame($before, (string) file_get_contents($this->envDir.'/.env'));
     }
 
     public function test_admin_writes_a_valid_app_url(): void
     {
-        $this->withBearer($this->adminBearerToken())
-            ->putJson('/api/v1/admin/settings/app-url', ['url' => 'https://wgw.example/'])
-            ->assertOk()
-            ->assertJsonPath('url', 'https://wgw.example');
+        $this->adminSettingsPut($this->adminBearerToken(), ['appUrl' => 'https://wgw.example/'])
+            ->assertOk();
 
         $this->assertStringContainsString(
             'APP_URL=https://wgw.example',
@@ -72,10 +73,8 @@ final class AdminAppUrlTest extends WgwDatabaseTestCase
         // dotenv loads the export line, so that is the one to replace.
         file_put_contents($this->envDir.'/.env', "APP_URL=http://localhost\nexport APP_URL=https://old.example\n");
 
-        $this->withBearer($this->adminBearerToken())
-            ->putJson('/api/v1/admin/settings/app-url', ['url' => 'https://wgw.example'])
-            ->assertOk()
-            ->assertJsonPath('url', 'https://wgw.example');
+        $this->adminSettingsPut($this->adminBearerToken(), ['appUrl' => 'https://wgw.example'])
+            ->assertOk();
 
         $this->assertSame(
             "APP_URL=https://wgw.example\nAPP_URL=https://wgw.example\n",
@@ -88,8 +87,7 @@ final class AdminAppUrlTest extends WgwDatabaseTestCase
         // Laravel expands ${...} at boot; a saved URL must load exactly as saved.
         $url = 'https://a${APP_KEY}.example';
 
-        $this->withBearer($this->adminBearerToken())
-            ->putJson('/api/v1/admin/settings/app-url', ['url' => $url])
+        $this->adminSettingsPut($this->adminBearerToken(), ['appUrl' => $url])
             ->assertOk();
 
         $loaded = Dotenv::parse("APP_KEY=secret\n".(string) file_get_contents($this->envDir.'/.env'));
@@ -106,8 +104,7 @@ final class AdminAppUrlTest extends WgwDatabaseTestCase
             'https://user:secret@wgw.example',
             'https://wgw.example/?next=1',
         ] as $url) {
-            $this->withBearer($token)
-                ->putJson('/api/v1/admin/settings/app-url', ['url' => $url])
+            $this->adminSettingsPut($token, ['appUrl' => $url])
                 ->assertStatus(422);
         }
 
@@ -198,7 +195,6 @@ final class AdminAppUrlTest extends WgwDatabaseTestCase
 
     private function putAppUrl(string $url): TestResponse
     {
-        return $this->withBearer($this->adminBearerToken())
-            ->putJson('/api/v1/admin/settings/app-url', ['url' => $url]);
+        return $this->adminSettingsPut($this->adminBearerToken(), ['appUrl' => $url]);
     }
 }

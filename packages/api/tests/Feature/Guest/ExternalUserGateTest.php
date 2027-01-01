@@ -314,6 +314,8 @@ final class ExternalUserGateTest extends WgwDatabaseTestCase
         $member = $this->asMember()->getJson('/api/v1/jmap/session')->assertOk();
         $this->assertArrayHasKey(JmapCapabilities::CONTACTS, (array) $member->json('capabilities'));
         $this->assertArrayHasKey(JmapCapabilities::CALENDAR_SETTINGS, (array) $member->json('capabilities'));
+        // The admin types are for instance admins only (#3231).
+        $this->assertArrayNotHasKey(JmapCapabilities::ADMIN, (array) $member->json('capabilities'));
         $this->assertNotSame($member->json('state'), $session->json('state'));
     }
 

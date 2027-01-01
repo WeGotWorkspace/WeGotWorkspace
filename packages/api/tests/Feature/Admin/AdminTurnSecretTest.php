@@ -7,6 +7,7 @@ namespace Tests\Feature\Admin;
 use App\Models\AppSetting;
 use App\Services\Rtc\RtcSettingsService;
 use App\Services\Settings\SettingKeys;
+use Tests\Support\AdminOverJmap;
 use Tests\Support\AdminTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
@@ -17,6 +18,7 @@ use Tests\Support\WgwDatabaseTestCase;
  */
 final class AdminTurnSecretTest extends WgwDatabaseTestCase
 {
+    use AdminOverJmap;
     use AdminTestFixtures;
 
     private const SECRET = 'correct-horse-battery-staple';
@@ -38,7 +40,7 @@ final class AdminTurnSecretTest extends WgwDatabaseTestCase
         $token = $this->adminBearerToken();
         $this->saveSecret($token, self::SECRET);
 
-        $response = $this->withBearer($token)->getJson('/api/v1/admin/state')->assertOk();
+        $response = $this->adminSettingsResponse($token)->assertOk();
 
         $this->assertStringNotContainsString(self::SECRET, $response->getContent() ?: '');
         $this->assertSame(
@@ -80,7 +82,7 @@ final class AdminTurnSecretTest extends WgwDatabaseTestCase
         // whenever the administrator did not retype it.
         $this->saveSecret($token, '');
 
-        $this->withBearer($token)->getJson('/api/v1/admin/state')
+        $this->adminSettingsResponse($token)
             ->assertOk()
             ->assertJsonPath('rtc.turnSecretSet', true);
         $this->assertSame(self::SECRET, app(RtcSettingsService::class)->turnSecret());
@@ -91,12 +93,12 @@ final class AdminTurnSecretTest extends WgwDatabaseTestCase
         $token = $this->adminBearerToken();
         $this->saveSecret($token, self::SECRET);
 
-        $this->withBearer($token)->putJson('/api/v1/admin/settings', [
+        $this->adminSettingsPut($token, [
             'values' => [],
             'clearTurnSecret' => true,
         ])->assertOk();
 
-        $this->withBearer($token)->getJson('/api/v1/admin/state')
+        $this->adminSettingsResponse($token)
             ->assertOk()
             ->assertJsonPath('rtc.turnSecretSet', false);
         $this->assertSame('', AppSetting::getValue(SettingKeys::RTC_TURN_SECRET));
@@ -110,13 +112,13 @@ final class AdminTurnSecretTest extends WgwDatabaseTestCase
         ]);
         $token = $this->adminBearerToken();
 
-        $this->withBearer($token)->getJson('/api/v1/admin/state')
+        $this->adminSettingsResponse($token)
             ->assertOk()
             ->assertJsonPath('rtc.turnStaticCredentialsPresent', true);
 
         $this->saveSecret($token, self::SECRET);
 
-        $this->withBearer($token)->getJson('/api/v1/admin/state')
+        $this->adminSettingsResponse($token)
             ->assertOk()
             ->assertJsonPath('rtc.turnStaticCredentialsPresent', false);
         $this->assertNull(AppSetting::getValue('rtc_turn_username'));
@@ -125,7 +127,7 @@ final class AdminTurnSecretTest extends WgwDatabaseTestCase
 
     private function saveSecret(string $token, string $secret): void
     {
-        $this->withBearer($token)->putJson('/api/v1/admin/settings', [
+        $this->adminSettingsPut($token, [
             'values' => [
                 SettingKeys::RTC_TURN_URL => 'turn:relay.example.test:3478',
                 SettingKeys::RTC_TURN_SECRET => $secret,

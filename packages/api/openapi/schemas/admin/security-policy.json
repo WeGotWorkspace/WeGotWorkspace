@@ -96,6 +96,7 @@
   },
   "AdminSecurityPolicy": {
     "type": "object",
+    "description": "The JMAP `AdminSecurityPolicy` object (urn:wgw:jmap:admin, #3231), id `singleton`: `AdminSecurityPolicy/get`, `/changes`, `/set` (update of `singleton`: schema AdminSecurityPolicySaveRequest; an admin without two-factor asking for a stricter value gets the SetError `forbidden` with `code: mfa_required_for_policy`) and the push type `AdminSecurityPolicy`. `AdminSecurityPolicy/impact` with `twoFactor` and `protocolSignIn` answers AdminSecurityPolicyImpact plus `accountId`. Replaces `/admin/security-policy`.",
     "required": [
       "twoFactor",
       "protocolSignIn",

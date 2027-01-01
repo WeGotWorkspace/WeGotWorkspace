@@ -14,11 +14,17 @@
     "headers": {
       "X-Wgw-Notified": {
         "description": "Comma-separated usernames whose notification inbox this request's own writes changed (an inbox row created, updated or cleared), limited to names the caller may already see: Team mates by real membership and collaborators of a live Project whose audience includes the caller. A guest or federated caller gets no names. A local caller may be told a guest or federated collaborator it already sees on the Project people list, but never a guest who is only on a file share. So the header can be absent even when someone was notified. Never names the caller. The writer's browser sends those users a content-free mesh check-now, so their open apps ask the server at once (#1662).",
-        "schema": { "type": "string", "example": "alice,carol" }
+        "schema": {
+          "type": "string",
+          "example": "alice,carol"
+        }
       },
       "Deprecation": {
         "description": "RFC 9745: this answer still carries its old `data` copy, sent for one release so a cached older app keeps working. The value is when that copy became deprecated; #3146 removes it.",
-        "schema": { "type": "string", "example": "@1798243200" }
+        "schema": {
+          "type": "string",
+          "example": "@1798243200"
+        }
       }
     },
     "securitySchemes": {
@@ -1213,607 +1219,15 @@
         "x-wgw-cli": false
       }
     },
-    "/admin/backups/{name}": {
-      "get": {
-        "operationId": "getAdminBackup",
-        "tags": [
-          "Admin"
-        ],
-        "summary": "Download an update backup archive",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "name",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Backup ZIP stream",
-            "content": {
-              "application/zip": {
-                "schema": {
-                  "type": "string",
-                  "format": "binary"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          }
-        },
-        "x-wgw-access": "admin"
-      },
-      "delete": {
-        "operationId": "deleteAdminBackup",
-        "tags": [
-          "Admin"
-        ],
-        "summary": "Delete an update backup archive",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "name",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Updated backup state",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UpdateStateResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          }
-        },
-        "x-wgw-access": "admin"
-      }
-    },
-    "/admin/search/jobs": {
-      "post": {
-        "operationId": "createAdminSearchJob",
-        "tags": [
-          "Admin"
-        ],
-        "summary": "Start search reindex",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "responses": {
-          "202": {
-            "description": "The reindex job started or is already running.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdminSearchReindexResult"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "503": {
-            "$ref": "#/components/responses/ServiceUnavailable"
-          }
-        },
-        "x-wgw-access": "admin"
-      }
-    },
-    "/admin/search/jobs/{jobId}": {
-      "delete": {
-        "operationId": "deleteAdminSearchJob",
-        "tags": [
-          "Admin"
-        ],
-        "summary": "Cancel search job",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "jobId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Cancelled",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdminSearchReindexStateResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          }
-        },
-        "x-wgw-access": "admin"
-      }
-    },
-    "/admin/search/jobs/current": {
-      "get": {
-        "operationId": "getCurrentAdminSearchJob",
-        "tags": [
-          "Admin"
-        ],
-        "summary": "Search job state",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "State",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdminSearchReindexState"
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          }
-        },
-        "x-wgw-access": "admin"
-      }
-    },
-    "/admin/storage": {
-      "get": {
-        "operationId": "getAdminStorage",
-        "tags": [
-          "Admin"
-        ],
-        "summary": "Drive storage by file kind, from the FileNode index",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Used bytes and file count per kind (images, video, documents, spreadsheets, other)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdminStorage"
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          }
-        },
-        "x-wgw-access": "admin"
-      }
-    },
-    "/admin/mail-delivery/test": {
-      "post": {
-        "operationId": "testAdminMailDelivery",
-        "tags": [
-          "Admin"
-        ],
-        "summary": "Send a platform email delivery test via MailDeliveryService::send()",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "requestBody": {
-          "required": false,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AdminMailDeliveryTestRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Delivery result (accepted_by_transport is not inbox placement)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdminMailDeliveryTestResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid message",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "429": {
-            "description": "Rate limited",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          }
-        },
-        "x-wgw-access": "admin"
-      }
-    },
-    "/admin/settings/app-url": {
-      "put": {
-        "operationId": "updateAdminSettingsAppUrl",
-        "tags": [
-          "Admin"
-        ],
-        "summary": "Set APP_URL from an admin-confirmed address",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AdminAppUrlSaveRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "APP_URL saved",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdminAppUrlSaveRequest"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "409": {
-            "description": "packages/api/.env was not written: it is missing or read-only, its folder is read-only, or the config is cached. The error names the cause and the APP_URL line to add by hand.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Address is not http or https, or includes user info, a query, or a path other than the install base",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          }
-        },
-        "x-wgw-access": "admin"
-      }
-    },
-    "/admin/settings": {
-      "put": {
-        "operationId": "updateAdminSettings",
-        "tags": [
-          "Admin"
-        ],
-        "summary": "Save admin-managed app settings",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "requestBody": {
-          "required": false,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AdminSettingsSaveRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Settings saved",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdminSettingsSaveResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid settings (e.g. new password + clearSmtpPassword)",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          }
-        },
-        "x-wgw-access": "admin"
-      }
-    },
-    "/admin/security-policy": {
-      "get": {
-        "operationId": "getAdminSecurityPolicy",
-        "tags": [
-          "Admin"
-        ],
-        "summary": "Read the security policy, who it affects and its recent changes",
-        "description": "#3049. Install-wide (one install is one tenant on SaaS).",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The policy",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdminSecurityPolicy"
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          }
-        },
-        "x-wgw-access": "admin"
-      },
-      "put": {
-        "operationId": "updateAdminSecurityPolicy",
-        "tags": [
-          "Admin"
-        ],
-        "summary": "Change the security policy",
-        "description": "#3049. Each changed value is stored with the admin and the time. A two-factor value other than `off` needs two-factor on for the saving admin. Making `protocolSignIn` `app_passwords_only` leaves an inbox notice for everyone without two-factor who used their account password over DAV or Meet in the last 30 days.",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AdminSecurityPolicySaveRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Saved; the new state",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdminSecurityPolicy"
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "409": {
-            "description": "The saving admin has two-factor off (`mfa_required_for_policy`)",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Unknown value (`invalid_request`)",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          }
-        },
-        "x-wgw-access": "admin"
-      }
-    },
-    "/admin/security-policy/impact": {
-      "get": {
-        "operationId": "getAdminSecurityPolicyImpact",
-        "tags": [
-          "Admin"
-        ],
-        "summary": "Who a proposed security policy affects",
-        "description": "#3049. For the confirm that names the people before a stricter value is saved.",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "twoFactor",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "off",
-                "admins",
-                "everyone"
-              ],
-              "default": "off"
-            }
-          },
-          {
-            "name": "protocolSignIn",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "account_password_allowed",
-                "app_passwords_only",
-                "off"
-              ],
-              "default": "account_password_allowed"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The affected people",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdminSecurityPolicyImpact"
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "422": {
-            "description": "Unknown value (`invalid_request`)",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          }
-        },
-        "x-wgw-access": "admin"
-      }
-    },
     "/admin/state": {
       "get": {
         "operationId": "getAdminState",
         "tags": [
           "Admin"
         ],
-        "summary": "Admin aggregate state",
+        "summary": "Users and Teams for the admin page (deprecated)",
+        "deprecated": true,
+        "description": "Deprecated: the admin page reads users and Teams here until they move to JMAP (#3230). The instance settings, security policy, storage, update and search jobs, backups and the test mail are JMAP types under `urn:wgw:jmap:admin` (#3231): AdminSettings, AdminSecurityPolicy, AdminStorage, AdminJob, AdminBackup and the method AdminMailDelivery/test.",
         "security": [
           {
             "bearerAuth": []
@@ -1821,289 +1235,11 @@
         ],
         "responses": {
           "200": {
-            "description": "Admin state",
+            "description": "Users and Teams",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AdminStateResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          }
-        },
-        "x-wgw-access": "admin"
-      }
-    },
-    "/admin/update-jobs": {
-      "post": {
-        "operationId": "createAdminUpdateJob",
-        "tags": [
-          "Admin"
-        ],
-        "summary": "Start update job",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "responses": {
-          "202": {
-            "description": "Accepted",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "oneOf": [
-                    {
-                      "$ref": "#/components/schemas/UpdateStateResponse"
-                    },
-                    {
-                      "$ref": "#/components/schemas/UpdateApplyResult"
-                    }
-                  ]
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          }
-        },
-        "x-wgw-access": "admin"
-      }
-    },
-    "/admin/update-jobs/{jobId}": {
-      "delete": {
-        "operationId": "deleteAdminUpdateJob",
-        "tags": [
-          "Admin"
-        ],
-        "summary": "Cancel update job",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "jobId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Cancelled",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UpdateProgressStateResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          }
-        },
-        "x-wgw-access": "admin"
-      }
-    },
-    "/admin/updates/channel": {
-      "put": {
-        "operationId": "updateAdminUpdatesChannel",
-        "tags": [
-          "Admin"
-        ],
-        "summary": "Choose the update channel for the web updater",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AdminUpdateChannelSaveRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Update channel saved",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdminUpdateChannelSaveResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "409": {
-            "description": "Docker install, or an update is running",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Channel is not stable, beta, or edge",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          }
-        },
-        "x-wgw-access": "admin"
-      }
-    },
-    "/admin/updates/log": {
-      "get": {
-        "operationId": "getAdminUpdatesLog",
-        "tags": [
-          "Admin"
-        ],
-        "summary": "Read update process log lines",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Update log lines",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UpdateLog"
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          }
-        },
-        "x-wgw-access": "admin"
-      },
-      "delete": {
-        "operationId": "deleteAdminUpdatesLog",
-        "tags": [
-          "Admin"
-        ],
-        "summary": "Clear update process log",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Log cleared"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          }
-        },
-        "x-wgw-access": "admin"
-      }
-    },
-    "/admin/updates/state": {
-      "get": {
-        "operationId": "getAdminUpdatesState",
-        "tags": [
-          "Admin"
-        ],
-        "summary": "Update subsystem state snapshot",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Update state",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UpdateStateResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          }
-        },
-        "x-wgw-access": "admin"
-      }
-    },
-    "/admin/updates/progress": {
-      "get": {
-        "operationId": "getAdminUpdatesProgress",
-        "tags": [
-          "Admin"
-        ],
-        "summary": "Update progress only (lock, phase, progress): no checks, no backup listing",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Update progress",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UpdateProgress"
                 }
               }
             }
@@ -2532,7 +1668,9 @@
           }
         },
         "responses": {
-          "204": { "description": "Generic acknowledgement (no enumeration)" },
+          "204": {
+            "description": "Generic acknowledgement (no enumeration)"
+          },
           "400": {
             "description": "Invalid request",
             "content": {
@@ -2760,7 +1898,9 @@
           }
         },
         "responses": {
-          "204": { "description": "Generic acknowledgement (no user/email enumeration)" },
+          "204": {
+            "description": "Generic acknowledgement (no user/email enumeration)"
+          },
           "400": {
             "description": "Invalid request",
             "content": {
@@ -2823,7 +1963,9 @@
           }
         },
         "responses": {
-          "204": { "description": "Password updated" },
+          "204": {
+            "description": "Password updated"
+          },
           "400": {
             "description": "Invalid or expired token, or password too short",
             "content": {
@@ -2972,7 +2114,9 @@
           }
         ],
         "responses": {
-          "204": { "description": "Revocation result" },
+          "204": {
+            "description": "Revocation result"
+          },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           }
@@ -3221,7 +2365,9 @@
           }
         },
         "responses": {
-          "204": { "description": "Signed out; the answer is the same for an unknown token" },
+          "204": {
+            "description": "Signed out; the answer is the same for an unknown token"
+          },
           "400": {
             "description": "`refresh_token` is missing",
             "content": {
@@ -3383,7 +2529,15 @@
           }
         },
         "x-wgw-access": "guest",
-        "x-wgw-cli": { "name": "files ls", "columns": ["type", "name", "size", "path"] }
+        "x-wgw-cli": {
+          "name": "files ls",
+          "columns": [
+            "type",
+            "name",
+            "size",
+            "path"
+          ]
+        }
       }
     },
     "/files/collaboration": {
@@ -3418,7 +2572,7 @@
                 "yjs_log"
               ]
             },
-            "description": "`format=yjs_log` (#2446): one framed body `[uint16 headerLen][JSON header][base][entries…]`. The header is `{epoch, parent, baseEtag, lastSeq, contentTag, compactedBytes, mode, baseLen, entries}`: `mode` is `fold` while the phase setting is off (every save is a fold) and `append` when it is on; `baseLen` and `entries` are the byte lengths of the base and of each log entry in seq order. The base is a Yjs v1 update (possibly gzipped), the entries Yjs v2 updates. The ETag is the document tag `\"<base sha1>.<epoch>.<lastSeq>\"`; `If-None-Match` with it answers 304, except while the text is flagged as written outside: then 200 with `X-Wgw-External-Write: 1`."
+            "description": "`format=yjs_log` (#2446): one framed body `[uint16 headerLen][JSON header][base][entries\u2026]`. The header is `{epoch, parent, baseEtag, lastSeq, contentTag, compactedBytes, mode, baseLen, entries}`: `mode` is `fold` while the phase setting is off (every save is a fold) and `append` when it is on; `baseLen` and `entries` are the byte lengths of the base and of each log entry in seq order. The base is a Yjs v1 update (possibly gzipped), the entries Yjs v2 updates. The ETag is the document tag `\"<base sha1>.<epoch>.<lastSeq>\"`; `If-None-Match` with it answers 304, except while the text is flagged as written outside: then 200 with `X-Wgw-External-Write: 1`."
           },
           {
             "name": "fallback",
@@ -3506,7 +2660,7 @@
             "description": "`?format=yjs` without `fallback=markdown`: there is no Yjs sidecar. No body and no entity tag."
           },
           "304": {
-            "description": "Not modified — this representation still matches `If-None-Match`. A markdown tag does not match a yjs tag.",
+            "description": "Not modified \u2014 this representation still matches `If-None-Match`. A markdown tag does not match a yjs tag.",
             "headers": {
               "X-Wgw-Version-Id": {
                 "description": "Version history (Epic #2399): the document's current version, the open head or the newest sealed version when no head is open. The browser keeps it with `X-Wgw-Content-Sha256` as the base for offline checkpoints. Sent once version recording is on (chunk A1); absent for a file that is not versioned.",
@@ -3694,11 +2848,6 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "application/problem+json": {
-                "schema": {
                   "$ref": "#/components/schemas/CollabLogProblem"
                 }
               }
@@ -3712,11 +2861,6 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "application/problem+json": {
-                "schema": {
                   "$ref": "#/components/schemas/CollabLogProblem"
                 }
               }
@@ -3727,24 +2871,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "application/problem+json": {
-                "schema": {
                   "$ref": "#/components/schemas/CollabLogProblem"
                 }
               }
             }
           },
           "409": {
-            "description": "`external_write` — the stored text changed outside the app since the sidecar was saved, and the request did not name that text in `X-Wgw-External-Write`. Nothing is written. Load the text, let the person choose, then save with its entity tag. Not a sidecar divergence: reloading the sidecar does not resolve it. `epoch_changed` (with incremental saves and epoch compaction, #2446) — the client is not on the current epoch. Nothing is written. Re-read the document, then recompute: a version restore always runs on the current epoch. `epoch_changed` (with `epoch` and `archived`), `epochs_disabled` (phase setting off, or a compaction), `external_write`, or `client_outdated` for an old client on a document with a log.",
+            "description": "`external_write` \u2014 the stored text changed outside the app since the sidecar was saved, and the request did not name that text in `X-Wgw-External-Write`. Nothing is written. Load the text, let the person choose, then save with its entity tag. Not a sidecar divergence: reloading the sidecar does not resolve it. `epoch_changed` (with incremental saves and epoch compaction, #2446) \u2014 the client is not on the current epoch. Nothing is written. Re-read the document, then recompute: a version restore always runs on the current epoch. `epoch_changed` (with `epoch` and `archived`), `epochs_disabled` (phase setting off, or a compaction), `external_write`, or `client_outdated` for an old client on a document with a log.",
             "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/CollabLogProblem"
@@ -3753,13 +2887,8 @@
             }
           },
           "412": {
-            "description": "The stored document moved on — reload and merge Fold or compaction: the base changed (`precondition_failed`), or entries were appended after `foldsThrough`.",
+            "description": "The stored document moved on \u2014 reload and merge Fold or compaction: the base changed (`precondition_failed`), or entries were appended after `foldsThrough`.",
             "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/CollabLogProblem"
@@ -3772,24 +2901,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "application/problem+json": {
-                "schema": {
                   "$ref": "#/components/schemas/CollabLogProblem"
                 }
               }
             }
           },
           "422": {
-            "description": "`version_not_in_file` — `X-Wgw-Restored-From` or `X-Wgw-Merges-Checkpoint` names a version that does not belong to this document. Nothing is written.",
+            "description": "`version_not_in_file` \u2014 `X-Wgw-Restored-From` or `X-Wgw-Merges-Checkpoint` names a version that does not belong to this document. Nothing is written.",
             "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/CollabLogProblem"
@@ -3800,11 +2919,6 @@
           "428": {
             "description": "A yjs write over an existing sidecar carried neither If-Match nor If-None-Match Fold or compaction without `If-Match` or `If-None-Match`.",
             "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/CollabLogProblem"
@@ -4099,7 +3213,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "FileNode id (`fn-…`). Streams bytes when the caller mayView the path, including inherited Doc ACL on `.attachments/{docId}/`."
+            "description": "FileNode id (`fn-\u2026`). Streams bytes when the caller mayView the path, including inherited Doc ACL on `.attachments/{docId}/`."
           },
           {
             "name": "Range",
@@ -4400,7 +3514,9 @@
         "responses": {
           "200": {
             "headers": {
-              "Deprecation": { "$ref": "#/components/headers/Deprecation" }
+              "Deprecation": {
+                "$ref": "#/components/headers/Deprecation"
+              }
             },
             "description": "File location",
             "content": {
@@ -4623,7 +3739,9 @@
         "responses": {
           "200": {
             "headers": {
-              "Deprecation": { "$ref": "#/components/headers/Deprecation" }
+              "Deprecation": {
+                "$ref": "#/components/headers/Deprecation"
+              }
             },
             "description": "Starred",
             "content": {
@@ -4655,7 +3773,9 @@
           }
         },
         "x-wgw-access": "user",
-        "x-wgw-cli": { "name": "files star" }
+        "x-wgw-cli": {
+          "name": "files star"
+        }
       },
       "delete": {
         "operationId": "deleteFilesStar",
@@ -4683,7 +3803,9 @@
         "responses": {
           "200": {
             "headers": {
-              "Deprecation": { "$ref": "#/components/headers/Deprecation" }
+              "Deprecation": {
+                "$ref": "#/components/headers/Deprecation"
+              }
             },
             "description": "Unstarred",
             "content": {
@@ -4712,7 +3834,9 @@
           }
         },
         "x-wgw-access": "user",
-        "x-wgw-cli": { "name": "files unstar" }
+        "x-wgw-cli": {
+          "name": "files unstar"
+        }
       }
     },
     "/files/starred": {
@@ -4732,7 +3856,9 @@
         "responses": {
           "200": {
             "headers": {
-              "Deprecation": { "$ref": "#/components/headers/Deprecation" }
+              "Deprecation": {
+                "$ref": "#/components/headers/Deprecation"
+              }
             },
             "description": "Paths",
             "content": {
@@ -4879,7 +4005,7 @@
           "Meetings"
         ],
         "summary": "Reserve a meeting room",
-        "description": "Idempotent on room id for a caller who holds the reservation (createdBy, the ownerPrincipal user, or a member of the ownerPrincipal group; the same check as PATCH, so a write share on a group calendar is not enough). Inserts ownerPrincipal and createdBy (authenticated actor). Existing rows keep ownerPrincipal and createdBy. A code reserved by someone else answers 403 and that reservation is unchanged. Omit or null expiresAt means no expiry; a supplied expiresAt must be in the future. ownerPrincipal must be u:{authenticated user} or a groups/{slug} whose calendar the caller can write (same CalDAV/JMAP ACL as event create — membership or a write share).",
+        "description": "Idempotent on room id for a caller who holds the reservation (createdBy, the ownerPrincipal user, or a member of the ownerPrincipal group; the same check as PATCH, so a write share on a group calendar is not enough). Inserts ownerPrincipal and createdBy (authenticated actor). Existing rows keep ownerPrincipal and createdBy. A code reserved by someone else answers 403 and that reservation is unchanged. Omit or null expiresAt means no expiry; a supplied expiresAt must be in the future. ownerPrincipal must be u:{authenticated user} or a groups/{slug} whose calendar the caller can write (same CalDAV/JMAP ACL as event create \u2014 membership or a write share).",
         "security": [
           {
             "bearerAuth": []
@@ -5082,7 +4208,7 @@
           "Rooms"
         ],
         "summary": "RTC configuration",
-        "description": "STUN URLs and whether a relay is available. Requires an authenticated actor or a valid meeting guest `sessionKey`. Relay credentials are never returned here — ask `POST /rooms/{roomId}/relay` for them.",
+        "description": "STUN URLs and whether a relay is available. Requires an authenticated actor or a valid meeting guest `sessionKey`. Relay credentials are never returned here \u2014 ask `POST /rooms/{roomId}/relay` for them.",
         "parameters": [
           {
             "name": "roomId",
@@ -5144,7 +4270,7 @@
             }
           },
           "429": {
-            "description": "Too many requests — per-actor room throttle",
+            "description": "Too many requests \u2014 per-actor room throttle",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5220,7 +4346,7 @@
             }
           },
           "204": {
-            "description": "Nothing new — roster unchanged for the provided `sig` and no pending messages."
+            "description": "Nothing new \u2014 roster unchanged for the provided `sig` and no pending messages."
           },
           "401": {
             "description": "Authentication required (`auth_required`)",
@@ -5243,7 +4369,7 @@
             }
           },
           "404": {
-            "description": "Unknown peer — refresh and join again",
+            "description": "Unknown peer \u2014 refresh and join again",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5253,7 +4379,7 @@
             }
           },
           "429": {
-            "description": "Too many requests — per-actor room throttle",
+            "description": "Too many requests \u2014 per-actor room throttle",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5324,7 +4450,7 @@
             }
           },
           "404": {
-            "description": "Unknown peer — refresh and join again",
+            "description": "Unknown peer \u2014 refresh and join again",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5344,7 +4470,7 @@
             }
           },
           "429": {
-            "description": "Too many requests — per-actor room throttle",
+            "description": "Too many requests \u2014 per-actor room throttle",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5440,7 +4566,7 @@
             }
           },
           "429": {
-            "description": "Too many requests — per-actor room throttle",
+            "description": "Too many requests \u2014 per-actor room throttle",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5485,7 +4611,9 @@
         "responses": {
           "200": {
             "headers": {
-              "X-Wgw-Notified": { "$ref": "#/components/headers/X-Wgw-Notified" }
+              "X-Wgw-Notified": {
+                "$ref": "#/components/headers/X-Wgw-Notified"
+              }
             },
             "description": "Roster",
             "content": {
@@ -5547,7 +4675,7 @@
             }
           },
           "429": {
-            "description": "Too many requests — per-actor room throttle",
+            "description": "Too many requests \u2014 per-actor room throttle",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5611,7 +4739,7 @@
             }
           },
           "429": {
-            "description": "Too many requests — per-actor room throttle",
+            "description": "Too many requests \u2014 per-actor room throttle",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5715,7 +4843,7 @@
             }
           },
           "503": {
-            "description": "`relay_unavailable` — no relay secret configured",
+            "description": "`relay_unavailable` \u2014 no relay secret configured",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5958,7 +5086,7 @@
           "Settings"
         ],
         "summary": "Start two-factor setup",
-        "description": "Account password → a new secret and `otpauth://` URI. Two-factor is not on until confirmed. 409 while it is on; the live secret is never returned.",
+        "description": "Account password \u2192 a new secret and `otpauth://` URI. Two-factor is not on until confirmed. 409 while it is on; the live secret is never returned.",
         "security": [
           {
             "bearerAuth": []
@@ -6030,7 +5158,9 @@
           }
         },
         "x-wgw-access": "user",
-        "x-wgw-cli": { "name": "settings totp start" }
+        "x-wgw-cli": {
+          "name": "settings totp start"
+        }
       },
       "delete": {
         "operationId": "deleteSettingsTotp",
@@ -6055,7 +5185,9 @@
           }
         },
         "responses": {
-          "204": { "description": "Two-factor is off" },
+          "204": {
+            "description": "Two-factor is off"
+          },
           "400": {
             "description": "Code missing",
             "content": {
@@ -6101,7 +5233,9 @@
           }
         },
         "x-wgw-access": "user",
-        "x-wgw-cli": { "name": "settings totp disable" }
+        "x-wgw-cli": {
+          "name": "settings totp disable"
+        }
       }
     },
     "/settings/totp/confirmation": {
@@ -6111,7 +5245,7 @@
           "Settings"
         ],
         "summary": "Confirm two-factor setup with a code",
-        "description": "Account password and a code from the new secret → ten recovery codes. Ends every session of the user, this one included.",
+        "description": "Account password and a code from the new secret \u2192 ten recovery codes. Ends every session of the user, this one included.",
         "security": [
           {
             "bearerAuth": []
@@ -6332,7 +5466,7 @@
           }
         },
         "x-wgw-access": "user",
-        "description": "Import the VTODO UID groups of an ICS file into a writable task list. Each group's ICS is stored as-is (RELATED-TO, VALARM, RRULE and unknown properties are kept). Same whole-body cap as calendar import (MAX_ICS_IMPORT_BYTES, 512 KiB) → 413 payload_too_large. Each group is checked for the 64-component cap and the recurrence guard; a group whose UID already exists in the list is not overwritten (code already_exists). Failing groups appear in errors[] and siblings still import. 201 when at least one task was imported; when groups were found but none imported the response is 400 with the TaskImportResponse body. A file without VTODOs is 400 bad_request. skipped.events counts VEVENT UID groups that were not imported."
+        "description": "Import the VTODO UID groups of an ICS file into a writable task list. Each group's ICS is stored as-is (RELATED-TO, VALARM, RRULE and unknown properties are kept). Same whole-body cap as calendar import (MAX_ICS_IMPORT_BYTES, 512 KiB) \u2192 413 payload_too_large. Each group is checked for the 64-component cap and the recurrence guard; a group whose UID already exists in the list is not overwritten (code already_exists). Failing groups appear in errors[] and siblings still import. 201 when at least one task was imported; when groups were found but none imported the response is 400 with the TaskImportResponse body. A file without VTODOs is 400 bad_request. skipped.events counts VEVENT UID groups that were not imported."
       }
     },
     "/tasks/tasklists/{taskListId}/members": {
@@ -6410,7 +5544,7 @@
             "name": "format",
             "in": "query",
             "required": false,
-            "description": "Pass yjs for the raw Yjs state. Omit it for the text JSON. `format=yjs_log` (#2446): one framed body `[uint16 headerLen][JSON header][base][entries…]`. The header is `{epoch, parent, baseEtag, lastSeq, contentTag, compactedBytes, mode, baseLen, entries}`: `mode` is `fold` while the phase setting is off (every save is a fold) and `append` when it is on; `baseLen` and `entries` are the byte lengths of the base and of each log entry in seq order. The base is a Yjs v1 update (possibly gzipped), the entries Yjs v2 updates. The ETag is the document tag `\"<base sha1>.<epoch>.<lastSeq>\"`; `If-None-Match` with it answers 304, except while the text is flagged as written outside: then 200 with `X-Wgw-External-Write: 1`.",
+            "description": "Pass yjs for the raw Yjs state. Omit it for the text JSON. `format=yjs_log` (#2446): one framed body `[uint16 headerLen][JSON header][base][entries\u2026]`. The header is `{epoch, parent, baseEtag, lastSeq, contentTag, compactedBytes, mode, baseLen, entries}`: `mode` is `fold` while the phase setting is off (every save is a fold) and `append` when it is on; `baseLen` and `entries` are the byte lengths of the base and of each log entry in seq order. The base is a Yjs v1 update (possibly gzipped), the entries Yjs v2 updates. The ETag is the document tag `\"<base sha1>.<epoch>.<lastSeq>\"`; `If-None-Match` with it answers 304, except while the text is flagged as written outside: then 200 with `X-Wgw-External-Write: 1`.",
             "schema": {
               "type": "string",
               "enum": [
@@ -6625,11 +5759,6 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "application/problem+json": {
-                "schema": {
                   "$ref": "#/components/schemas/CollabLogProblem"
                 }
               }
@@ -6641,11 +5770,6 @@
           "403": {
             "description": "Forbidden",
             "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/CollabLogProblem"
@@ -6698,11 +5822,6 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "application/problem+json": {
-                "schema": {
                   "$ref": "#/components/schemas/CollabLogProblem"
                 }
               }
@@ -6711,11 +5830,6 @@
           "428": {
             "description": "A save over an existing state with neither If-Match nor If-None-Match, or a save with no stored state that does not name its content tag in X-Wgw-External-Write. Fold or compaction without `If-Match` or `If-None-Match`.",
             "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/CollabLogProblem"
@@ -7181,7 +6295,9 @@
         "responses": {
           "200": {
             "headers": {
-              "X-Wgw-Notified": { "$ref": "#/components/headers/X-Wgw-Notified" }
+              "X-Wgw-Notified": {
+                "$ref": "#/components/headers/X-Wgw-Notified"
+              }
             },
             "description": "Updated notebook",
             "content": {
@@ -7259,7 +6375,9 @@
           }
         },
         "responses": {
-          "204": { "description": "Deleted" },
+          "204": {
+            "description": "Deleted"
+          },
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
@@ -7384,7 +6502,10 @@
             "description": "Deprecated: use `archived`. `active` or `CANCELLED`; removed in #3146.",
             "schema": {
               "type": "string",
-              "enum": ["active", "CANCELLED"]
+              "enum": [
+                "active",
+                "CANCELLED"
+              ]
             }
           }
         ],
@@ -7505,7 +6626,7 @@
             "name": "format",
             "in": "query",
             "required": false,
-            "description": "Pass yjs for the raw Yjs state. Omit it for the note JSON. The state is not a field on the note JSON. `format=yjs_log` (#2446): one framed body `[uint16 headerLen][JSON header][base][entries…]`. The header is `{epoch, parent, baseEtag, lastSeq, contentTag, compactedBytes, mode, baseLen, entries}`: `mode` is `fold` while the phase setting is off (every save is a fold) and `append` when it is on; `baseLen` and `entries` are the byte lengths of the base and of each log entry in seq order. The base is a Yjs v1 update (possibly gzipped), the entries Yjs v2 updates. The ETag is the document tag `\"<base sha1>.<epoch>.<lastSeq>\"`; `If-None-Match` with it answers 304, except while the text is flagged as written outside: then 200 with `X-Wgw-External-Write: 1`.",
+            "description": "Pass yjs for the raw Yjs state. Omit it for the note JSON. The state is not a field on the note JSON. `format=yjs_log` (#2446): one framed body `[uint16 headerLen][JSON header][base][entries\u2026]`. The header is `{epoch, parent, baseEtag, lastSeq, contentTag, compactedBytes, mode, baseLen, entries}`: `mode` is `fold` while the phase setting is off (every save is a fold) and `append` when it is on; `baseLen` and `entries` are the byte lengths of the base and of each log entry in seq order. The base is a Yjs v1 update (possibly gzipped), the entries Yjs v2 updates. The ETag is the document tag `\"<base sha1>.<epoch>.<lastSeq>\"`; `If-None-Match` with it answers 304, except while the text is flagged as written outside: then 200 with `X-Wgw-External-Write: 1`.",
             "schema": {
               "type": "string",
               "enum": [
@@ -7697,11 +6818,6 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "application/problem+json": {
-                "schema": {
                   "$ref": "#/components/schemas/CollabLogProblem"
                 }
               }
@@ -7713,11 +6829,6 @@
           "403": {
             "description": "Forbidden",
             "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/CollabLogProblem"
@@ -7736,7 +6847,7 @@
             }
           },
           "409": {
-            "description": "`external_write` — SUMMARY or DESCRIPTION changed outside the app since the state was written, and the request did not name that content in `X-Wgw-External-Write`. Nothing is written. A tag, move, or archive alone does not refuse. `note_archived` — the note is archived (STATUS:CANCELLED). Nothing is written; restore the note first. Both codes are in `error` and `code`. `epoch_changed` (with `epoch` and `archived`), `epochs_disabled` (phase setting off, or a compaction), `external_write`, or `client_outdated` for an old client on a document with a log.",
+            "description": "`external_write` \u2014 SUMMARY or DESCRIPTION changed outside the app since the state was written, and the request did not name that content in `X-Wgw-External-Write`. Nothing is written. A tag, move, or archive alone does not refuse. `note_archived` \u2014 the note is archived (STATUS:CANCELLED). Nothing is written; restore the note first. Both codes are in `error` and `code`. `epoch_changed` (with `epoch` and `archived`), `epochs_disabled` (phase setting off, or a compaction), `external_write`, or `client_outdated` for an old client on a document with a log.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7861,13 +6972,8 @@
             "$ref": "#/components/responses/JmapNotFound"
           },
           "409": {
-            "description": "`alreadyExists` — a move would put the note in a notebook that already holds its UID. `note_archived` — the note is archived (STATUS:CANCELLED) and the patch carries `title`, `body`, `categories`, `categoriesAdd`, `categoriesRemove`, `notebookId`, or `yjs`. Nothing is written. A patch with only `status` (restore, or archive again) is accepted. The code is in `error` and `code`. Phase 2 (#2446): `client_outdated` for a `yjs` state on a note with a log.",
+            "description": "`alreadyExists` \u2014 a move would put the note in a notebook that already holds its UID. `note_archived` \u2014 the note is archived (STATUS:CANCELLED) and the patch carries `title`, `body`, `categories`, `categoriesAdd`, `categoriesRemove`, `notebookId`, or `yjs`. Nothing is written. A patch with only `status` (restore, or archive again) is accepted. The code is in `error` and `code`. Phase 2 (#2446): `client_outdated` for a `yjs` state on a note with a log.",
             "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/CollabLogProblem"
@@ -7929,7 +7035,9 @@
           }
         ],
         "responses": {
-          "204": { "description": "Deleted" },
+          "204": {
+            "description": "Deleted"
+          },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
@@ -8198,7 +7306,9 @@
           }
         ],
         "x-wgw-access": "user",
-        "x-wgw-cli": { "name": "notes star" },
+        "x-wgw-cli": {
+          "name": "notes star"
+        },
         "parameters": [
           {
             "name": "noteId",
@@ -8210,7 +7320,9 @@
           }
         ],
         "responses": {
-          "204": { "description": "Starred" },
+          "204": {
+            "description": "Starred"
+          },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
@@ -8236,7 +7348,9 @@
           }
         ],
         "x-wgw-access": "user",
-        "x-wgw-cli": { "name": "notes unstar" },
+        "x-wgw-cli": {
+          "name": "notes unstar"
+        },
         "parameters": [
           {
             "name": "noteId",
@@ -8248,7 +7362,9 @@
           }
         ],
         "responses": {
-          "204": { "description": "Unstarred" },
+          "204": {
+            "description": "Unstarred"
+          },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
@@ -8462,7 +7578,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["list"],
+                  "required": [
+                    "list"
+                  ],
                   "properties": {
                     "list": {
                       "type": "array",
@@ -8618,7 +7736,9 @@
           }
         ],
         "responses": {
-          "204": { "description": "Deleted" },
+          "204": {
+            "description": "Deleted"
+          },
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
@@ -8652,7 +7772,14 @@
           }
         ],
         "x-wgw-access": "user",
-        "x-wgw-cli": { "columns": ["createdAt", "authorName", "body", "id"] },
+        "x-wgw-cli": {
+          "columns": [
+            "createdAt",
+            "authorName",
+            "body",
+            "id"
+          ]
+        },
         "parameters": [
           {
             "name": "channelId",
@@ -8758,7 +7885,9 @@
         "responses": {
           "201": {
             "headers": {
-              "X-Wgw-Notified": { "$ref": "#/components/headers/X-Wgw-Notified" }
+              "X-Wgw-Notified": {
+                "$ref": "#/components/headers/X-Wgw-Notified"
+              }
             },
             "description": "Created message",
             "content": {
@@ -8960,7 +8089,9 @@
           }
         },
         "responses": {
-          "204": { "description": "Read marker stored" },
+          "204": {
+            "description": "Read marker stored"
+          },
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
@@ -9125,7 +8256,9 @@
           }
         ],
         "responses": {
-          "204": { "description": "Deleted" },
+          "204": {
+            "description": "Deleted"
+          },
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
@@ -9227,7 +8360,9 @@
           }
         ],
         "x-wgw-access": "user",
-        "x-wgw-cli": { "name": "link-previews create" },
+        "x-wgw-cli": {
+          "name": "link-previews create"
+        },
         "requestBody": {
           "required": true,
           "content": {
@@ -9421,7 +8556,7 @@
           "Contacts"
         ],
         "summary": "Import contact cards from a vCard file",
-        "description": "Import vCard text. Whole-request body limit defaults to 8 MiB (8388608), configurable; effective limit is min(8 MiB, PHP post_max_size). Over the effective limit → 413 with code payload_too_large (application guard) or post_too_large (PHP/Laravel ValidatePostSize); clients treat both as the same limit. Cards are parsed one at a time. Per-card caps: 2 MiB serialized and 512 properties (a group card, X-ADDRESSBOOKSERVER-KIND:group or KIND:group, may be 4 MiB and its member lines do not count as properties); over-cap cards appear in errors[] with code, siblings still import. Per-object contact writes via JMAP ContactCard/set use SetError type tooLarge (HTTP 200).",
+        "description": "Import vCard text. Whole-request body limit defaults to 8 MiB (8388608), configurable; effective limit is min(8 MiB, PHP post_max_size). Over the effective limit \u2192 413 with code payload_too_large (application guard) or post_too_large (PHP/Laravel ValidatePostSize); clients treat both as the same limit. Cards are parsed one at a time. Per-card caps: 2 MiB serialized and 512 properties (a group card, X-ADDRESSBOOKSERVER-KIND:group or KIND:group, may be 4 MiB and its member lines do not count as properties); over-cap cards appear in errors[] with code, siblings still import. Per-object contact writes via JMAP ContactCard/set use SetError type tooLarge (HTTP 200).",
         "security": [
           {
             "bearerAuth": []
@@ -9487,36 +8622,56 @@
     "/contacts/imports/apple-archive": {
       "post": {
         "operationId": "createContactsImportsAppleArchive",
-        "tags": ["Contacts"],
+        "tags": [
+          "Contacts"
+        ],
         "summary": "Unpack an uploaded Apple Contacts archive and list its sources",
         "description": "Takes the caller's own uploaded .abbu zip (POST /jmap/upload/{accountId}), unpacks only the address book databases and photo files into a private job folder (zip-slip, size and file-count limits), and lists the non-empty sources with contact counts. 422 codes: not_apple_archive, unsafe_archive, archive_too_large, unsupported_schema, empty_archive, and sqlite_unavailable when the server has no pdo_sqlite (export a vCard file from the Contacts app instead).",
-        "security": [{ "bearerAuth": [] }],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "requestBody": {
-            "required": true,
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContactArchivePrepareRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Archive unpacked",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/ContactArchivePrepareRequest" }
+                "schema": {
+                  "$ref": "#/components/schemas/ContactArchivePrepareResponse"
+                }
               }
             }
           },
-        "responses": {
-          "201": {
-              "description": "Archive unpacked",
-              "content": {
-                "application/json": {
-                  "schema": { "$ref": "#/components/schemas/ContactArchivePrepareResponse" }
-                }
-              }
-            },
-          "400": { "$ref": "#/components/responses/JmapBadRequest" },
+          "400": {
+            "$ref": "#/components/responses/JmapBadRequest"
+          },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
-          "403": { "$ref": "#/components/responses/JmapForbidden" },
+          "403": {
+            "$ref": "#/components/responses/JmapForbidden"
+          },
           "422": {
-              "description": "The archive cannot be imported; `code` says why.",
-              "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/ProblemDetails" } } }
+            "description": "The archive cannot be imported; `code` says why.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
             }
+          }
         },
         "x-wgw-access": "user"
       }
@@ -9524,37 +8679,62 @@
     "/contacts/imports/apple-archive/{archiveId}/steps": {
       "post": {
         "operationId": "runContactsAppleArchiveImportStep",
-        "tags": ["Contacts"],
+        "tags": [
+          "Contacts"
+        ],
         "summary": "Convert and import the next part of one archive source",
         "description": "Converts contacts, then groups as group cards, of one source into vCards and writes them through the vCard import into addressBookId, for at most the JMAP step budget. The server keeps the cursor and the cumulative report; a repeated cursor returns the previous answer; a cursor that matches neither is 409 cursor_mismatch. Cards keep Apple's UID, so a repeat counts as already there.",
-        "security": [{ "bearerAuth": [] }],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "parameters": [
-            { "name": "archiveId", "in": "path", "required": true, "schema": { "type": "string" } }
-          ],
-        "requestBody": {
+          {
+            "name": "archiveId",
+            "in": "path",
             "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContactArchiveStepRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Step done",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/ContactArchiveStepRequest" }
+                "schema": {
+                  "$ref": "#/components/schemas/ContactArchiveStepResponse"
+                }
               }
             }
           },
-        "responses": {
-          "200": {
-              "description": "Step done",
-              "content": {
-                "application/json": {
-                  "schema": { "$ref": "#/components/schemas/ContactArchiveStepResponse" }
-                }
-              }
-            },
-          "400": { "$ref": "#/components/responses/JmapBadRequest" },
+          "400": {
+            "$ref": "#/components/responses/JmapBadRequest"
+          },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
-          "403": { "$ref": "#/components/responses/JmapForbidden" },
-          "404": { "$ref": "#/components/responses/JmapNotFound" },
-          "409": { "$ref": "#/components/responses/JmapConflict" }
+          "403": {
+            "$ref": "#/components/responses/JmapForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/JmapNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/JmapConflict"
+          }
         },
         "x-wgw-access": "user"
       }
@@ -9562,21 +8742,42 @@
     "/contacts/imports/apple-archive/{archiveId}": {
       "delete": {
         "operationId": "deleteContactsImportsAppleArchive",
-        "tags": ["Contacts"],
+        "tags": [
+          "Contacts"
+        ],
         "summary": "Discard an unpacked archive",
         "description": "Removes the job folder. Jobs nobody touches for the blob TTL are removed anyway.",
-        "security": [{ "bearerAuth": [] }],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "parameters": [
-            { "name": "archiveId", "in": "path", "required": true, "schema": { "type": "string" } }
-          ],
+          {
+            "name": "archiveId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
-          "204": { "description": "Discarded" },
-          "400": { "$ref": "#/components/responses/JmapBadRequest" },
+          "204": {
+            "description": "Discarded"
+          },
+          "400": {
+            "$ref": "#/components/responses/JmapBadRequest"
+          },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
-          "403": { "$ref": "#/components/responses/JmapForbidden" },
-          "404": { "$ref": "#/components/responses/JmapNotFound" }
+          "403": {
+            "$ref": "#/components/responses/JmapForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/JmapNotFound"
+          }
         },
         "x-wgw-access": "user"
       }
@@ -9588,7 +8789,7 @@
           "JMAP"
         ],
         "summary": "JMAP Session resource",
-        "description": "RFC 8620 §2 Session resource for the JMAP envelope (calendars, contacts, filenode, and the vendor `urn:wgw:jmap:notes` / `urn:wgw:jmap:chat` / `urn:wgw:jmap:projects` envelopes). One account per authenticated principal (accountId = username); all URLs absolute; session-level domain capabilities are empty objects (draft-ietf-jmap-calendars-27 §1.5.1, RFC 9610 §1.3) with per-account objects in accountCapabilities; feature-gated-off domains are absent. A guest (share-link session) gets the Session of its guest upload account instead (#1715): one account `guest-{32 hex}` rooted at the shared folder, only the core, filenode, blob-assembly, and filenode-version-check capabilities plus the methods capability (guest methods only), apiUrl /jmap/guest and uploadUrl /jmap/guest/upload/{accountId} (the download and event source templates are not served for guests). A guest whose link does not allow uploads (view, a file link, revoked, expired) gets 403 {code: \"guest_upload_forbidden\"}.",
+        "description": "RFC 8620 \u00a72 Session resource for the JMAP envelope (calendars, contacts, filenode, and the vendor `urn:wgw:jmap:notes` / `urn:wgw:jmap:chat` / `urn:wgw:jmap:projects` envelopes). One account per authenticated principal (accountId = username); all URLs absolute; session-level domain capabilities are empty objects (draft-ietf-jmap-calendars-27 \u00a71.5.1, RFC 9610 \u00a71.3) with per-account objects in accountCapabilities; feature-gated-off domains are absent. A guest (share-link session) gets the Session of its guest upload account instead (#1715): one account `guest-{32 hex}` rooted at the shared folder, only the core, filenode, blob-assembly, and filenode-version-check capabilities plus the methods capability (guest methods only), apiUrl /jmap/guest and uploadUrl /jmap/guest/upload/{accountId} (the download and event source templates are not served for guests). A guest whose link does not allow uploads (view, a file link, revoked, expired) gets 403 {code: \"guest_upload_forbidden\"}.",
         "security": [
           {
             "bearerAuth": []
@@ -9623,7 +8824,7 @@
           "JMAP"
         ],
         "summary": "JMAP blob download",
-        "description": "Streams a blob (RFC 8620 §6.2). Serves ids from the envelope blob store (jb-…, POST /jmap/upload), the contacts REST blob store (UUID-shaped, POST /contacts/blobs), and drive content (fnb-…) — every blobId the envelope surfaces is downloadable here. Memory use does not grow with the blob's size. Supports a single `Range` with `If-Range` (#1500), so a browser can resume and media can seek. Content-Type honours the optional `type` query parameter. For a native browser download without the Authorization header, issue a ticket with POST /jmap/download-tickets/{accountId}.",
+        "description": "Streams a blob (RFC 8620 \u00a76.2). Serves ids from the envelope blob store (jb-\u2026, POST /jmap/upload), the contacts REST blob store (UUID-shaped, POST /contacts/blobs), and drive content (fnb-\u2026) \u2014 every blobId the envelope surfaces is downloadable here. Memory use does not grow with the blob's size. Supports a single `Range` with `If-Range` (#1500), so a browser can resume and media can seek. Content-Type honours the optional `type` query parameter. For a native browser download without the Authorization header, issue a ticket with POST /jmap/download-tickets/{accountId}.",
         "security": [
           {
             "bearerAuth": []
@@ -10277,7 +9478,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The zip as an attachment (`filename` plus `filename*=UTF-8''…`, `X-Content-Type-Options: nosniff`, `Cache-Control: private, no-store`). No `Content-Length`: sizes are known only as files are read.",
+            "description": "The zip as an attachment (`filename` plus `filename*=UTF-8''\u2026`, `X-Content-Type-Options: nosniff`, `Cache-Control: private, no-store`). No `Content-Length`: sizes are known only as files are read.",
             "headers": {
               "Accept-Ranges": {
                 "schema": {
@@ -10326,7 +9527,7 @@
           "JMAP"
         ],
         "summary": "JMAP blob upload",
-        "description": "Stores the raw request body as a blob (RFC 8620 §6.1). Content-addressed: identical bytes dedupe to one blobId per account. Unreferenced blobs expire after a TTL (re-upload refreshes it); size is bounded by the advertised maxSizeUpload (the smaller of WGW_JMAP_MAX_SIZE_UPLOAD and post_max_size). The body is streamed to storage and hashed on the way (#1500), so memory_limit does not bound a part. Optional Wgw-Part-Length / Wgw-Part-Sha256 headers declare the part; a stored part that differs is rejected and not stored. Two shapes mean \"too large\": 413 {error, code: \"post_too_large\"} from the front controller (declared Content-Length over post_max_size) and 400 with the RFC 8620 limit problem (over maxSizeUpload, or a body PHP discarded). A write the disk or hosting quota refuses is 507.",
+        "description": "Stores the raw request body as a blob (RFC 8620 \u00a76.1). Content-addressed: identical bytes dedupe to one blobId per account. Unreferenced blobs expire after a TTL (re-upload refreshes it); size is bounded by the advertised maxSizeUpload (the smaller of WGW_JMAP_MAX_SIZE_UPLOAD and post_max_size). The body is streamed to storage and hashed on the way (#1500), so memory_limit does not bound a part. Optional Wgw-Part-Length / Wgw-Part-Sha256 headers declare the part; a stored part that differs is rejected and not stored. Two shapes mean \"too large\": 413 {error, code: \"post_too_large\"} from the front controller (declared Content-Length over post_max_size) and 400 with the RFC 8620 limit problem (over maxSizeUpload, or a body PHP discarded). A write the disk or hosting quota refuses is 507.",
         "security": [
           {
             "bearerAuth": []
@@ -10375,7 +9576,7 @@
         ],
         "responses": {
           "201": {
-            "description": "Upload response (RFC 8620 §6.1)",
+            "description": "Upload response (RFC 8620 \u00a76.1)",
             "content": {
               "application/json": {
                 "schema": {
@@ -10385,7 +9586,7 @@
             }
           },
           "400": {
-            "description": "Problem+json. type urn:ietf:params:jmap:error:limit with limit \"maxSizeUpload\": the body exceeds maxSizeUpload, or PHP discarded it (an empty body with a declared length, a post_max_size warning, or chunked transfer) — never stored as an empty part. type https://wegotworkspace.org/jmap/problem/part-mismatch: the stored part differs from Wgw-Part-Length / Wgw-Part-Sha256 (mismatch lists \"length\" and/or \"sha256\", with expectedLength/receivedLength or expectedSha256/receivedSha256); nothing is stored. type about:blank: a malformed declaration header.",
+            "description": "Problem+json. type urn:ietf:params:jmap:error:limit with limit \"maxSizeUpload\": the body exceeds maxSizeUpload, or PHP discarded it (an empty body with a declared length, a post_max_size warning, or chunked transfer) \u2014 never stored as an empty part. type https://wegotworkspace.org/jmap/problem/part-mismatch: the stored part differs from Wgw-Part-Length / Wgw-Part-Sha256 (mismatch lists \"length\" and/or \"sha256\", with expectedLength/receivedLength or expectedSha256/receivedSha256); nothing is stored. type about:blank: a malformed declaration header.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -10451,7 +9652,7 @@
           "JMAP"
         ],
         "summary": "JMAP event source (short-burst push)",
-        "description": "RFC 8620 §7.3 event source, short-burst only (#1660). The response always ends at once: when a state differs from `Last-Event-ID` it holds one `state` event (a StateChange with only the differing types), its `id` and `retry`; otherwise only `retry: <WGW_JMAP_PUSH_RETRY_MS>` (default 3000). The `id` is `v1;Type=<128-bit hex hash>;…`, one independent hash per type, so a client can rebuild it from the per-type hashes it confirmed. A missing, unknown or malformed `Last-Event-ID` sends every requested type. States are the ones `Foo/get` returns (`Task` and `TaskList` use the REST task list state; `Notification` is the per-principal inbox marker; `DocThread` composes the Docs thread pools behind the user's Drive roots, a share root covering only the threads under it, and an open Doc then calls `ThreadEntry/queryChanges`; `ThreadEntry` is the state `ThreadEntry/get` returns, the newest change per task list, Docs pool and Docs share root the user can read, and an open thread then calls `ThreadEntry/queryChanges`; `RtcRoom` hashes the roster, without `seen_at`, and the newest message to the user's peers of every signaling room where the user has a live peer, and the rooms then poll their own route once; `MeetCall` hashes the set of the user's channel and DM rooms that have a joinable peer, and Meet chat then asks room-status). For `FileNode` the value is the global sequence `FileNode/changes` expects, sent only when the hash over the user's Drive root markers changed. Types of a disabled app are left out. Own rate limit: about 60 requests a minute per user and `X-WGW-Browser-Id`, with a ceiling of about 300 a minute per account; this route does not spend the shared API budget.",
+        "description": "RFC 8620 \u00a77.3 event source, short-burst only (#1660). The response always ends at once: when a state differs from `Last-Event-ID` it holds one `state` event (a StateChange with only the differing types), its `id` and `retry`; otherwise only `retry: <WGW_JMAP_PUSH_RETRY_MS>` (default 3000). The `id` is `v1;Type=<128-bit hex hash>;\u2026`, one independent hash per type, so a client can rebuild it from the per-type hashes it confirmed. A missing, unknown or malformed `Last-Event-ID` sends every requested type. States are the ones `Foo/get` returns (`Task` and `TaskList` use the REST task list state; `Notification` is the per-principal inbox marker; `DocThread` composes the Docs thread pools behind the user's Drive roots, a share root covering only the threads under it, and an open Doc then calls `ThreadEntry/queryChanges`; `ThreadEntry` is the state `ThreadEntry/get` returns, the newest change per task list, Docs pool and Docs share root the user can read, and an open thread then calls `ThreadEntry/queryChanges`; `RtcRoom` hashes the roster, without `seen_at`, and the newest message to the user's peers of every signaling room where the user has a live peer, and the rooms then poll their own route once; `MeetCall` hashes the set of the user's channel and DM rooms that have a joinable peer, and Meet chat then asks room-status). For `FileNode` the value is the global sequence `FileNode/changes` expects, sent only when the hash over the user's Drive root markers changed. Types of a disabled app are left out. Own rate limit: about 60 requests a minute per user and `X-WGW-Browser-Id`, with a ceiling of about 300 a minute per account; this route does not spend the shared API budget.",
         "security": [
           {
             "bearerAuth": []
@@ -10464,7 +9665,7 @@
             "name": "types",
             "in": "path",
             "required": true,
-            "description": "`*` or a comma-separated list of type names: Note, Notebook, CalendarEvent, Calendar, ContactCard, AddressBook, ChatMessage, ChatChannel, FileNode, Task, TaskList, Notification, DocThread, ThreadEntry, RtcRoom, Project, ProjectCollaborator, MeetCall, TeamAvailability, Email, AppPassword, Device, McpGrant, FileVersion, FileShare, UserSettings, CalendarSchedulingNotification, CalendarSubscription, WorkingHours, AvailabilitySettings, CalendarReplyMailbox, Team, AdminUser, AdminTeam, FederationProvider, FederationPartner, FederationIdentity, FederationInvitation, FederationClient. Unknown names are ignored.",
+            "description": "`*` or a comma-separated list of type names: Note, Notebook, CalendarEvent, Calendar, ContactCard, AddressBook, ChatMessage, ChatChannel, FileNode, Task, TaskList, Notification, DocThread, ThreadEntry, RtcRoom, Project, ProjectCollaborator, MeetCall, TeamAvailability, Email, AppPassword, Device, McpGrant, FileVersion, FileShare, UserSettings, CalendarSchedulingNotification, CalendarSubscription, WorkingHours, AvailabilitySettings, CalendarReplyMailbox, Team, AdminUser, AdminTeam, FederationProvider, FederationPartner, FederationIdentity, FederationInvitation, FederationClient, AdminSettings, AdminSecurityPolicy, AdminJob, AdminBackup. Unknown names are ignored.",
             "schema": {
               "type": "string",
               "maxLength": 512,
@@ -10541,7 +9742,10 @@
             "headers": {
               "X-WGW-Bell-Cadence": {
                 "description": "The slow class a browser may use while its presence mesh is linked to every other user in its rooms (#2984): `v=1; mesh=<ms>`. Sent only on the `shared` traffic profile (15000) or when `WGW_BELL_MESH_MS` is set; clamped between `retry` and 45000. A native client ignores it.",
-                "schema": { "type": "string", "example": "v=1; mesh=15000" }
+                "schema": {
+                  "type": "string",
+                  "example": "v=1; mesh=15000"
+                }
               }
             },
             "content": {
@@ -10549,7 +9753,7 @@
                 "schema": {
                   "type": "string"
                 },
-                "example": "event: state\nid: v1;Note=0f4c…;Notification=9a1b…\nretry: 3000\ndata: {\"@type\":\"StateChange\",\"changed\":{\"bob\":{\"Note\":\"2:inbox:12,work:7\",\"Notification\":\"5\"}}}\n\n"
+                "example": "event: state\nid: v1;Note=0f4c\u2026;Notification=9a1b\u2026\nretry: 3000\ndata: {\"@type\":\"StateChange\",\"changed\":{\"bob\":{\"Note\":\"2:inbox:12,work:7\",\"Notification\":\"5\"}}}\n\n"
               }
             }
           },
@@ -10751,7 +9955,7 @@
           }
         },
         "x-wgw-access": "user",
-        "description": "Import ICS text. Whole-request body is capped at 512 KiB (MAX_ICS_BYTES); over that → 413 payload_too_large. Raising the calendar import body is a follow-up (MAX_ICS_IMPORT_BYTES). After the body passes, each UID group is checked for 512 KiB serialized size and 64 combined nested VEVENT+VTODO+VALARM (VTIMEZONE excluded). Over-cap groups appear in errors[] with code; siblings still import. JMAP CalendarEvent/get places an over-cap stored id in notFound; CalendarEvent/query omits that id. SetError for oversize/complexity is tooLarge (codes payload_too_large / payload_too_complex)."
+        "description": "Import ICS text. Whole-request body is capped at 512 KiB (MAX_ICS_BYTES); over that \u2192 413 payload_too_large. Raising the calendar import body is a follow-up (MAX_ICS_IMPORT_BYTES). After the body passes, each UID group is checked for 512 KiB serialized size and 64 combined nested VEVENT+VTODO+VALARM (VTIMEZONE excluded). Over-cap groups appear in errors[] with code; siblings still import. JMAP CalendarEvent/get places an over-cap stored id in notFound; CalendarEvent/query omits that id. SetError for oversize/complexity is tooLarge (codes payload_too_large / payload_too_complex)."
       }
     },
     "/calendars/availability/public-link": {
@@ -11315,7 +10519,9 @@
           }
         },
         "responses": {
-          "204": { "description": "Notifications marked read" },
+          "204": {
+            "description": "Notifications marked read"
+          },
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
@@ -11355,7 +10561,9 @@
           }
         },
         "responses": {
-          "204": { "description": "Local deliveries acknowledged" },
+          "204": {
+            "description": "Local deliveries acknowledged"
+          },
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
@@ -11447,7 +10655,9 @@
           }
         ],
         "responses": {
-          "204": { "description": "Local delivery acknowledged" },
+          "204": {
+            "description": "Local delivery acknowledged"
+          },
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
@@ -11542,7 +10752,9 @@
           }
         },
         "x-wgw-access": "user",
-        "x-wgw-cli": { "name": "notifications push subscriptions create" }
+        "x-wgw-cli": {
+          "name": "notifications push subscriptions create"
+        }
       },
       "delete": {
         "operationId": "deleteNotificationsPushSubscriptions",
@@ -11714,7 +10926,7 @@
         ],
         "responses": {
           "201": {
-            "description": "Upload response (RFC 8620 §6.1)",
+            "description": "Upload response (RFC 8620 \u00a76.1)",
             "content": {
               "application/json": {
                 "schema": {
@@ -11724,7 +10936,7 @@
             }
           },
           "400": {
-            "description": "Problem+json. type urn:ietf:params:jmap:error:limit with limit \"maxSizeUpload\": the body exceeds maxSizeUpload, or PHP discarded it (an empty body with a declared length, a post_max_size warning, or chunked transfer) — never stored as an empty part. type https://wegotworkspace.org/jmap/problem/part-mismatch: the stored part differs from Wgw-Part-Length / Wgw-Part-Sha256 (mismatch lists \"length\" and/or \"sha256\", with expectedLength/receivedLength or expectedSha256/receivedSha256); nothing is stored. type about:blank: a malformed declaration header.",
+            "description": "Problem+json. type urn:ietf:params:jmap:error:limit with limit \"maxSizeUpload\": the body exceeds maxSizeUpload, or PHP discarded it (an empty body with a declared length, a post_max_size warning, or chunked transfer) \u2014 never stored as an empty part. type https://wegotworkspace.org/jmap/problem/part-mismatch: the stored part differs from Wgw-Part-Length / Wgw-Part-Sha256 (mismatch lists \"length\" and/or \"sha256\", with expectedLength/receivedLength or expectedSha256/receivedSha256); nothing is stored. type about:blank: a malformed declaration header.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -11810,7 +11022,7 @@
           "JMAP"
         ],
         "summary": "JMAP batch API endpoint",
-        "description": "RFC 8620 §3 batched method calls with ResultReference resolution (§3.7). Always returns HTTP 200 for structurally valid batches; individual method failures travel as [\"error\", {...}, callId] invocations inside methodResponses. Non-2xx (problem details, §3.6.1) is reserved for malformed JSON, non-Request bodies, unsupported `using` capabilities, and size limits, plus 507 when a write the batch needed (a blob assembly step, a Blob/upload join) was refused because the disk or hosting quota is full (#1500; FileNode/set reports that as the overQuota SetError instead). ICS/vCard payload bounds: per-object 512 KiB for iCalendar, 2 MiB for a vCard (4 MiB for a group card, whose member lines do not count toward the property cap); 64 combined nested VEVENT+VTODO+VALARM (excluding VTIMEZONE); 512 vCard properties. CalendarEvent/set and ContactCard/set map payload_too_large and payload_too_complex to SetError type tooLarge (description keeps the guard message). CalendarEvent/get and ContactCard/get place an over-cap id in notFound and still return other ids; query methods omit the over-cap id. A create whose `uid` is already taken (in the address book for ContactCard/set, in the calendar for CalendarEvent/set) answers the SetError `invalidProperties` with `properties: [\"uid\"]` and a description naming the duplicate; clients match on `properties` containing `uid`, not on the text. Note/set ignores a client `uid`, so it has no duplicate-UID answer; a clash of Notebook, Calendar or AddressBook ids answers `invalidProperties` with `properties: [\"id\"]`.",
+        "description": "RFC 8620 \u00a73 batched method calls with ResultReference resolution (\u00a73.7). Always returns HTTP 200 for structurally valid batches; individual method failures travel as [\"error\", {...}, callId] invocations inside methodResponses. Non-2xx (problem details, \u00a73.6.1) is reserved for malformed JSON, non-Request bodies, unsupported `using` capabilities, and size limits, plus 507 when a write the batch needed (a blob assembly step, a Blob/upload join) was refused because the disk or hosting quota is full (#1500; FileNode/set reports that as the overQuota SetError instead). ICS/vCard payload bounds: per-object 512 KiB for iCalendar, 2 MiB for a vCard (4 MiB for a group card, whose member lines do not count toward the property cap); 64 combined nested VEVENT+VTODO+VALARM (excluding VTIMEZONE); 512 vCard properties. CalendarEvent/set and ContactCard/set map payload_too_large and payload_too_complex to SetError type tooLarge (description keeps the guard message). CalendarEvent/get and ContactCard/get place an over-cap id in notFound and still return other ids; query methods omit the over-cap id. A create whose `uid` is already taken (in the address book for ContactCard/set, in the calendar for CalendarEvent/set) answers the SetError `invalidProperties` with `properties: [\"uid\"]` and a description naming the duplicate; clients match on `properties` containing `uid`, not on the text. Note/set ignores a client `uid`, so it has no duplicate-UID answer; a clash of Notebook, Calendar or AddressBook ids answers `invalidProperties` with `properties: [\"id\"]`.",
         "security": [
           {
             "bearerAuth": []
@@ -11831,7 +11043,9 @@
         "responses": {
           "200": {
             "headers": {
-              "X-Wgw-Notified": { "$ref": "#/components/headers/X-Wgw-Notified" }
+              "X-Wgw-Notified": {
+                "$ref": "#/components/headers/X-Wgw-Notified"
+              }
             },
             "description": "JMAP response",
             "content": {
@@ -11874,14 +11088,48 @@
     "/oidc/callback": {
       "get": {
         "operationId": "getOidcCallback",
-        "tags": ["Auth"],
+        "tags": [
+          "Auth"
+        ],
         "summary": "Redirect URI of the OIDC relying-party layer",
         "description": "Pre-auth. The one callback of this workspace for every sign-in through another OpenID provider. The browser arrives from the provider with `code` and `state` (or `error`), and with `iss` (RFC 9207) when the provider sends it. The flow is found through the HttpOnly `wgw_oidc_flow` cookie that the start of the sign-in set (scoped to this path, `SameSite=Lax`); a missing or foreign cookie finds no flow. A flow is used once and lives 10 minutes. After the state, `iss`, PKCE, token exchange and id-token checks, the purpose handler named in the flow answers, for example with a redirect. Every failure answers alike and never says which check failed. The response always clears the cookie and carries `Cache-Control: no-store` and `Referrer-Policy: no-referrer`. Limited per client address (30 per minute). A workspace with no purpose handler registered answers 400 to every call.",
         "parameters": [
-          { "name": "code", "in": "query", "required": false, "schema": { "type": "string", "maxLength": 4096 } },
-          { "name": "state", "in": "query", "required": false, "schema": { "type": "string", "maxLength": 128 } },
-          { "name": "iss", "in": "query", "required": false, "schema": { "type": "string", "maxLength": 255 } },
-          { "name": "error", "in": "query", "required": false, "schema": { "type": "string", "maxLength": 128 } }
+          {
+            "name": "code",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 4096
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          },
+          {
+            "name": "iss",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 255
+            }
+          },
+          {
+            "name": "error",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
         ],
         "responses": {
           "302": {
@@ -11889,7 +11137,9 @@
             "headers": {
               "Set-Cookie": {
                 "description": "Clears the `wgw_oidc_flow` cookie.",
-                "schema": { "type": "string" }
+                "schema": {
+                  "type": "string"
+                }
               }
             }
           },
@@ -11897,7 +11147,9 @@
             "description": "No usable flow, or no purpose handler (`oidc_failed`)",
             "content": {
               "application/problem+json": {
-                "schema": { "$ref": "#/components/schemas/ProblemDetails" }
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
               }
             }
           },
@@ -11905,7 +11157,9 @@
             "description": "Too many callbacks from this address (`rate_limited`). Carries `Retry-After`.",
             "content": {
               "application/problem+json": {
-                "schema": { "$ref": "#/components/schemas/ProblemDetails" }
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
               }
             }
           }

@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace Tests\Feature\Admin;
 
 use App\Storage\WgwStorage;
+use Tests\Support\AdminOverJmap;
 use Tests\Support\AdminTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
 final class AdminBackupsTest extends WgwDatabaseTestCase
 {
+    use AdminOverJmap;
     use AdminTestFixtures;
 
     protected function setUp(): void
@@ -35,20 +37,19 @@ final class AdminBackupsTest extends WgwDatabaseTestCase
 
         $token = $this->adminBearerToken();
 
-        $state = $this->withBearer($token)->getJson('/api/v1/admin/updates/state');
-        $state->assertOk();
-        $backupNames = array_column($state->json('backups'), 'name');
-        $this->assertContains($backupName, $backupNames);
+        $backups = collect($this->adminBackups($token))->keyBy('id');
+        $this->assertTrue($backups->has($backupName));
+        $this->assertSame($backupName, $backups[$backupName]['name']);
 
-        $this->withBearer($token)
-            ->get('/api/v1/admin/backups/'.$backupName)
-            ->assertOk();
+        // The download goes through a ticket for the backup's blob.
+        $this->withBearer($token)->postJson('/api/v1/jmap/download-tickets/alice', [
+            'blobId' => $backups[$backupName]['blobId'],
+            'name' => $backupName,
+            'type' => 'application/zip',
+        ])->assertSuccessful();
 
-        $deleted = $this->withBearer($token)
-            ->deleteJson('/api/v1/admin/backups/'.$backupName);
-        $deleted->assertOk();
-        $backupNamesAfter = array_column($deleted->json('backups'), 'name');
-        $this->assertNotContains($backupName, $backupNamesAfter);
+        $this->assertNull($this->destroyAdminBackup($token, $backupName));
+        $this->assertNotContains($backupName, array_column($this->adminBackups($token), 'id'));
         $this->assertFalse(app(WgwStorage::class)->data()->exists('updates/backup/'.$backupName));
     }
 
@@ -56,8 +57,13 @@ final class AdminBackupsTest extends WgwDatabaseTestCase
     {
         app(WgwStorage::class)->data()->put('updates/backup/protected.zip', 'bytes');
 
-        $this->withBearer($this->userBearerToken())
-            ->deleteJson('/api/v1/admin/backups/protected.zip')
-            ->assertForbidden();
+        $this->assertAdminCapabilityRefused($this->userBearerToken(), 'AdminBackup/set', ['destroy' => ['protected.zip']]);
+        $this->assertTrue(app(WgwStorage::class)->data()->exists('updates/backup/protected.zip'));
+    }
+
+    public function test_deleting_an_unknown_backup_is_not_found(): void
+    {
+        $error = $this->destroyAdminBackup($this->adminBearerToken(), 'missing.zip');
+        $this->assertSame('notFound', $error['type'] ?? null);
     }
 }

@@ -6,6 +6,7 @@ import {
   resetAdminDataForTests,
 } from "@/lib/api/wgw/admin";
 import { resetAdminDirectoryClientForTests } from "@/lib/api/wgw/admin-directory";
+import { resetAdminJmapClientForTests } from "@/lib/api/wgw/admin-jmap";
 import {
   wgwFetch,
   wgwFetchPrincipal,
@@ -43,13 +44,32 @@ async function bootstrapFailure(): Promise<unknown> {
   return outcome;
 }
 
-function adminStateCalls(): number {
-  return fetchMock.mock.calls.filter(([path]) => path === "/admin/state").length;
+/** The admin page's own read (settings, jobs, backups): the request that names AdminSettings. */
+function isAdminPageRead(path: unknown, init: RequestInit | undefined): boolean {
+  return path === "/jmap" && String(init?.body ?? "").includes('"AdminSettings/get"');
+}
+
+function adminPageReads(): number {
+  return fetchMock.mock.calls.filter(([path, init]) => isAdminPageRead(path, init)).length;
+}
+
+/** A server whose admin page read answers `status(attempt)`; every other request goes through. */
+function failAdminPageRead(status: (attempt: number) => number): void {
+  serve();
+  const answer = fetchMock.getMockImplementation();
+  let attempts = 0;
+  fetchMock.mockImplementation(async (path, init) => {
+    if (!isAdminPageRead(path, init)) return answer!(path, init);
+    attempts += 1;
+    return new Response("", { status: status(attempts) });
+  });
 }
 
 describe("fetchAdminLiveBootstrap retry", () => {
   beforeEach(() => {
     vi.useFakeTimers();
+    resetAdminJmapClientForTests();
+    resetAdminDirectoryClientForTests();
     vi.mocked(wgwReadJson).mockResolvedValue({ lines: [] });
     principalMock.mockResolvedValue({
       user: { username: "admin", displayName: "Admin", email: "" },
@@ -61,30 +81,21 @@ describe("fetchAdminLiveBootstrap retry", () => {
     vi.resetAllMocks();
   });
 
-  it("retries while the admin state answers 503", async () => {
-    let stateAttempts = 0;
-    fetchMock.mockImplementation(async (path) => {
-      if (path !== "/admin/state") return new Response("{}", { status: 200 });
-      stateAttempts += 1;
-      return new Response("", { status: stateAttempts === 1 ? 503 : 500 });
-    });
+  it("retries while the admin page read answers 503", async () => {
+    failAdminPageRead((attempt) => (attempt === 1 ? 503 : 500));
 
     const error = await bootstrapFailure();
 
-    expect(adminStateCalls()).toBe(2);
-    expect(error).toMatchObject({ message: "GET /admin/state failed (500)" });
+    expect(adminPageReads()).toBe(2);
+    expect(error).toMatchObject({ status: 500 });
   });
 
   it("does not retry another status", async () => {
-    fetchMock.mockImplementation(async (path) =>
-      path === "/admin/state"
-        ? new Response("", { status: 500 })
-        : new Response("{}", { status: 200 }),
-    );
+    failAdminPageRead(() => 500);
 
     await bootstrapFailure();
 
-    expect(adminStateCalls()).toBe(1);
+    expect(adminPageReads()).toBe(1);
   });
 
   it("retries on status 503 when the text does not name it", async () => {

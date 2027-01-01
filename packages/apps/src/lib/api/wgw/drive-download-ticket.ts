@@ -18,7 +18,7 @@ export type DriveDownloadTicket = {
 
 /** Asks the server for a download ticket for one blob. */
 export async function issueDriveDownloadTicket(
-  session: DriveJmapSession,
+  session: Pick<DriveJmapSession, "accountId">,
   input: { blobId: string; name: string; type?: string | null },
   signal?: AbortSignal,
 ): Promise<DriveDownloadTicket> {
