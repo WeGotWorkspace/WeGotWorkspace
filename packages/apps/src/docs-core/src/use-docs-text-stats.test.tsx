@@ -1,7 +1,11 @@
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { Editor } from "@tiptap/react";
-import { useDocsTextStats } from "@/docs-core/src/use-docs-text-stats";
+import {
+  useDocsTextCounts,
+  useDocsTextStats,
+  useDocsTextStatsStore,
+} from "@/docs-core/src/use-docs-text-stats";
 
 let text = "one two";
 
@@ -61,5 +65,32 @@ describe("useDocsTextStats source view", () => {
     text = "a b c";
     rerender({ editor: second.editor });
     expect(result.current.stats.wordCount).toBe(3);
+  });
+});
+
+describe("useDocsTextStatsStore", () => {
+  it("renders the caller again only when the outline changes; the counts reader on each count", async () => {
+    text = "one two";
+    const { editor, fire } = fakeEditor();
+    let callerRenders = 0;
+    const { result } = renderHook(() => {
+      callerRenders += 1;
+      return useDocsTextStatsStore(editor, "markdown", false, false);
+    });
+    let readerRenders = 0;
+    const reader = renderHook(() => {
+      readerRenders += 1;
+      return useDocsTextCounts(result.current.counts);
+    });
+    expect(reader.result.current.wordCount).toBe(2);
+    const callerBefore = callerRenders;
+    const readerBefore = readerRenders;
+
+    text = "one two three";
+    fire();
+    await act(() => new Promise((r) => setTimeout(r, 5)));
+    expect(reader.result.current.wordCount).toBe(3);
+    expect(readerRenders).toBe(readerBefore + 1);
+    expect(callerRenders).toBe(callerBefore);
   });
 });
