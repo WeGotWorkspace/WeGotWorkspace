@@ -103,6 +103,18 @@ function firstBelow(flow: PageFlow, y: number): number {
   return low;
 }
 
+/** First block whose top is below `y`. */
+function firstAbove(flow: PageFlow, y: number): number {
+  let low = 0;
+  let high = flow.blockCount;
+  while (low < high) {
+    const mid = (low + high) >>> 1;
+    if (flow.placement(mid).top <= y) low = mid + 1;
+    else high = mid;
+  }
+  return low;
+}
+
 export class PageFarBlocks {
   private frame: number | null = null;
   private enabled = true;
@@ -157,20 +169,29 @@ export class PageFarBlocks {
     const touched = near.find(undefined, undefined, (spec: NearSpec) => spec.touchedAt != null);
     const fresh = touched.filter((deco) => now - (deco.spec as NearSpec).touchedAt! < TOUCHED_MS);
     const moved = this.lastTop == null || Math.abs(top - this.lastTop) > RESYNC_SCREENS * screen;
+    const { doc, selection } = view.state;
+    const first = firstBelow(flow, top - NEAR_SCREENS * screen);
+    const lastY = top + screen + NEAR_SCREENS * screen;
+    const last = firstAbove(flow, lastY) - 1;
+    const keep = new Set([
+      doc.resolve(selection.from).index(0),
+      doc.resolve(selection.to).index(0),
+    ]);
+    // A touched block that has had its moment only matters when it lies outside the window:
+    // inside it, it renders anyway. So typing does not redraw on every key.
+    const expiredOutside = touched.some((deco) => {
+      if (now - (deco.spec as NearSpec).touchedAt! < TOUCHED_MS) return false;
+      const index = doc.resolve(deco.from).index(0);
+      return (index < first || index > last) && !keep.has(index);
+    });
 
-    if (moved || fresh.length !== touched.length) {
+    if (moved || expiredOutside) {
       this.lastTop = top;
-      const { doc, selection } = view.state;
-      const first = firstBelow(flow, top - NEAR_SCREENS * screen);
-      const lastY = top + screen + NEAR_SCREENS * screen;
-      const keep = new Set([
-        doc.resolve(selection.from).index(0),
-        doc.resolve(selection.to).index(0),
-      ]);
       const decos: Decoration[] = [...fresh];
       doc.forEach((node, offset, index) => {
-        const inWindow = index >= first && flow.placement(index).top <= lastY;
-        if (inWindow || keep.has(index)) decos.push(nearDecoration(offset, offset + node.nodeSize));
+        if ((index >= first && index <= last) || keep.has(index)) {
+          decos.push(nearDecoration(offset, offset + node.nodeSize));
+        }
       });
       const key = decos.map((deco) => deco.from).join(",");
       if (key !== this.lastKey) {
