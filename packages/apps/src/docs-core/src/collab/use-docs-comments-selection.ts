@@ -41,11 +41,20 @@ export function useDocsCommentsSelection({
 
   useEffect(() => {
     if (!editor) return;
-    editor.on("selectionUpdate", bumpSelectionVersion);
-    return () => {
-      editor.off("selectionUpdate", bumpSelectionVersion);
+    // A caret moving from one empty selection to another changes nothing here (no comment to
+    // offer, no thread to open), and each bump renders the whole Docs workspace: on every key
+    // (#3308). Bump for a range, for the first caret after a range, and while a dismissal waits.
+    let lastWasRange = !editor.state.selection.empty;
+    const onSelectionUpdate = () => {
+      const range = !editor.state.selection.empty;
+      if (range || lastWasRange || dismissedSelectionRef.current) bumpSelectionVersion();
+      lastWasRange = range;
     };
-  }, [bumpSelectionVersion, editor]);
+    editor.on("selectionUpdate", onSelectionUpdate);
+    return () => {
+      editor.off("selectionUpdate", onSelectionUpdate);
+    };
+  }, [bumpSelectionVersion, dismissedSelectionRef, editor]);
 
   useEffect(() => {
     if (!editor) {
