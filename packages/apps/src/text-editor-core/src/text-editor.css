@@ -702,22 +702,12 @@
    */
   .text-editor-page-engine.text-editor-page-far
     > :is(p, h1, h2, h3, h4, h5, h6, pre):not([data-page-near]):not(
-      :has(
-        > .text-editor-page-spacer,
-        > img,
-        > .text-editor-image,
-        > br.ProseMirror-trailingBreak:only-child
-      )
+      :has(> img, > .text-editor-image, > br.ProseMirror-trailingBreak:only-child)
     ),
   .text-editor-page-engine.text-editor-page-far
     > :is(ul:not([data-type="taskList"]), ol, blockquote):not([data-page-near])
     :is(p, h1, h2, h3, h4, h5, h6, pre):not(
-      :has(
-        > .text-editor-page-spacer,
-        > img,
-        > .text-editor-image,
-        > br.ProseMirror-trailingBreak:only-child
-      )
+      :has(> img, > .text-editor-image, > br.ProseMirror-trailingBreak:only-child)
     ) {
     content-visibility: hidden;
   }

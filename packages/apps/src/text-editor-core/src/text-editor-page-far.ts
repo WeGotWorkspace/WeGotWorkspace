@@ -15,8 +15,10 @@ import type { PageFlow } from "@/text-editor-core/src/text-editor-page-flow";
  * blocks once the root has `text-editor-page-far`. A hidden block keeps the height it was last
  * rendered at (`contain-intrinsic-block-size: auto`), so nothing moves.
  *
- * - Only text blocks (`p`, headings, `pre`) are hidden: their children's margins stay inside
- *   them. A text block that crosses a page end (it holds a spacer) or holds an image stays.
+ * - Only text blocks (`p`, headings, `pre`) are hidden, at the top level and inside lists and
+ *   quotes: their children's margins stay inside them. One that holds an image stays. One that
+ *   crosses a page end is hidden with its spacer; when the engine changes a spacer in a hidden
+ *   block, that block is shown for a moment so the browser takes its new height.
  * - Every block a transaction touches is near for a moment, so it renders, the engine measures
  *   it rendered, and the browser remembers its new height.
  * - A full measure (font, width, page setup) turns hiding off first; it comes back two frames
@@ -205,26 +207,40 @@ export class PageFarBlocks {
     this.later();
   }
 
-  /** The elements in top-level blocks `[from, to)` holding a page-end spacer, with their block. */
-  static withSpacer(
+  /**
+   * The page-end spacers in top-level blocks `[from, to)`: for each element holding one, its
+   * block and the spacers' height. A hidden block keeps its height, so a spacer that comes, goes
+   * or changes height inside one must show that block for a moment.
+   */
+  static spacers(
     elements: { get(index: number): Element | null | undefined },
     from: number,
     to: number,
-  ): Map<Element, number> {
-    const out = new Map<Element, number>();
+  ): Map<Element, { index: number; height: string }> {
+    const out = new Map<Element, { index: number; height: string }>();
     for (let i = from; i < to; i++) {
       for (const spacer of elements.get(i)?.querySelectorAll(".text-editor-page-spacer") ?? []) {
-        if (spacer.parentElement) out.set(spacer.parentElement, i);
+        const parent = spacer.parentElement;
+        if (!parent) continue;
+        const height = (spacer as HTMLElement).style.height;
+        const seen = out.get(parent);
+        out.set(parent, { index: i, height: seen ? `${seen.height}+${height}` : height });
       }
     }
     return out;
   }
 
-  /** Blocks of the elements that held a spacer before a redraw and hold none now. */
-  static lostSpacer(before: Map<Element, number>): number[] {
+  /** Blocks whose spacers differ between two readings. */
+  static spacersChanged(
+    before: Map<Element, { index: number; height: string }>,
+    after: Map<Element, { index: number; height: string }>,
+  ): number[] {
     const out = new Set<number>();
-    for (const [el, index] of before) {
-      if (!el.isConnected || !el.querySelector(":scope > .text-editor-page-spacer")) out.add(index);
+    for (const [el, was] of before) {
+      if (after.get(el)?.height !== was.height) out.add(was.index);
+    }
+    for (const [el, now] of after) {
+      if (before.get(el)?.height !== now.height) out.add(now.index);
     }
     return [...out];
   }

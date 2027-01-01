@@ -399,7 +399,9 @@ class PageEngineView {
     }
     const drawFrom = pending.from;
     const drawTo = Math.min(pending.to, doc.childCount);
-    const hadSpacer = this.far.active ? PageFarBlocks.withSpacer(elements, drawFrom, drawTo) : null;
+    const spacersBefore = this.far.active
+      ? PageFarBlocks.spacers(elements, drawFrom, drawTo)
+      : null;
     this.range ??= document.createRange();
     const layout = textEditorPageLayout(this.storage.config.setup);
     const next = renderPageDecorations(
@@ -420,7 +422,10 @@ class PageEngineView {
     this.drawnPages = flow.pageCount;
     this.view.dom.style.setProperty("--page-engine-pages", String(flow.pageCount));
     if (next !== current) this.dispatchDecorations(next);
-    if (hadSpacer?.size) this.far.touch(PageFarBlocks.lostSpacer(hadSpacer));
+    if (spacersBefore) {
+      const after = PageFarBlocks.spacers(viewBlocks(this.view), drawFrom, drawTo);
+      this.far.touch(PageFarBlocks.spacersChanged(spacersBefore, after));
+    }
     this.far.later();
   }
 
