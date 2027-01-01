@@ -233,6 +233,7 @@ class PageEngineView {
       view,
       () => (this.storage.config.enabled ? this.flow : null),
       (from, to) => this.queueRender(from, to),
+      () => this.afterRedrawAll(),
     );
     view.dom.addEventListener("load", this.onLateLayout, true);
     // A web font loads when text first uses it, often after the first measure: `ready` alone
@@ -296,6 +297,27 @@ class PageEngineView {
       this.lateHeights.set(el, el.getBoundingClientRect().height / scale);
       if (first) this.lateSize.observe(el);
     }
+  }
+
+  /**
+   * Every block has a new element (far blocks turned into placeholders or back): images were
+   * drawn again and may settle at another height, so watch them afresh and measure them again.
+   */
+  private afterRedrawAll() {
+    const flow = this.flow;
+    if (!flow) return;
+    const elements = viewBlocks(this.view);
+    const count = this.view.state.doc.childCount;
+    const late: number[] = [];
+    for (let i = 0; i < count; i++) {
+      const el = elements.get(i);
+      if (el && (el.matches(LATE_SIZE_SELECTOR) || el.querySelector(LATE_SIZE_SELECTOR))) {
+        this.cache.delete(this.view.state.doc.child(i));
+        late.push(i);
+      }
+    }
+    this.watchLateSize(elements, 0, count, textEditorScreenScale(this.view.dom) || 1);
+    if (late.length) this.remeasure(late);
   }
 
   /** The document node a box belongs to: the box itself or the nearest node around it. */

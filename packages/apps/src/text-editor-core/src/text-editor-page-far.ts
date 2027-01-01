@@ -140,11 +140,35 @@ function pageVirtualEnabled(): boolean {
   }
 }
 
-const VIRTUAL_TYPES = ["paragraph", "heading", "bulletList", "orderedList", "blockquote"];
+const VIRTUAL_TYPES = [
+  "paragraph",
+  "heading",
+  "bulletList",
+  "orderedList",
+  "blockquote",
+  "table",
+  "codeBlock",
+];
+
+/** The node views the view has without ours: its own props first, then its plugins'. */
+function originalNodeViews(view: EditorView, own: Record<string, NodeViewConstructor> | null) {
+  const out: Record<string, NodeViewConstructor> = {};
+  view.someProp("nodeViews", (views) => {
+    if (views === own) return;
+    for (const name in views) {
+      if (own && views[name] === own[name]) continue;
+      if (!Object.prototype.hasOwnProperty.call(out, name)) out[name] = views[name]!;
+    }
+  });
+  return out;
+}
 
 function virtualNodeViews(
   view: EditorView,
   flow: () => PageFlow | null,
+  original: Record<string, NodeViewConstructor>,
+  /** A top-level block is drawn for real while far blocks are placeholders. */
+  cameNear: (pos: number) => void,
 ): Record<string, NodeViewConstructor> {
   /** Height of the far block at `pos`, or null when it must render (near, split by a page end). */
   const farHeight = (
@@ -168,45 +192,75 @@ function virtualNodeViews(
     if (placed.pushes.some(({ atom }) => block.anchors?.[atom])) return null;
     return placed.bottom - placed.top;
   };
-  const create: NodeViewConstructor = (node, _view, getPos, decorations) => {
-    const spec = node.type.spec.toDOM!(node);
-    const rendered = DOMSerializer.renderSpec(document, spec);
-    const dom = rendered.dom as HTMLElement;
-    const height = farHeight(getPos(), decorations);
-    let current: PmNode = node;
-    if (height == null) {
-      const near: NodeView = {
+  /** The view the block would have without this: another node view, or its `toDOM`. */
+  const base = (name: string): NodeViewConstructor =>
+    original[name] ??
+    ((node) => {
+      const rendered = DOMSerializer.renderSpec(document, node.type.spec.toDOM!(node));
+      return { dom: rendered.dom, contentDOM: rendered.contentDOM ?? null };
+    });
+  const create =
+    (name: string): NodeViewConstructor =>
+    (node, nodeView, getPos, decorations, innerDecorations) => {
+      const inner = base(name)(node, nodeView, getPos, decorations, innerDecorations);
+      const height = farHeight(getPos(), decorations);
+      let current: PmNode = node;
+      if (height == null) {
+        // Its page ends may have been drawn while it was a placeholder (with nothing inside
+        // to draw them on): draw them again now that it has content.
+        const pos = getPos();
+        if (pos != null && view.dom.classList.contains(PAGE_FAR_CLASS)) cameNear(pos);
+        const near: NodeView = {
+          dom: inner.dom,
+          contentDOM: inner.contentDOM ?? null,
+          update: (next, decos, innerDecos) => {
+            if (next.type !== current.type) return false;
+            if (farHeight(getPos(), decos) != null) return false;
+            if (inner.update) {
+              const kept = inner.update(next, decos, innerDecos);
+              if (kept) current = next;
+              return kept;
+            }
+            if (!next.sameMarkup(current)) return false;
+            current = next;
+            return true;
+          },
+        };
+        if (inner.selectNode) near.selectNode = () => inner.selectNode!();
+        if (inner.deselectNode) near.deselectNode = () => inner.deselectNode!();
+        if (inner.setSelection) near.setSelection = (a, h, r) => inner.setSelection!(a, h, r);
+        if (inner.stopEvent) near.stopEvent = (event) => inner.stopEvent!(event);
+        if (inner.ignoreMutation) near.ignoreMutation = (m) => inner.ignoreMutation!(m);
+        if (inner.destroy) near.destroy = () => inner.destroy!();
+        return near;
+      }
+      // Far: the block's own elements without their content (a table keeps its table, so its
+      // margins collapse as drawn), at the height its placement has.
+      inner.destroy?.();
+      const dom = inner.dom as HTMLElement;
+      (inner.contentDOM ?? dom).replaceChildren();
+      dom.classList.add("text-editor-page-virtual");
+      dom.style.height = `${snapHeight(height)}px`;
+      dom.style.boxSizing = "border-box";
+      const far: NodeView = {
         dom,
-        contentDOM: rendered.contentDOM ?? null,
-        update: (next, decos) => {
-          if (!next.sameMarkup(current)) return false;
-          if (farHeight(getPos(), decos) != null) return false;
-          current = next;
-          return true;
-        },
+        update: (next, decos) => next === current && farHeight(getPos(), decos) === height,
+        ignoreMutation: () => true,
+        stopEvent: () => false,
       };
-      return near;
-    }
-    dom.replaceChildren();
-    dom.classList.add("text-editor-page-virtual");
-    dom.style.height = `${height}px`;
-    dom.style.boxSizing = "border-box";
-    dom.style.overflow = "hidden";
-    const far: NodeView = {
-      dom,
-      update: (next, decos) => {
-        if (next !== current) return false;
-        return farHeight(getPos(), decos) === height;
-      },
-      ignoreMutation: () => true,
+      return far;
     };
-    return far;
-  };
-  return Object.fromEntries(VIRTUAL_TYPES.map((name) => [name, create]));
+  return Object.fromEntries(VIRTUAL_TYPES.map((name) => [name, create(name)]));
+}
+
+/** Browsers lay out in 1/64 px. */
+function snapHeight(height: number): number {
+  return Math.round(height * 64) / 64;
 }
 
 export class PageFarBlocks {
   private virtualInstalled = false;
+  private ownViews: Record<string, NodeViewConstructor> | null = null;
 
   private frame: number | null = null;
   private enabled = true;
@@ -220,6 +274,8 @@ export class PageFarBlocks {
     private readonly flow: () => PageFlow | null,
     /** Draw the page ends of top-level blocks `[from, to)` again (blocks that came near). */
     private readonly redraw: (from: number, to: number) => void = () => {},
+    /** Every block was drawn again (new elements): node views that size themselves re-settle. */
+    private readonly redrawnAll: () => void = () => {},
   ) {
     this.enabled = pageFarEnabled();
     document.addEventListener("scroll", this.onScroll, { capture: true, passive: true });
@@ -390,14 +446,19 @@ export class PageFarBlocks {
   }
 
   /** Give the placeholders among blocks `[from, to)` the height their placement now has. */
-  resizeVirtual(elements: { get(index: number): Element | null | undefined }, from: number, to: number) {
+  resizeVirtual(
+    elements: { get(index: number): Element | null | undefined },
+    from: number,
+    to: number,
+  ) {
     const flow = this.flow();
     if (!flow) return;
     for (let i = from; i < to && i < flow.blockCount; i++) {
       const el = elements.get(i);
-      if (!(el instanceof HTMLElement) || !el.classList.contains("text-editor-page-virtual")) continue;
+      if (!(el instanceof HTMLElement) || !el.classList.contains("text-editor-page-virtual"))
+        continue;
       const placed = flow.placement(i);
-      const height = `${placed.bottom - placed.top}px`;
+      const height = `${snapHeight(placed.bottom - placed.top)}px`;
       if (el.style.height !== height) el.style.height = height;
     }
   }
@@ -405,14 +466,26 @@ export class PageFarBlocks {
   /** Draw every block again through the virtual node views (once hiding is on). */
   private installVirtual() {
     const { view } = this;
-    const own = virtualNodeViews(view, this.flow);
-    const props = (view as unknown as { _props: { nodeViews?: Record<string, NodeViewConstructor> } })
-      ._props;
+    const props = (
+      view as unknown as { _props: { nodeViews?: Record<string, NodeViewConstructor> } }
+    )._props;
+    const original = originalNodeViews(view, this.ownViews);
+    const own = virtualNodeViews(view, this.flow, original, (pos) => {
+      const { doc } = view.state;
+      if (pos < 0 || pos >= doc.content.size) return;
+      const $pos = doc.resolve(pos);
+      if ($pos.depth !== 0) return;
+      const index = $pos.index(0);
+      this.redraw(index, index + 1);
+    });
     const others = { ...props.nodeViews };
-    for (const name of VIRTUAL_TYPES) delete others[name];
+    for (const name of VIRTUAL_TYPES)
+      if (this.ownViews?.[name] === others[name]) delete others[name];
+    this.ownViews = own;
     this.virtualInstalled = true;
     // A new constructor makes the view draw every block again, far ones as placeholders.
     view.setProps({ nodeViews: { ...others, ...own } });
+    this.redrawnAll();
   }
 
   get active(): boolean {
