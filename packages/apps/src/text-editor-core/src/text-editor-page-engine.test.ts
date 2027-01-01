@@ -314,6 +314,14 @@ describe("TextEditorPageEngine", () => {
     expect(textEditorPageEngineSnapshot(editor)?.blockCount).toBe(50);
   });
 
+  it("the observer's first report at the measured width measures nothing again", async () => {
+    const editor = await engineEditor(book(50));
+    const measured = textEditorPageEngineSnapshot(editor)?.last;
+    FakeResizeObserver.report(editor.view.dom);
+    await frame();
+    expect(textEditorPageEngineSnapshot(editor)?.last).toBe(measured);
+  });
+
   it("a smaller paper gives more pages", async () => {
     const editor = await engineEditor(book(200));
     const a4 = textEditorPageEngineSnapshot(editor)?.pageCount ?? 0;

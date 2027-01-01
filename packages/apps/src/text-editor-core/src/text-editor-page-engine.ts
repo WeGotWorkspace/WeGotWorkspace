@@ -544,6 +544,9 @@ class PageEngineView {
   }
 
   measureAll() {
+    // The width this measure lays out at: the observer's first report comes after the first
+    // layout of a long book, and at this same width it must not measure the book again.
+    this.width = contentWidth(this.view.dom);
     // Every block rendered: a hidden block cannot be measured.
     this.far.showAll();
     if (this.idle()) {
@@ -746,4 +749,18 @@ export function applyTextEditorPageEngineSetup(
 /** The engine's current breaks, or null (no pages, pages off, or not measured yet). */
 export function textEditorPageEngineSnapshot(editor: Editor): PageEngineSnapshot | null {
   return engineStorage(editor)?.snapshot ?? null;
+}
+
+/** The content-box width, as a ResizeObserver reports it (`contentRect.width`). */
+function contentWidth(el: HTMLElement): number {
+  if (typeof getComputedStyle !== "function") return 0;
+  const style = getComputedStyle(el);
+  const px = (v: string) => parseFloat(v) || 0;
+  return (
+    el.getBoundingClientRect().width -
+    px(style.paddingLeft) -
+    px(style.paddingRight) -
+    px(style.borderLeftWidth) -
+    px(style.borderRightWidth)
+  );
 }
