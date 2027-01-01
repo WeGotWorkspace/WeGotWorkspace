@@ -80,9 +80,9 @@
     "@commitlint/types": "^21.3.0",
     "concurrently": "^10.1.0",
     "husky": "^9.1.7",
-    "jscpd": "4.3.0",
-    "lint-staged": "^17.7.0",
-    "turbo": "^2.11.14"
+    "jscpd": "4.3.1",
+    "lint-staged": "^17.7.1",
+    "turbo": "^2.11.18"
   },
   "pnpm": {
     "overrides": {
