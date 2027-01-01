@@ -1,3 +1,4 @@
+import { TextEditorReactSelection } from "@/text-editor-core/src/text-editor-react-selection";
 import Collaboration from "@tiptap/extension-collaboration";
 import CollaborationCaret from "@tiptap/extension-collaboration-caret";
 import Highlight from "@tiptap/extension-highlight";
@@ -162,6 +163,7 @@ export function createTextEditorExtensions(
     CommentMark,
     CommentDraftAnchor,
     LegacySuggestionMark,
+    TextEditorReactSelection,
   ];
 
   if (format !== "text") {
