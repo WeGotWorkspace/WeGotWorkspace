@@ -146,7 +146,7 @@ final class DocsThreadNotebookIsolationTest extends WgwDatabaseTestCase
         $this->asUser('alice')->postJson('/api/v1/notes/notebooks', [
             'id' => 'docs-threads',
             'name' => 'Not the pool',
-        ])->assertStatus(409)->assertJsonPath('error', 'This notebook id is reserved for docs threads.');
+        ])->assertStatus(409)->assertJsonPath('detail', 'This notebook id is reserved for docs threads.');
 
         $created = $this->asUser('alice')->postJson('/api/v1/notes/notebooks', [
             'name' => 'Docs threads',

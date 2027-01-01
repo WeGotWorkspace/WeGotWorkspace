@@ -181,7 +181,7 @@ final class ChatGroupDefaultChannelsTest extends WgwDatabaseTestCase
         ])->assertOk();
         $this->asUser('carol')->postJson('/api/v1/rooms/'.$channelId.'/participants', [
             'peerId' => 'peer-carol', 'name' => 'Carol',
-        ])->assertStatus(403)->assertJsonPath('error', 'knock_required');
+        ])->assertStatus(403)->assertJsonPath('code', 'knock_required');
     }
 
     public function test_default_channels_are_immutable_like_dms(): void

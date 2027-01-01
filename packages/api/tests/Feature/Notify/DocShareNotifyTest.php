@@ -66,7 +66,7 @@ final class DocShareNotifyTest extends WgwDatabaseTestCase
             'shareWith' => [
                 'alice' => ['access' => 'view'],
             ],
-        ])->assertCreated()->json('data');
+        ])->assertCreated()->json();
 
         Notification::query()->delete();
 
@@ -93,7 +93,7 @@ final class DocShareNotifyTest extends WgwDatabaseTestCase
                 'alice' => ['access' => 'view'],
                 'carol' => ['access' => 'view'],
             ],
-        ])->assertCreated()->json('data');
+        ])->assertCreated()->json();
 
         Notification::query()->delete();
 

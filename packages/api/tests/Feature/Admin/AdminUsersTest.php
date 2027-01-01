@@ -211,7 +211,7 @@ final class AdminUsersTest extends WgwDatabaseTestCase
         ])
             ->assertUnauthorized()
             ->assertJson([
-                'error' => 'Invalid credentials.',
+                'detail' => 'Invalid credentials.',
                 'code' => 'unauthorized',
             ]);
 

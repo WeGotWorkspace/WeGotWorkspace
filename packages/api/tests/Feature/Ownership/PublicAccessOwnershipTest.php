@@ -370,9 +370,9 @@ final class PublicAccessOwnershipTest extends WgwDatabaseTestCase implements Own
         ], $extra))->assertCreated();
 
         return [
-            'id' => (string) $response->json('data.id'),
-            'token' => (string) $response->json('data.publicToken'),
-            'updatedAt' => (string) $response->json('data.updatedAt'),
+            'id' => (string) $response->json('id'),
+            'token' => (string) $response->json('publicToken'),
+            'updatedAt' => (string) $response->json('updatedAt'),
         ];
     }
 
@@ -519,7 +519,7 @@ final class PublicAccessOwnershipTest extends WgwDatabaseTestCase implements Own
                 $this->assertStringNotContainsString(self::BESIDE_MARK, $body, $case->key().': content or entry in the response.');
             }
             if ($isListing) {
-                $this->assertSame([], $response->json('data.files') ?? $response->json('files') ?? [], $case->key().': entries in the response.');
+                $this->assertSame([], $response->json('list') ?? $response->json('files') ?? [], $case->key().': entries in the response.');
             }
 
             return;

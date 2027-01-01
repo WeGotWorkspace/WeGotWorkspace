@@ -148,7 +148,7 @@ final class JmapPushStateGoldenTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['carol' => ['access' => 'view']],
-        ])->assertCreated()->json('data.id');
+        ])->assertCreated()->json('id');
         $this->dump('16 share with carol');
 
         $this->withBearer($alice)->shareJmap('DELETE', '/api/v1/files/shares/'.$shareId)->assertSuccessful();

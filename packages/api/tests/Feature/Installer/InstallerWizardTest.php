@@ -91,7 +91,7 @@ final class InstallerWizardTest extends TestCase
     {
         $this->getJson('/api/v1/installer/bootstrap')
             ->assertOk()
-            ->assertJsonMissingPath('state.already_installed')
+            ->assertJsonMissingPath('state.alreadyInstalled')
             ->assertJsonPath('state.step', 'welcome')
             ->assertJsonStructure(['state' => ['checks']]);
 
@@ -112,7 +112,7 @@ final class InstallerWizardTest extends TestCase
 
         $this->getJson('/api/v1/installer/bootstrap')
             ->assertOk()
-            ->assertJsonMissingPath('state.already_installed')
+            ->assertJsonMissingPath('state.alreadyInstalled')
             ->assertJsonPath('state.step', 'requirements');
     }
 
@@ -124,7 +124,7 @@ final class InstallerWizardTest extends TestCase
             ->assertOk()
             ->assertJsonPath('state.step', 'requirements');
 
-        $blocked = $this->postAction('requirements_next', ['db_driver' => 'sqlite']);
+        $blocked = $this->postAction('requirements_next', ['dbDriver' => 'sqlite']);
         $blocked->assertOk()
             ->assertJsonPath('ok', false)
             ->assertJsonPath('state.step', 'requirements')
@@ -141,11 +141,11 @@ final class InstallerWizardTest extends TestCase
         $this->getJson('/api/v1/installer/bootstrap')
             ->assertOk()
             ->assertJsonPath('state.step', 'requirements')
-            ->assertJsonMissingPath('state.already_installed');
+            ->assertJsonMissingPath('state.alreadyInstalled');
 
         $this->repairApiPackageRequirements();
 
-        $this->postAction('requirements_next', ['db_driver' => 'sqlite'])
+        $this->postAction('requirements_next', ['dbDriver' => 'sqlite'])
             ->assertOk()
             ->assertJsonPath('ok', true)
             ->assertJsonPath('state.step', 'database');
@@ -156,41 +156,41 @@ final class InstallerWizardTest extends TestCase
         $this->advanceToDatabase();
 
         $empty = $this->postAction('database_next', [
-            'db_driver' => 'mysql',
-            'mysql_host' => '',
-            'mysql_port' => 1,
-            'mysql_db' => '',
-            'mysql_user' => '',
-            'mysql_password' => '',
+            'dbDriver' => 'mysql',
+            'mysqlHost' => '',
+            'mysqlPort' => 1,
+            'mysqlDb' => '',
+            'mysqlUser' => '',
+            'mysqlPassword' => '',
         ]);
         $empty->assertOk()
             ->assertJsonPath('ok', false)
             ->assertJsonPath('state.step', 'database')
-            ->assertJsonPath('state.db_driver', 'mysql');
+            ->assertJsonPath('state.dbDriver', 'mysql');
         $this->assertInstallerErrorIsSafe((string) $empty->json('error'));
         $this->assertArrayNotHasKey('mysql_password', (array) $empty->json('state.db'));
 
         $invalid = $this->postAction('database_test', [
-            'db_driver' => 'mysql',
-            'mysql_host' => '127.0.0.1',
-            'mysql_port' => 1,
-            'mysql_db' => 'wgw_missing',
-            'mysql_user' => 'wgw',
-            'mysql_password' => 'not-the-password',
+            'dbDriver' => 'mysql',
+            'mysqlHost' => '127.0.0.1',
+            'mysqlPort' => 1,
+            'mysqlDb' => 'wgw_missing',
+            'mysqlUser' => 'wgw',
+            'mysqlPassword' => 'not-the-password',
         ]);
         $invalid->assertOk()
             ->assertJsonPath('ok', false)
             ->assertJsonPath('state.step', 'database')
-            ->assertJsonPath('state.db_driver', 'mysql')
-            ->assertJsonPath('state.db.mysql_host', '127.0.0.1')
-            ->assertJsonPath('state.db.mysql_db', 'wgw_missing')
-            ->assertJsonPath('state.db.mysql_user', 'wgw');
+            ->assertJsonPath('state.dbDriver', 'mysql')
+            ->assertJsonPath('state.db.mysqlHost', '127.0.0.1')
+            ->assertJsonPath('state.db.mysqlDb', 'wgw_missing')
+            ->assertJsonPath('state.db.mysqlUser', 'wgw');
         $this->assertInstallerErrorIsSafe((string) $invalid->json('error'));
         $this->assertArrayNotHasKey('mysql_password', (array) $invalid->json('state.db'));
 
         $this->getJson('/api/v1/installer/bootstrap')
             ->assertOk()
-            ->assertJsonMissingPath('state.already_installed')
+            ->assertJsonMissingPath('state.alreadyInstalled')
             ->assertJsonPath('state.step', 'database');
         $this->assertFileDoesNotExist($this->installRoot.'/wgw-content/.installed');
     }
@@ -201,11 +201,11 @@ final class InstallerWizardTest extends TestCase
 
         $empty = $this->postAction('site_next', [
             'timezone' => '',
-            'base_uri_override' => '',
-            'enable_files' => false,
-            'enable_calendars' => false,
-            'enable_contacts' => false,
-            'show_browser_ui' => false,
+            'baseUriOverride' => '',
+            'enableFiles' => false,
+            'enableCalendars' => false,
+            'enableContacts' => false,
+            'showBrowserUi' => false,
         ]);
         $empty->assertOk()
             ->assertJsonPath('ok', false)
@@ -218,20 +218,20 @@ final class InstallerWizardTest extends TestCase
 
         $saved = $this->postAction('site_next', [
             'timezone' => 'Europe/Amsterdam',
-            'base_uri_override' => 'workspace',
-            'enable_files' => true,
-            'enable_calendars' => true,
-            'enable_contacts' => true,
-            'show_browser_ui' => true,
+            'baseUriOverride' => 'workspace',
+            'enableFiles' => true,
+            'enableCalendars' => true,
+            'enableContacts' => true,
+            'showBrowserUi' => true,
         ]);
         $saved->assertOk()
             ->assertJsonPath('ok', true)
             ->assertJsonPath('state.step', 'account')
             ->assertJsonPath('state.timezone', 'Europe/Amsterdam')
-            ->assertJsonPath('state.base_uri', '/workspace/')
-            ->assertJsonPath('state.enable_files', true)
-            ->assertJsonPath('state.enable_calendars', true)
-            ->assertJsonPath('state.enable_contacts', true);
+            ->assertJsonPath('state.baseUri', '/workspace/')
+            ->assertJsonPath('state.enableFiles', true)
+            ->assertJsonPath('state.enableCalendars', true)
+            ->assertJsonPath('state.enableContacts', true);
 
         $blankTimezone = $this->postAction('site_next', $this->sitePayload(['timezone' => '']));
         $blankTimezone->assertOk()
@@ -252,9 +252,9 @@ final class InstallerWizardTest extends TestCase
             [['username' => 'admin@example.test'], 'Username must be 2–63 characters: lowercase letters, digits, underscore, or hyphen.'],
             [['email' => ''], 'Enter a valid email address.'],
             [['email' => 'not-an-email'], 'Enter a valid email address.'],
-            [['password' => 'short', 'password_confirm' => 'short'], 'Use a password of at least 10 characters.'],
-            [['password' => '', 'password_confirm' => ''], 'Use a password of at least 10 characters.'],
-            [['password' => 'longpassword', 'password_confirm' => 'different-1'], 'Passwords do not match.'],
+            [['password' => 'short', 'passwordConfirm' => 'short'], 'Use a password of at least 10 characters.'],
+            [['password' => '', 'passwordConfirm' => ''], 'Use a password of at least 10 characters.'],
+            [['password' => 'longpassword', 'passwordConfirm' => 'different-1'], 'Passwords do not match.'],
         ];
 
         foreach ($cases as [$overrides, $expected]) {
@@ -267,13 +267,13 @@ final class InstallerWizardTest extends TestCase
 
         $this->getJson('/api/v1/installer/bootstrap')
             ->assertOk()
-            ->assertJsonMissingPath('state.already_installed')
+            ->assertJsonMissingPath('state.alreadyInstalled')
             ->assertJsonPath('state.step', 'account');
         $this->assertFileDoesNotExist($this->installRoot.'/wgw-content/.installed');
 
         $created = $this->postAction('install', $this->installPayload([
             'username' => 'owner',
-            'display_name' => '',
+            'displayName' => '',
             'email' => 'owner@example.test',
         ]));
         $created->assertOk()
@@ -309,27 +309,27 @@ final class InstallerWizardTest extends TestCase
         $sqlite = $this->sqlitePath('happy-path.sqlite');
         $this->advanceToAccount($sqlite, [
             'timezone' => 'Europe/Amsterdam',
-            'base_uri_override' => 'workspace',
-            'enable_files' => true,
-            'enable_calendars' => true,
-            'enable_contacts' => true,
+            'baseUriOverride' => 'workspace',
+            'enableFiles' => true,
+            'enableCalendars' => true,
+            'enableContacts' => true,
         ]);
 
         $install = $this->postAction('install', $this->installPayload([
             'username' => 'workspace-admin',
-            'display_name' => 'Workspace Admin',
+            'displayName' => 'Workspace Admin',
             'email' => 'admin@example.test',
         ]));
 
         $install->assertOk()
             ->assertJsonPath('ok', true)
             ->assertJsonPath('state.step', 'installed')
-            ->assertJsonPath('state.already_installed', true);
+            ->assertJsonPath('state.alreadyInstalled', true);
         $this->assertStringStartsWith('/login', (string) $install->json('redirect'));
 
         $this->getJson('/api/v1/installer/bootstrap')
             ->assertOk()
-            ->assertJsonPath('state.already_installed', true)
+            ->assertJsonPath('state.alreadyInstalled', true)
             ->assertJsonPath('state.step', 'installed');
 
         $this->assertFileExists($this->installRoot.'/wgw-content/.installed');
@@ -353,33 +353,33 @@ final class InstallerWizardTest extends TestCase
         $this->advanceToDatabase();
 
         $failed = $this->postAction('database_next', [
-            'db_driver' => 'mysql',
-            'mysql_host' => '127.0.0.1',
-            'mysql_port' => 1,
-            'mysql_db' => 'wgw_missing',
-            'mysql_user' => 'wgw',
-            'mysql_password' => 'wrong-password',
+            'dbDriver' => 'mysql',
+            'mysqlHost' => '127.0.0.1',
+            'mysqlPort' => 1,
+            'mysqlDb' => 'wgw_missing',
+            'mysqlUser' => 'wgw',
+            'mysqlPassword' => 'wrong-password',
         ]);
         $failed->assertOk()
             ->assertJsonPath('ok', false)
             ->assertJsonPath('state.step', 'database')
-            ->assertJsonPath('state.db_driver', 'mysql');
+            ->assertJsonPath('state.dbDriver', 'mysql');
         $this->assertInstallerErrorIsSafe((string) $failed->json('error'));
         $this->assertFileDoesNotExist($this->installRoot.'/wgw-content/.installed');
 
         $retried = $this->postAction('database_test', [
-            'db_driver' => 'sqlite',
-            'sqlite_path' => $sqlite,
+            'dbDriver' => 'sqlite',
+            'sqlitePath' => $sqlite,
         ]);
         $retried->assertOk()
             ->assertJsonPath('ok', true)
             ->assertJsonPath('state.step', 'database')
-            ->assertJsonPath('state.db_driver', 'sqlite')
-            ->assertJsonPath('state.db.sqlite_path', $sqlite);
+            ->assertJsonPath('state.dbDriver', 'sqlite')
+            ->assertJsonPath('state.db.sqlitePath', $sqlite);
 
         $this->postAction('database_next', [
-            'db_driver' => 'sqlite',
-            'sqlite_path' => $sqlite,
+            'dbDriver' => 'sqlite',
+            'sqlitePath' => $sqlite,
         ])->assertOk()
             ->assertJsonPath('ok', true)
             ->assertJsonPath('state.step', 'site');
@@ -418,8 +418,8 @@ final class InstallerWizardTest extends TestCase
             ->assertJsonPath('state.step', 'account');
 
         $this->postAction('database_next', [
-            'db_driver' => 'sqlite',
-            'sqlite_path' => $first,
+            'dbDriver' => 'sqlite',
+            'sqlitePath' => $first,
         ])->assertOk()
             ->assertJsonPath('ok', true)
             ->assertJsonPath('state.step', 'site');
@@ -433,23 +433,23 @@ final class InstallerWizardTest extends TestCase
             ->assertOk()
             ->assertJsonPath('state.step', 'requirements');
 
-        $this->postAction('requirements_next', ['db_driver' => 'sqlite'])
+        $this->postAction('requirements_next', ['dbDriver' => 'sqlite'])
             ->assertOk()
             ->assertJsonPath('state.step', 'database');
 
         $this->postAction('database_next', [
-            'db_driver' => 'sqlite',
-            'sqlite_path' => $second,
+            'dbDriver' => 'sqlite',
+            'sqlitePath' => $second,
         ])->assertOk()
             ->assertJsonPath('state.step', 'site');
 
         $this->postAction('site_next', $this->sitePayload([
             'timezone' => 'Europe/Amsterdam',
-            'base_uri_override' => 'workspace',
+            'baseUriOverride' => 'workspace',
         ]))->assertOk()
             ->assertJsonPath('state.step', 'account')
             ->assertJsonPath('state.timezone', 'Europe/Amsterdam')
-            ->assertJsonPath('state.base_uri', '/workspace/');
+            ->assertJsonPath('state.baseUri', '/workspace/');
 
         $this->postAction('install', $this->installPayload([
             'username' => 'back-admin',
@@ -476,7 +476,7 @@ final class InstallerWizardTest extends TestCase
 
         $this->getJson('/api/v1/installer/bootstrap')
             ->assertOk()
-            ->assertJsonMissingPath('state.already_installed')
+            ->assertJsonMissingPath('state.alreadyInstalled')
             ->assertJsonPath('state.step', 'welcome');
 
         $this->advanceToAccount($sqlite);
@@ -484,7 +484,7 @@ final class InstallerWizardTest extends TestCase
             'username' => 'admin',
             'email' => 'other@example.test',
             'password' => 'different-password',
-            'password_confirm' => 'different-password',
+            'passwordConfirm' => 'different-password',
         ]));
         $this->assertExistingAccountRefused($again);
 
@@ -499,10 +499,10 @@ final class InstallerWizardTest extends TestCase
         $sqlite = $this->sqlitePath('reinstall-intruder.sqlite');
         $this->installAdmin($sqlite, [
             'timezone' => 'Europe/Amsterdam',
-            'base_uri_override' => 'workspace',
-            'enable_files' => true,
-            'enable_calendars' => true,
-            'enable_contacts' => true,
+            'baseUriOverride' => 'workspace',
+            'enableFiles' => true,
+            'enableCalendars' => true,
+            'enableContacts' => true,
         ]);
 
         $settingsBefore = $this->appSettings($this->installedPdo($sqlite));
@@ -515,29 +515,29 @@ final class InstallerWizardTest extends TestCase
 
         $this->getJson('/api/v1/installer/bootstrap')
             ->assertOk()
-            ->assertJsonMissingPath('state.already_installed')
+            ->assertJsonMissingPath('state.alreadyInstalled')
             ->assertJsonPath('state.step', 'welcome');
 
         $this->advanceToDatabase();
         $this->postAction('database_next', [
-            'db_driver' => 'sqlite',
-            'sqlite_path' => $sqlite,
+            'dbDriver' => 'sqlite',
+            'sqlitePath' => $sqlite,
         ])->assertOk()->assertJsonPath('ok', true);
 
         $this->postAction('site_next', $this->sitePayload([
             'timezone' => 'Pacific/Auckland',
-            'base_uri_override' => 'intruder',
-            'enable_files' => false,
-            'enable_calendars' => false,
-            'enable_contacts' => true,
+            'baseUriOverride' => 'intruder',
+            'enableFiles' => false,
+            'enableCalendars' => false,
+            'enableContacts' => true,
         ]))->assertOk();
 
         $again = $this->postAction('install', $this->installPayload([
             'username' => 'intruder',
-            'display_name' => 'Intruder',
+            'displayName' => 'Intruder',
             'email' => 'intruder@example.test',
             'password' => 'intruder-password',
-            'password_confirm' => 'intruder-password',
+            'passwordConfirm' => 'intruder-password',
         ]));
 
         $db = $this->installedPdo($sqlite);
@@ -579,7 +579,7 @@ final class InstallerWizardTest extends TestCase
             ->assertJsonPath('ok', false)
             ->assertJsonPath('error', 'This instance is already installed.')
             ->assertJsonPath('state.step', 'installed')
-            ->assertJsonPath('state.already_installed', true);
+            ->assertJsonPath('state.alreadyInstalled', true);
         $this->assertStringContainsString('/admin/updates', (string) $welcome->json('redirect'));
 
         $this->postAction('install', $this->installPayload())
@@ -589,7 +589,7 @@ final class InstallerWizardTest extends TestCase
 
         $this->getJson('/api/v1/installer/bootstrap')
             ->assertOk()
-            ->assertJsonPath('state.already_installed', true)
+            ->assertJsonPath('state.alreadyInstalled', true)
             ->assertJsonPath('state.step', 'installed');
 
         $db = $this->installedPdo($sqlite);
@@ -603,7 +603,7 @@ final class InstallerWizardTest extends TestCase
 
         // The wizard sends mysql before anyone chose a database.
         $labels = array_column(
-            (array) $this->postAction('requirements_check', ['db_driver' => 'mysql'])->assertOk()->json('state.checks'),
+            (array) $this->postAction('requirements_check', ['dbDriver' => 'mysql'])->assertOk()->json('state.checks'),
             'label',
         );
 
@@ -622,7 +622,7 @@ final class InstallerWizardTest extends TestCase
 
         $this->getJson('/api/v1/installer/bootstrap')
             ->assertOk()
-            ->assertJsonMissingPath('state.already_installed');
+            ->assertJsonMissingPath('state.alreadyInstalled');
         $this->assertFileDoesNotExist($this->installRoot.'/wgw-content/.installed');
     }
 
@@ -644,7 +644,7 @@ final class InstallerWizardTest extends TestCase
             $locked->assertStatus(423)
                 ->assertJsonPath('code', 'installer_locked')
                 ->assertJsonPath(
-                    'error',
+                    'detail',
                     $this->lockedWindowMessage(),
                 );
         }
@@ -653,7 +653,7 @@ final class InstallerWizardTest extends TestCase
             ->assertStatus(423)
             ->assertJsonPath('code', 'installer_locked')
             ->assertJsonPath(
-                'error',
+                'detail',
                 $this->lockedWindowMessage(),
             );
 
@@ -685,7 +685,7 @@ final class InstallerWizardTest extends TestCase
         $openedAt = time() - (29 * 60);
         $this->writeInstallWindow($openedAt);
 
-        $this->postAction('requirements_check', ['db_driver' => 'sqlite'])
+        $this->postAction('requirements_check', ['dbDriver' => 'sqlite'])
             ->assertOk()
             ->assertJsonPath('ok', true);
 
@@ -718,7 +718,7 @@ final class InstallerWizardTest extends TestCase
             $this->assertNotEmpty($failed);
             $this->assertStringContainsString('.install-window', (string) ($failed[0]['detail'] ?? ''));
 
-            $this->postAction('requirements_next', ['db_driver' => 'sqlite'])
+            $this->postAction('requirements_next', ['dbDriver' => 'sqlite'])
                 ->assertOk()
                 ->assertJsonPath('ok', false)
                 ->assertJsonPath('state.step', 'requirements');
@@ -746,19 +746,19 @@ final class InstallerWizardTest extends TestCase
             ->assertJsonPath('error', 'This instance is already installed.');
 
         $this->postAction('database_test', [
-            'db_driver' => 'mysql',
-            'mysql_host' => '169.254.169.254',
-            'mysql_port' => 3306,
-            'mysql_db' => 'wgw',
-            'mysql_user' => 'wgw',
-            'mysql_password' => 'secret',
+            'dbDriver' => 'mysql',
+            'mysqlHost' => '169.254.169.254',
+            'mysqlPort' => 3306,
+            'mysqlDb' => 'wgw',
+            'mysqlUser' => 'wgw',
+            'mysqlPassword' => 'secret',
         ])->assertOk()
             ->assertJsonPath('ok', false)
             ->assertJsonPath('error', 'This instance is already installed.');
 
         $this->getJson('/api/v1/installer/bootstrap')
             ->assertOk()
-            ->assertJsonPath('state.already_installed', true)
+            ->assertJsonPath('state.alreadyInstalled', true)
             ->assertJsonPath('state.step', 'installed');
     }
 
@@ -830,7 +830,7 @@ final class InstallerWizardTest extends TestCase
             ->assertJsonPath('ok', true)
             ->assertJsonPath('state.step', 'requirements');
 
-        $this->postAction('requirements_next', ['db_driver' => 'sqlite'])
+        $this->postAction('requirements_next', ['dbDriver' => 'sqlite'])
             ->assertOk()
             ->assertJsonPath('ok', true)
             ->assertJsonPath('state.step', 'database');
@@ -841,8 +841,8 @@ final class InstallerWizardTest extends TestCase
         $sqlitePath = $sqlitePath !== '' ? $sqlitePath : $this->sqlitePath();
         $this->advanceToDatabase();
         $this->postAction('database_next', [
-            'db_driver' => 'sqlite',
-            'sqlite_path' => $sqlitePath,
+            'dbDriver' => 'sqlite',
+            'sqlitePath' => $sqlitePath,
         ])->assertOk()
             ->assertJsonPath('ok', true)
             ->assertJsonPath('state.step', 'site');
@@ -900,12 +900,12 @@ final class InstallerWizardTest extends TestCase
     private function mysqlPayload(string $host, int $port = 3306): array
     {
         return [
-            'db_driver' => 'mysql',
-            'mysql_host' => $host,
-            'mysql_port' => $port,
-            'mysql_db' => 'wgw',
-            'mysql_user' => 'wgw',
-            'mysql_password' => 'secret',
+            'dbDriver' => 'mysql',
+            'mysqlHost' => $host,
+            'mysqlPort' => $port,
+            'mysqlDb' => 'wgw',
+            'mysqlUser' => 'wgw',
+            'mysqlPassword' => 'secret',
         ];
     }
 
@@ -951,12 +951,12 @@ final class InstallerWizardTest extends TestCase
     {
         return array_merge([
             'username' => 'admin',
-            'display_name' => 'Admin',
+            'displayName' => 'Admin',
             'email' => 'admin@example.test',
             'password' => 'longpassword',
-            'password_confirm' => 'longpassword',
-            'mail_enabled' => false,
-            'meet_enabled' => false,
+            'passwordConfirm' => 'longpassword',
+            'mailEnabled' => false,
+            'meetEnabled' => false,
         ], $overrides);
     }
 
@@ -968,11 +968,11 @@ final class InstallerWizardTest extends TestCase
     {
         return array_merge([
             'timezone' => 'UTC',
-            'base_uri_override' => '',
-            'enable_files' => true,
-            'enable_calendars' => true,
-            'enable_contacts' => false,
-            'show_browser_ui' => true,
+            'baseUriOverride' => '',
+            'enableFiles' => true,
+            'enableCalendars' => true,
+            'enableContacts' => false,
+            'showBrowserUi' => true,
         ], $overrides);
     }
 

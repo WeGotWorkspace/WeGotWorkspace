@@ -80,10 +80,10 @@ final class CollabNoteRoomMailboxTest extends WgwDatabaseTestCase
         $bob = $this->join($this->userBearerToken(), 'Bob');
         $carol = $this->join($this->carolBearerToken(), 'Carol');
 
-        $this->send($this->carolBearerToken(), $carol, $bob, 'yjs-sv', $this->payload(1))
+        $this->send($this->carolBearerToken(), $carol, $bob, 'yjs_sv', $this->payload(1))
             ->assertOk();
 
-        $this->assertSame('yjs-sv', $this->poll($this->userBearerToken(), $bob)[0]['type']);
+        $this->assertSame('yjs_sv', $this->poll($this->userBearerToken(), $bob)[0]['type']);
     }
 
     private function roomId(): string

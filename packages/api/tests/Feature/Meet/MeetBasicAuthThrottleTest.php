@@ -32,7 +32,7 @@ final class MeetBasicAuthThrottleTest extends WgwDatabaseTestCase
         $this->room('alice', 'wrong')
             ->assertStatus(429)
             ->assertJson([
-                'error' => 'Too many login attempts. Please try again later.',
+                'detail' => 'Too many login attempts. Please try again later.',
                 'code' => 'throttled',
             ]);
 

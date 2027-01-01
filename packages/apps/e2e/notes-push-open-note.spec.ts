@@ -102,7 +102,7 @@ test("a tag and an archive reach a tab that has the note open, by push", async (
     }
 
     // A archives the note. B's open note turns read-only.
-    const archived = await patchNote(uid, { status: "CANCELLED" });
+    const archived = await patchNote(uid, { archived: true });
     expect(archived.status, JSON.stringify(archived.json)).toBeLessThan(300);
     // Not NOTE_EDITOR: that selector only matches while the body is editable.
     await expect(

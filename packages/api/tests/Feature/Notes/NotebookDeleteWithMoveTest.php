@@ -49,7 +49,7 @@ final class NotebookDeleteWithMoveTest extends WgwDatabaseTestCase
         $this->assertTrue($moved->has($starred));
         $this->assertTrue($moved->has($archived));
         $this->assertTrue($moved[$starred]['starred']);
-        $this->assertSame('CANCELLED', $moved[$archived]['status']);
+        $this->assertTrue($moved[$archived]['archived']);
     }
 
     public function test_delete_with_move_preserves_object_ids_stars_and_writes_dual_changelog(): void
@@ -113,7 +113,7 @@ final class NotebookDeleteWithMoveTest extends WgwDatabaseTestCase
 
         $moved = collect($this->noteList('bob', $dest))->firstWhere('id', $archived);
         $this->assertIsArray($moved);
-        $this->assertSame('CANCELLED', $moved['status']);
+        $this->assertTrue($moved['archived']);
         $this->asUser('bob')->getJson('/api/v1/notes/notebooks/'.$source)->assertNotFound();
     }
 
@@ -365,9 +365,9 @@ final class NotebookDeleteWithMoveTest extends WgwDatabaseTestCase
     {
         $etag = (string) $this->asUser($username)->getJson('/api/v1/notes/items/'.$noteId)->headers->get('ETag');
         $this->asUser($username)->withHeaders(['If-Match' => $etag])
-            ->patchJson('/api/v1/notes/items/'.$noteId, ['status' => 'CANCELLED'])
+            ->patchJson('/api/v1/notes/items/'.$noteId, ['archived' => true])
             ->assertOk()
-            ->assertJsonPath('status', 'CANCELLED');
+            ->assertJsonPath('archived', true);
     }
 
     /** @return list<array<string, mixed>> */

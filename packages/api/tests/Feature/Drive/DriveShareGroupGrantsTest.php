@@ -42,7 +42,7 @@ final class DriveShareGroupGrantsTest extends WgwDatabaseTestCase
                 'groups/team' => ['access' => 'view'],
             ],
         ])->assertCreated()
-            ->assertJsonPath('data.shareWith.groups/team.access', 'view');
+            ->assertJsonPath('shareWith.groups/team.access', 'view');
 
         $aliceToken = $this->adminBearerToken();
         $this->withBearer($aliceToken)->get('/api/v1/files/content?path='.urlencode('/users/bob/team-doc.md'))
@@ -77,8 +77,8 @@ final class DriveShareGroupGrantsTest extends WgwDatabaseTestCase
             ],
         ])->assertCreated();
 
-        $shareId = (string) $create->json('data.id');
-        $updatedAt = (string) $create->json('data.updatedAt');
+        $shareId = (string) $create->json('id');
+        $updatedAt = (string) $create->json('updatedAt');
 
         $this->withBearer($this->ownerToken)->shareJmap('PATCH', '/api/v1/files/shares/'.$shareId, [
             'updatedAt' => $updatedAt,
@@ -86,7 +86,7 @@ final class DriveShareGroupGrantsTest extends WgwDatabaseTestCase
                 'groups/team' => null,
             ],
         ])->assertOk()
-            ->assertJsonPath('data.shareWith', null);
+            ->assertJsonPath('shareWith', null);
 
         $this->assertNull(
             DriveShareGrant::query()
@@ -111,8 +111,8 @@ final class DriveShareGroupGrantsTest extends WgwDatabaseTestCase
 
         $response = $this->withBearer($this->adminBearerToken())->shareJmap('GET', '/api/v1/files/shared-with-me');
         $response->assertOk()
-            ->assertJsonPath('data.0.share.defaultAccess', 'full')
-            ->assertJsonMissingPath('data.0.viaGroup');
+            ->assertJsonPath('list.0.share.defaultAccess', 'full')
+            ->assertJsonMissingPath('list.0.viaGroup');
     }
 
     public function test_shared_with_me_group_only_shows_via_group(): void
@@ -130,8 +130,8 @@ final class DriveShareGroupGrantsTest extends WgwDatabaseTestCase
 
         $response = $this->withBearer($this->carolBearerToken())->shareJmap('GET', '/api/v1/files/shared-with-me');
         $response->assertOk()
-            ->assertJsonPath('data.0.share.defaultAccess', 'edit')
-            ->assertJsonPath('data.0.viaGroup', 'groups/team');
+            ->assertJsonPath('list.0.share.defaultAccess', 'edit')
+            ->assertJsonPath('list.0.viaGroup', 'groups/team');
     }
 
     private function addCarolToTeam(): void

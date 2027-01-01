@@ -49,7 +49,7 @@ export function wgwApiBaseUrl(): string {
 type TokenResponse = {
   access_token: string;
   expires_in?: number;
-  refresh_expires_in?: number;
+  refreshExpiresIn?: number;
 };
 
 export type WgwSessionKind = "member" | "guest";
@@ -172,13 +172,10 @@ function resolveAccessExpiresAt(tokens: TokenResponse): number | null {
 }
 
 function resolveRefreshExpiresAt(tokens: TokenResponse): number | null {
-  if (
-    typeof tokens.refresh_expires_in !== "number" ||
-    !Number.isFinite(tokens.refresh_expires_in)
-  ) {
+  if (typeof tokens.refreshExpiresIn !== "number" || !Number.isFinite(tokens.refreshExpiresIn)) {
     return null;
   }
-  return nowMs() + Math.max(0, tokens.refresh_expires_in) * 1_000;
+  return nowMs() + Math.max(0, tokens.refreshExpiresIn) * 1_000;
 }
 
 function isExpiredAt(timestamp: number | null, marginSec: number): boolean {
@@ -257,7 +254,7 @@ function tokenResponseFromBody(j: unknown): TokenResponse {
   return {
     access_token: at,
     expires_in: Number.isFinite(expiresIn) ? expiresIn : undefined,
-    refresh_expires_in: Number.isFinite(refreshExpiresIn) ? refreshExpiresIn : undefined,
+    refreshExpiresIn: Number.isFinite(refreshExpiresIn) ? refreshExpiresIn : undefined,
   };
 }
 
@@ -400,7 +397,7 @@ export function wgwEstablishGuestShareSession(
     wgwPersistGuestSharePath(sharePath);
   }
   applyTokens(
-    { access_token: response.access_token, expires_in: expiresIn, refresh_expires_in: expiresIn },
+    { access_token: response.access_token, expires_in: expiresIn, refreshExpiresIn: expiresIn },
     "guest",
   );
 }
@@ -741,12 +738,11 @@ export function wgwLooksLikeHtml(body: string): boolean {
 
 export function parseApiErrorJson(
   body: string,
-): { detail?: unknown; error?: unknown; message?: unknown; code?: unknown } | null {
+): { detail?: unknown; error?: unknown; code?: unknown } | null {
   try {
     return JSON.parse(body) as {
       detail?: unknown;
       error?: unknown;
-      message?: unknown;
       code?: unknown;
     };
   } catch {
@@ -759,7 +755,6 @@ export function parseApiErrorJson(
       return JSON.parse(body.slice(start, end + 1)) as {
         detail?: unknown;
         error?: unknown;
-        message?: unknown;
         code?: unknown;
       };
     } catch {

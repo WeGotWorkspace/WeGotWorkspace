@@ -94,7 +94,7 @@ final class DocsUnreadableDocAnswersTest extends WgwDatabaseTestCase
             'defaultAccess' => 'view',
         ])->assertCreated();
         $guest = (string) $this->postJson('/api/v1/files/share-sessions', [
-            'token' => (string) $share->json('data.publicToken'),
+            'token' => (string) $share->json('publicToken'),
         ])->assertOk()->json('access_token');
 
         foreach ([self::PATH, '/users/bob/docs/other.md'] as $path) {

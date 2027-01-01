@@ -52,7 +52,7 @@ final class GuestLiveEditingTest extends WgwDatabaseTestCase
         $this->shareId = (string) $this->withBearer($this->userBearerToken())->shareJmap('POST', '/api/v1/files/shares', [
             'path' => self::DOC_PATH,
             'kind' => 'member',
-        ])->assertCreated()->json('data.id');
+        ])->assertCreated()->json('id');
     }
 
     protected function tearDown(): void
@@ -132,7 +132,7 @@ final class GuestLiveEditingTest extends WgwDatabaseTestCase
         $otherShare = (string) $this->withBearer($this->userBearerToken())->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/workspace/other.md',
             'kind' => 'member',
-        ])->assertCreated()->json('data.id');
+        ])->assertCreated()->json('id');
         [$username, $bearer] = $this->invitedGuest('gina@outside.example', 'Gina Outside', 'edit');
         $this->flushHeaders();
         $this->withBearer($this->userBearerToken())->shareJmap('POST', '/api/v1/files/shares/'.$otherShare.'/invites', [

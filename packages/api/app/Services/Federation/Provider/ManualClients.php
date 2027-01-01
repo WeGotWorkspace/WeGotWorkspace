@@ -102,8 +102,6 @@ final class ManualClients
             'backchannel_logout_uri' => $row->backchannel_logout_uri,
             'origin' => $row->origin,
             'createdAt' => IsoTime::fromValue($row->created_at),
-            // Old name and format, kept one release (#3139); #3146 removes it.
-            'created_at' => $row->created_at,
         ];
     }
 

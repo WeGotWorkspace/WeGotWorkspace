@@ -28,11 +28,6 @@
       "path": {
         "type": "string",
         "description": "Current virtual drive path, with a leading slash."
-      },
-      "data": {
-        "$ref": "#/components/schemas/DriveFileNodeLocation",
-        "deprecated": true,
-        "description": "Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146)."
       }
     },
     "additionalProperties": false

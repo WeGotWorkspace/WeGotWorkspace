@@ -42,7 +42,7 @@ trait FolderZipTicketHelpers
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['carol' => ['access' => 'view']],
-        ])->assertCreated()->json('data.id');
+        ])->assertCreated()->json('id');
     }
 
     /** Indexes every ancestor of `$key` and returns its node id. */

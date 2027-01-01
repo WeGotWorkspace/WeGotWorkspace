@@ -35,7 +35,7 @@ trait InteractsWithGuestUploads
             'defaultAccess' => $access,
         ])->assertCreated();
 
-        return ['id' => (string) $response->json('data.id'), 'token' => (string) $response->json('data.publicToken')];
+        return ['id' => (string) $response->json('id'), 'token' => (string) $response->json('publicToken')];
     }
 
     protected function openGuestSession(string $publicToken): string

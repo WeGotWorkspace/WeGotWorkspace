@@ -92,14 +92,14 @@ final class CollabRosterAccessTest extends WgwDatabaseTestCase
             ->postJson('/api/v1/rooms/'.$this->roomId().'/participants', [
                 'name' => 'Bob',
                 'browserId' => $browserId,
-                'caps' => ['yjs-http', 'since-ack'],
+                'caps' => ['yjs_http', 'since_ack', 'yjs-http'],
                 'net' => 'open',
             ])
             ->assertOk();
 
         $peer = CollabPeer::query()->where('owner_user', 'u:bob')->firstOrFail();
         $this->assertSame($browserId, $peer->browser_id);
-        // Stored under the new names (#3144), whichever name the client sent.
+        // A name from before #3144 is unknown now and dropped.
         $this->assertSame('yjs_http,since_ack', $peer->caps);
         $this->assertSame('open', $peer->net);
     }
@@ -130,7 +130,7 @@ final class CollabRosterAccessTest extends WgwDatabaseTestCase
             ->getJson('/api/v1/rooms/'.$this->roomId().'/events?peerId='.$target)
             ->assertOk()
             ->json('messages');
-        $this->assertSame('relay-hint', $messages[0]['type']);
+        $this->assertSame('relay_hint', $messages[0]['type']);
     }
 
     public function test_the_relay_is_unavailable_without_a_secret(): void

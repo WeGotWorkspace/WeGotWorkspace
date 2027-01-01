@@ -9,7 +9,7 @@ use PHPUnit\Framework\TestCase;
 
 final class InstallerResponseTest extends TestCase
 {
-    public function test_the_answer_carries_camel_case_names_next_to_the_old_ones(): void
+    public function test_the_answer_carries_only_camel_case_names(): void
     {
         $body = InstallerResponse::present([
             'ok' => false,
@@ -24,13 +24,12 @@ final class InstallerResponseTest extends TestCase
             ],
         ]);
 
+        $this->assertSame(['ok', 'error', 'errorCode', 'state'], array_keys($body));
         $this->assertSame('data_dir_published', $body['errorCode']);
-        $this->assertSame('data_dir_published', $body['error_code']);
+        $this->assertSame(['step', 'dbDriver', 'db', 'dataDir', 'showBrowserUi'], array_keys($body['state']));
         $this->assertSame('mysql', $body['state']['dbDriver']);
-        $this->assertSame('mysql', $body['state']['db_driver']);
-        $this->assertSame(['mysql_host' => 'db', 'mysql_port' => 3306, 'mysqlHost' => 'db', 'mysqlPort' => 3306], $body['state']['db']);
-        $this->assertFalse($body['state']['dataDir']['insideWebRoot']);
-        $this->assertFalse($body['state']['data_dir']['inside_web_root']);
+        $this->assertSame(['mysqlHost' => 'db', 'mysqlPort' => 3306], $body['state']['db']);
+        $this->assertSame(['path' => '/srv/data', 'reason' => 'outside', 'insideWebRoot' => false], $body['state']['dataDir']);
         $this->assertFalse($body['state']['showBrowserUi']);
     }
 
@@ -41,12 +40,13 @@ final class InstallerResponseTest extends TestCase
         $this->assertSame($db, InstallerResponse::present(['state' => ['db' => $db]])['state']['db']);
     }
 
-    public function test_the_payload_takes_camel_case_keys_and_still_the_old_ones(): void
+    public function test_the_payload_takes_camel_case_keys_and_drops_the_old_ones(): void
     {
         $this->assertSame(
-            ['username' => 'jane', 'mysql_db' => 'office', 'db_driver' => 'mysql', 'show_browser_ui' => true, 'mail_imap_host' => 'imap.example'],
+            ['username' => 'jane', 'db_driver' => 'mysql', 'show_browser_ui' => true, 'mail_imap_host' => 'imap.example'],
             InstallerResponse::payload(['username' => 'jane', 'mysql_db' => 'office', 'dbDriver' => 'mysql', 'showBrowserUi' => true, 'mailImapHost' => 'imap.example']),
         );
         $this->assertSame(['db_driver' => 'sqlite'], InstallerResponse::payload(['db_driver' => 'mysql', 'dbDriver' => 'sqlite']));
+        $this->assertSame([], InstallerResponse::payload(['db_driver' => 'mysql']));
     }
 }

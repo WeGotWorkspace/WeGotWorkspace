@@ -5,7 +5,6 @@ import {
   type HttpSignalingFetch,
 } from "@/lib/rtc/signaling/http-client";
 import type { SignalingChannel } from "@/lib/rtc/types";
-import { withLegacyCaps } from "@/lib/rtc/signal-names";
 import { readRtcBrowserId } from "@/lib/rtc/signaling/browser-id";
 import { signalingApiSegment } from "@/lib/rtc/types";
 
@@ -43,14 +42,14 @@ const CHANNEL_DEFAULTS: Partial<
   // window instead of one post per candidate; others still get trickle (#2981).
   collab: {
     sendFromField: "peerId",
-    caps: withLegacyCaps(["bin", "ice_batch", "yjs_http", "relay_jit"]),
+    caps: ["bin", "ice_batch", "yjs_http", "relay_jit"],
   },
-  principal: { caps: withLegacyCaps(["bin", "ice_batch"]) },
+  principal: { caps: ["bin", "ice_batch"] },
   // `since_ack` opts this client into the acked meet mailbox: the server stops
   // deleting rows on read, so a lost poll response is redelivered (#1086).
   meet: {
     sendFromField: "from",
-    caps: withLegacyCaps(["since_ack", "ice_batch", "relay_jit", "meet_dc"]),
+    caps: ["since_ack", "ice_batch", "relay_jit", "meet_dc"],
   },
 };
 

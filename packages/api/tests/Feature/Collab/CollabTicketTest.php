@@ -263,8 +263,8 @@ final class CollabTicketTest extends WgwDatabaseTestCase
             'shareWith' => ['carol' => ['access' => $access]],
         ]);
         $created->assertCreated();
-        $this->shareId = (string) $created->json('data.id');
-        $this->shareUpdatedAt = (string) $created->json('data.updatedAt');
+        $this->shareId = (string) $created->json('id');
+        $this->shareUpdatedAt = (string) $created->json('updatedAt');
     }
 
     private function downgradeShareTo(string $access): void

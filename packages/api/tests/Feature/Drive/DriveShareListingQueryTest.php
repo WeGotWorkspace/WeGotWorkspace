@@ -79,7 +79,7 @@ final class DriveShareListingQueryTest extends WgwDatabaseTestCase
         $response = $this->withBearer($this->ownerToken)->getJson('/api/v1/files/children?path=/users/bob')
             ->assertOk();
 
-        $files = collect($response->json('data.files'))->keyBy('name');
+        $files = collect($response->json('list'))->keyBy('name');
         $this->assertTrue($files->get('shared.md')['hasShares'] ?? false);
         $this->assertTrue($files->get('shared.md')['hasPublicShare'] ?? false);
         $this->assertFalse($files->get('shared.md')['hasTeamShare'] ?? false);
@@ -100,7 +100,7 @@ final class DriveShareListingQueryTest extends WgwDatabaseTestCase
         $response = $this->withBearer($this->ownerToken)->getJson('/api/v1/files/children?path=/users/bob')
             ->assertOk();
 
-        $entry = collect($response->json('data.files'))->firstWhere('name', 'team.md');
+        $entry = collect($response->json('list'))->firstWhere('name', 'team.md');
         $this->assertTrue($entry['hasShares'] ?? false);
         $this->assertTrue($entry['hasTeamShare'] ?? false);
         $this->assertFalse($entry['hasPublicShare'] ?? false);

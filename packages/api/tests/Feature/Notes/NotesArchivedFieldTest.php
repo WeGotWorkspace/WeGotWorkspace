@@ -13,8 +13,8 @@ use Tests\Support\WgwDatabaseTestCase;
 
 /**
  * #3140: a note says `archived: true|false`. The VJOURNAL STATUS values
- * (FINAL, CANCELLED) stay in storage; `status` is still read and sent for one
- * release, until #3146 removes it.
+ * (FINAL, CANCELLED) stay in storage; the old `status` field and filter are
+ * gone (#3146).
  */
 final class NotesArchivedFieldTest extends WgwDatabaseTestCase
 {
@@ -38,7 +38,7 @@ final class NotesArchivedFieldTest extends WgwDatabaseTestCase
         $this->create(['archived' => true])
             ->assertCreated()
             ->assertJsonPath('archived', true)
-            ->assertJsonPath('status', 'CANCELLED');
+            ->assertJsonMissingPath('status');
     }
 
     public function test_archive_and_restore_with_the_archived_field(): void
@@ -63,18 +63,14 @@ final class NotesArchivedFieldTest extends WgwDatabaseTestCase
             ->assertJsonPath('code', 'note_archived');
     }
 
-    public function test_the_old_status_field_still_archives_for_one_release(): void
+    public function test_the_old_status_field_no_longer_archives(): void
     {
         $note = $this->create()->assertCreated();
 
         $this->patchNote((string) $note->json('id'), (string) $note->json('etag'), ['status' => 'CANCELLED'])
             ->assertOk()
-            ->assertJsonPath('archived', true);
-    }
-
-    public function test_archived_wins_over_status_when_both_are_sent(): void
-    {
-        $this->create(['archived' => false, 'status' => 'CANCELLED'])
+            ->assertJsonPath('archived', false);
+        $this->create(['status' => 'CANCELLED'])
             ->assertCreated()
             ->assertJsonPath('archived', false);
     }
@@ -102,21 +98,12 @@ final class NotesArchivedFieldTest extends WgwDatabaseTestCase
             ->assertJsonPath('code', 'bad_request');
     }
 
-    public function test_the_old_list_filter_still_works_for_one_release(): void
+    public function test_the_old_list_filter_is_ignored(): void
     {
         $kept = $this->create(['title' => 'Kept'])->assertCreated()->json('id');
         $gone = $this->create(['title' => 'Gone', 'archived' => true])->assertCreated()->json('id');
 
-        $this->assertSame([$kept], $this->listIds('status=active'));
-        $this->assertSame([$gone], $this->listIds('status=CANCELLED'));
-    }
-
-    public function test_the_archived_filter_wins_over_status(): void
-    {
-        $kept = $this->create(['title' => 'Kept'])->assertCreated()->json('id');
-        $this->create(['title' => 'Gone', 'archived' => true])->assertCreated();
-
-        $this->assertSame([$kept], $this->listIds('archived=false&status=CANCELLED'));
+        $this->assertEqualsCanonicalizing([$kept, $gone], $this->listIds('status=CANCELLED'));
     }
 
     public function test_a_starred_list_filters_on_archived(): void

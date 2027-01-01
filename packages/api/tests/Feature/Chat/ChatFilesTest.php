@@ -154,7 +154,7 @@ final class ChatFilesTest extends WgwDatabaseTestCase
         $this->assertSame('unavailable', $this->messageFor('dave', $withDave, $id)['files'][0]['state']);
         // With grants it is refused and nothing is written.
         $this->send('carol', $withDave, [['nodeId' => $nodeId, 'grants' => [['username' => 'dave', 'access' => 'view']]]])
-            ->assertForbidden()->assertJsonPath('error', 'Cannot share this path.');
+            ->assertForbidden()->assertJsonPath('detail', 'Cannot share this path.');
         $this->assertSame(1, DriveShare::query()->count());
     }
 
@@ -613,7 +613,7 @@ final class ChatFilesTest extends WgwDatabaseTestCase
             'defaultAccess' => 'view',
             'shareWith' => array_map(static fn (string $access): array => ['access' => $access], $grants),
             ...$extra,
-        ])->assertCreated()->json('data.id');
+        ])->assertCreated()->json('id');
     }
 
     /**

@@ -117,7 +117,7 @@ final class DocsAccessControlTest extends WgwDatabaseTestCase
         $this->withBearer($adminToken)
             ->get('/api/v1/files/collaboration?path=/groups/other/plan.md')
             ->assertNotFound()
-            ->assertJsonPath('error', 'not_found');
+            ->assertJsonPath('detail', 'not_found');
     }
 
     public function test_non_member_cannot_access_team_collaboration(): void
@@ -136,7 +136,7 @@ final class DocsAccessControlTest extends WgwDatabaseTestCase
 
         $this->withBearer($token)->getJson('/api/v1/files/content')
             ->assertStatus(404)
-            ->assertJsonPath('error', 'Missing path query parameter.');
+            ->assertJsonPath('detail', 'Missing path query parameter.');
 
         $this->withBearer($token)->postJson('/api/v1/files/content')
             ->assertStatus(405);
@@ -148,13 +148,13 @@ final class DocsAccessControlTest extends WgwDatabaseTestCase
 
         $this->withBearer($token)->getJson('/api/v1/files/collaboration')
             ->assertStatus(400)
-            ->assertJsonPath('error', 'Missing path query parameter.');
+            ->assertJsonPath('detail', 'Missing path query parameter.');
 
         $this->withBearer($token)->putJson('/api/v1/files/collaboration', [
             'markdown' => '# test',
         ])
             ->assertStatus(400)
-            ->assertJsonPath('error', 'Missing path query parameter.');
+            ->assertJsonPath('detail', 'Missing path query parameter.');
     }
 
     public function test_download_nonexistent_private_doc_returns_not_found(): void
@@ -163,7 +163,7 @@ final class DocsAccessControlTest extends WgwDatabaseTestCase
 
         $this->getDocContent($token, '/users/bob/docs/missing.md')
             ->assertNotFound()
-            ->assertJsonPath('error', 'File not found.');
+            ->assertJsonPath('detail', 'File not found.');
     }
 
     public function test_notes_directory_is_hidden_from_children_listing(): void
@@ -175,7 +175,7 @@ final class DocsAccessControlTest extends WgwDatabaseTestCase
             ->getJson('/api/v1/files/children?path=/users/bob');
 
         $listing->assertOk()->assertJsonFragment(['name' => 'visible.md']);
-        $names = array_column((array) $listing->json('data.files'), 'name');
+        $names = array_column((array) $listing->json('list'), 'name');
         $this->assertNotContains('.notes', $names);
     }
 

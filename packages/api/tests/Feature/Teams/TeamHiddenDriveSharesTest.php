@@ -159,8 +159,8 @@ final class TeamHiddenDriveSharesTest extends WgwDatabaseTestCase
             'updatedAt' => $updatedAt,
             'shareWith' => ['alice' => ['access' => 'edit']],
         ])->assertOk()
-            ->assertJsonPath('data.shareWith.alice.access', 'edit')
-            ->assertJsonMissingPath('data.shareWith.carol');
+            ->assertJsonPath('shareWith.alice.access', 'edit')
+            ->assertJsonMissingPath('shareWith.carol');
 
         $this->assertSame($carolGrant, $this->carolGrantRow());
         $this->assertSame($count, DriveShareGrant::query()->count());
@@ -288,7 +288,7 @@ final class TeamHiddenDriveSharesTest extends WgwDatabaseTestCase
 
         $this->asUser('carol')->getJson($room.'/events?peerId='.$peerId)
             ->assertStatus(403)
-            ->assertJson(['error' => 'forbidden']);
+            ->assertJson(['code' => 'forbidden']);
         $this->asUser('carol')->postJson($room.'/participants', ['name' => 'Carol'])->assertStatus(403);
     }
 
@@ -305,7 +305,7 @@ final class TeamHiddenDriveSharesTest extends WgwDatabaseTestCase
 
         $this->assertContains('guest@example.com', $this->effectiveGrantees('bob', self::FILE));
         $guest = (string) $this->postJson('/api/v1/files/share-sessions', [
-            'token' => (string) $public->json('data.publicToken'),
+            'token' => (string) $public->json('publicToken'),
         ])->assertOk()->json('access_token');
         $this->withBearer($guest)->getJson('/api/v1/files/children?path='.urlencode(self::FOLDER))->assertOk();
     }
@@ -325,7 +325,7 @@ final class TeamHiddenDriveSharesTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => $shareWith,
-        ])->assertCreated()->json('data.id');
+        ])->assertCreated()->json('id');
     }
 
     private function assertSharedWithCarol(string $shareId): void
@@ -353,7 +353,7 @@ final class TeamHiddenDriveSharesTest extends WgwDatabaseTestCase
     private function shareBadges(string $owner): array
     {
         $entry = collect((array) $this->asUser($owner)->getJson('/api/v1/files/children?path=/users/bob')
-            ->assertOk()->json('data.files'))->firstWhere('name', 'Projects');
+            ->assertOk()->json('list'))->firstWhere('name', 'Projects');
         $this->assertIsArray($entry);
 
         return [

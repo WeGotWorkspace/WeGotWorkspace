@@ -16,14 +16,6 @@
 
 export type NetClass = "open" | "symmetric" | "udp_blocked" | "unknown";
 
-/** As a roster shows it: the server keeps `udp-blocked` until the removal release (#3146). */
-export type NetClassOnWire = NetClass | "udp-blocked";
-
-/** The class from either spelling. */
-export function canonicalNetClass(net: NetClassOnWire | undefined): NetClass | undefined {
-  return net === "udp-blocked" ? "udp_blocked" : net;
-}
-
 export const NET_PROBE_TIMEOUT_MS = 1_500;
 
 export interface NetProbeOptions {

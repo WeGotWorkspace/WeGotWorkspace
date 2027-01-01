@@ -122,7 +122,7 @@ final class DriveShareAccessMatrixTest extends WgwDatabaseTestCase
         ]);
         $response->assertCreated();
 
-        return (string) $response->json('data.publicToken');
+        return (string) $response->json('publicToken');
     }
 
     /**
@@ -283,7 +283,7 @@ final class DriveShareAccessMatrixTest extends WgwDatabaseTestCase
             'defaultAccess' => 'view',
         ])->assertCreated();
 
-        $publicToken = (string) $share->json('data.publicToken');
+        $publicToken = (string) $share->json('publicToken');
         $guestToken = (string) $this->postJson('/api/v1/files/share-sessions', [
             'token' => $publicToken,
         ])->assertOk()->json('access_token');

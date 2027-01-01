@@ -33,10 +33,10 @@ final class DriveSharePrincipalsTest extends WgwDatabaseTestCase
         $response = $this->withBearer($this->ownerToken)->shareJmap('GET', '/api/v1/files/shares/principals?query=ali');
         $response->assertOk();
 
-        $principals = array_column((array) $response->json('data'), 'principal');
+        $principals = array_column((array) $response->json('list'), 'principal');
         $this->assertContains('alice', $principals);
 
-        $alice = collect((array) $response->json('data'))->firstWhere('principal', 'alice');
+        $alice = collect((array) $response->json('list'))->firstWhere('principal', 'alice');
         $this->assertSame('user', $alice['principalType']);
         $this->assertSame('Alice', $alice['displayName']);
     }
@@ -46,7 +46,7 @@ final class DriveSharePrincipalsTest extends WgwDatabaseTestCase
         $response = $this->withBearer($this->ownerToken)->shareJmap('GET', '/api/v1/files/shares/principals?query=team');
         $response->assertOk();
 
-        $team = collect((array) $response->json('data'))->firstWhere('principal', 'groups/team');
+        $team = collect((array) $response->json('list'))->firstWhere('principal', 'groups/team');
         $this->assertNotNull($team);
         $this->assertSame('group', $team['principalType']);
         $this->assertSame('Team', $team['displayName']);
@@ -58,10 +58,10 @@ final class DriveSharePrincipalsTest extends WgwDatabaseTestCase
         $response = $this->withBearer($this->ownerToken)->shareJmap('GET', '/api/v1/files/shares/principals?query=groups');
         $response->assertOk();
 
-        $principals = array_column((array) $response->json('data'), 'principal');
+        $principals = array_column((array) $response->json('list'), 'principal');
         $this->assertNotContains('groups', $principals);
 
-        $displayNames = array_column((array) $response->json('data'), 'displayName');
+        $displayNames = array_column((array) $response->json('list'), 'displayName');
         $this->assertNotContains('Groups', $displayNames);
     }
 
@@ -70,7 +70,7 @@ final class DriveSharePrincipalsTest extends WgwDatabaseTestCase
         $response = $this->withBearer($this->ownerToken)->shareJmap('GET', '/api/v1/files/shares/principals');
         $response->assertOk();
 
-        $principals = array_column((array) $response->json('data'), 'principal');
+        $principals = array_column((array) $response->json('list'), 'principal');
         $this->assertContains('groups/team', $principals);
     }
 

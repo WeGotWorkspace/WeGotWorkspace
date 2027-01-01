@@ -538,7 +538,7 @@ final class GroupSharingOwnershipTest extends WgwDatabaseTestCase implements Own
                     'readable' => in_array($target['itemId'], array_column((array) $response->json('methodResponses.1.1.list'), 'id'), true),
                 ];
             case self::DRIVE:
-                $shared = array_map('strval', array_column(array_column((array) $this->asCarol('GET', '/files/shared-with-me')->assertOk()->json('data'), 'share'), 'path'));
+                $shared = array_map('strval', array_column(array_column((array) $this->asCarol('GET', '/files/shared-with-me')->assertOk()->json('list'), 'share'), 'path'));
                 $content = $this->asCarol('GET', '/files/content?path='.rawurlencode((string) $target['doc']));
 
                 return [
@@ -801,7 +801,7 @@ final class GroupSharingOwnershipTest extends WgwDatabaseTestCase implements Own
         if ($response->getStatusCode() !== 200) {
             return [];
         }
-        $names = array_map('strval', array_column((array) $response->json('data.files'), 'name'));
+        $names = array_map('strval', array_column((array) $response->json('list'), 'name'));
         sort($names);
 
         return $names;

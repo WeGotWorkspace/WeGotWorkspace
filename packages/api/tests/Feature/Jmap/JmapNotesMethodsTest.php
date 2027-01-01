@@ -455,7 +455,7 @@ final class JmapNotesMethodsTest extends WgwDatabaseTestCase
         $patched = $this->jmap([
             ['Note/set', [
                 'accountId' => 'bob',
-                'update' => [$noteId => ['status' => 'CANCELLED', 'etag' => $etag]],
+                'update' => [$noteId => ['archived' => true, 'etag' => $etag]],
             ], 'c0'],
         ])->assertOk();
         $this->assertSame([], $patched->json('methodResponses.0.1.notUpdated') ?? []);

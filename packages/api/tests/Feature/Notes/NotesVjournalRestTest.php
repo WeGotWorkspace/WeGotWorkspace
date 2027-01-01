@@ -514,9 +514,9 @@ final class NotesVjournalRestTest extends WgwDatabaseTestCase
         $etag = (string) ($created->headers->get('ETag') ?? $created->json('etag'));
 
         $this->asBob()->withHeaders(['If-Match' => $etag])
-            ->patchJson('/api/v1/notes/items/'.$id, ['status' => 'CANCELLED', 'title' => 'Archived'])
+            ->patchJson('/api/v1/notes/items/'.$id, ['archived' => true, 'title' => 'Archived'])
             ->assertOk()
-            ->assertJsonPath('status', 'CANCELLED')
+            ->assertJsonPath('archived', true)
             ->assertJsonPath('title', 'Archived')
             ->assertJsonPath('body', 'important');
     }
@@ -596,7 +596,7 @@ final class NotesVjournalRestTest extends WgwDatabaseTestCase
         sleep(1);
 
         $patchedAt = (string) $this->asBob()->withHeaders(['If-Match' => $etag])
-            ->patchJson('/api/v1/notes/items/'.$id, ['status' => 'CANCELLED'])
+            ->patchJson('/api/v1/notes/items/'.$id, ['archived' => true])
             ->assertOk()
             ->json('updatedAt');
         $this->assertGreaterThan($updatedAt, $patchedAt);

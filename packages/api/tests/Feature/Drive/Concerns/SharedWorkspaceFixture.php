@@ -59,9 +59,9 @@ trait SharedWorkspaceFixture
             ],
         ]);
         $created->assertCreated()
-            ->assertJsonPath('data.shareWith.bob.access', self::EDITOR_ACCESS)
-            ->assertJsonPath('data.shareWith.carol.access', self::VIEWER_ACCESS);
-        $this->shareId = (string) $created->json('data.id');
+            ->assertJsonPath('shareWith.bob.access', self::EDITOR_ACCESS)
+            ->assertJsonPath('shareWith.carol.access', self::VIEWER_ACCESS);
+        $this->shareId = (string) $created->json('id');
         $this->assertNotSame('', $this->shareId);
     }
 
@@ -124,7 +124,7 @@ trait SharedWorkspaceFixture
         return (string) $this->withBearer($this->token('owner'))
             ->shareJmap('GET', '/api/v1/files/shares/'.$this->shareId)
             ->assertOk()
-            ->json('data.updatedAt');
+            ->json('updatedAt');
     }
 
     /**
@@ -187,13 +187,13 @@ trait SharedWorkspaceFixture
     {
         $this->listWorkspace($role)
             ->assertNotFound()
-            ->assertJsonPath('error', 'Path not found.');
+            ->assertJsonPath('detail', 'Path not found.');
         $this->download(self::PLAN, $role)
             ->assertNotFound()
-            ->assertJsonPath('error', 'Path not found.');
+            ->assertJsonPath('detail', 'Path not found.');
         $this->readCollab(self::PLAN, $role)
             ->assertNotFound()
-            ->assertJsonPath('error', 'not_found');
+            ->assertJsonPath('detail', 'not_found');
         $this->writeCollab(self::PLAN, $role, "after revoke\n")
             ->assertNotFound();
     }

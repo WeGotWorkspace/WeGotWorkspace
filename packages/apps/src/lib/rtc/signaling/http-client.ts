@@ -6,7 +6,7 @@ import { resolveRoomId } from "@/lib/rtc/room-id";
 import type { RelayReason } from "@/lib/rtc/session/relay-request";
 import { TRAFFIC_CLASS_HEADER, TRAFFIC_PRIORITY } from "@/lib/traffic/request-governor";
 import type {
-  RtcPeerCapOnWire,
+  RtcPeerCap,
   RtcPeerDescriptor,
   SignalingChannel,
   TurnCredentials,
@@ -132,7 +132,7 @@ export type HttpSignalingClientOptions = {
   /** Meet: stable per-browser token so a reload evicts the leftover peer. */
   getBrowserId?: () => string | undefined;
   /** Wire capabilities advertised at join (contract C8); the server gates behavior on them. */
-  caps?: RtcPeerCapOnWire[];
+  caps?: RtcPeerCap[];
 };
 
 /**
@@ -164,7 +164,7 @@ export class HttpSignalingClient {
 
   private readonly getBrowserId: (() => string | undefined) | undefined;
 
-  private readonly caps: RtcPeerCapOnWire[];
+  private readonly caps: RtcPeerCap[];
 
   constructor(options: HttpSignalingClientOptions) {
     this.channel = options.channel;
@@ -207,9 +207,9 @@ export class HttpSignalingClient {
     if (text.startsWith("<?php") || text.trimStart().startsWith("<!")) {
       throw new Error("Signaling endpoint returned HTML instead of JSON.");
     }
-    let data: { code?: string; error?: string; message?: string };
+    let data: { code?: string; detail?: string };
     try {
-      data = JSON.parse(text) as { code?: string; error?: string; message?: string };
+      data = JSON.parse(text) as { code?: string; detail?: string };
     } catch {
       throw new Error(`Invalid signaling response (${res.status}): ${text.slice(0, 80)}`);
     }

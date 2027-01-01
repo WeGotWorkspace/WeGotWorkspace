@@ -12,7 +12,6 @@ use App\Http\Requests\Api\V1\NotePatchRequest;
 use App\Http\Support\CollabLogHttp;
 use App\Http\Support\CollabStateResponse;
 use App\Http\Support\JmapResourceResponse;
-use App\Http\Support\ResourceResponse;
 use App\Services\Collab\CollabExternalWrite;
 use App\Services\Collab\Log\CollabTextLog;
 use App\Services\Collab\Log\CollabUpdateLog;
@@ -26,6 +25,9 @@ use Symfony\Component\HttpFoundation\Response;
 
 final class NotesController
 {
+    /** When the JSON `number[]` state body became deprecated (#2446): Unix seconds, sent as an RFC 9745 structured Date. */
+    public const YJS_JSON_BODY_DEPRECATED_AT = 1798243200;
+
     public function __construct(
         private readonly NoteRepository $notes,
         private readonly NoteCollaborativeWrite $collaboration,
@@ -36,16 +38,12 @@ final class NotesController
         $principal = $request->attributes->get(AuthenticateWgwApi::PRINCIPAL_ATTRIBUTE);
         $notebookId = $request->query('notebookId');
         $starred = $request->query('starred');
-        $status = $request->query('status');
 
         return response()->json($this->notes->list(
             $principal['username'],
             is_string($notebookId) ? $notebookId : null,
             filter_var($starred, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE),
-            NoteArchivedField::listFilter(
-                $this->archivedFilter($request),
-                is_string($status) ? $status : null,
-            ),
+            NoteArchivedField::listFilter($this->archivedFilter($request)),
         ));
     }
 
@@ -167,7 +165,11 @@ final class NotesController
         );
 
         // #2446: the JSON `number[]` state body is deprecated for the framed body; accepted one more release.
-        return is_string($yjs) ? ResourceResponse::deprecated($response) : $response;
+        if (is_string($yjs)) {
+            $response->headers->set('Deprecation', '@'.self::YJS_JSON_BODY_DEPRECATED_AT);
+        }
+
+        return $response;
     }
 
     public function destroy(Request $request, string $noteId): Response

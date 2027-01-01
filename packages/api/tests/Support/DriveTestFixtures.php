@@ -78,7 +78,7 @@ trait DriveTestFixtures
     {
         $response->assertNotFound()
             ->assertJsonPath('code', 'not_found')
-            ->assertJsonPath('error', 'Path not found.');
+            ->assertJsonPath('detail', 'Path not found.');
     }
 
     protected function assertSearchDocumentExists(string $sourceKey): void

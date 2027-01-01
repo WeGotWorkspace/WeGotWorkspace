@@ -51,6 +51,6 @@ final class DriveShareRouteAclTest extends WgwDatabaseTestCase
 
         $response = $this->withBearer($foreignGuestToken)->json($method, $uri, $body ?? []);
         $response->assertNotFound()
-            ->assertJsonPath('error', 'Path not found.');
+            ->assertJsonPath('detail', 'Path not found.');
     }
 }

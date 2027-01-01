@@ -321,7 +321,7 @@ VCARD;
         )
             ->assertStatus(400)
             ->assertHeader('Content-Type', 'application/problem+json')
-            ->assertJsonPath('error', 'vCard body is required.');
+            ->assertJsonPath('detail', 'vCard body is required.');
     }
 
     public function test_import_empty_chunked_body_returns_json_post_too_large(): void
@@ -422,7 +422,7 @@ VCARD;
         $this->importVcard($vcard)
             ->assertStatus(400)
             ->assertJsonPath('code', 'nothing_imported')
-            ->assertJsonPath('error', 'Nothing was imported: A contact with this UID already exists in this address book.')
+            ->assertJsonPath('detail', 'Nothing was imported: A contact with this UID already exists in this address book.')
             ->assertJsonPath('list', [])
             ->assertJsonPath('errors.0.code', 'alreadyExists');
     }

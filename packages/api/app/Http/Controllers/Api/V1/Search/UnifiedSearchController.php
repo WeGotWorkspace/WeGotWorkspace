@@ -41,25 +41,27 @@ final class UnifiedSearchController
                 [
                     'categories' => $categories,
                     'extensions' => $extensions,
-                    'modified_from' => isset($validated['modified_from']) ? (string) $validated['modified_from'] : null,
-                    'modified_to' => isset($validated['modified_to']) ? (string) $validated['modified_to'] : null,
-                    'path_prefix' => isset($validated['path_prefix']) ? (string) $validated['path_prefix'] : null,
+                    'modified_from' => isset($validated['modifiedFrom']) ? (string) $validated['modifiedFrom'] : null,
+                    'modified_to' => isset($validated['modifiedTo']) ? (string) $validated['modifiedTo'] : null,
+                    'path_prefix' => isset($validated['pathPrefix']) ? (string) $validated['pathPrefix'] : null,
                 ],
-                // offset: the old way to page, accepted one release (#3141).
-                isset($validated['cursor']) ? OffsetCursor::decode($validated['cursor']) : (isset($validated['offset']) ? (int) $validated['offset'] : 0)
+                isset($validated['cursor']) ? OffsetCursor::decode($validated['cursor']) : 0
             );
             // metadata is a map: an empty one goes out as {} (#3120).
             $found['results'] = array_map(
                 static fn (array $result): array => ($result['metadata'] ?? null) === [] ? ['metadata' => new \stdClass] + $result : $result,
                 $found['results'],
             );
-            $fields = $found;
-            unset($fields['results']);
-            $fields['nextCursor'] = $found['hasMore']
-                ? OffsetCursor::encode((int) $found['offset'] + count($found['results']))
-                : null;
 
-            return ListResponse::json($found['results'], extra: $fields, legacy: ['data' => $found]);
+            return ListResponse::json($found['results'], extra: [
+                'query' => $found['query'],
+                'limit' => $found['limit'],
+                'sources' => $found['sources'],
+                'filters' => $found['filters'],
+                'nextCursor' => $found['hasMore']
+                    ? OffsetCursor::encode((int) $found['offset'] + count($found['results']))
+                    : null,
+            ]);
         } catch (\InvalidArgumentException $e) {
             throw new ApiHttpException(400, $e->getMessage(), 'bad_request');
         }

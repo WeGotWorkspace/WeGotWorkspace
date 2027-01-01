@@ -370,8 +370,7 @@ trait DriveSharesOverJmap
 
         return $this->shareJmapRestResponse([
             'code' => $code,
-            'error' => (string) ($error['description'] ?? ''),
-            'message' => (string) ($error['description'] ?? ''),
+            'detail' => (string) ($error['description'] ?? ''),
             'jmapType' => $error['type'] ?? null,
         ], $status, $jmap);
     }

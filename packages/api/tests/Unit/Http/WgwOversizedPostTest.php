@@ -23,7 +23,8 @@ final class WgwOversizedPostTest extends TestCase
         $payload = WgwOversizedPost::payload('8M');
 
         $this->assertSame('post_too_large', $payload['code']);
-        $this->assertSame('Upload too large. Current server post_max_size is 8M.', $payload['error']);
+        $this->assertSame('Upload too large. Current server post_max_size is 8M.', $payload['detail']);
+        $this->assertArrayNotHasKey('error', $payload);
     }
 
     public function test_exceeds_limit_uses_live_ini(): void

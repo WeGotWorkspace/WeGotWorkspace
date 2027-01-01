@@ -45,7 +45,7 @@ final class DriveShareDeletedPrincipalTest extends WgwDatabaseTestCase
             'path' => $ownPath,
             'kind' => 'public',
             'defaultAccess' => 'view',
-        ])->assertCreated()->json('data.publicToken');
+        ])->assertCreated()->json('publicToken');
         $aliceShareId = $this->memberShare(
             $this->adminBearerToken(),
             $this->seedPrivateFile('alice', 'hers.md', 'her body'),
@@ -140,7 +140,7 @@ final class DriveShareDeletedPrincipalTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => $shareWith,
-        ])->assertCreated()->json('data.id');
+        ])->assertCreated()->json('id');
     }
 
     private function deleteUser(string $username): void
@@ -168,7 +168,7 @@ final class DriveShareDeletedPrincipalTest extends WgwDatabaseTestCase
     {
         $rows = (array) $this->withBearer($token)->shareJmap('GET', '/api/v1/files/shared-with-me')
             ->assertOk()
-            ->json('data');
+            ->json('list');
 
         return array_values(array_map(static fn (mixed $row): string => (string) ($row['share']['id'] ?? ''), $rows));
     }

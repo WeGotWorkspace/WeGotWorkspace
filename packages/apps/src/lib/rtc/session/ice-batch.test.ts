@@ -3,7 +3,7 @@ import { ICE_BATCH_MS, icePayloadCandidates, IceOutbound } from "@/lib/rtc/sessi
 import { buildMeshConnectivity } from "@/lib/rtc/session/mesh-connectivity";
 import { createRtcSignalingClient } from "@/lib/rtc/signaling/create-client";
 import type { HttpSignalingFetch } from "@/lib/rtc/signaling/http-client";
-import type { RtcPeerCap, RtcPeerCapOnWire, RtcPeerDescriptor, RtcSettings } from "@/lib/rtc/types";
+import type { RtcPeerCap, RtcPeerDescriptor, RtcSettings } from "@/lib/rtc/types";
 
 const one = { candidate: "candidate:1 1 udp 1 1.1.1.1 9 typ host", sdpMid: "0" };
 const two = { candidate: "candidate:2 1 udp 1 1.1.1.1 9 typ host", sdpMid: "0" };
@@ -18,7 +18,7 @@ describe("icePayloadCandidates", () => {
 });
 
 describe("IceOutbound", () => {
-  it("sends immediately when the peer did not advertise ice-batch", () => {
+  it("sends immediately when the peer did not advertise ice_batch", () => {
     const send = vi.fn();
     const outbound = new IceOutbound({ acceptsBatch: () => false, send });
     outbound.note("peer", one);
@@ -38,7 +38,7 @@ describe("IceOutbound", () => {
   });
 });
 
-describe("ice-batch cap negotiation on presence and collab (#2981)", () => {
+describe("ice_batch cap negotiation on presence and collab (#2981)", () => {
   /** Caps the current client advertises at join, as the roster mirrors them to peers. */
   async function joinCaps(channel: "principal" | "collab"): Promise<RtcPeerCap[]> {
     const fetchImpl = vi.fn<HttpSignalingFetch>(
@@ -49,10 +49,10 @@ describe("ice-batch cap negotiation on presence and collab (#2981)", () => {
     return (JSON.parse(String(fetchImpl.mock.calls[0]?.[1]?.body)) as { caps: RtcPeerCap[] }).caps;
   }
 
-  /** Caps of a client released before #2981: no `ice-batch` on these channels. */
-  const OLD_CAPS: Record<"principal" | "collab", RtcPeerCapOnWire[]> = {
+  /** Caps of a client released before #2981: no `ice_batch` on these channels. */
+  const OLD_CAPS: Record<"principal" | "collab", RtcPeerCap[]> = {
     principal: ["bin"],
-    collab: ["bin", "yjs-http", "relay-jit"],
+    collab: ["bin", "yjs_http", "relay_jit"],
   };
 
   /**
@@ -61,7 +61,7 @@ describe("ice-batch cap negotiation on presence and collab (#2981)", () => {
    * `receiverCaps` (`undefined`: not on the roster yet). Returns the messages
    * on the wire and what the receiver applies.
    */
-  function exchange(receiverCaps: RtcPeerCapOnWire[] | undefined) {
+  function exchange(receiverCaps: RtcPeerCap[] | undefined) {
     vi.useFakeTimers();
     const wire: unknown[] = [];
     const roster: RtcPeerDescriptor[] =
@@ -104,12 +104,6 @@ describe("ice-batch cap negotiation on presence and collab (#2981)", () => {
 
     it(`${channel}: new to new sends one batch`, async () => {
       const { wire, applied } = exchange(await joinCaps(channel));
-      expect(wire).toEqual([{ candidates: [one, two] }]);
-      expect(applied).toEqual([one, two]);
-    });
-
-    it(`${channel}: a roster that still says ice-batch gets one batch (#3144)`, () => {
-      const { wire, applied } = exchange(["bin", "ice-batch"]);
       expect(wire).toEqual([{ candidates: [one, two] }]);
       expect(applied).toEqual([one, two]);
     });

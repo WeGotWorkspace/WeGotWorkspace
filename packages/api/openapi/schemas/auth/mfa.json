@@ -41,8 +41,7 @@
       "challenge": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
       "client": { "type": "string", "enum": ["spa", "oauth"] },
       "secret": { "type": "string", "description": "New base32 TOTP secret, for typing in by hand." },
-      "otpauthUri": {"type": "string", "description": "`otpauth://totp/…` URI; the client draws the QR code from it."},
-      "otpauth_uri": {"type": "string", "description": "Old name, kept one release (#3139); use `otpauthUri`. `otpauth://totp/…` URI; the client draws the QR code from it.", "deprecated": true}
+      "otpauthUri": {"type": "string", "description": "`otpauth://totp/…` URI; the client draws the QR code from it."}
     }
   },
   "MfaSetupRequiredResponse": {
@@ -55,7 +54,6 @@
       "client": { "type": "string", "enum": ["spa", "oauth"] },
       "secret": { "type": "string", "description": "New base32 TOTP secret, for typing in by hand." },
       "otpauthUri": {"type": "string", "description": "`otpauth://totp/…` URI; the client draws the QR code from it."},
-      "otpauth_uri": {"type": "string", "description": "Old name, kept one release (#3139); use `otpauthUri`. `otpauth://totp/…` URI; the client draws the QR code from it.", "deprecated": true},
       "skippable": { "type": "boolean", "description": "Whether the step can still be skipped: true until the policy's deadline." },
       "deadline": {
         "type": ["string", "null"],
@@ -69,8 +67,7 @@
     "description": "Exactly one of `code` (6 digits; spaces ignored) or `recoveryCode` (16 hex characters; spaces and dashes ignored).",
     "properties": {
       "code": { "type": "string", "maxLength": 32 },
-      "recoveryCode": {"type": "string", "maxLength": 64},
-      "recovery_code": {"type": "string", "maxLength": 64, "deprecated": true, "description": "Old name, kept one release (#3139); use `recoveryCode`."}
+      "recoveryCode": {"type": "string", "maxLength": 64}
     },
     "example": { "code": "123 456" }
   },
@@ -114,17 +111,6 @@
           "type": "string",
           "pattern": "^[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}$"
         }
-      },
-      "recovery_codes": {
-        "type": "array",
-        "minItems": 10,
-        "maxItems": 10,
-        "description": "Old name, kept one release (#3139); use `recoveryCodes`. Ten new recovery codes, 16 lowercase hex characters in groups of four. Shown once; the previous set no longer works.",
-        "items": {
-          "type": "string",
-          "pattern": "^[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}$"
-        },
-        "deprecated": true
       }
     }
   },
@@ -167,7 +153,6 @@
     "properties": {
       "secret": { "type": "string", "description": "New base32 secret for this setup. A new start replaces an unconfirmed one." },
       "otpauthUri": {"type": "string"},
-      "otpauth_uri": {"type": "string", "deprecated": true, "description": "Old name, kept one release (#3139); use `otpauthUri`."},
       "davPasswordUsedAt": {
         "type": ["string", "null"],
         "format": "date-time",

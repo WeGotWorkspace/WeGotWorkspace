@@ -118,7 +118,7 @@ final class JmapPushDocThreadStateTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['carol' => ['access' => 'comment']],
-        ])->assertCreated()->json('data.id');
+        ])->assertCreated()->json('id');
         $this->assertIsString($shareId);
         $this->comment('bob', self::PLAN);
         $shared = $this->changedStates($this->readEventSource($this->token('carol'), 'DocThread'), 'carol')['DocThread'];

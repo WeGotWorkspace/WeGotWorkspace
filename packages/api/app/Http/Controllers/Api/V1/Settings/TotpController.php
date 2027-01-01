@@ -49,9 +49,7 @@ final class TotpController
 
         return response()->json([
             'secret' => $secret,
-            'otpauthUri' => $uri = $this->totp->provisioningUri($request->getHost(), $username, $secret),
-            // Old name, kept one release (#3139); #3146 removes it.
-            'otpauth_uri' => $uri,
+            'otpauthUri' => $this->totp->provisioningUri($request->getHost(), $username, $secret),
             'davPasswordUsedAt' => $usedAt === null ? null : Carbon::parse($usedAt)->toIso8601String(),
         ]);
     }
@@ -148,7 +146,6 @@ final class TotpController
      */
     private static function recoveryCodesResponse(array $codes): JsonResponse
     {
-        // recovery_codes: old name, kept one release (#3139); #3146 removes it.
-        return response()->json(['recoveryCodes' => $codes, 'recovery_codes' => $codes]);
+        return response()->json(['recoveryCodes' => $codes]);
     }
 }

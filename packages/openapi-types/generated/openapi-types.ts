@@ -2744,11 +2744,6 @@ export interface components {
             token_type: string;
             expires_in: number;
             refreshExpiresIn: number;
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `refreshExpiresIn`.
-             */
-            refresh_expires_in?: number;
             /** @enum {string} */
             role: "guest" | "user" | "admin";
             username: string;
@@ -2806,35 +2801,10 @@ export interface components {
         InstallerChecks: components["schemas"]["InstallerCheck"][];
         InstallerDbState: {
             sqlitePath?: string;
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `sqlitePath`.
-             */
-            sqlite_path?: string;
             mysqlHost?: string;
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `mysqlHost`.
-             */
-            mysql_host?: string;
             mysqlPort?: number;
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `mysqlPort`.
-             */
-            mysql_port?: number;
             mysqlDb?: string;
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `mysqlDb`.
-             */
-            mysql_db?: string;
             mysqlUser?: string;
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `mysqlUser`.
-             */
-            mysql_user?: string;
         };
         /** @description Where a fresh install will store the database, keys, and backups. */
         InstallerDataDir: {
@@ -2842,97 +2812,27 @@ export interface components {
             /** @enum {string} */
             reason: "environment" | "outside" | "fallback_owned" | "fallback_unavailable";
             insideWebRoot: boolean;
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `insideWebRoot`.
-             */
-            inside_web_root?: boolean;
         };
         InstallerRuntimeState: {
             step: components["schemas"]["InstallerStep"];
             flash: string | null;
             dbDriver: components["schemas"]["InstallerDbDriver"];
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `dbDriver`.
-             */
-            db_driver?: components["schemas"]["InstallerDbDriver"];
             db: components["schemas"]["InstallerDbState"];
             timezone: string;
             baseUri: string;
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `baseUri`.
-             */
-            base_uri?: string;
             enableFiles: boolean;
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `enableFiles`.
-             */
-            enable_files?: boolean;
             enableCalendars: boolean;
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `enableCalendars`.
-             */
-            enable_calendars?: boolean;
             enableContacts: boolean;
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `enableContacts`.
-             */
-            enable_contacts?: boolean;
             showBrowserUi: boolean;
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `showBrowserUi`.
-             */
-            show_browser_ui?: boolean;
             checks: components["schemas"]["InstallerChecks"];
             alreadyInstalled?: boolean;
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `alreadyInstalled`.
-             */
-            already_installed?: boolean;
             adminUpdatesUrl?: string;
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `adminUpdatesUrl`.
-             */
-            admin_updates_url?: string;
             adminUsername?: string;
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `adminUsername`.
-             */
-            admin_username?: string;
             adminEmail?: string;
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `adminEmail`.
-             */
-            admin_email?: string;
             adminDisplayName?: string;
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `adminDisplayName`.
-             */
-            admin_display_name?: string;
             dataDir?: components["schemas"]["InstallerDataDir"];
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `dataDir`.
-             */
-            data_dir?: components["schemas"]["InstallerDataDir"];
             /** @description Whether the database settings come from the environment, so the database step is skipped. */
             dbFromEnv?: boolean;
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `dbFromEnv`. Whether the database settings come from the environment, so the database step is skipped.
-             */
-            db_from_env?: boolean;
         };
         InstallerBootstrapResponse: {
             state: components["schemas"]["InstallerRuntimeState"];
@@ -2942,11 +2842,6 @@ export interface components {
             /** @description English text for display. */
             error?: string;
             errorCode?: components["schemas"]["InstallerErrorCode"];
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `errorCode`.
-             */
-            error_code?: components["schemas"]["InstallerErrorCode"];
             redirect?: string;
             state?: components["schemas"]["InstallerRuntimeState"];
         };
@@ -3180,23 +3075,8 @@ export interface components {
         UpdateReleaseMetadata: {
             version: string;
             packageUrl: string;
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `packageUrl`.
-             */
-            package_url?: string;
             checksumSha256: string;
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `checksumSha256`.
-             */
-            checksum_sha256?: string;
             checksumSignature: string;
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `checksumSignature`.
-             */
-            checksum_signature?: string;
         };
         UpdateBackupItem: {
             name: string;
@@ -3374,11 +3254,6 @@ export interface components {
             name: string;
             size: number;
             /**
-             * @deprecated
-             * @description Unix seconds. Read modifiedAt; this field leaves in the release that removes the old shapes (#3146).
-             */
-            time: number;
-            /**
              * Format: date-time
              * @description When the file or folder last changed, UTC.
              */
@@ -3455,11 +3330,6 @@ export interface components {
         DriveListingResponse: {
             list: components["schemas"]["DriveDirectoryEntry"][];
             location: string;
-            /**
-             * @deprecated
-             * @description Deprecated: location and the list as files, sent for one release (#3120). Read the top-level fields.
-             */
-            data?: components["schemas"]["DriveListing"];
         };
         DriveCwdResponse: {
             data: components["schemas"]["DriveCwdData"];
@@ -5294,11 +5164,6 @@ export interface components {
             etag?: components["schemas"]["DavEtag"];
             /** @description RRULE-only; clients expand instances per JMAP Tasks draft. RFC 8984 form, the same as calendar events: byDay as NDay objects, byMonth as strings, with byHour/byMinute/bySecond (#3145). */
             recurrenceRules?: components["schemas"]["CalendarRecurrenceRule"][];
-            /**
-             * @deprecated
-             * @description Old form, kept one release (#3145); use `recurrenceRules`. The same rules with byDay as iCalendar strings and byMonth as numbers. Sent whenever recurrenceRules is; ignored on writes.
-             */
-            recurrenceRulesLegacy?: components["schemas"]["TaskRecurrenceRule"][];
             /** @description EXDATE values for excluded recurrence instances. */
             excludedRecurrenceDates?: string[];
             /** @description Per-instance patches keyed by recurrence id (RECURRENCE-ID). */
@@ -5349,8 +5214,8 @@ export interface components {
             priority?: number | null;
             categories?: string[];
             privacy?: string | null;
-            /** @description RFC 8984 form (CalendarRecurrenceRule). For one release the old TaskRecurrenceRule form is also accepted, per rule (#3145): iCalendar byDay strings and numeric byMonth values are read as the old form. */
-            recurrenceRules?: (components["schemas"]["CalendarRecurrenceRule"] | components["schemas"]["TaskRecurrenceRule"])[];
+            /** @description RFC 8984 form, the same as calendar events. */
+            recurrenceRules?: components["schemas"]["CalendarRecurrenceRule"][];
             excludedRecurrenceDates?: string[];
             recurrenceOverrides?: {
                 [key: string]: components["schemas"]["TaskRecurrenceOverride"];
@@ -5392,8 +5257,8 @@ export interface components {
             priority?: number | null;
             categories?: string[];
             privacy?: string | null;
-            /** @description RFC 8984 form (CalendarRecurrenceRule). For one release the old TaskRecurrenceRule form is also accepted, per rule (#3145): iCalendar byDay strings and numeric byMonth values are read as the old form. */
-            recurrenceRules?: (components["schemas"]["CalendarRecurrenceRule"] | components["schemas"]["TaskRecurrenceRule"])[];
+            /** @description RFC 8984 form, the same as calendar events. */
+            recurrenceRules?: components["schemas"]["CalendarRecurrenceRule"][];
             excludedRecurrenceDates?: string[];
             recurrenceOverrides?: {
                 [key: string]: components["schemas"]["TaskRecurrenceOverride"];
@@ -5538,11 +5403,6 @@ export interface components {
              * @description When the source last changed, UTC; null when unknown.
              */
             modifiedAt: string | null;
-            /**
-             * @deprecated
-             * @description Deprecated: read `modifiedAt`. The same time in Unix seconds, 0 when unknown; removed in #3146.
-             */
-            modifiedTime: number;
             snippet?: string | null;
             tokenScore: number;
             /** @description FileNode id (fn-…) for a file result with a live FileNode; omitted otherwise. */
@@ -5557,55 +5417,17 @@ export interface components {
             extensions: string[];
             /** Format: date-time */
             modifiedFrom: string | null;
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `modifiedFrom`.
-             */
-            modified_from?: number | null;
             /** Format: date-time */
             modifiedTo: string | null;
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `modifiedTo`.
-             */
-            modified_to?: number | null;
             pathPrefix: string | null;
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `pathPrefix`.
-             */
-            path_prefix?: string | null;
         };
         /** @description REST response for GET /search/results, paged with cursor and nextCursor. */
         UnifiedSearchResponse: {
             list: components["schemas"]["UnifiedSearchResult"][];
             query: string;
             limit: number;
-            /**
-             * @deprecated
-             * @description Old paging, kept one release (#3141); use `nextCursor`.
-             */
-            offset: number;
-            /**
-             * @deprecated
-             * @description Old paging, kept one release (#3141); use `nextCursor`.
-             */
-            hasMore: boolean;
             sources: string[];
             filters: components["schemas"]["UnifiedSearchFilters"];
-            /**
-             * @deprecated
-             * @description Deprecated: the same fields with the list as results, sent for one release (#3120). Read the top-level fields.
-             */
-            data?: {
-                query: string;
-                limit: number;
-                offset: number;
-                hasMore: boolean;
-                sources: string[];
-                filters: components["schemas"]["UnifiedSearchFilters"];
-                results: components["schemas"]["UnifiedSearchResult"][];
-            };
             /** @description Opaque cursor for the next page, to send as `cursor`. Null on the last page. */
             nextCursor: string | null;
         };
@@ -5693,19 +5515,9 @@ export interface components {
             /** @description Active user and group grants only (PATCH-editable). Pending email invites are not included — use effectiveGrants on JMAP FileSharePath/get for the full principal overview. */
             shareWith?: components["schemas"]["DriveShareShareWithMap"] | null;
             myRights: components["schemas"]["DriveRights"];
-            /**
-             * @deprecated
-             * @description Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146).
-             */
-            data?: components["schemas"]["DriveShare"];
         };
         DriveShareListDataResponse: {
             list: components["schemas"]["DriveShare"][];
-            /**
-             * @deprecated
-             * @description Deprecated: the same items as list, sent for one release so a cached older app keeps working (#3120). Read list.
-             */
-            data?: components["schemas"]["DriveShare"][];
         };
         DriveShareCreateRequest: {
             path: string;
@@ -5729,12 +5541,6 @@ export interface components {
         DriveShareDeletedResponse: {
             /** @constant */
             deleted: true;
-            /**
-             * @deprecated
-             * @description Deprecated: sent for one release so a cached older app keeps working (#3138). The status code says it was deleted; leaves with #3146.
-             * @constant
-             */
-            data: "Deleted";
         };
         /** @description An invitation to a person from outside (Epic #2840). The token goes out once: in the mail, or as `inviteLink` when this instance cannot send mail. It is never returned again; resend rotates it. */
         DriveShareInvite: {
@@ -5766,11 +5572,6 @@ export interface components {
             inviteLink: string | null;
             /** @description No mail could be sent and the address already has a guest account here: the item is shared with that account and no link is returned. The person signs in the way they always do. */
             existingAccount: boolean;
-            /**
-             * @deprecated
-             * @description Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146).
-             */
-            data?: components["schemas"]["DriveShareInvite"];
         };
         DriveShareInviteCreateRequest: {
             /** Format: email */
@@ -5820,11 +5621,6 @@ export interface components {
         };
         DriveSharedWithMeDataResponse: {
             list: components["schemas"]["DriveSharedWithMeEntry"][];
-            /**
-             * @deprecated
-             * @description Deprecated: the same items as list, sent for one release so a cached older app keeps working (#3120). Read list.
-             */
-            data?: components["schemas"]["DriveSharedWithMeEntry"][];
         };
         DriveShareConflictError: components["schemas"]["ProblemDetails"] & {
             /** @constant */
@@ -5916,11 +5712,6 @@ export interface components {
             /** @description Public shares in the audit subtree (direct, ancestor, and descendant), including expired links. */
             publicShares: components["schemas"]["DriveSharePublicSummary"][];
             myRights: components["schemas"]["DriveRights"];
-            /**
-             * @deprecated
-             * @description Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146).
-             */
-            data?: components["schemas"]["DriveShareAtPath"];
         };
         DriveShareGrantRemoval: {
             /** @enum {string} */
@@ -5965,11 +5756,6 @@ export interface components {
         };
         DriveSharePrincipalsResponse: {
             list: components["schemas"]["DriveSharePrincipalEntry"][];
-            /**
-             * @deprecated
-             * @description Deprecated: the same items as list, sent for one release so a cached older app keeps working (#3120). Read list.
-             */
-            data?: components["schemas"]["DriveSharePrincipalEntry"][];
         };
         DriveShareRevokeAllPublicResult: {
             revokedCount: number;
@@ -5978,11 +5764,6 @@ export interface components {
         DriveShareRevokeAllPublicDataResponse: {
             revokedCount: number;
             shareIds: string[];
-            /**
-             * @deprecated
-             * @description Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146).
-             */
-            data?: components["schemas"]["DriveShareRevokeAllPublicResult"];
         };
         /** @enum {string} */
         DriveShareByPrincipalRelationship: "direct" | "ancestor" | "descendant";
@@ -6017,11 +5798,6 @@ export interface components {
             principal: string;
             /** @description Type inferred from the principal query parameter (user, group, or email). */
             queriedPrincipalType: components["schemas"]["DriveShareEffectiveGrantPrincipalType"];
-            /**
-             * @deprecated
-             * @description Deprecated: principal, queriedPrincipalType and the list as entries, sent for one release (#3120). Read the top-level fields.
-             */
-            data?: components["schemas"]["DriveShareByPrincipal"];
         };
         CalendarRecurrenceNDay: {
             /** @constant */
@@ -6416,12 +6192,6 @@ export interface components {
             categories: string[];
             /** @description An archived note is read-only until it is restored. */
             archived: boolean;
-            /**
-             * @deprecated
-             * @description Deprecated: read `archived`. The stored VJOURNAL STATUS; removed in #3146.
-             * @enum {string|null}
-             */
-            status: "FINAL" | "CANCELLED" | null;
             etag: string;
             starred?: boolean;
             /** @description Entity tag of the note's text: sha1 of DESCRIPTION and SUMMARY. Only `GET /notes/items/{noteId}` sends it. A collaborative save names it in `X-Wgw-External-Write` after the person saw an outside edit. A tag, move, or archive does not change it. */
@@ -6440,14 +6210,8 @@ export interface components {
             title?: string | null;
             body?: string;
             categories?: string[];
-            /** @description True archives the note, false restores it. Wins over `status` when both are sent. */
+            /** @description True archives the note, false restores it. */
             archived?: boolean;
-            /**
-             * @deprecated
-             * @description Deprecated: send `archived`. CANCELLED archives, FINAL restores; removed in #3146.
-             * @enum {string|null}
-             */
-            status?: "FINAL" | "CANCELLED" | null;
             /** @description Optional client-chosen UUID for the note id. Kept when free. A UID of a note the caller can see is a 409 (a retry into the same notebook returns that note). Any other taken UID, or a value that is not a UUID, is replaced by a server-minted UUID: the response id is authoritative. */
             uid?: string;
         };
@@ -6461,14 +6225,8 @@ export interface components {
             categoriesAdd?: string[];
             /** @description Tags to remove from the set stored in the journal, before categoriesAdd. An invalid or stale tag is allowed so it can always be removed. Do not send with categories. */
             categoriesRemove?: string[];
-            /** @description True archives the note, false restores it. Wins over `status` when both are sent. */
+            /** @description True archives the note, false restores it. */
             archived?: boolean;
-            /**
-             * @deprecated
-             * @description Deprecated: send `archived`. CANCELLED archives, FINAL restores; removed in #3146.
-             * @enum {string|null}
-             */
-            status?: "FINAL" | "CANCELLED" | null;
             /** @description Yjs document state as a list of bytes (0-255). Omitted leaves the stored state unchanged. The collaborative PUT is the save that writes this state. Rejected with 413 above 5 MiB. */
             yjs?: number[];
         };
@@ -6634,11 +6392,6 @@ export interface components {
         };
         ChatMessageListResponse: {
             list: components["schemas"]["ChatMessage"][];
-            /**
-             * @deprecated
-             * @description Old paging, kept one release (#3141); use `nextCursor`.
-             */
-            hasMore?: boolean;
             /** @description Message id that continues the walk: send it as `cursor` for older messages, or as `since` when paging forward with `since`. Null at the end. */
             nextCursor: string | null;
         };
@@ -6871,10 +6624,16 @@ export interface components {
             /** Format: uri */
             endpoint: string;
         };
-        /** @description Network class the peer measured for itself before joining. */
-        RtcNetClass: ("open" | "symmetric" | "udp_blocked" | "unknown") | "udp-blocked";
-        /** @description Wire capability a peer advertises at join. Stored on the peer row and mirrored on rosters. */
-        RtcPeerCapability: ("bin" | "ice_batch" | "ticket" | "meet_dc" | "yjs_http" | "relay_jit" | "since_ack") | ("ice-batch" | "meet-dc" | "yjs-http" | "relay-jit" | "since-ack");
+        /**
+         * @description Network class the peer measured for itself before joining.
+         * @enum {string}
+         */
+        RtcNetClass: "open" | "symmetric" | "udp_blocked" | "unknown";
+        /**
+         * @description Wire capability a peer advertises at join. Stored on the peer row and mirrored on rosters.
+         * @enum {string}
+         */
+        RtcPeerCapability: "bin" | "ice_batch" | "ticket" | "meet_dc" | "yjs_http" | "relay_jit" | "since_ack";
         /**
          * @description Collaboration rights computed by the server at join from the drive share rights. Fail-closed: a peer row without a server-written value reads as `read`.
          * @enum {string}
@@ -6978,8 +6737,11 @@ export interface components {
             id?: number;
             from: string;
             to?: string;
-            /** @description `relay_hint` is server-inserted only: a client that sends it is answered with `bad_type`. */
-            type: ("offer" | "answer" | "ice" | "bye" | "chat" | "yjs" | "yjs_sv" | "relay_hint") | ("yjs-sv" | "relay-hint");
+            /**
+             * @description `relay_hint` is server-inserted only: a client that sends it is answered with `bad_type`.
+             * @enum {string}
+             */
+            type: "offer" | "answer" | "ice" | "bye" | "chat" | "yjs" | "yjs_sv" | "relay_hint";
             payload?: unknown;
         };
         RtcPollResponse: {
@@ -6998,7 +6760,8 @@ export interface components {
             /** @description Sending peer on meeting rooms. */
             from?: string;
             to: string;
-            type: ("offer" | "answer" | "ice" | "bye" | "yjs" | "yjs_sv") | "yjs-sv";
+            /** @enum {string} */
+            type: "offer" | "answer" | "ice" | "bye" | "yjs" | "yjs_sv";
             payload?: unknown;
         };
         RtcRelayRequest: {
@@ -7088,11 +6851,6 @@ export interface components {
             id: string;
             /** @description Current virtual drive path, with a leading slash. */
             path: string;
-            /**
-             * @deprecated
-             * @description Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146).
-             */
-            data?: components["schemas"]["DriveFileNodeLocation"];
         };
         /** @description A Team that can see the owner's availability while the switch is on. */
         CalendarAvailabilityTeam: {
@@ -7557,11 +7315,6 @@ export interface components {
             secret: string;
             /** @description `otpauth://totp/…` URI; the client draws the QR code from it. */
             otpauthUri: string;
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `otpauthUri`. `otpauth://totp/…` URI; the client draws the QR code from it.
-             */
-            otpauth_uri?: string;
         };
         /**
          * @description Exactly one of `code` (6 digits; spaces ignored) or `recoveryCode` (16 hex characters; spaces and dashes ignored).
@@ -7572,11 +7325,6 @@ export interface components {
         MfaChallengeVerifyRequest: {
             code?: string;
             recoveryCode?: string;
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `recoveryCode`.
-             */
-            recovery_code?: string;
         };
         MfaVerificationResponse: components["schemas"]["AuthTokenResponse"] | components["schemas"]["MfaReplaceRequiredResponse"];
         /**
@@ -7592,11 +7340,6 @@ export interface components {
         MfaRecoveryCodesResponse: {
             /** @description Ten new recovery codes, 16 lowercase hex characters in groups of four. Shown once; the previous set no longer works. */
             recoveryCodes: string[];
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `recoveryCodes`. Ten new recovery codes, 16 lowercase hex characters in groups of four. Shown once; the previous set no longer works.
-             */
-            recovery_codes?: string[];
         };
         MfaStatus: {
             /** @description Whether a code is asked at sign-in. A setup that was started but not confirmed is not on. */
@@ -7610,11 +7353,6 @@ export interface components {
             /** @description New base32 secret for this setup. A new start replaces an unconfirmed one. */
             secret: string;
             otpauthUri: string;
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `otpauthUri`.
-             */
-            otpauth_uri?: string;
             /**
              * Format: date-time
              * @description Last time a calendar, contacts, files or meeting app signed in with the account password. Those apps stop working once two-factor is on; create app passwords for them first.
@@ -8145,11 +7883,6 @@ export interface components {
         };
         DriveSharePendingInviteListResponse: {
             list: components["schemas"]["DriveSharePendingInvite"][];
-            /**
-             * @deprecated
-             * @description Deprecated: the same items as list, sent for one release so a cached older app keeps working (#3120). Read list.
-             */
-            data?: components["schemas"]["DriveSharePendingInvite"][];
         };
         ChatDmPerson: {
             username: string;
@@ -8227,11 +7960,6 @@ export interface components {
             expires_in: number;
             refresh_token: string;
             refreshExpiresIn: number;
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `refreshExpiresIn`.
-             */
-            refresh_expires_in?: number;
             username: string;
             device: {
                 id: string;
@@ -8314,11 +8042,6 @@ export interface components {
             secret: string;
             /** @description `otpauth://totp/…` URI; the client draws the QR code from it. */
             otpauthUri: string;
-            /**
-             * @deprecated
-             * @description Old name, kept one release (#3139); use `otpauthUri`. `otpauth://totp/…` URI; the client draws the QR code from it.
-             */
-            otpauth_uri?: string;
             /** @description Whether the step can still be skipped: true until the policy's deadline. */
             skippable: boolean;
             /**
@@ -8364,16 +8087,6 @@ export interface components {
             instance?: string;
             /** @description Stable machine code (not_found, rate_limited). Clients classify on the HTTP status and this field. */
             code?: string;
-            /**
-             * @deprecated
-             * @description Old error body, kept one release (#3142): the same sentence as `detail`; on the realtime routes the machine code. Read `detail` and `code`.
-             */
-            error?: string;
-            /**
-             * @deprecated
-             * @description Old realtime error body, kept one release (#3142): the sentence now in `detail`.
-             */
-            message?: string;
         };
         /** @description Outcome of the last search reindex. */
         AdminSearchReindexResult: {
@@ -8466,30 +8179,17 @@ export interface components {
         DriveStarredDataResponse: {
             /** @description Starred paths. */
             list: string[];
-            /**
-             * @deprecated
-             * @description Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146).
-             */
-            data?: {
-                paths: string[];
-            };
         };
         DriveUpdatedResponse: {
             /** @description Whether the path is starred now. */
             starred: boolean;
-            /**
-             * @deprecated
-             * @description Deprecated: sent for one release so a cached older app keeps working (#3138). The status code says it was updated; leaves with #3146.
-             * @constant
-             */
-            data: "Updated";
         };
         /** @description The collaboration room of a file. */
         DriveRoom: {
             roomId: string;
             path: string;
         };
-        /** @description Nothing was imported: the shared error body (code nothing_imported, error names the first reason) with each per-item reason under errors. A missing id or unreadable body is a plain Error with code bad_request. */
+        /** @description Nothing was imported: the shared error body (code nothing_imported, detail names the first reason) with each per-item reason under errors. A missing id or unreadable body is a plain Error with code bad_request. */
         CalendarEventImportFailed: components["schemas"]["ProblemDetails"] & {
             list?: unknown[];
             errors?: components["schemas"]["CalendarEventImportError"][];
@@ -8498,7 +8198,7 @@ export interface components {
                 tasks: number;
             };
         };
-        /** @description Nothing was imported: the shared error body (code nothing_imported, error names the first reason) with each per-item reason under errors. A missing id or unreadable body is a plain Error with code bad_request. */
+        /** @description Nothing was imported: the shared error body (code nothing_imported, detail names the first reason) with each per-item reason under errors. A missing id or unreadable body is a plain Error with code bad_request. */
         ContactCardImportFailed: components["schemas"]["ProblemDetails"] & {
             list?: unknown[];
             errors?: components["schemas"]["ContactCardImportError"][];
@@ -8524,7 +8224,7 @@ export interface components {
             bySetPosition?: number[];
             firstDayOfWeek?: string;
         };
-        /** @description Nothing was imported: the shared error body (code nothing_imported, error names the first reason) with each per-item reason under errors. A missing id or unreadable body is a plain Error with code bad_request. */
+        /** @description Nothing was imported: the shared error body (code nothing_imported, detail names the first reason) with each per-item reason under errors. A missing id or unreadable body is a plain Error with code bad_request. */
         TaskImportFailed: components["schemas"]["ProblemDetails"] & {
             list?: unknown[];
             errors?: components["schemas"]["TaskImportError"][];
@@ -8547,15 +8247,10 @@ export interface components {
             /** @description Opaque cursor for the next page, to send as `cursor`. Null on the last page. */
             nextCursor: string | null;
         };
-        /** @description A refusal of the collab log routes (#2446): RFC 9457 problem details, sent as application/problem+json. `code` is the stable machine code; `error` repeats it for the shared collab client (#3085 phase 1). `epoch_changed` adds `epoch` (the document's current epoch) and `archived` (whether the client's own epoch can still be fetched from the archive route). */
+        /** @description A refusal of the collab log routes (#2446): RFC 9457 problem details, sent as application/problem+json. `code` is the stable machine code. `epoch_changed` adds `epoch` (the document's current epoch) and `archived` (whether the client's own epoch can still be fetched from the archive route). */
         CollabLogProblem: components["schemas"]["ProblemDetails"] & {
             /** @description `epoch_changed`, `epochs_disabled`, `client_outdated`, `epoch_archive_gone`, `collab_update_too_large`, `collab_log_full`, `collab_base_too_large`, `markdown_too_large`, `precondition_failed`, `precondition_required`, `external_write`, `invalid_body`, `invalid_fold`, `invalid_epoch`, `not_found`, `forbidden`, `title_required`, or another code of the shared collab save. */
             code: string;
-            /**
-             * @deprecated
-             * @description Deprecated: the same value as `code`.
-             */
-            error: string;
             epoch?: string;
             archived?: boolean;
         };
@@ -8910,7 +8605,7 @@ export interface components {
     headers: {
         /** @description Comma-separated usernames whose notification inbox this request's own writes changed (an inbox row created, updated or cleared), limited to names the caller may already see: Team mates by real membership and collaborators of a live Project whose audience includes the caller. A guest or federated caller gets no names. A local caller may be told a guest or federated collaborator it already sees on the Project people list, but never a guest who is only on a file share. So the header can be absent even when someone was notified. Never names the caller. The writer's browser sends those users a content-free mesh check-now, so their open apps ask the server at once (#1662). */
         "X-Wgw-Notified": string;
-        /** @description RFC 9745: this answer still carries its old `data` copy, sent for one release so a cached older app keeps working. The value is when that copy became deprecated; #3146 removes it. */
+        /** @description RFC 9745: this route is deprecated. The value is when it became deprecated. */
         Deprecation: string;
     };
     pathItems: never;
@@ -9199,11 +8894,6 @@ export interface operations {
                 starred?: boolean;
                 /** @description True lists only archived notes, false only the rest. Wins over `status`. */
                 archived?: boolean;
-                /**
-                 * @deprecated
-                 * @description Deprecated: use `archived`. `active` or `CANCELLED`; removed in #3146.
-                 */
-                status?: "active" | "CANCELLED";
             };
             header?: never;
             path?: never;
@@ -10622,11 +10312,6 @@ export interface operations {
                 limit?: number;
                 /** @description The `nextCursor` of the previous page; leave out for the first page. */
                 cursor?: string;
-                /**
-                 * @deprecated
-                 * @description Old paging, accepted one release (#3141); use `cursor`. Results to skip.
-                 */
-                offset?: number;
                 /** @description Where to look; all sources when left out. */
                 "sources[]"?: ("file" | "note" | "carddav")[];
                 /** @description File categories, such as `document`. */
@@ -10639,21 +10324,6 @@ export interface operations {
                 modifiedTo?: string;
                 /** @description Only files under this storage path, such as `users/alice`. */
                 pathPrefix?: string;
-                /**
-                 * @deprecated
-                 * @description Old name, kept one release (#3139); use `modifiedFrom`.
-                 */
-                modified_from?: string;
-                /**
-                 * @deprecated
-                 * @description Old name, kept one release (#3139); use `modifiedTo`.
-                 */
-                modified_to?: string;
-                /**
-                 * @deprecated
-                 * @description Old name, kept one release (#3139); use `pathPrefix`.
-                 */
-                path_prefix?: string;
             };
             header?: never;
             path?: never;
@@ -12044,11 +11714,6 @@ export interface operations {
                 since?: string;
                 /** @description Return messages before this ULID cursor (exclusive), for history backfill. Send the `nextCursor` of the last page. */
                 cursor?: string;
-                /**
-                 * @deprecated
-                 * @description Old name of `cursor`, kept one release (#3141).
-                 */
-                before?: string;
                 /** @description Page size cap. */
                 limit?: number;
             };

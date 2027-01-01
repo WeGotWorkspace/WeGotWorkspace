@@ -270,7 +270,7 @@ final class MfaLoginTest extends WgwDatabaseTestCase
         $challenge = $this->challengeFor('bob');
 
         $this->verifyChallenge($challenge, [])->assertStatus(400);
-        $this->verifyChallenge($challenge, ['code' => '123456', 'recovery_code' => $recovery])->assertStatus(400);
+        $this->verifyChallenge($challenge, ['code' => '123456', 'recoveryCode' => $recovery])->assertStatus(400);
         $this->verifyChallenge($challenge, ['code' => ['123456']])->assertStatus(400);
         $this->assertSame(10, MfaRecoveryCode::query()->where('username', 'bob')->whereNull('used_at')->count());
     }
@@ -324,7 +324,7 @@ final class MfaLoginTest extends WgwDatabaseTestCase
         $this->assertGreaterThan(0, (int) $locked->headers->get('Retry-After'));
 
         // A recovery code is refused the same way, and is not spent.
-        $this->verifyChallenge($this->challengeFor('bob'), ['recovery_code' => '0000-0000-0000-0000'])->assertStatus(429);
+        $this->verifyChallenge($this->challengeFor('bob'), ['recoveryCode' => '0000-0000-0000-0000'])->assertStatus(429);
 
         // After the hour it works again.
         Carbon::setTestNow(Carbon::now()->addSeconds(MfaCodeLimiter::DECAY_SECONDS + 1));
@@ -433,7 +433,7 @@ final class MfaLoginTest extends WgwDatabaseTestCase
         $recovery = $turnedOn['recovery_codes'][3];
 
         // Upper case, no dashes, spaces: all the same code.
-        $response = $this->verifyChallenge($this->challengeFor('bob'), ['recovery_code' => strtoupper(str_replace('-', ' ', $recovery))])
+        $response = $this->verifyChallenge($this->challengeFor('bob'), ['recoveryCode' => strtoupper(str_replace('-', ' ', $recovery))])
             ->assertOk();
 
         $response->assertJsonPath('status', 'mfa_replace_required')->assertJsonPath('client', 'spa');
@@ -441,11 +441,11 @@ final class MfaLoginTest extends WgwDatabaseTestCase
         $this->assertSame([], $response->headers->getCookies());
         $newSecret = (string) $response->json('secret');
         $this->assertNotSame($turnedOn['secret'], $newSecret);
-        $this->assertStringStartsWith('otpauth://totp/', (string) $response->json('otpauth_uri'));
-        $this->assertStringContainsString('secret='.$newSecret, (string) $response->json('otpauth_uri'));
+        $this->assertStringStartsWith('otpauth://totp/', (string) $response->json('otpauthUri'));
+        $this->assertStringContainsString('secret='.$newSecret, (string) $response->json('otpauthUri'));
 
         // Spent: the same recovery code does not work again.
-        $this->verifyChallenge($this->challengeFor('bob'), ['recovery_code' => $recovery])
+        $this->verifyChallenge($this->challengeFor('bob'), ['recoveryCode' => $recovery])
             ->assertStatus(401)
             ->assertJsonPath('code', 'mfa_code_invalid');
         // A replace challenge is not a login challenge.
@@ -456,7 +456,7 @@ final class MfaLoginTest extends WgwDatabaseTestCase
     {
         $turnedOn = $this->turnOnMfa('bob');
         $oldSession = app(AuthTokenService::class)->issueForUsername('bob');
-        $replace = $this->verifyChallenge($this->challengeFor('bob'), ['recovery_code' => $turnedOn['recovery_codes'][0]]);
+        $replace = $this->verifyChallenge($this->challengeFor('bob'), ['recoveryCode' => $turnedOn['recovery_codes'][0]]);
         $newSecret = (string) $replace->json('secret');
         $challenge = (string) $replace->json('challenge');
 
@@ -469,7 +469,7 @@ final class MfaLoginTest extends WgwDatabaseTestCase
 
         $done->assertJsonPath('status', 'ok');
         $this->refreshCookieValue($done);
-        $codes = (array) $done->json('recovery_codes');
+        $codes = (array) $done->json('recoveryCodes');
         $this->assertCount(10, $codes);
         foreach ($codes as $code) {
             $this->assertMatchesRegularExpression('/^[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}$/', (string) $code);
@@ -477,7 +477,7 @@ final class MfaLoginTest extends WgwDatabaseTestCase
         // The old recovery codes and the old secret stop working.
         $this->assertSame(10, MfaRecoveryCode::query()->where('username', 'bob')->count());
         $this->nextStep();
-        $this->verifyChallenge($this->challengeFor('bob'), ['recovery_code' => $turnedOn['recovery_codes'][1]])->assertStatus(401);
+        $this->verifyChallenge($this->challengeFor('bob'), ['recoveryCode' => $turnedOn['recovery_codes'][1]])->assertStatus(401);
         $this->verifyChallenge($this->challengeFor('bob'), ['code' => $this->code($turnedOn['secret'])])->assertStatus(401);
         // The new session works; the one from before does not.
         $this->withBearer((string) $done->json('access_token'))->getJson('/api/v1/me')->assertOk();
@@ -509,13 +509,13 @@ final class MfaLoginTest extends WgwDatabaseTestCase
     public function test_abandoned_replacement_leaves_recovery_code_spent(): void
     {
         $turnedOn = $this->turnOnMfa('bob');
-        $this->verifyChallenge($this->challengeFor('bob'), ['recovery_code' => $turnedOn['recovery_codes'][0]])
+        $this->verifyChallenge($this->challengeFor('bob'), ['recoveryCode' => $turnedOn['recovery_codes'][0]])
             ->assertJsonPath('status', 'mfa_replace_required');
 
         // The user walks away. The old authenticator is still the live one …
         $this->verifyChallenge($this->challengeFor('bob'), ['code' => $this->code($turnedOn['secret'])])->assertOk();
         // … and the recovery code stays spent.
-        $this->verifyChallenge($this->challengeFor('bob'), ['recovery_code' => $turnedOn['recovery_codes'][0]])->assertStatus(401);
+        $this->verifyChallenge($this->challengeFor('bob'), ['recoveryCode' => $turnedOn['recovery_codes'][0]])->assertStatus(401);
         $this->assertSame(9, MfaRecoveryCode::query()->where('username', 'bob')->whereNull('used_at')->count());
     }
 
@@ -545,7 +545,7 @@ final class MfaLoginTest extends WgwDatabaseTestCase
     public function test_an_unreadable_replacement_secret_fails_closed(): void
     {
         $turnedOn = $this->turnOnMfa('bob');
-        $replace = $this->verifyChallenge($this->challengeFor('bob'), ['recovery_code' => $turnedOn['recovery_codes'][0]]);
+        $replace = $this->verifyChallenge($this->challengeFor('bob'), ['recoveryCode' => $turnedOn['recovery_codes'][0]]);
         DB::connection('wgw')->table('auth_challenges')->where('kind', 'replace')->update(['pending_secret' => 'not-encrypted']);
 
         $this->replaceWithChallenge((string) $replace->json('challenge'), ['code' => $this->code((string) $replace->json('secret'))])
@@ -596,7 +596,7 @@ final class MfaLoginTest extends WgwDatabaseTestCase
         $challenge = $this->postJson('/oauth/session', ['username' => 'bob', 'password' => 'secret', 'intent' => $this->intent()])
             ->json('challenge');
 
-        $replace = $this->postJson('/oauth/session', ['challenge' => $challenge, 'recovery_code' => $turnedOn['recovery_codes'][0], 'intent' => $this->intent()])
+        $replace = $this->postJson('/oauth/session', ['challenge' => $challenge, 'recoveryCode' => $turnedOn['recovery_codes'][0], 'intent' => $this->intent()])
             ->assertOk()
             ->assertJsonPath('status', 'mfa_replace_required')
             ->assertJsonPath('client', 'oauth');
@@ -605,7 +605,7 @@ final class MfaLoginTest extends WgwDatabaseTestCase
         $done = $this->postJson('/oauth/session', ['challenge' => $replace->json('challenge'), 'code' => $this->code((string) $replace->json('secret')), 'intent' => $this->intent()])
             ->assertOk()
             ->assertJsonPath('status', 'ok');
-        $this->assertCount(10, (array) $done->json('recovery_codes'));
+        $this->assertCount(10, (array) $done->json('recoveryCodes'));
         $this->assertAuthenticated('web');
     }
 
@@ -732,11 +732,13 @@ final class MfaLoginTest extends WgwDatabaseTestCase
 
     public function test_a_recovery_code_under_the_camel_case_name_signs_in(): void
     {
-        // The web app sends only recoveryCode (#3139).
         $recovery = $this->turnOnMfa('bob')['recovery_codes'][0];
 
+        // The old snake_case name is no longer read.
+        $this->verifyChallenge($this->challengeFor('bob'), ['recovery_code' => $recovery])->assertStatus(400);
         $this->verifyChallenge($this->challengeFor('bob'), ['recoveryCode' => $recovery])
             ->assertOk()
-            ->assertJsonPath('status', 'mfa_replace_required');
+            ->assertJsonPath('status', 'mfa_replace_required')
+            ->assertJsonMissingPath('otpauth_uri');
     }
 }

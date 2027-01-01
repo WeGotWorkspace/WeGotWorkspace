@@ -815,7 +815,7 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
             $target['inviteId'] = (string) $this->requestAsUsername((string) $target['shareCreator'], 'POST', '/files/shares/'.$target['shareId'].'/invites', [
                 'email' => 'guest@example.com',
                 'access' => 'view',
-            ])->assertCreated()->json('data.id');
+            ])->assertCreated()->json('id');
         }
 
         if ($case->operation === 'POST /files/shares/public/revoke-all') {
@@ -912,7 +912,7 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
             $payload['shareWith'] = $shareWith;
         }
 
-        return (string) $this->requestAsUsername($creator, 'POST', '/files/shares', $payload)->assertCreated()->json('data.id');
+        return (string) $this->requestAsUsername($creator, 'POST', '/files/shares', $payload)->assertCreated()->json('id');
     }
 
     /**
@@ -1008,7 +1008,7 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
         if ($response->getStatusCode() !== 200) {
             return [];
         }
-        $names = array_map('strval', array_column((array) $response->json('data.files'), 'name'));
+        $names = array_map('strval', array_column((array) $response->json('list'), 'name'));
         sort($names);
 
         return $names;
@@ -1135,7 +1135,7 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
         }
         $response = $this->requestAs($case->actor, 'GET', '/files/shares/principals?query='.$query);
         $response->assertOk();
-        $listed = array_map('strval', array_column((array) $response->json('data'), 'principal'));
+        $listed = array_map('strval', array_column((array) $response->json('list'), 'principal'));
         if ($case->outcome === Outcome::Allowed) {
             $this->assertContains($principal, $listed, $case->key());
 
@@ -1261,7 +1261,7 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
             $response = $this->requestAs($case->actor, 'GET', '/files/children?path='.$root);
             $response->assertOk();
             $foreign = $root.'/'.($case->scope === Scope::OtherGroup ? OwnershipPrincipals::OUTSIDERS : OwnershipPrincipals::CAROL);
-            $entries = array_column((array) $response->json('data.files'), null, 'path');
+            $entries = array_column((array) $response->json('list'), null, 'path');
             $this->assertArrayHasKey($foreign, $entries, $case->key());
             $rights = (array) ($entries[$foreign]['myRights'] ?? []);
             $this->assertNotEmpty($rights, $case->key());
@@ -1318,8 +1318,8 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
         }
         $this->assertRestOutcome($response, $case);
         if ($case->outcome === Outcome::Allowed) {
-            $this->assertSame($docId, $response->json('data.id'), $case->key());
-            $this->assertNotSame('', (string) $response->json('data.path'), $case->key());
+            $this->assertSame($docId, $response->json('id'), $case->key());
+            $this->assertNotSame('', (string) $response->json('path'), $case->key());
         }
     }
 
@@ -1609,8 +1609,8 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
         $send = fn (): TestResponse => $this->requestAs($case->actor, $method, '/files/star?path='.rawurlencode($target['doc']));
         // Stars are per user: the owner's own star never moves, and a refused request leaves the actor's as they were.
         $stars = fn (): array => [
-            'owner' => $target['owner'] === $self ? null : $this->requestAsUsername($target['owner'], 'GET', '/files/starred')->json('data.paths'),
-            'actor' => $case->outcome === Outcome::Allowed ? null : $this->requestAs($case->actor, 'GET', '/files/starred')->json('data.paths'),
+            'owner' => $target['owner'] === $self ? null : $this->requestAsUsername($target['owner'], 'GET', '/files/starred')->json('list'),
+            'actor' => $case->outcome === Outcome::Allowed ? null : $this->requestAs($case->actor, 'GET', '/files/starred')->json('list'),
         ];
         $response = $this->assertUnchanged($stars, $send, $case->key());
         if ($case->outcome !== Outcome::Allowed) {
@@ -1626,7 +1626,7 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
     {
         $response = $this->requestAs($case->actor, 'GET', '/files/starred');
         $response->assertOk();
-        $paths = array_map('strval', (array) $response->json('data.paths'));
+        $paths = array_map('strval', (array) $response->json('list'));
         if ($case->outcome === Outcome::Allowed) {
             $this->assertContains($target['doc'], $paths, $case->key());
 
@@ -1644,7 +1644,7 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
     {
         $response = $this->requestAs($case->actor, 'GET', '/files/shared-with-me');
         $response->assertOk();
-        $ids = array_map('strval', array_column(array_column((array) $response->json('data'), 'share'), 'id'));
+        $ids = array_map('strval', array_column(array_column((array) $response->json('list'), 'share'), 'id'));
         if ($case->outcome === Outcome::Allowed) {
             $this->assertContains($target['shareId'], $ids, $case->key());
 
@@ -1660,7 +1660,7 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
     {
         $response = $this->requestAs($case->actor, 'GET', '/files/shares');
         $response->assertOk();
-        $ids = array_map('strval', array_column((array) $response->json('data'), 'id'));
+        $ids = array_map('strval', array_column((array) $response->json('list'), 'id'));
         if ($case->outcome === Outcome::Allowed) {
             $this->assertContains($target['shareId'], $ids, $case->key());
 
@@ -1669,7 +1669,7 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
         $this->assertIdsAbsent([(string) $target['shareId']], $ids, $case->key());
         $filtered = $this->requestAs($case->actor, 'GET', '/files/shares?path='.rawurlencode($target['folder']));
         $filtered->assertOk();
-        $this->assertIdsAbsent([(string) $target['shareId']], array_map('strval', array_column((array) $filtered->json('data'), 'id')), $case->key().' (path filter)');
+        $this->assertIdsAbsent([(string) $target['shareId']], array_map('strval', array_column((array) $filtered->json('list'), 'id')), $case->key().' (path filter)');
     }
 
     /**
@@ -1718,7 +1718,7 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
         $this->assertStringNotContainsString((string) $target['shareId'], $content, $case->key().': share id present.');
         $this->assertStringNotContainsString('"dave"', $content, $case->key().': other grantee present.');
         if ($case->outcome === Outcome::Allowed) {
-            $this->assertTrue((bool) $response->json('data.myRights.mayView'), $case->key());
+            $this->assertTrue((bool) $response->json('myRights.mayView'), $case->key());
         }
         $this->assertSameAsUnknown($response, fn () => $send($this->unknownTwin($target['folder'])), $case);
     }
@@ -1736,7 +1736,7 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
             'shareWith' => [$dave => ['access' => 'view']],
         ]);
         $daveSees = fn (): array => array_map('strval', array_column(array_column(
-            (array) $this->requestAsUsername($dave, 'GET', '/files/shared-with-me')->json('data'),
+            (array) $this->requestAsUsername($dave, 'GET', '/files/shared-with-me')->json('list'),
             'share',
         ), 'path'));
 
@@ -1790,7 +1790,7 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
         }
         $this->assertRestOutcome($response, $case);
         if ($case->outcome === Outcome::Allowed) {
-            $this->assertSame($target['shareId'], $response->json('data.id'), $case->key());
+            $this->assertSame($target['shareId'], $response->json('id'), $case->key());
         }
     }
 
@@ -1849,7 +1849,7 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
         }
         $response = $this->assertUnchanged(fn () => $this->shareRecord((string) $target['shareId']), $send, $case->key());
         $this->assertRestOutcome($response, $case);
-        $this->assertNull($response->json('data.inviteLink'), $case->key());
+        $this->assertNull($response->json('inviteLink'), $case->key());
     }
 
     /**
@@ -1877,7 +1877,7 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
         }
         $response = $this->assertUnchanged(fn () => $this->shareRecord((string) $target['shareId']), $send, $case->key());
         $this->assertRestOutcome($response, $case);
-        $this->assertNull($response->json('data.inviteLink'), $case->key());
+        $this->assertNull($response->json('inviteLink'), $case->key());
     }
 
     /**

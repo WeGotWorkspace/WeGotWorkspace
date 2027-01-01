@@ -8,13 +8,13 @@ import {
   driveFileFromEntry,
   driveFileFromSharedWithMeEntry,
 } from "@/drive-core/src/drive-file-utils";
-import type { DriveSharedWithMeEntry } from "@wgw/openapi-types/drive-types";
+import type { WgwDriveSharedWithMeEntry } from "@/lib/api/wgw/types";
 
 export type DriveSharedListingOperations = Pick<DriveShareOperations, "listSharedWithMe">;
 
 /** Map `shared-with-me` API entries to Drive files (drops unresolvable rows). */
 export function mapDriveSharedWithMeEntries(
-  entries: readonly DriveSharedWithMeEntry[],
+  entries: readonly WgwDriveSharedWithMeEntry[],
   username: string,
 ): DriveFile[] {
   const files: DriveFile[] = [];

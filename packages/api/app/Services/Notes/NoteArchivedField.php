@@ -6,9 +6,7 @@ namespace App\Services\Notes;
 
 /**
  * #3140: the API says `archived: true|false`. Storage keeps the VJOURNAL
- * STATUS (CANCELLED archives, FINAL restores). The old `status` field and
- * `?status=active|CANCELLED` filter still work for one release (#3146);
- * `archived` wins when both are sent.
+ * STATUS (CANCELLED archives, FINAL restores).
  */
 final class NoteArchivedField
 {
@@ -21,6 +19,8 @@ final class NoteArchivedField
      */
     public static function toStatus(array $payload, ?string $notArchived): array
     {
+        // The stored STATUS follows `archived` only; a client cannot set it directly.
+        unset($payload['status']);
         if (! array_key_exists('archived', $payload)) {
             return $payload;
         }
@@ -39,10 +39,10 @@ final class NoteArchivedField
     }
 
     /** The repository's list filter: CANCELLED for the archive, `active` for the rest. */
-    public static function listFilter(?bool $archived, ?string $status): ?string
+    public static function listFilter(?bool $archived): ?string
     {
         if ($archived === null) {
-            return $status;
+            return null;
         }
 
         return $archived ? 'CANCELLED' : 'active';

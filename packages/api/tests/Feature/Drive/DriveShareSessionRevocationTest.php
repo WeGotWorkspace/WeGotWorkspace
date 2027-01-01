@@ -41,9 +41,9 @@ final class DriveShareSessionRevocationTest extends WgwDatabaseTestCase
             'defaultAccess' => 'view',
         ])->assertCreated();
 
-        $shareId = (string) $share->json('data.id');
+        $shareId = (string) $share->json('id');
         $session = $this->postJson('/api/v1/files/share-sessions', [
-            'token' => (string) $share->json('data.publicToken'),
+            'token' => (string) $share->json('publicToken'),
         ])->assertOk();
 
         $guestToken = (string) $session->json('access_token');
@@ -54,7 +54,7 @@ final class DriveShareSessionRevocationTest extends WgwDatabaseTestCase
 
         $this->withBearer($guestToken)->getJson('/api/v1/files/children?path='.self::SHARE_ROOT)
             ->assertNotFound()
-            ->assertJsonPath('error', 'Path not found.');
+            ->assertJsonPath('detail', 'Path not found.');
     }
 
     public function test_password_rotation_revokes_existing_sessions_immediately(): void
@@ -67,9 +67,9 @@ final class DriveShareSessionRevocationTest extends WgwDatabaseTestCase
             'password' => 'old-password',
         ])->assertCreated();
 
-        $shareId = (string) $share->json('data.id');
-        $updatedAt = (string) $share->json('data.updatedAt');
-        $publicToken = (string) $share->json('data.publicToken');
+        $shareId = (string) $share->json('id');
+        $updatedAt = (string) $share->json('updatedAt');
+        $publicToken = (string) $share->json('publicToken');
         $session = $this->postJson('/api/v1/files/share-sessions', [
             'token' => $publicToken,
             'password' => 'old-password',
@@ -118,10 +118,10 @@ final class DriveShareSessionRevocationTest extends WgwDatabaseTestCase
             'defaultAccess' => 'view',
         ])->assertCreated();
 
-        $shareId = (string) $share->json('data.id');
-        $updatedAt = (string) $share->json('data.updatedAt');
+        $shareId = (string) $share->json('id');
+        $updatedAt = (string) $share->json('updatedAt');
         $session = $this->postJson('/api/v1/files/share-sessions', [
-            'token' => (string) $share->json('data.publicToken'),
+            'token' => (string) $share->json('publicToken'),
         ])->assertOk();
 
         $guestToken = (string) $session->json('access_token');

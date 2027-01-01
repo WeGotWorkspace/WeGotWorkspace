@@ -1,22 +1,4 @@
 {
-  "DriveListing": {
-    "type": "object",
-    "required": [
-      "location",
-      "files"
-    ],
-    "properties": {
-      "location": {
-        "type": "string"
-      },
-      "files": {
-        "type": "array",
-        "items": {
-          "$ref": "#/components/schemas/DriveDirectoryEntry"
-        }
-      }
-    }
-  },
   "DriveRoom": {
     "type": "object",
     "description": "The collaboration room of a file.",
@@ -48,11 +30,6 @@
       },
       "location": {
         "type": "string"
-      },
-      "data": {
-        "$ref": "#/components/schemas/DriveListing",
-        "deprecated": true,
-        "description": "Deprecated: location and the list as files, sent for one release (#3120). Read the top-level fields."
       }
     }
   },
@@ -68,41 +45,18 @@
           "type": "string"
         },
         "description": "Starred paths."
-      },
-      "data": {
-        "type": "object",
-        "required": [
-          "paths"
-        ],
-        "properties": {
-          "paths": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          }
-        },
-        "deprecated": true,
-        "description": "Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146)."
       }
     }
   },
   "DriveUpdatedResponse": {
     "type": "object",
     "required": [
-      "starred",
-      "data"
+      "starred"
     ],
     "properties": {
       "starred": {
         "type": "boolean",
         "description": "Whether the path is starred now."
-      },
-      "data": {
-        "type": "string",
-        "const": "Updated",
-        "deprecated": true,
-        "description": "Deprecated: sent for one release so a cached older app keeps working (#3138). The status code says it was updated; leaves with #3146."
       }
     }
   }

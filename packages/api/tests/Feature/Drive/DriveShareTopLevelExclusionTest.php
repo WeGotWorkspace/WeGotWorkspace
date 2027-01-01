@@ -66,12 +66,12 @@ final class DriveShareTopLevelExclusionTest extends WgwDatabaseTestCase
         $this->withBearer($this->ownerToken)
             ->shareJmap('GET', '/api/v1/files/shares/at-path?path='.urlencode('/users/bob'))
             ->assertOk()
-            ->assertJsonPath('data.myRights.mayShare', false);
+            ->assertJsonPath('myRights.mayShare', false);
 
         $this->withBearer($this->ownerToken)
             ->shareJmap('GET', '/api/v1/files/shares/at-path?path='.urlencode('/groups/team'))
             ->assertOk()
-            ->assertJsonPath('data.myRights.mayShare', false);
+            ->assertJsonPath('myRights.mayShare', false);
     }
 
     public function test_nested_paths_remain_shareable(): void
@@ -92,7 +92,7 @@ final class DriveShareTopLevelExclusionTest extends WgwDatabaseTestCase
         $this->withBearer($this->ownerToken)
             ->shareJmap('GET', '/api/v1/files/shares/at-path?path='.urlencode('/users/bob/nested.md'))
             ->assertOk()
-            ->assertJsonPath('data.myRights.mayShare', true);
+            ->assertJsonPath('myRights.mayShare', true);
     }
 
     public function test_children_listing_under_drive_root_keeps_may_share_on_entries(): void
@@ -101,7 +101,7 @@ final class DriveShareTopLevelExclusionTest extends WgwDatabaseTestCase
             ->getJson('/api/v1/files/children?path=/users/bob')
             ->assertOk();
 
-        $nested = collect($response->json('data.files'))->firstWhere('name', 'nested.md');
+        $nested = collect($response->json('list'))->firstWhere('name', 'nested.md');
         $this->assertNotNull($nested);
         $this->assertTrue($nested['myRights']['mayShare'] ?? false);
     }

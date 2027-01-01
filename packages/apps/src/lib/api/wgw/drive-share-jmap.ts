@@ -1,4 +1,4 @@
-import { secondsFromModifiedAt } from "@/lib/api/wgw/drive";
+import { driveEntryFromRest } from "@/lib/api/wgw/drive";
 import { WgwRequestError } from "@/lib/api/wgw/request-error";
 import { wgwApiBaseUrl, wgwFetch } from "@/lib/api/wgw/http";
 import { normalizeApiVirtualPath as normalizePath } from "@/lib/files/api-path";
@@ -25,6 +25,7 @@ import type {
   DriveSharedWithMeEntry,
 } from "@wgw/openapi-types/drive-types";
 import type { DriveShareMutationOpts } from "@/lib/files/drive-types";
+import type { WgwDriveSharedWithMeEntry } from "@/lib/api/wgw/types";
 
 /**
  * Drive shares and invitations over JMAP (`urn:wgw:jmap:fileshare`, #3223), loaded on first
@@ -173,15 +174,12 @@ export function driveShareFromJmap(share: JmapFileShare | Record<string, unknown
   return rest as DriveShare;
 }
 
-function sharedWithMeRow(share: JmapFileShare): DriveSharedWithMeEntry {
-  const row: DriveSharedWithMeEntry = { share: driveShareFromJmap(share) };
+function sharedWithMeRow(share: JmapFileShare): WgwDriveSharedWithMeEntry {
+  const row: WgwDriveSharedWithMeEntry = { share: driveShareFromJmap(share) };
   if (share.viaGroup) row.viaGroup = share.viaGroup;
   if (share.entry) {
-    // Each entry's time comes from the ISO `modifiedAt`, like /files listings (#3137).
-    row.entry = {
-      ...share.entry,
-      time: secondsFromModifiedAt(share.entry.modifiedAt, share.entry.time),
-    };
+    // The entry's time comes from the ISO `modifiedAt`, like /files listings (#3137).
+    row.entry = driveEntryFromRest(share.entry);
   }
   if (share.fileNodeId) row.fileNodeId = share.fileNodeId;
   return row;
@@ -288,7 +286,7 @@ export async function searchDriveSharePrincipals(
 
 export async function fetchDriveSharedWithMe(opts?: {
   signal?: AbortSignal;
-}): Promise<DriveSharedWithMeEntry[]> {
+}): Promise<WgwDriveSharedWithMeEntry[]> {
   return (await fetchFileShares({ isOwner: false }, opts)).map(sharedWithMeRow);
 }
 

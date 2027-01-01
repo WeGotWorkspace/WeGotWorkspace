@@ -9,7 +9,6 @@ use App\Exceptions\RealtimeApiException;
 use App\Http\Middleware\AuthenticateWgwApi;
 use App\Http\Support\CollabLogHttp;
 use App\Http\Support\ListResponse;
-use App\Http\Support\ResourceResponse;
 use App\Services\Collab\CollabExternalWrite;
 use App\Services\Collab\CollabJoinAuthorizer;
 use App\Services\Collab\CollabRoomPolicy;
@@ -28,6 +27,9 @@ final class FilesController
 {
     /** On `?format=yjs&fallback=markdown`: the body is the markdown because there is no sidecar. */
     public const COLLAB_FALLBACK_HEADER = 'X-Wgw-Collab-Fallback';
+
+    /** When the REST star routes became deprecated (#3222): Unix seconds, sent as an RFC 9745 structured Date. */
+    public const STAR_ROUTES_DEPRECATED_AT = 1798243200;
 
     public function __construct(
         private DriveService $drive,
@@ -288,7 +290,7 @@ final class FilesController
         return $this->driveCall(function () use ($principal): JsonResponse {
             $paths = $this->drive->listStarredPaths($principal);
 
-            return ResourceResponse::deprecated(ListResponse::json($paths, legacy: ['data' => ['paths' => $paths]]));
+            return self::deprecatedStarRoute(ListResponse::json($paths));
         });
     }
 
@@ -313,8 +315,7 @@ final class FilesController
     }
 
     /**
-     * A directory listing or search: `list` of entries plus `location`, and the
-     * old `data` wrapper for one release (#3120).
+     * A directory listing or search: `list` of entries plus `location`.
      *
      * @param  callable(): array{location: string, files: list<array<string, mixed>>}  $callback
      */
@@ -323,16 +324,24 @@ final class FilesController
         return $this->driveCall(function () use ($callback): JsonResponse {
             $listing = $callback();
 
-            return ListResponse::json($listing['files'], extra: ['location' => $listing['location']], legacy: ['data' => $listing]);
+            return ListResponse::json($listing['files'], extra: ['location' => $listing['location']]);
         });
+    }
+
+    /** Mark a REST star answer with `Deprecation: @<unix-seconds>` (RFC 9745). */
+    private static function deprecatedStarRoute(JsonResponse $response): JsonResponse
+    {
+        $response->headers->set('Deprecation', '@'.self::STAR_ROUTES_DEPRECATED_AT);
+
+        return $response;
     }
 
     private function starAnswer(Request $request, string $path, bool $starred): JsonResponse
     {
         return $this->driveCall(function () use ($request, $path, $starred): JsonResponse {
-            $legacy = $this->drive->updateStar($this->principal($request), $path, $starred);
+            $this->drive->updateStar($this->principal($request), $path, $starred);
 
-            return ResourceResponse::withLegacyData(['starred' => $starred], legacy: $legacy);
+            return self::deprecatedStarRoute(new JsonResponse(['starred' => $starred]));
         });
     }
 

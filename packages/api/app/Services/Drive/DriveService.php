@@ -81,7 +81,7 @@ final class DriveService
     }
 
     /**
-     * @return array{location: string, nextOffset: int|null, files: list<array{type: string, path: string, name: string, size: int, time: int, permissions: int, myRights: array{mayView: bool, mayComment: bool, mayReview: bool, mayEditContent: bool, mayManageStructure: bool, mayShare: bool}, hasShares?: bool, hasPublicShare?: bool, hasTeamShare?: bool}>}
+     * @return array{location: string, nextOffset: int|null, files: list<array{type: string, path: string, name: string, size: int, modifiedAt: string, permissions: int, myRights: array{mayView: bool, mayComment: bool, mayReview: bool, mayEditContent: bool, mayManageStructure: bool, mayShare: bool}, hasShares?: bool, hasPublicShare?: bool, hasTeamShare?: bool}>}
      */
     public function search(string $username, string $query, int $limit, int $offset = 0): array
     {
@@ -247,7 +247,7 @@ final class DriveService
      *
      * @param  array{username: string, role: string}  $principal
      */
-    public function updateStar(array $principal, string $path, bool $starred): string
+    public function updateStar(array $principal, string $path, bool $starred): void
     {
         $this->assertFilesEnabled();
         $path = $this->paths->normalizeVirtualPath($path);
@@ -259,8 +259,6 @@ final class DriveService
                 $this->fileNodes->recordMetadataChange($node);
             }
         });
-
-        return 'Updated';
     }
 
     /**
@@ -454,7 +452,7 @@ final class DriveService
 
     /**
      * @param  array{username: string, role: string}  $principal
-     * @return list<array{type: string, path: string, name: string, size: int, time: int, permissions: int, myRights: array{mayView: bool, mayComment: bool, mayReview: bool, mayEditContent: bool, mayManageStructure: bool, mayShare: bool}, hasShares?: bool, hasPublicShare?: bool, hasTeamShare?: bool}>
+     * @return list<array{type: string, path: string, name: string, size: int, modifiedAt: string, permissions: int, myRights: array{mayView: bool, mayComment: bool, mayReview: bool, mayEditContent: bool, mayManageStructure: bool, mayShare: bool}, hasShares?: bool, hasPublicShare?: bool, hasTeamShare?: bool}>
      */
     private function listEntries(
         string $virtualDir,
@@ -529,8 +527,8 @@ final class DriveService
 
     /**
      * @param  array{username: string, role: string}  $principal
-     * @param  list<array{type: string, path: string, name: string, size: int, time: int, permissions: int, myRights: array{mayView: bool, mayComment: bool, mayReview: bool, mayEditContent: bool, mayManageStructure: bool, mayShare: bool}}>  $entries
-     * @return list<array{type: string, path: string, name: string, size: int, time: int, permissions: int, myRights: array{mayView: bool, mayComment: bool, mayReview: bool, mayEditContent: bool, mayManageStructure: bool, mayShare: bool}, hasShares?: bool, hasPublicShare?: bool, hasTeamShare?: bool}>
+     * @param  list<array{type: string, path: string, name: string, size: int, modifiedAt: string, permissions: int, myRights: array{mayView: bool, mayComment: bool, mayReview: bool, mayEditContent: bool, mayManageStructure: bool, mayShare: bool}}>  $entries
+     * @return list<array{type: string, path: string, name: string, size: int, modifiedAt: string, permissions: int, myRights: array{mayView: bool, mayComment: bool, mayReview: bool, mayEditContent: bool, mayManageStructure: bool, mayShare: bool}, hasShares?: bool, hasPublicShare?: bool, hasTeamShare?: bool}>
      */
     private function annotateHasShares(array $principal, array $entries): array
     {
@@ -567,7 +565,7 @@ final class DriveService
 
     /**
      * @param  array{username: string, role: string}  $principal
-     * @return list<array{type: string, path: string, name: string, size: int, time: int, permissions: int, myRights: array{mayView: bool, mayComment: bool, mayReview: bool, mayEditContent: bool, mayManageStructure: bool, mayShare: bool}}>
+     * @return list<array{type: string, path: string, name: string, size: int, modifiedAt: string, permissions: int, myRights: array{mayView: bool, mayComment: bool, mayReview: bool, mayEditContent: bool, mayManageStructure: bool, mayShare: bool}}>
      */
     private function searchRecursive(
         Filesystem $disk,
@@ -644,8 +642,8 @@ final class DriveService
     }
 
     /**
-     * @param  list<array{type: string, path: string, name: string, size: int, time: int, permissions: int, myRights: array{mayView: bool, mayComment: bool, mayReview: bool, mayEditContent: bool, mayManageStructure: bool, mayShare: bool}}>  $entries
-     * @return list<array{type: string, path: string, name: string, size: int, time: int, permissions: int, myRights: array{mayView: bool, mayComment: bool, mayReview: bool, mayEditContent: bool, mayManageStructure: bool, mayShare: bool}}>
+     * @param  list<array{type: string, path: string, name: string, size: int, modifiedAt: string, permissions: int, myRights: array{mayView: bool, mayComment: bool, mayReview: bool, mayEditContent: bool, mayManageStructure: bool, mayShare: bool}}>  $entries
+     * @return list<array{type: string, path: string, name: string, size: int, modifiedAt: string, permissions: int, myRights: array{mayView: bool, mayComment: bool, mayReview: bool, mayEditContent: bool, mayManageStructure: bool, mayShare: bool}}>
      */
     private function sortEntries(array $entries): array
     {
@@ -665,7 +663,7 @@ final class DriveService
 
     /**
      * @param  array{username: string, role: string}  $principal
-     * @return array{type: string, path: string, name: string, size: int, time: int, modifiedAt: string, permissions: int, myRights: array{mayView: bool, mayComment: bool, mayReview: bool, mayEditContent: bool, mayManageStructure: bool, mayShare: bool}}
+     * @return array{type: string, path: string, name: string, size: int, modifiedAt: string, permissions: int, myRights: array{mayView: bool, mayComment: bool, mayReview: bool, mayEditContent: bool, mayManageStructure: bool, mayShare: bool}}
      */
     private function serializeEntry(
         string $virtualPath,
@@ -683,7 +681,6 @@ final class DriveService
             'path' => $path,
             'name' => basename($path),
             'size' => max(0, $size),
-            'time' => max(0, $time),
             'modifiedAt' => IsoTime::fromUnix(max(0, $time)),
             'permissions' => 0,
             'myRights' => $rights,

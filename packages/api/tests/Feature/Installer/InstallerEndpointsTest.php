@@ -105,7 +105,7 @@ final class InstallerEndpointsTest extends TestCase
     {
         $this->getJson('/api/v1/installer/bootstrap')
             ->assertOk()
-            ->assertJsonMissingPath('state.already_installed')
+            ->assertJsonMissingPath('state.alreadyInstalled')
             ->assertJsonPath('state.step', 'welcome')
             ->assertJsonStructure(['state' => ['checks']]);
     }
@@ -133,14 +133,14 @@ final class InstallerEndpointsTest extends TestCase
 
         $this->postJson('/api/v1/installer/action', [
             'action' => 'requirements_next',
-            'payload' => ['db_driver' => 'sqlite'],
+            'payload' => ['dbDriver' => 'sqlite'],
         ])->assertOk()->assertJsonPath('state.step', 'database');
 
         $this->postJson('/api/v1/installer/action', [
             'action' => 'database_next',
             'payload' => [
-                'db_driver' => 'sqlite',
-                'sqlite_path' => $sqlitePath,
+                'dbDriver' => 'sqlite',
+                'sqlitePath' => $sqlitePath,
             ],
         ])->assertOk()->assertJsonPath('state.step', 'site');
 
@@ -148,10 +148,10 @@ final class InstallerEndpointsTest extends TestCase
             'action' => 'site_next',
             'payload' => [
                 'timezone' => 'UTC',
-                'enable_files' => true,
-                'enable_calendars' => true,
-                'enable_contacts' => false,
-                'show_browser_ui' => true,
+                'enableFiles' => true,
+                'enableCalendars' => true,
+                'enableContacts' => false,
+                'showBrowserUi' => true,
             ],
         ])->assertOk()->assertJsonPath('state.step', 'account');
 
@@ -159,12 +159,12 @@ final class InstallerEndpointsTest extends TestCase
             'action' => 'install',
             'payload' => [
                 'username' => 'admin',
-                'display_name' => 'Admin',
+                'displayName' => 'Admin',
                 'email' => 'admin@example.test',
                 'password' => 'longpassword',
-                'password_confirm' => 'longpassword',
-                'mail_enabled' => false,
-                'meet_enabled' => false,
+                'passwordConfirm' => 'longpassword',
+                'mailEnabled' => false,
+                'meetEnabled' => false,
             ],
         ]);
 
@@ -196,10 +196,10 @@ final class InstallerEndpointsTest extends TestCase
 
         $this->getJson('/api/v1/installer/bootstrap')
             ->assertOk()
-            ->assertJsonPath('state.already_installed', true)
+            ->assertJsonPath('state.alreadyInstalled', true)
             ->assertJsonPath('state.step', 'installed')
             ->assertJsonPath('state.checks', [])
-            ->assertJsonMissingPath('state.data_dir');
+            ->assertJsonMissingPath('state.dataDir');
     }
 
     public function test_wizard_writes_no_channel_for_monorepo_app_shell(): void
@@ -232,35 +232,35 @@ final class InstallerEndpointsTest extends TestCase
         ])->assertOk();
         $this->postJson('/api/v1/installer/action', [
             'action' => 'requirements_next',
-            'payload' => ['db_driver' => 'sqlite'],
+            'payload' => ['dbDriver' => 'sqlite'],
         ])->assertOk();
         $this->postJson('/api/v1/installer/action', [
             'action' => 'database_next',
             'payload' => [
-                'db_driver' => 'sqlite',
-                'sqlite_path' => './wgw-content/monorepo-install.sqlite',
+                'dbDriver' => 'sqlite',
+                'sqlitePath' => './wgw-content/monorepo-install.sqlite',
             ],
         ])->assertOk();
         $this->postJson('/api/v1/installer/action', [
             'action' => 'site_next',
             'payload' => [
                 'timezone' => 'UTC',
-                'enable_files' => true,
-                'enable_calendars' => true,
-                'enable_contacts' => false,
-                'show_browser_ui' => true,
+                'enableFiles' => true,
+                'enableCalendars' => true,
+                'enableContacts' => false,
+                'showBrowserUi' => true,
             ],
         ])->assertOk();
         $install = $this->postJson('/api/v1/installer/action', [
             'action' => 'install',
             'payload' => [
                 'username' => 'admin',
-                'display_name' => 'Admin',
+                'displayName' => 'Admin',
                 'email' => 'admin@example.test',
                 'password' => 'longpassword',
-                'password_confirm' => 'longpassword',
-                'mail_enabled' => false,
-                'meet_enabled' => false,
+                'passwordConfirm' => 'longpassword',
+                'mailEnabled' => false,
+                'meetEnabled' => false,
             ],
         ])->assertOk()->assertJsonPath('ok', true);
 
@@ -289,7 +289,7 @@ final class InstallerEndpointsTest extends TestCase
 
         $this->postJson('/api/v1/installer/action', [
             'action' => 'requirements_next',
-            'payload' => ['db_driver' => 'mysql'],
+            'payload' => ['dbDriver' => 'mysql'],
         ])->assertOk()->assertJsonPath('state.step', 'database');
 
         $this->postJson('/api/v1/installer/action', [
@@ -301,10 +301,10 @@ final class InstallerEndpointsTest extends TestCase
             'action' => 'site_next',
             'payload' => [
                 'timezone' => 'UTC',
-                'enable_files' => true,
-                'enable_calendars' => true,
-                'enable_contacts' => false,
-                'show_browser_ui' => true,
+                'enableFiles' => true,
+                'enableCalendars' => true,
+                'enableContacts' => false,
+                'showBrowserUi' => true,
             ],
         ])->assertOk()->assertJsonPath('state.step', 'account');
 
@@ -312,12 +312,12 @@ final class InstallerEndpointsTest extends TestCase
             'action' => 'install',
             'payload' => [
                 'username' => 'admin',
-                'display_name' => 'Admin',
+                'displayName' => 'Admin',
                 'email' => 'admin@example.test',
                 'password' => 'longpassword',
-                'password_confirm' => 'longpassword',
-                'mail_enabled' => false,
-                'meet_enabled' => false,
+                'passwordConfirm' => 'longpassword',
+                'mailEnabled' => false,
+                'meetEnabled' => false,
             ],
         ]);
 
@@ -353,7 +353,7 @@ final class InstallerEndpointsTest extends TestCase
 
         $this->getJson('/api/v1/installer/bootstrap')
             ->assertOk()
-            ->assertJsonPath('state.already_installed', true)
+            ->assertJsonPath('state.alreadyInstalled', true)
             ->assertJsonPath('state.step', 'installed');
 
         putenv('WGW_DISABLE_LOGIN_THROTTLE=1');
@@ -375,27 +375,27 @@ final class InstallerEndpointsTest extends TestCase
 
         $this->postJson('/api/v1/installer/action', [
             'action' => 'requirements_next',
-            'payload' => ['db_driver' => 'sqlite'],
+            'payload' => ['dbDriver' => 'sqlite'],
         ])->assertOk()->assertJsonPath('state.step', 'database');
 
         $response = $this->postJson('/api/v1/installer/action', [
             'action' => 'database_test',
             'payload' => [
-                'db_driver' => 'mysql',
-                'mysql_host' => '127.0.0.1',
-                'mysql_port' => 3306,
-                'mysql_db' => 'wgw',
-                'mysql_user' => 'wgw',
-                'mysql_password' => 'wrong-password',
+                'dbDriver' => 'mysql',
+                'mysqlHost' => '127.0.0.1',
+                'mysqlPort' => 3306,
+                'mysqlDb' => 'wgw',
+                'mysqlUser' => 'wgw',
+                'mysqlPassword' => 'wrong-password',
             ],
         ]);
 
         $response->assertOk()
             ->assertJsonPath('ok', false)
             ->assertJsonPath('state.step', 'database')
-            ->assertJsonPath('state.db_driver', 'mysql')
-            ->assertJsonPath('state.db.mysql_host', '127.0.0.1')
-            ->assertJsonPath('state.db.mysql_db', 'wgw');
+            ->assertJsonPath('state.dbDriver', 'mysql')
+            ->assertJsonPath('state.db.mysqlHost', '127.0.0.1')
+            ->assertJsonPath('state.db.mysqlDb', 'wgw');
 
         $error = (string) $response->json('error');
         $this->assertStringNotContainsString('SQL:', $error);
@@ -415,24 +415,24 @@ final class InstallerEndpointsTest extends TestCase
 
         $this->postJson('/api/v1/installer/action', [
             'action' => 'requirements_next',
-            'payload' => ['db_driver' => 'sqlite'],
+            'payload' => ['dbDriver' => 'sqlite'],
         ])->assertOk();
 
         $response = $this->postJson('/api/v1/installer/action', [
             'action' => 'database_test',
             'payload' => [
-                'db_driver' => 'mysql',
-                'mysql_host' => '127.0.0.1',
-                'mysql_port' => 3306,
-                'mysql_db' => 'wgw',
-                'mysql_user' => 'wgw',
-                'mysql_password' => 'secret',
+                'dbDriver' => 'mysql',
+                'mysqlHost' => '127.0.0.1',
+                'mysqlPort' => 3306,
+                'mysqlDb' => 'wgw',
+                'mysqlUser' => 'wgw',
+                'mysqlPassword' => 'secret',
             ],
         ]);
 
         $response->assertOk()
             ->assertJsonPath('ok', false)
-            ->assertJsonPath('state.db_driver', 'mysql');
+            ->assertJsonPath('state.dbDriver', 'mysql');
 
         $error = (string) $response->json('error');
         $this->assertStringContainsString('pdo_mysql', $error);
@@ -468,9 +468,9 @@ final class InstallerEndpointsTest extends TestCase
 
         $this->getJson('/api/v1/installer/bootstrap')
             ->assertOk()
-            ->assertJsonPath('state.db_from_env', true)
-            ->assertJsonPath('state.db_driver', 'sqlite')
-            ->assertJsonPath('state.db.sqlite_path', './wgw-content/env-flag.sqlite');
+            ->assertJsonPath('state.dbFromEnv', true)
+            ->assertJsonPath('state.dbDriver', 'sqlite')
+            ->assertJsonPath('state.db.sqlitePath', './wgw-content/env-flag.sqlite');
     }
 
     public function test_bootstrap_exposes_db_from_env_false_without_driver(): void
@@ -479,7 +479,7 @@ final class InstallerEndpointsTest extends TestCase
 
         $this->getJson('/api/v1/installer/bootstrap')
             ->assertOk()
-            ->assertJsonPath('state.db_from_env', false);
+            ->assertJsonPath('state.dbFromEnv', false);
     }
 
     public function test_wizard_sqlite_install_with_database_from_env(): void
@@ -493,7 +493,7 @@ final class InstallerEndpointsTest extends TestCase
 
         $this->getJson('/api/v1/installer/bootstrap')
             ->assertOk()
-            ->assertJsonPath('state.db_from_env', true);
+            ->assertJsonPath('state.dbFromEnv', true);
 
         $this->postJson('/api/v1/installer/action', [
             'action' => 'welcome_next',
@@ -502,14 +502,14 @@ final class InstallerEndpointsTest extends TestCase
 
         $this->postJson('/api/v1/installer/action', [
             'action' => 'requirements_next',
-            'payload' => ['db_driver' => 'sqlite'],
+            'payload' => ['dbDriver' => 'sqlite'],
         ])->assertOk()->assertJsonPath('state.step', 'database');
 
         $this->postJson('/api/v1/installer/action', [
             'action' => 'database_next',
             'payload' => [
-                'db_driver' => 'sqlite',
-                'sqlite_path' => $sqlitePath,
+                'dbDriver' => 'sqlite',
+                'sqlitePath' => $sqlitePath,
             ],
         ])->assertOk()->assertJsonPath('state.step', 'site');
 
@@ -543,7 +543,7 @@ final class InstallerEndpointsTest extends TestCase
 
         $this->getJson('/api/v1/installer/bootstrap')
             ->assertOk()
-            ->assertJsonPath('state.already_installed', true)
+            ->assertJsonPath('state.alreadyInstalled', true)
             ->assertJsonPath('state.step', 'installed');
     }
 
@@ -560,18 +560,18 @@ final class InstallerEndpointsTest extends TestCase
 
         $this->setInstallConfig([
             'db_driver' => 'mysql',
-            'db_host' => $mysql['mysql_host'],
-            'db_port' => (string) $mysql['mysql_port'],
-            'db_database' => $mysql['mysql_db'],
-            'db_user' => $mysql['mysql_user'],
-            'db_password' => $mysql['mysql_password'],
+            'db_host' => $mysql['mysqlHost'],
+            'db_port' => (string) $mysql['mysqlPort'],
+            'db_database' => $mysql['mysqlDb'],
+            'db_user' => $mysql['mysqlUser'],
+            'db_password' => $mysql['mysqlPassword'],
         ]);
 
         $this->getJson('/api/v1/installer/bootstrap')
             ->assertOk()
-            ->assertJsonPath('state.db_from_env', true)
-            ->assertJsonPath('state.db_driver', 'mysql')
-            ->assertJsonPath('state.db.mysql_db', $this->mysqlInstallDatabase);
+            ->assertJsonPath('state.dbFromEnv', true)
+            ->assertJsonPath('state.dbDriver', 'mysql')
+            ->assertJsonPath('state.db.mysqlDb', $this->mysqlInstallDatabase);
 
         $this->postJson('/api/v1/installer/action', [
             'action' => 'welcome_next',
@@ -580,7 +580,7 @@ final class InstallerEndpointsTest extends TestCase
 
         $this->postJson('/api/v1/installer/action', [
             'action' => 'requirements_next',
-            'payload' => ['db_driver' => 'mysql'],
+            'payload' => ['dbDriver' => 'mysql'],
         ])->assertOk()->assertJsonPath('state.step', 'database');
 
         // Env-backed payload mirrors WGW_INSTALL_DB_*. A typed password still wins.
@@ -645,11 +645,11 @@ final class InstallerEndpointsTest extends TestCase
 
         $this->setInstallConfig([
             'db_driver' => 'mysql',
-            'db_host' => $mysql['mysql_host'],
-            'db_port' => (string) $mysql['mysql_port'],
-            'db_database' => $mysql['mysql_db'],
-            'db_user' => $mysql['mysql_user'],
-            'db_password' => $mysql['mysql_password'],
+            'db_host' => $mysql['mysqlHost'],
+            'db_port' => (string) $mysql['mysqlPort'],
+            'db_database' => $mysql['mysqlDb'],
+            'db_user' => $mysql['mysqlUser'],
+            'db_password' => $mysql['mysqlPassword'],
         ]);
 
         $this->postJson('/api/v1/installer/action', [
@@ -659,19 +659,19 @@ final class InstallerEndpointsTest extends TestCase
 
         $this->postJson('/api/v1/installer/action', [
             'action' => 'requirements_check',
-            'payload' => ['db_driver' => 'mysql'],
+            'payload' => ['dbDriver' => 'mysql'],
         ])->assertOk()->assertJsonPath('ok', true);
 
         $advanced = $this->postJson('/api/v1/installer/action', [
             'action' => 'database_next',
             'payload' => [
-                'db_driver' => 'mysql',
-                'sqlite_path' => 'wgw-content/db.sqlite',
-                'mysql_host' => $mysql['mysql_host'],
-                'mysql_port' => $mysql['mysql_port'],
-                'mysql_db' => $mysql['mysql_db'],
-                'mysql_user' => $mysql['mysql_user'],
-                'mysql_password' => '',
+                'dbDriver' => 'mysql',
+                'sqlitePath' => 'wgw-content/db.sqlite',
+                'mysqlHost' => $mysql['mysqlHost'],
+                'mysqlPort' => $mysql['mysqlPort'],
+                'mysqlDb' => $mysql['mysqlDb'],
+                'mysqlUser' => $mysql['mysqlUser'],
+                'mysqlPassword' => '',
             ],
         ]);
 
@@ -718,12 +718,12 @@ final class InstallerEndpointsTest extends TestCase
     {
         return array_merge([
             'username' => 'admin',
-            'display_name' => 'Admin',
+            'displayName' => 'Admin',
             'email' => 'admin@example.test',
             'password' => 'longpassword',
-            'password_confirm' => 'longpassword',
-            'mail_enabled' => false,
-            'meet_enabled' => false,
+            'passwordConfirm' => 'longpassword',
+            'mailEnabled' => false,
+            'meetEnabled' => false,
         ], $overrides);
     }
 
@@ -734,10 +734,10 @@ final class InstallerEndpointsTest extends TestCase
     {
         return [
             'timezone' => 'UTC',
-            'enable_files' => true,
-            'enable_calendars' => true,
-            'enable_contacts' => false,
-            'show_browser_ui' => true,
+            'enableFiles' => true,
+            'enableCalendars' => true,
+            'enableContacts' => false,
+            'showBrowserUi' => true,
         ];
     }
 
@@ -759,14 +759,14 @@ final class InstallerEndpointsTest extends TestCase
 
         $this->postJson('/api/v1/installer/action', [
             'action' => 'requirements_next',
-            'payload' => ['db_driver' => 'sqlite'],
+            'payload' => ['dbDriver' => 'sqlite'],
         ])->assertOk()->assertJsonPath('state.step', 'database');
 
         $this->postJson('/api/v1/installer/action', [
             'action' => 'database_next',
             'payload' => [
-                'db_driver' => 'sqlite',
-                'sqlite_path' => './wgw-content/install-email-test.sqlite',
+                'dbDriver' => 'sqlite',
+                'sqlitePath' => './wgw-content/install-email-test.sqlite',
             ],
         ])->assertOk()->assertJsonPath('state.step', 'site');
 

@@ -235,7 +235,7 @@ test("the open contact merges another tab's change and keeps what is typed", asy
 
     // 4. A reload while an edit waits for its pause: the form shows what the card holds,
     // and the contact opened next is not written.
-    const nextBefore = await getCard(ids[1]!);
+    const secondBefore = await getCard(ids[1]!);
     await notesInput(tabA).click();
     await notesInput(tabA).press("End");
     await tabA.keyboard.type(" pending");
@@ -246,7 +246,7 @@ test("the open contact merges another tab's change and keeps what is typed", asy
     await expect(notesInput(tabA)).toHaveValue(notes(reloaded)[0] ?? "");
     await openContact(tabA, ids[1]!);
     await tabA.waitForTimeout(2_000);
-    expect(await getCard(ids[1]!)).toEqual(nextBefore);
+    expect(await getCard(ids[1]!)).toEqual(secondBefore);
 
     // 5. Arrowing through contacts without typing writes nothing.
     const before = await getCards(ids);

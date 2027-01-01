@@ -302,7 +302,7 @@ async function bodyOnDevice(page: Page, needle: string): Promise<boolean> {
 async function destroyDriveFile(user: string, path: string) {
   const located = await api(user, "GET", `/files/node?path=${encodeURIComponent(path)}`);
   if (located.status !== 200) return;
-  const id = (located.json as { data: { id: string } }).data.id;
+  const id = (located.json as { id: string }).id;
   const session = (await api(user, "GET", "/jmap/session")).json as {
     primaryAccounts: Record<string, string>;
   };

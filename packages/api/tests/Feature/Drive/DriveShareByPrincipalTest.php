@@ -57,10 +57,10 @@ final class DriveShareByPrincipalTest extends WgwDatabaseTestCase
             '/api/v1/files/shares/by-principal?principal=alice'
         );
         $response->assertOk()
-            ->assertJsonPath('data.principal', 'alice')
-            ->assertJsonPath('data.queriedPrincipalType', 'user');
+            ->assertJsonPath('principal', 'alice')
+            ->assertJsonPath('queriedPrincipalType', 'user');
 
-        $entries = (array) $response->json('data.entries');
+        $entries = (array) $response->json('list');
         $this->assertCount(2, $entries);
         $paths = array_map(static fn (array $row): string => (string) $row['source']['sharePath'], $entries);
         $this->assertContains('/users/bob/projects', $paths);
@@ -89,9 +89,9 @@ final class DriveShareByPrincipalTest extends WgwDatabaseTestCase
         );
         $response->assertOk();
 
-        $response->assertJsonPath('data.queriedPrincipalType', 'user');
+        $response->assertJsonPath('queriedPrincipalType', 'user');
 
-        $entries = (array) $response->json('data.entries');
+        $entries = (array) $response->json('list');
         $this->assertCount(1, $entries);
         $this->assertSame('group', $entries[0]['principalType']);
         $this->assertSame('groups/design-team', $entries[0]['viaGroup']);
@@ -112,9 +112,9 @@ final class DriveShareByPrincipalTest extends WgwDatabaseTestCase
             '/api/v1/files/shares/by-principal?principal='.urlencode('wren@outside.dev')
         );
         $response->assertOk()
-            ->assertJsonPath('data.queriedPrincipalType', 'email');
+            ->assertJsonPath('queriedPrincipalType', 'email');
 
-        $entries = (array) $response->json('data.entries');
+        $entries = (array) $response->json('list');
         $this->assertCount(1, $entries);
         $this->assertSame('pending', $entries[0]['status']);
         $this->assertSame('active', $entries[0]['source']['status']);
@@ -143,9 +143,9 @@ final class DriveShareByPrincipalTest extends WgwDatabaseTestCase
         );
         $response->assertOk();
 
-        $response->assertJsonPath('data.queriedPrincipalType', 'email');
+        $response->assertJsonPath('queriedPrincipalType', 'email');
 
-        $entries = (array) $response->json('data.entries');
+        $entries = (array) $response->json('list');
         $this->assertCount(1, $entries);
         $this->assertSame('active', $entries[0]['status']);
         $this->assertSame('user', $entries[0]['principalType']);
@@ -175,10 +175,10 @@ final class DriveShareByPrincipalTest extends WgwDatabaseTestCase
             '/api/v1/files/shares/by-principal?principal='.urlencode($guest)
         );
         $response->assertOk()
-            ->assertJsonPath('data.principal', $guest)
-            ->assertJsonPath('data.queriedPrincipalType', 'user');
+            ->assertJsonPath('principal', $guest)
+            ->assertJsonPath('queriedPrincipalType', 'user');
 
-        $entries = (array) $response->json('data.entries');
+        $entries = (array) $response->json('list');
         $this->assertCount(1, $entries);
         $this->assertSame('user', $entries[0]['principalType']);
         $this->assertSame('wren@outside.dev', $entries[0]['invitedEmail']);
@@ -197,9 +197,9 @@ final class DriveShareByPrincipalTest extends WgwDatabaseTestCase
             '/api/v1/files/shares/by-principal?principal='.urlencode('groups/team')
         );
         $response->assertOk()
-            ->assertJsonPath('data.queriedPrincipalType', 'group');
+            ->assertJsonPath('queriedPrincipalType', 'group');
 
-        $entries = (array) $response->json('data.entries');
+        $entries = (array) $response->json('list');
         $this->assertCount(1, $entries);
         $this->assertSame('group', $entries[0]['principalType']);
     }
@@ -232,7 +232,7 @@ final class DriveShareByPrincipalTest extends WgwDatabaseTestCase
         );
         $response->assertOk();
 
-        $entries = (array) $response->json('data.entries');
+        $entries = (array) $response->json('list');
         $this->assertCount(1, $entries);
         $this->assertSame('/users/bob/projects/q3/draft.md', $entries[0]['source']['sharePath']);
         $this->assertSame('descendant', $entries[0]['relationship']);
@@ -243,6 +243,6 @@ final class DriveShareByPrincipalTest extends WgwDatabaseTestCase
         $this->withBearer($this->ownerToken)->shareJmap('GET',
             '/api/v1/files/shares/by-principal?principal=alice'
         )->assertOk()
-            ->assertJsonPath('data.entries', []);
+            ->assertJsonPath('list', []);
     }
 }

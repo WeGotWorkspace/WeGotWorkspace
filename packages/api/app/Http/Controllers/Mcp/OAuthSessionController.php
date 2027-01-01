@@ -88,7 +88,7 @@ final class OAuthSessionController
     }
 
     /**
-     * `{challenge, code}` or `{challenge, recovery_code}` on a `login`
+     * `{challenge, code}` or `{challenge, recoveryCode}` on a `login`
      * challenge, then `{challenge, code}` on a `replace` one. On a `setup`
      * challenge `{challenge, code}` turns two-factor on and `{challenge, skip:
      * true}` skips it before the policy's deadline. JSON only.
@@ -119,7 +119,7 @@ final class OAuthSessionController
             $id,
             AuthChallenge::CLIENT_OAUTH,
             $this->stringInput($request, 'code'),
-            $this->stringInput($request, 'recoveryCode') ?? $this->stringInput($request, 'recovery_code'),
+            $this->stringInput($request, 'recoveryCode'),
             $ip,
             $request->getHost(),
         );
@@ -167,8 +167,6 @@ final class OAuthSessionController
             $body = ['ok' => true, 'status' => 'ok', 'redirect' => $target];
             if ($recoveryCodes !== null) {
                 $body['recoveryCodes'] = $recoveryCodes;
-                // Old name, kept one release (#3139); #3146 removes it.
-                $body['recovery_codes'] = $recoveryCodes;
             }
 
             return response()->json($body);

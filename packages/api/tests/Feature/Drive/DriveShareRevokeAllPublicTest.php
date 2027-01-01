@@ -64,26 +64,26 @@ final class DriveShareRevokeAllPublicTest extends WgwDatabaseTestCase
             '/api/v1/files/shares/public/revoke-all?path='.urlencode('/users/bob/projects')
         );
         $response->assertOk()
-            ->assertJsonPath('data.revokedCount', 2);
+            ->assertJsonPath('revokedCount', 2);
 
-        $revokedIds = (array) $response->json('data.shareIds');
-        $this->assertContains((string) $rootPublic->json('data.id'), $revokedIds);
-        $this->assertContains((string) $nestedPublic->json('data.id'), $revokedIds);
-        $this->assertNotContains((string) $outsidePublic->json('data.id'), $revokedIds);
+        $revokedIds = (array) $response->json('shareIds');
+        $this->assertContains((string) $rootPublic->json('id'), $revokedIds);
+        $this->assertContains((string) $nestedPublic->json('id'), $revokedIds);
+        $this->assertNotContains((string) $outsidePublic->json('id'), $revokedIds);
 
-        $rootShare = DriveShare::query()->find((string) $rootPublic->json('data.id'));
+        $rootShare = DriveShare::query()->find((string) $rootPublic->json('id'));
         $this->assertNotNull($rootShare);
         $this->assertNotNull($rootShare->revoked_at);
 
-        $nestedShare = DriveShare::query()->find((string) $nestedPublic->json('data.id'));
+        $nestedShare = DriveShare::query()->find((string) $nestedPublic->json('id'));
         $this->assertNotNull($nestedShare);
         $this->assertNotNull($nestedShare->revoked_at);
 
-        $member = DriveShare::query()->find((string) $memberShare->json('data.id'));
+        $member = DriveShare::query()->find((string) $memberShare->json('id'));
         $this->assertNotNull($member);
         $this->assertNull($member->revoked_at);
 
-        $outside = DriveShare::query()->find((string) $outsidePublic->json('data.id'));
+        $outside = DriveShare::query()->find((string) $outsidePublic->json('id'));
         $this->assertNotNull($outside);
         $this->assertNull($outside->revoked_at);
     }
@@ -100,6 +100,6 @@ final class DriveShareRevokeAllPublicTest extends WgwDatabaseTestCase
         $this->withBearer($this->ownerToken)->shareJmap('POST',
             '/api/v1/files/shares/public/revoke-all?path='.urlencode('/users/bob/projects')
         )->assertOk()
-            ->assertJsonPath('data.revokedCount', 0);
+            ->assertJsonPath('revokedCount', 0);
     }
 }

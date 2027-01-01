@@ -23,7 +23,6 @@ final class NoteCreateRequest extends FormRequest
             'body' => ['sometimes', 'nullable', 'string'],
             'categories' => ['sometimes', 'array'],
             'categories.*' => ['string', 'max:255', 'regex:'.NoteTag::INPUT_PATTERN],
-            'status' => ['sometimes', 'nullable', 'in:FINAL,CANCELLED'],
             'archived' => ['sometimes', 'boolean'],
             // The app picks the UID up front, so an offline create needs no
             // temporary id. Only a UUID is used (a slash would read as a Drive

@@ -19,7 +19,6 @@ const createdRow: NotesVjournalNote = {
   title: null,
   body: "",
   categories: [],
-  status: null,
   etag: '"etag-1"',
 };
 

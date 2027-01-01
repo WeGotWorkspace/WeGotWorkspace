@@ -133,7 +133,7 @@ final class JwtRejectionTest extends WgwDatabaseTestCase
         $this->withBearer($token)->getJson('/api/v1/me')
             ->assertForbidden()
             ->assertJson([
-                'error' => 'Insufficient role.',
+                'detail' => 'Insufficient role.',
                 'code' => 'forbidden',
             ]);
     }
@@ -149,7 +149,7 @@ final class JwtRejectionTest extends WgwDatabaseTestCase
         $this->withBearer($token)->getJson('/api/v1/admin/state')
             ->assertForbidden()
             ->assertJson([
-                'error' => 'Insufficient role.',
+                'detail' => 'Insufficient role.',
                 'code' => 'forbidden',
             ]);
     }
@@ -184,7 +184,7 @@ final class JwtRejectionTest extends WgwDatabaseTestCase
         $this->withBearer($token)->getJson('/api/v1/me')
             ->assertStatus(503)
             ->assertJson([
-                'error' => 'JWT key configuration missing.',
+                'detail' => 'JWT key configuration missing.',
                 'code' => 'config_error',
             ]);
     }
@@ -209,7 +209,7 @@ final class JwtRejectionTest extends WgwDatabaseTestCase
         $this->withBearer($token)->getJson('/api/v1/me')
             ->assertUnauthorized()
             ->assertJson([
-                'error' => 'Missing or invalid bearer token.',
+                'detail' => 'Missing or invalid bearer token.',
                 'code' => 'unauthorized',
             ]);
     }

@@ -510,7 +510,7 @@ final class NoteRepository
      */
     private function matchesStatusFilter(array $note, ?string $status): bool
     {
-        $archived = ($note['status'] ?? null) === 'CANCELLED';
+        $archived = ($note['archived'] ?? false) === true;
 
         return match ($status) {
             'CANCELLED' => $archived,

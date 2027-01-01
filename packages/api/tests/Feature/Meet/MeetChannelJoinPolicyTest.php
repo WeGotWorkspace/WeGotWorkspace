@@ -107,7 +107,7 @@ final class MeetChannelJoinPolicyTest extends WgwDatabaseTestCase
         $this->flushHeaders()
             ->getJson('/api/v1/rooms/'.$this->channelId.'/events?peerId=peer-guest&sessionKey='.$sessionKey)
             ->assertStatus(403)
-            ->assertJsonPath('error', 'forbidden')
+            ->assertJsonPath('code', 'forbidden')
             ->assertDontSee('payroll is on Friday');
         $this->flushHeaders()->postJson('/api/v1/rooms/'.$this->channelId.'/messages', [
             'from' => 'peer-guest',

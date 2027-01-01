@@ -46,14 +46,14 @@ final class AuthEndpointsTest extends WgwDatabaseTestCase
             'access_token',
             'token_type',
             'expires_in',
-            'refresh_expires_in',
+            'refreshExpiresIn',
             'role',
             'username',
         ]);
         $this->assertArrayNotHasKey('refresh_token', $tokenResponse->json());
         $this->assertRefreshCookieIssued($tokenResponse);
         $this->assertSame('user', $tokenResponse->json('role'));
-        $this->assertSame((int) config('wgw.jwt.refresh_ttl'), (int) $tokenResponse->json('refresh_expires_in'));
+        $this->assertSame((int) config('wgw.jwt.refresh_ttl'), (int) $tokenResponse->json('refreshExpiresIn'));
         $access = (string) $tokenResponse->json('access_token');
         $refresh = $this->refreshCookieValue($tokenResponse);
 
@@ -70,12 +70,12 @@ final class AuthEndpointsTest extends WgwDatabaseTestCase
             'access_token',
             'token_type',
             'expires_in',
-            'refresh_expires_in',
+            'refreshExpiresIn',
             'role',
             'username',
         ]);
         $this->assertArrayNotHasKey('refresh_token', $refreshed->json());
-        $this->assertSame((int) config('wgw.jwt.refresh_ttl'), (int) $refreshed->json('refresh_expires_in'));
+        $this->assertSame((int) config('wgw.jwt.refresh_ttl'), (int) $refreshed->json('refreshExpiresIn'));
         $newAccess = (string) $refreshed->json('access_token');
         $this->assertNotSame('', $newAccess);
         $newRefresh = $this->refreshCookieValue($refreshed);
@@ -108,7 +108,7 @@ final class AuthEndpointsTest extends WgwDatabaseTestCase
         $this->postJson('/api/v1/auth/refresh')
             ->assertUnauthorized()
             ->assertJson([
-                'error' => 'Missing refresh token.',
+                'detail' => 'Missing refresh token.',
                 'code' => 'unauthorized',
             ])
             ->assertCookieExpired(RefreshCookie::NAME);
@@ -138,7 +138,7 @@ final class AuthEndpointsTest extends WgwDatabaseTestCase
             'refresh_token' => $refresh,
         ])->assertUnauthorized()
             ->assertJson([
-                'error' => 'Missing refresh token.',
+                'detail' => 'Missing refresh token.',
                 'code' => 'unauthorized',
             ])
             ->assertCookieExpired(RefreshCookie::NAME);
@@ -162,7 +162,7 @@ final class AuthEndpointsTest extends WgwDatabaseTestCase
         ])
             ->assertUnauthorized()
             ->assertJson([
-                'error' => 'Invalid credentials.',
+                'detail' => 'Invalid credentials.',
                 'code' => 'unauthorized',
             ]);
     }
@@ -200,14 +200,14 @@ final class AuthEndpointsTest extends WgwDatabaseTestCase
         ])
             ->assertUnauthorized()
             ->assertJson([
-                'error' => 'Invalid credentials.',
+                'detail' => 'Invalid credentials.',
                 'code' => 'unauthorized',
             ]);
 
         $this->postRefresh($refresh)
             ->assertUnauthorized()
             ->assertJson([
-                'error' => 'Invalid credentials.',
+                'detail' => 'Invalid credentials.',
                 'code' => 'unauthorized',
             ]);
     }

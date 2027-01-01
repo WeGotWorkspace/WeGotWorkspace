@@ -74,7 +74,7 @@ final class TaskTextCollaborationTest extends WgwDatabaseTestCase
 
         $this->save('Plan', 'Typed', ['If-None-Match' => '*', CollabExternalWrite::HEADER => $seededFrom])
             ->assertStatus(409)
-            ->assertJsonPath('error', 'external_write');
+            ->assertJsonPath('detail', 'external_write');
 
         $this->assertSame('From Reminders', $this->readText()->json('description'));
         $this->assertSame(0, TaskYjsState::query()->count());
@@ -150,7 +150,7 @@ final class TaskTextCollaborationTest extends WgwDatabaseTestCase
         $this->readState()->assertOk()->assertHeader(CollabExternalWrite::HEADER, '1');
         $this->save('Plan', 'Two', ['If-Match' => $this->stateTag()])
             ->assertStatus(409)
-            ->assertJsonPath('error', 'external_write');
+            ->assertJsonPath('detail', 'external_write');
         $this->save('Plan', 'Two', ['If-Match' => $this->stateTag(), CollabExternalWrite::HEADER => '*'])
             ->assertStatus(409);
         $this->assertSame('From MCP', $this->readText()->json('title'));

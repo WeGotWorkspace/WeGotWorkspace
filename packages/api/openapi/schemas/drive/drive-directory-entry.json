@@ -14,11 +14,6 @@
       "size": {
         "type": "integer"
       },
-      "time": {
-        "type": "integer",
-        "deprecated": true,
-        "description": "Unix seconds. Read modifiedAt; this field leaves in the release that removes the old shapes (#3146)."
-      },
       "modifiedAt": {
         "type": "string",
         "format": "date-time",
@@ -48,7 +43,6 @@
       "path",
       "name",
       "size",
-      "time",
       "modifiedAt",
       "permissions",
       "myRights"

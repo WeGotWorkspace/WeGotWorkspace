@@ -99,7 +99,7 @@ final class RefreshTokenBehaviorTest extends WgwDatabaseTestCase
         $this->refresh($issued['refresh_token'])
             ->assertUnauthorized()
             ->assertJson([
-                'error' => 'Invalid refresh token.',
+                'detail' => 'Invalid refresh token.',
                 'code' => 'unauthorized',
             ]);
         $this->refresh($grandchild)->assertUnauthorized();
@@ -153,7 +153,7 @@ final class RefreshTokenBehaviorTest extends WgwDatabaseTestCase
         $this->refresh($issued['refresh_token'])
             ->assertUnauthorized()
             ->assertJson([
-                'error' => 'Invalid refresh token.',
+                'detail' => 'Invalid refresh token.',
                 'code' => 'unauthorized',
             ]);
 
@@ -161,7 +161,7 @@ final class RefreshTokenBehaviorTest extends WgwDatabaseTestCase
         $this->refresh($nextRefresh)
             ->assertUnauthorized()
             ->assertJson([
-                'error' => 'Invalid refresh token.',
+                'detail' => 'Invalid refresh token.',
                 'code' => 'unauthorized',
             ]);
         $this->assertSame(1, (int) ApiRefreshToken::query()->where('token_hash', $successorHash)->value('revoked'));
@@ -215,7 +215,7 @@ final class RefreshTokenBehaviorTest extends WgwDatabaseTestCase
             ->getJson('/api/v1/me')
             ->assertUnauthorized()
             ->assertJson([
-                'error' => 'Missing or invalid bearer token.',
+                'detail' => 'Missing or invalid bearer token.',
                 'code' => 'unauthorized',
             ]);
 
@@ -242,7 +242,7 @@ final class RefreshTokenBehaviorTest extends WgwDatabaseTestCase
         $this->refresh($issued['refresh_token'])
             ->assertUnauthorized()
             ->assertJson([
-                'error' => 'Invalid refresh token.',
+                'detail' => 'Invalid refresh token.',
                 'code' => 'unauthorized',
             ])
             ->assertCookieExpired(RefreshCookie::NAME);

@@ -141,11 +141,6 @@
       },
       "myRights": {
         "$ref": "#/components/schemas/DriveRights"
-      },
-      "data": {
-        "$ref": "#/components/schemas/DriveShare",
-        "deprecated": true,
-        "description": "Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146)."
       }
     },
     "additionalProperties": false
@@ -159,12 +154,6 @@
         "items": {
           "$ref": "#/components/schemas/DriveShare"
         }
-      },
-      "data": {
-        "type": "array",
-        "items": { "$ref": "#/components/schemas/DriveShare" },
-        "deprecated": true,
-        "description": "Deprecated: the same items as list, sent for one release so a cached older app keeps working (#3120). Read list."
       }
     },
     "additionalProperties": false
@@ -209,15 +198,9 @@
   },
   "DriveShareDeletedResponse": {
     "type": "object",
-    "required": ["deleted", "data"],
+    "required": ["deleted"],
     "properties": {
-      "deleted": { "type": "boolean", "const": true },
-      "data": {
-        "type": "string",
-        "const": "Deleted",
-        "deprecated": true,
-        "description": "Deprecated: sent for one release so a cached older app keeps working (#3138). The status code says it was deleted; leaves with #3146."
-      }
+      "deleted": { "type": "boolean", "const": true }
     },
     "additionalProperties": false
   },
@@ -257,12 +240,6 @@
         "items": {
           "$ref": "#/components/schemas/DriveSharePendingInvite"
         }
-      },
-      "data": {
-        "type": "array",
-        "items": { "$ref": "#/components/schemas/DriveSharePendingInvite" },
-        "deprecated": true,
-        "description": "Deprecated: the same items as list, sent for one release so a cached older app keeps working (#3120). Read list."
       }
     },
     "additionalProperties": false
@@ -311,11 +288,6 @@
       "existingAccount": {
         "type": "boolean",
         "description": "No mail could be sent and the address already has a guest account here: the item is shared with that account and no link is returned. The person signs in the way they always do."
-      },
-      "data": {
-        "$ref": "#/components/schemas/DriveShareInvite",
-        "deprecated": true,
-        "description": "Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146)."
       }
     },
     "additionalProperties": false
@@ -400,12 +372,6 @@
         "items": {
           "$ref": "#/components/schemas/DriveSharedWithMeEntry"
         }
-      },
-      "data": {
-        "type": "array",
-        "items": { "$ref": "#/components/schemas/DriveSharedWithMeEntry" },
-        "deprecated": true,
-        "description": "Deprecated: the same items as list, sent for one release so a cached older app keeps working (#3120). Read list."
       }
     },
     "additionalProperties": false
@@ -559,12 +525,6 @@
         "items": {
           "$ref": "#/components/schemas/DriveSharePrincipalEntry"
         }
-      },
-      "data": {
-        "type": "array",
-        "items": { "$ref": "#/components/schemas/DriveSharePrincipalEntry" },
-        "deprecated": true,
-        "description": "Deprecated: the same items as list, sent for one release so a cached older app keeps working (#3120). Read list."
       }
     },
     "additionalProperties": false
@@ -739,11 +699,6 @@
       },
       "myRights": {
         "$ref": "#/components/schemas/DriveRights"
-      },
-      "data": {
-        "$ref": "#/components/schemas/DriveShareAtPath",
-        "deprecated": true,
-        "description": "Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146)."
       }
     },
     "additionalProperties": false
@@ -777,11 +732,6 @@
           "type": "string",
           "format": "uuid"
         }
-      },
-      "data": {
-        "$ref": "#/components/schemas/DriveShareRevokeAllPublicResult",
-        "deprecated": true,
-        "description": "Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146)."
       }
     },
     "additionalProperties": false
@@ -855,11 +805,6 @@
       "queriedPrincipalType": {
         "$ref": "#/components/schemas/DriveShareEffectiveGrantPrincipalType",
         "description": "Type inferred from the principal query parameter (user, group, or email)."
-      },
-      "data": {
-        "$ref": "#/components/schemas/DriveShareByPrincipal",
-        "deprecated": true,
-        "description": "Deprecated: principal, queriedPrincipalType and the list as entries, sent for one release (#3120). Read the top-level fields."
       }
     },
     "additionalProperties": false

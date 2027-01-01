@@ -78,7 +78,7 @@ export function TwoFactorCodeField({
         <Input
           ref={inputRef}
           id={id}
-          name="recovery_code"
+          name="recoveryCode"
           className="two-factor-code-input"
           value={value}
           onChange={(event) => onChange(event.target.value)}

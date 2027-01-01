@@ -9,9 +9,8 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * The one REST error body: RFC 9457 problem details on application/problem+json,
- * with our stable machine code as the `code` extension (#3142). For one release
- * the body also carries the old `error` (the same sentence as `detail`); clients
- * read `detail` and classify on the status and `code`.
+ * with our stable machine code as the `code` extension (#3142). Clients read
+ * `detail` and classify on the status and `code`.
  * Contract: `.agents/skills/api/rest-design.md` ("Errors: RFC 9457 problem details").
  */
 final class ApiProblem
@@ -30,8 +29,6 @@ final class ApiProblem
             'status' => $status,
             'detail' => $detail,
             'code' => $code ?? self::codeFor($status),
-            // Deprecated, kept one release (#3142): the sentence under its old name.
-            'error' => $detail,
         ];
 
         return $body + $extensions;

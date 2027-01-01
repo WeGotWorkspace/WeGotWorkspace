@@ -54,7 +54,7 @@ final class MfaSettingsTest extends WgwDatabaseTestCase
 
         $secret = (string) $response->json('secret');
         $this->assertMatchesRegularExpression('/^[A-Z2-7]{32}$/', $secret);
-        $uri = (string) $response->json('otpauth_uri');
+        $uri = (string) $response->json('otpauthUri');
         $this->assertStringStartsWith('otpauth://totp/WeGotWorkspace', $uri);
         $this->assertStringContainsString('bob', $uri);
         $this->assertStringContainsString('secret='.$secret, $uri);
@@ -105,7 +105,7 @@ final class MfaSettingsTest extends WgwDatabaseTestCase
         $response = $this->settings('POST', 'settings/totp/confirmation', ['currentPassword' => 'secret', 'code' => $this->code($secret)])
             ->assertOk();
 
-        $codes = (array) $response->json('recovery_codes');
+        $codes = (array) $response->json('recoveryCodes');
         $this->assertCount(10, $codes);
         $this->assertSame(10, MfaRecoveryCode::query()->where('username', 'bob')->whereNull('used_at')->count());
         $this->postRefresh($other['refresh_token'])->assertUnauthorized();
@@ -165,12 +165,12 @@ final class MfaSettingsTest extends WgwDatabaseTestCase
         $this->settings('POST', 'settings/totp/recovery-codes', ['code' => $this->code($turnedOn['secret'], 3)])->assertForbidden();
         $codes = (array) $this->settings('POST', 'settings/totp/recovery-codes', ['code' => $this->code($turnedOn['secret'])])
             ->assertOk()
-            ->json('recovery_codes');
+            ->json('recoveryCodes');
 
         $this->assertCount(10, $codes);
         $this->assertSame([], array_intersect($codes, $turnedOn['recovery_codes']));
-        $this->verifyChallenge($this->challengeFor('bob'), ['recovery_code' => $turnedOn['recovery_codes'][0]])->assertStatus(401);
-        $this->verifyChallenge($this->challengeFor('bob'), ['recovery_code' => (string) $codes[0]])
+        $this->verifyChallenge($this->challengeFor('bob'), ['recoveryCode' => $turnedOn['recovery_codes'][0]])->assertStatus(401);
+        $this->verifyChallenge($this->challengeFor('bob'), ['recoveryCode' => (string) $codes[0]])
             ->assertOk()->assertJsonPath('status', 'mfa_replace_required');
     }
 
@@ -273,7 +273,7 @@ final class MfaSettingsTest extends WgwDatabaseTestCase
         $this->assertSame(['enabled' => false, 'recoveryCodesRemaining' => 0], $this->userSettings($this->token, 'bob')['mfa']);
 
         $turnedOn = $this->turnOnMfa('bob');
-        $this->verifyChallenge($this->challengeFor('bob'), ['recovery_code' => $turnedOn['recovery_codes'][0]]);
+        $this->verifyChallenge($this->challengeFor('bob'), ['recoveryCode' => $turnedOn['recovery_codes'][0]]);
         $this->token = app(AuthTokenService::class)->issueForUsername('bob')['access_token'];
 
         $this->settings('GET', 'me')->assertJsonPath('mfa', ['enabled' => true, 'recoveryCodesRemaining' => 9]);

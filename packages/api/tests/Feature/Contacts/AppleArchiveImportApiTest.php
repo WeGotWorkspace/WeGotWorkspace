@@ -301,6 +301,6 @@ final class AppleArchiveImportApiTest extends WgwDatabaseTestCase
         $r = $this->prepare($this->userBearerToken(), $this->upload('bob', $this->archive()));
 
         $r->assertStatus(422)->assertJsonPath('code', 'sqlite_unavailable');
-        $this->assertStringContainsString('Export vCard', (string) $r->json('error'));
+        $this->assertStringContainsString('Export vCard', (string) $r->json('detail'));
     }
 }

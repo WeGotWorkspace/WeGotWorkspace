@@ -62,7 +62,7 @@ final class FederatedIdentityNamespaceTest extends WgwDatabaseTestCase
         // The sign-in endpoint answers like a wrong password.
         $this->postJson('/api/v1/auth/token', ['username' => $name, 'password' => 'guess'])
             ->assertUnauthorized()
-            ->assertJson(['error' => 'Invalid credentials.']);
+            ->assertJson(['detail' => 'Invalid credentials.']);
         // So does password recovery: it does not even find the account.
         $this->assertNull($resolver->resolveUser('anna@home.example'));
 

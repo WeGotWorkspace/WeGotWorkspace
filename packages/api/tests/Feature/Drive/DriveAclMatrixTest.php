@@ -81,7 +81,7 @@ final class DriveAclMatrixTest extends WgwDatabaseTestCase
     {
         $this->listWorkspace($role)
             ->assertOk()
-            ->assertJsonPath('data.location', self::WORKSPACE.'/')
+            ->assertJsonPath('location', self::WORKSPACE.'/')
             ->assertJsonFragment(['name' => 'plan.md', 'type' => 'file']);
 
         $download = $this->download(self::PLAN, $role);
@@ -99,15 +99,15 @@ final class DriveAclMatrixTest extends WgwDatabaseTestCase
         $this->withBearer($this->token($role))
             ->getJson('/api/v1/files/children?path=/users/alice')
             ->assertNotFound()
-            ->assertJsonPath('error', 'Path not found.');
+            ->assertJsonPath('detail', 'Path not found.');
 
         $this->download(self::PRIVATE_FILE, $role)
             ->assertNotFound()
-            ->assertJsonPath('error', 'Path not found.');
+            ->assertJsonPath('detail', 'Path not found.');
 
         $this->readCollab(self::PRIVATE_FILE, $role)
             ->assertNotFound()
-            ->assertJsonPath('error', 'not_found');
+            ->assertJsonPath('detail', 'not_found');
     }
 
     public function test_owner_can_read_files_outside_the_share(): void
@@ -138,7 +138,7 @@ final class DriveAclMatrixTest extends WgwDatabaseTestCase
             return;
         }
 
-        $write->assertJsonPath('error', 'forbidden');
+        $write->assertJsonPath('detail', 'forbidden');
         $this->assertSame(self::PLAN_BODY, $this->readCollab(self::PLAN, 'owner')->assertOk()->getContent());
     }
 
@@ -163,11 +163,11 @@ final class DriveAclMatrixTest extends WgwDatabaseTestCase
 
         $this->writeCollab($path, 'viewer', "nope\n")
             ->assertForbidden()
-            ->assertJsonPath('error', 'forbidden');
+            ->assertJsonPath('detail', 'forbidden');
 
         $this->download($path, 'owner')
             ->assertNotFound()
-            ->assertJsonPath('error', 'File not found.');
+            ->assertJsonPath('detail', 'File not found.');
     }
 
     public function test_owner_can_create_folder_move_and_delete(): void
@@ -299,7 +299,7 @@ final class DriveAclMatrixTest extends WgwDatabaseTestCase
 
         $this->download(self::OWNER_TRASH.'/plan-renamed.md', 'editor')
             ->assertNotFound()
-            ->assertJsonPath('error', 'Path not found.');
+            ->assertJsonPath('detail', 'Path not found.');
     }
 
     public function test_admin_cannot_read_another_users_private_files(): void
@@ -313,11 +313,11 @@ final class DriveAclMatrixTest extends WgwDatabaseTestCase
         $this->withBearer($this->token('owner'))
             ->getJson('/api/v1/files/children?path='.urlencode('/users/bob'))
             ->assertNotFound()
-            ->assertJsonPath('error', 'Path not found.');
+            ->assertJsonPath('detail', 'Path not found.');
 
         $this->download('/users/bob/secret.md', 'owner')
             ->assertNotFound()
-            ->assertJsonPath('error', 'Path not found.');
+            ->assertJsonPath('detail', 'Path not found.');
     }
 
     #[DataProvider('rightsProvider')]
@@ -330,10 +330,10 @@ final class DriveAclMatrixTest extends WgwDatabaseTestCase
         $this->withBearer($this->token($role))
             ->shareJmap('GET', '/api/v1/files/shares/at-path?path='.urlencode(self::PLAN))
             ->assertOk()
-            ->assertJsonPath('data.myRights.mayView', true)
-            ->assertJsonPath('data.myRights.mayEditContent', $mayEditContent)
-            ->assertJsonPath('data.myRights.mayManageStructure', $mayManageStructure)
-            ->assertJsonPath('data.myRights.mayShare', $mayShare);
+            ->assertJsonPath('myRights.mayView', true)
+            ->assertJsonPath('myRights.mayEditContent', $mayEditContent)
+            ->assertJsonPath('myRights.mayManageStructure', $mayManageStructure)
+            ->assertJsonPath('myRights.mayShare', $mayShare);
     }
 
     #[DataProvider('granteeProvider')]
@@ -346,7 +346,7 @@ final class DriveAclMatrixTest extends WgwDatabaseTestCase
             'shareWith' => ['carol' => ['access' => self::EDITOR_ACCESS]],
         ])->assertForbidden()
             ->assertJsonPath('code', 'forbidden')
-            ->assertJsonPath('error', 'Cannot share this path.');
+            ->assertJsonPath('detail', 'Cannot share this path.');
 
         // Load updatedAt before withBearer($role): that helper overwrites the default Authorization header.
         $updatedAt = $this->shareUpdatedAt();
@@ -377,7 +377,7 @@ final class DriveAclMatrixTest extends WgwDatabaseTestCase
             ->shareJmap('DELETE', '/api/v1/files/shares/'.$this->shareId)
             ->assertOk()
             ->assertJsonPath('deleted', true)
-            ->assertJsonPath('data', 'Deleted');
+            ->assertJsonPath('deleted', true);
 
         $this->assertRevoked('editor');
         $this->assertRevoked('viewer');
@@ -393,9 +393,9 @@ final class DriveAclMatrixTest extends WgwDatabaseTestCase
         $this->withBearer($this->token('viewer'))
             ->shareJmap('GET', '/api/v1/files/shares/at-path?path='.urlencode(self::PLAN))
             ->assertOk()
-            ->assertJsonPath('data.myRights.mayEditContent', true)
-            ->assertJsonPath('data.myRights.mayManageStructure', true)
-            ->assertJsonPath('data.myRights.mayShare', false);
+            ->assertJsonPath('myRights.mayEditContent', true)
+            ->assertJsonPath('myRights.mayManageStructure', true)
+            ->assertJsonPath('myRights.mayShare', false);
 
         $this->writeCollab(self::PLAN, 'viewer', "after upgrade\n")->assertOk();
         $this->withBearer($this->token('viewer'))->shareJmap('POST', '/api/v1/files/shares', [
@@ -414,14 +414,14 @@ final class DriveAclMatrixTest extends WgwDatabaseTestCase
         $this->withBearer($this->token('editor'))
             ->shareJmap('GET', '/api/v1/files/shares/at-path?path='.urlencode(self::PLAN))
             ->assertOk()
-            ->assertJsonPath('data.myRights.mayView', true)
-            ->assertJsonPath('data.myRights.mayEditContent', false)
-            ->assertJsonPath('data.myRights.mayManageStructure', false)
-            ->assertJsonPath('data.myRights.mayShare', false);
+            ->assertJsonPath('myRights.mayView', true)
+            ->assertJsonPath('myRights.mayEditContent', false)
+            ->assertJsonPath('myRights.mayManageStructure', false)
+            ->assertJsonPath('myRights.mayShare', false);
 
         $this->writeCollab(self::PLAN, 'editor', "after downgrade\n")
             ->assertForbidden()
-            ->assertJsonPath('error', 'forbidden');
+            ->assertJsonPath('detail', 'forbidden');
         $this->assertSame('while editor', $this->readCollab(self::PLAN, 'editor')->assertOk()->getContent());
         $this->listWorkspace('editor')->assertOk()->assertJsonFragment(['name' => 'plan.md']);
     }
@@ -454,7 +454,7 @@ final class DriveAclMatrixTest extends WgwDatabaseTestCase
             // Invited people never get `full` (Epic #2840); `edit` still writes but never re-shares.
             'access' => 'edit',
         ])->assertCreated();
-        $inviteToken = (string) DriveShareGrant::query()->findOrFail((string) $invite->json('data.id'))->invite_token_cipher;
+        $inviteToken = (string) DriveShareGrant::query()->findOrFail((string) $invite->json('id'))->invite_token_cipher;
         $this->assertNotSame('', $inviteToken);
 
         $this->assertRevoked('dave');
@@ -501,13 +501,13 @@ final class DriveAclMatrixTest extends WgwDatabaseTestCase
         $this->withBearer($this->token('viewer'))
             ->getJson('/api/v1/files/children?path=/groups/team')
             ->assertNotFound()
-            ->assertJsonPath('error', 'Path not found.');
+            ->assertJsonPath('detail', 'Path not found.');
         $this->download('/groups/team/roster.md', 'viewer')
             ->assertNotFound()
-            ->assertJsonPath('error', 'Path not found.');
+            ->assertJsonPath('detail', 'Path not found.');
         $this->writeCollab('/groups/team/roster.md', 'viewer', "non-member\n")
             ->assertNotFound()
-            ->assertJsonPath('error', 'not_found');
+            ->assertJsonPath('detail', 'not_found');
         $this->assertSame('member write', $this->readCollab('/groups/team/roster.md', 'editor')->assertOk()->getContent());
     }
 
@@ -522,7 +522,7 @@ final class DriveAclMatrixTest extends WgwDatabaseTestCase
             'defaultAccess' => self::EDITOR_ACCESS,
             'shareWith' => ['groups/team' => ['access' => self::EDITOR_ACCESS]],
         ])->assertCreated()
-            ->assertJsonPath('data.shareWith.groups/team.access', self::EDITOR_ACCESS);
+            ->assertJsonPath('shareWith.groups/team.access', self::EDITOR_ACCESS);
 
         $memberDownload = $this->download($path, 'editor');
         $memberDownload->assertOk();
@@ -532,10 +532,10 @@ final class DriveAclMatrixTest extends WgwDatabaseTestCase
 
         $this->download($path, 'viewer')
             ->assertNotFound()
-            ->assertJsonPath('error', 'Path not found.');
+            ->assertJsonPath('detail', 'Path not found.');
         $this->readCollab($path, 'viewer')
             ->assertNotFound()
-            ->assertJsonPath('error', 'not_found');
+            ->assertJsonPath('detail', 'not_found');
         $this->writeCollab($path, 'viewer', "outside group\n")->assertNotFound();
         $this->assertSame('via group', $this->readCollab($path, 'owner')->assertOk()->getContent());
     }
@@ -571,10 +571,10 @@ final class DriveAclMatrixTest extends WgwDatabaseTestCase
 
         $this->download(self::OWNER_TRASH.'/plan.md', 'editor')
             ->assertNotFound()
-            ->assertJsonPath('error', 'Path not found.');
+            ->assertJsonPath('detail', 'Path not found.');
         $this->download(self::OWNER_TRASH.'/plan.md', 'dave')
             ->assertNotFound()
-            ->assertJsonPath('error', 'Path not found.');
+            ->assertJsonPath('detail', 'Path not found.');
 
         $this->moveNode('owner', $planId, $this->workspaceNodeId())->assertOk()
             ->assertJsonPath('methodResponses.0.1.updated.'.$planId, null);
@@ -603,10 +603,10 @@ final class DriveAclMatrixTest extends WgwDatabaseTestCase
 
         $this->download(self::PLAN, 'editor')
             ->assertNotFound()
-            ->assertJsonPath('error', 'File not found.');
+            ->assertJsonPath('detail', 'File not found.');
         $this->download('/users/alice/plan.md', 'editor')
             ->assertNotFound()
-            ->assertJsonPath('error', 'Path not found.');
+            ->assertJsonPath('detail', 'Path not found.');
     }
 
     public function test_editor_cannot_write_attachment_under_another_principal_prefix(): void

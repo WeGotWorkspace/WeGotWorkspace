@@ -63,14 +63,14 @@ final class AdminGroupsTest extends WgwDatabaseTestCase
         $groupListing = $this->withBearer($this->userBearerToken())
             ->getJson('/api/v1/files/children?path=/groups')
             ->assertOk();
-        $groupNames = array_column((array) $groupListing->json('data.files'), 'name');
+        $groupNames = array_column((array) $groupListing->json('list'), 'name');
         $this->assertContains('support-team', $groupNames);
 
         $groupHome = $this->withBearer($this->userBearerToken())
             ->getJson('/api/v1/files/children?path=/groups/support-team')
             ->assertOk();
         // A new Team starts with its default Project, whose folder is the only thing in the Drive.
-        $this->assertSame(['Support Team Project'], array_column((array) $groupHome->json('data.files'), 'name'));
+        $this->assertSame(['Support Team Project'], array_column((array) $groupHome->json('list'), 'name'));
 
         $this->assertAdminSetOk($this->adminDestroyTeam($token, 'alice', 'support-team'));
 

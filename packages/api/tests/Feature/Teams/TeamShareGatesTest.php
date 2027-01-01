@@ -71,7 +71,7 @@ final class TeamShareGatesTest extends WgwDatabaseTestCase
         $this->assertRefusedLikeUnknown($open, 'bob', 'carol', 'ghost');
         $this->assertRefusedLikeUnknown($open, 'alice', 'bob', 'ghost');
         $open('alice', 'bob')->assertStatus(400)
-            ->assertJsonPath('error', 'Unknown or invalid DM principal.');
+            ->assertJsonPath('detail', 'Unknown or invalid DM principal.');
         $carolKinds = array_column((array) $this->asUser('carol')->getJson('/api/v1/chat/channels')->json('list'), 'kind');
         $this->assertNotContains('dm', $carolKinds);
     }

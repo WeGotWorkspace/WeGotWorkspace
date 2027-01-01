@@ -14,7 +14,6 @@ use App\Services\Rtc\Signaling\RtcPeerCaps;
 use App\Services\Rtc\Signaling\RtcPushHeartbeat;
 use App\Services\Rtc\Signaling\RtcSignalingException;
 use App\Services\Rtc\Signaling\RtcSignalingPolicy;
-use App\Services\Rtc\Signaling\RtcSignalNames;
 use Illuminate\Http\Request;
 
 /**
@@ -190,7 +189,7 @@ final class DocCollabSignalingService
             $this->store->assertPeerOwnedByActor($roomKey, $from, $ownerMarker);
             $this->store->rewriteAccess($roomKey, $from, $access);
 
-            $type = RtcSignalNames::canonical((string) ($body['type'] ?? ''));
+            $type = (string) ($body['type'] ?? '');
             if ($type === 'yjs' || $type === 'yjs_sv') {
                 (new CollabYjsMailbox)->deliver(
                     $this->store,

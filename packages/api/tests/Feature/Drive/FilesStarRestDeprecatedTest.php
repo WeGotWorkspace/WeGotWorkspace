@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Drive;
 
-use App\Http\Support\ResourceResponse;
+use App\Http\Controllers\Api\V1\Files\FilesController;
 use Tests\Support\DriveTestFixtures;
 use Tests\Support\InteractsWithFileNodeStars;
 use Tests\Support\WgwDatabaseTestCase;
@@ -35,23 +35,25 @@ final class FilesStarRestDeprecatedTest extends WgwDatabaseTestCase
     {
         $token = $this->userBearerToken();
         $path = $this->seedPrivateFile('bob', 'doc.md');
-        $expected = '@'.ResourceResponse::DEPRECATED_AT;
+        $expected = '@'.FilesController::STAR_ROUTES_DEPRECATED_AT;
 
         $this->withBearer($token)->postJson('/api/v1/files/star?path='.$path)
             ->assertOk()
             ->assertHeader('Deprecation', $expected)
-            ->assertJsonPath('starred', true);
+            ->assertJsonPath('starred', true)
+            ->assertJsonMissingPath('data');
         $this->withBearer($token)->getJson('/api/v1/files/starred')
             ->assertOk()
             ->assertHeader('Deprecation', $expected)
-            ->assertJsonPath('data.paths', [$path]);
+            ->assertJsonPath('list', [$path])
+            ->assertJsonMissingPath('data');
 
         $this->withBearer($token)->deleteJson('/api/v1/files/star?path='.$path)
             ->assertOk()
             ->assertJsonPath('starred', false);
         $this->withBearer($token)->getJson('/api/v1/files/starred')
             ->assertOk()
-            ->assertJsonPath('data.paths', []);
+            ->assertJsonPath('list', []);
     }
 
     public function test_a_rest_star_shows_over_jmap_and_moves_the_file_node_state(): void

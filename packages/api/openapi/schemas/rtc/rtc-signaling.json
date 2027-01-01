@@ -1,39 +1,19 @@
 {
   "RtcNetClass": {
-    "anyOf": [
-      {
-        "type": "string",
-        "enum": ["open", "symmetric", "udp_blocked", "unknown"]
-      },
-      {
-        "type": "string",
-        "enum": ["udp-blocked"],
-        "deprecated": true,
-        "description": "Name from before #3144. Accepted, and what rosters show, until the removal release."
-      }
-    ],
+    "type": "string",
+    "enum": ["open", "symmetric", "udp_blocked", "unknown"],
     "description": "Network class the peer measured for itself before joining."
   },
   "RtcPeerCapability": {
-    "anyOf": [
-      {
-        "type": "string",
-        "enum": [
-          "bin",
-          "ice_batch",
-          "ticket",
-          "meet_dc",
-          "yjs_http",
-          "relay_jit",
-          "since_ack"
-        ]
-      },
-      {
-        "type": "string",
-        "enum": ["ice-batch", "meet-dc", "yjs-http", "relay-jit", "since-ack"],
-        "deprecated": true,
-        "description": "Names from before #3144. Accepted, and listed on rosters next to the new name, until the removal release."
-      }
+    "type": "string",
+    "enum": [
+      "bin",
+      "ice_batch",
+      "ticket",
+      "meet_dc",
+      "yjs_http",
+      "relay_jit",
+      "since_ack"
     ],
     "description": "Wire capability a peer advertises at join. Stored on the peer row and mirrored on rosters."
   },
@@ -251,26 +231,16 @@
         "type": "string"
       },
       "type": {
-        "anyOf": [
-          {
-            "type": "string",
-            "enum": [
-              "offer",
-              "answer",
-              "ice",
-              "bye",
-              "chat",
-              "yjs",
-              "yjs_sv",
-              "relay_hint"
-            ]
-          },
-          {
-            "type": "string",
-            "enum": ["yjs-sv", "relay-hint"],
-            "deprecated": true,
-            "description": "Names from before #3144. Mailboxes still deliver these until the removal release."
-          }
+        "type": "string",
+        "enum": [
+          "offer",
+          "answer",
+          "ice",
+          "bye",
+          "chat",
+          "yjs",
+          "yjs_sv",
+          "relay_hint"
         ],
         "description": "`relay_hint` is server-inserted only: a client that sends it is answered with `bad_type`."
       },
@@ -323,18 +293,8 @@
         "type": "string"
       },
       "type": {
-        "anyOf": [
-          {
-            "type": "string",
-            "enum": ["offer", "answer", "ice", "bye", "yjs", "yjs_sv"]
-          },
-          {
-            "type": "string",
-            "enum": ["yjs-sv"],
-            "deprecated": true,
-            "description": "Name from before #3144. Accepted until the removal release."
-          }
-        ]
+        "type": "string",
+        "enum": ["offer", "answer", "ice", "bye", "yjs", "yjs_sv"]
       },
       "payload": {}
     }

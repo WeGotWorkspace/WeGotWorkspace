@@ -204,7 +204,7 @@ final class JmapFileNodeShareFlagsTest extends WgwDatabaseTestCase
         $this->assertSame(self::NONE, $this->getByName(['doc.md'], ['name', 'shareFlags'])['doc.md']['shareFlags'], 'a pending invite shows no badge');
         $state = app(FileNodeSyncState::class)->current('bob');
 
-        $this->acceptGuestInvite((string) DriveShareGrant::query()->findOrFail((string) $invite->json('data.id'))->invite_token_cipher)->assertOk();
+        $this->acceptGuestInvite((string) DriveShareGrant::query()->findOrFail((string) $invite->json('id'))->invite_token_cipher)->assertOk();
 
         $this->assertSame([$id], $this->changes($state)['updated']);
         $this->assertTrue($this->getByName(['doc.md'], ['name', 'shareFlags'])['doc.md']['shareFlags']['hasTeamShare']);
@@ -300,7 +300,7 @@ final class JmapFileNodeShareFlagsTest extends WgwDatabaseTestCase
             'path' => $path,
             'kind' => $kind,
             'defaultAccess' => 'view',
-        ] + ($shareWith === null ? [] : ['shareWith' => $shareWith]))->assertCreated()->json('data');
+        ] + ($shareWith === null ? [] : ['shareWith' => $shareWith]))->assertCreated()->json();
     }
 
     /**

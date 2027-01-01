@@ -6,12 +6,13 @@ import type { Task } from "@/lib/models/tasks-types";
 
 /**
  * Task recurrence in the RFC 8984 form, the same as calendar events (#3145):
- * byDay as NDay objects, byMonth as strings. A task cached before #3145, or a
- * write queued then, can still hold the old form (iCalendar byDay strings such
- * as "MO" or "-1FR", byMonth numbers); this turns it into the new one.
+ * byDay as NDay objects, byMonth as strings. The API speaks only this form
+ * (#3146), but a task this device cached before #3145, or a write it queued
+ * then, can still hold the old form (iCalendar byDay strings such as "MO" or
+ * "-1FR", byMonth numbers); this turns local data into the new one.
  */
 
-/** The server's read-only copy of the old form; sent for one release, never kept or written. */
+/** The old form's copy the server sent until #3146; a cached row may still carry it. Never kept. */
 const LEGACY_RULES_KEY = "recurrenceRulesLegacy";
 
 const NDAY_FROM_ICS = /^([+-]?\d{1,2})?(MO|TU|WE|TH|FR|SA|SU)$/i;

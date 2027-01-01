@@ -8,8 +8,7 @@ use Illuminate\Support\Str;
 
 /**
  * The installer speaks camelCase (#3139). The wizard keeps its snake_case
- * names inside; this class turns them into the API's names at the edge. The
- * old names go along for one release, deprecated (#3146 removes them).
+ * names inside; this class turns them into the API's names at the edge.
  */
 final class InstallerResponse
 {
@@ -23,25 +22,30 @@ final class InstallerResponse
             $state = $body['state'];
             foreach (['db', 'data_dir'] as $nested) {
                 if (isset($state[$nested]) && is_array($state[$nested])) {
-                    $state[$nested] = self::withCamelCase($state[$nested]);
+                    $state[$nested] = self::camelCase($state[$nested]);
                 }
             }
-            $body['state'] = self::withCamelCase($state);
+            $body['state'] = self::camelCase($state);
         }
 
-        return self::withCamelCase($body);
+        return self::camelCase($body);
     }
 
     /**
      * The payload of an installer action, with camelCase keys turned into the
-     * wizard's snake_case ones. A snake_case key is still accepted for one
-     * release; when a client sends both, the camelCase one wins.
+     * wizard's snake_case ones. A snake_case key is an old name: it is dropped,
+     * not read.
      *
      * @param  array<mixed>  $payload
      * @return array<mixed>
      */
     public static function payload(array $payload): array
     {
+        foreach ($payload as $key => $value) {
+            if (is_string($key) && str_contains($key, '_')) {
+                unset($payload[$key]);
+            }
+        }
         foreach ($payload as $key => $value) {
             if (is_string($key) && preg_match('/[A-Z]/', $key) === 1) {
                 $payload[Str::snake($key)] = $value;
@@ -56,14 +60,13 @@ final class InstallerResponse
      * @param  array<mixed>  $fields
      * @return array<mixed>
      */
-    private static function withCamelCase(array $fields): array
+    private static function camelCase(array $fields): array
     {
+        $out = [];
         foreach ($fields as $key => $value) {
-            if (is_string($key) && str_contains($key, '_')) {
-                $fields[Str::camel($key)] = $value;
-            }
+            $out[is_string($key) && str_contains($key, '_') ? Str::camel($key) : $key] = $value;
         }
 
-        return $fields;
+        return $out;
     }
 }

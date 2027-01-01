@@ -86,34 +86,34 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
             '/api/v1/files/shares/at-path?path='.urlencode('/users/bob/projects/q3')
         );
         $response->assertOk()
-            ->assertJsonPath('data.path', '/users/bob/projects/q3');
+            ->assertJsonPath('path', '/users/bob/projects/q3');
 
-        $directIds = array_column((array) $response->json('data.directShares'), 'share');
+        $directIds = array_column((array) $response->json('directShares'), 'share');
         $directShareIds = array_column($directIds, 'id');
-        $this->assertContains((string) $directPublic->json('data.id'), $directShareIds);
-        $this->assertContains((string) $directMember->json('data.id'), $directShareIds);
+        $this->assertContains((string) $directPublic->json('id'), $directShareIds);
+        $this->assertContains((string) $directMember->json('id'), $directShareIds);
         $this->assertCount(2, $directShareIds);
 
-        $coveringIds = array_column((array) $response->json('data.coveringShares'), 'share');
+        $coveringIds = array_column((array) $response->json('coveringShares'), 'share');
         $coveringShareIds = array_column($coveringIds, 'id');
-        $this->assertContains((string) $ancestor->json('data.id'), $coveringShareIds);
+        $this->assertContains((string) $ancestor->json('id'), $coveringShareIds);
         $this->assertCount(2, $coveringShareIds);
 
-        $nestedIds = array_column((array) $response->json('data.nestedShares'), 'share');
+        $nestedIds = array_column((array) $response->json('nestedShares'), 'share');
         $this->assertSame(
-            (string) $nested->json('data.id'),
+            (string) $nested->json('id'),
             (string) ($nestedIds[0]['id'] ?? '')
         );
 
-        $effective = (array) $response->json('data.effectiveGrants');
+        $effective = (array) $response->json('effectiveGrants');
         $principals = array_column($effective, 'principal');
         $this->assertContains('alice', $principals);
         $this->assertContains('groups/team', $principals);
         $this->assertContains('carol@example.com', $principals);
 
-        $directMember->assertJsonMissingPath('data.shareWith.carol@example.com');
+        $directMember->assertJsonMissingPath('shareWith.carol@example.com');
 
-        $publicShares = (array) $response->json('data.publicShares');
+        $publicShares = (array) $response->json('publicShares');
         $this->assertCount(2, $publicShares);
     }
 
@@ -131,10 +131,10 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
             '/api/v1/files/shares/at-path?path='.urlencode('/users/bob/projects/q3/draft.md')
         );
         $response->assertOk()
-            ->assertJsonPath('data.coveringShares.0.status', 'expired')
-            ->assertJsonPath('data.coveringShares.0.share.id', (string) $expired->json('data.id'));
+            ->assertJsonPath('coveringShares.0.status', 'expired')
+            ->assertJsonPath('coveringShares.0.share.id', (string) $expired->json('id'));
 
-        $principals = array_column((array) $response->json('data.effectiveGrants'), 'principal');
+        $principals = array_column((array) $response->json('effectiveGrants'), 'principal');
         $this->assertNotContains('alice', $principals);
     }
 
@@ -149,13 +149,13 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
                 'pending@example.com' => ['access' => 'view'],
             ],
         ])->assertCreated()
-            ->assertJsonMissingPath('data.shareWith.pending@example.com');
+            ->assertJsonMissingPath('shareWith.pending@example.com');
 
         $response = $this->withBearer($this->ownerToken)->shareJmap('GET',
             '/api/v1/files/shares/at-path?path='.urlencode('/users/bob/projects/q3/draft.md')
         );
         $response->assertOk();
-        $principals = array_column((array) $response->json('data.effectiveGrants'), 'principal');
+        $principals = array_column((array) $response->json('effectiveGrants'), 'principal');
         $this->assertContains('pending@example.com', $principals);
     }
 
@@ -179,12 +179,12 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
             '/api/v1/files/shares/at-path?path='.urlencode('/users/bob/projects/q3/draft.md')
         )
             ->assertOk()
-            ->assertJsonPath('data.myRights.mayView', true)
-            ->assertJsonPath('data.myRights.mayComment', false)
-            ->assertJsonPath('data.myRights.mayEditContent', false)
-            ->assertJsonPath('data.myRights.mayShare', false)
-            ->assertJsonPath('data.directShares', [])
-            ->assertJsonPath('data.effectiveGrants', []);
+            ->assertJsonPath('myRights.mayView', true)
+            ->assertJsonPath('myRights.mayComment', false)
+            ->assertJsonPath('myRights.mayEditContent', false)
+            ->assertJsonPath('myRights.mayShare', false)
+            ->assertJsonPath('directShares', [])
+            ->assertJsonPath('effectiveGrants', []);
     }
 
     public function test_at_path_route_not_shadowed_by_share_id_param(): void
@@ -192,7 +192,7 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
         $this->withBearer($this->ownerToken)->shareJmap('GET',
             '/api/v1/files/shares/at-path?path='.urlencode('/users/bob/projects/q3/draft.md')
         )->assertOk()
-            ->assertJsonPath('data.path', '/users/bob/projects/q3/draft.md');
+            ->assertJsonPath('path', '/users/bob/projects/q3/draft.md');
     }
 
     public function test_effective_grants_resolves_overlapping_user_grants(): void
@@ -217,7 +217,7 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
         $response->assertOk();
 
         $aliceEntries = array_values(array_filter(
-            (array) $response->json('data.effectiveGrants'),
+            (array) $response->json('effectiveGrants'),
             static fn (array $row): bool => ($row['principal'] ?? '') === 'alice',
         ));
         $this->assertCount(1, $aliceEntries);
@@ -246,7 +246,7 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
         $response->assertOk();
 
         $aliceSources = array_values(array_filter(
-            (array) $response->json('data.grantSources'),
+            (array) $response->json('grantSources'),
             static fn (array $row): bool => ($row['principal'] ?? '') === 'alice',
         ));
         $this->assertCount(2, $aliceSources);
@@ -277,7 +277,7 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
         $response->assertOk();
 
         $groupEntries = array_values(array_filter(
-            (array) $response->json('data.effectiveGrants'),
+            (array) $response->json('effectiveGrants'),
             static fn (array $row): bool => ($row['principal'] ?? '') === 'groups/team',
         ));
         $this->assertCount(1, $groupEntries);
@@ -298,7 +298,7 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
         );
         $response->assertOk();
 
-        $aliceRow = collect((array) $response->json('data.memberAccess'))
+        $aliceRow = collect((array) $response->json('memberAccess'))
             ->firstWhere('username', 'alice');
         $this->assertNotNull($aliceRow);
         $this->assertSame('edit', $aliceRow['access']);
@@ -324,7 +324,7 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
         );
         $response->assertOk();
 
-        $aliceRow = collect((array) $response->json('data.memberAccess'))
+        $aliceRow = collect((array) $response->json('memberAccess'))
             ->firstWhere('username', 'alice');
         $this->assertNotNull($aliceRow);
         $this->assertSame('full', $aliceRow['access']);
@@ -347,7 +347,7 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
         );
         $response->assertOk();
 
-        $aliceRow = collect((array) $response->json('data.memberAccess'))
+        $aliceRow = collect((array) $response->json('memberAccess'))
             ->firstWhere('username', 'alice');
         $this->assertNotNull($aliceRow);
         $this->assertFalse($aliceRow['editable']);
@@ -436,13 +436,13 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
         );
         $response->assertOk();
 
-        $emailRow = collect((array) $response->json('data.effectiveGrants'))
+        $emailRow = collect((array) $response->json('effectiveGrants'))
             ->firstWhere('principal', 'pending@example.com');
         $this->assertNotNull($emailRow);
         $this->assertSame('pending', $emailRow['status']);
         $this->assertSame((string) $grant->id, $emailRow['inviteId']);
         $this->assertSame('delete_invite', $emailRow['removal']['method']);
-        $this->assertSame((string) $create->json('data.id'), $emailRow['removal']['shareId']);
+        $this->assertSame((string) $create->json('id'), $emailRow['removal']['shareId']);
     }
 
     public function test_accepted_guest_shows_patch_removal(): void
@@ -467,14 +467,14 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
         );
         $response->assertOk();
 
-        $guestRow = collect((array) $response->json('data.effectiveGrants'))
+        $guestRow = collect((array) $response->json('effectiveGrants'))
             ->firstWhere('principal', $guest);
         $this->assertNotNull($guestRow);
         $this->assertSame('user', $guestRow['principalType']);
         $this->assertSame('guest@example.com', $guestRow['invitedEmail']);
         $this->assertSame('patch_share_with', $guestRow['removal']['method']);
         $this->assertSame($guest, $guestRow['removal']['principal']);
-        $this->assertSame((string) $create->json('data.id'), $guestRow['removal']['shareId']);
+        $this->assertSame((string) $create->json('id'), $guestRow['removal']['shareId']);
     }
 
     public function test_nested_grant_appears_in_grant_sources_not_effective_grants(): void
@@ -492,7 +492,7 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
         $response->assertOk();
 
         $carolSources = array_values(array_filter(
-            (array) $response->json('data.grantSources'),
+            (array) $response->json('grantSources'),
             static fn (array $row): bool => ($row['principal'] ?? '') === 'carol',
         ));
         $this->assertCount(1, $carolSources);
@@ -500,7 +500,7 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
         $this->assertSame('active', $carolSources[0]['source']['status']);
 
         $carolEffective = array_values(array_filter(
-            (array) $response->json('data.effectiveGrants'),
+            (array) $response->json('effectiveGrants'),
             static fn (array $row): bool => ($row['principal'] ?? '') === 'carol',
         ));
         $this->assertCount(0, $carolEffective);
@@ -529,13 +529,13 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
         );
         $response->assertOk();
 
-        $aliceSource = collect((array) $response->json('data.grantSources'))
+        $aliceSource = collect((array) $response->json('grantSources'))
             ->firstWhere('principal', 'alice');
         $this->assertNotNull($aliceSource);
         $this->assertSame('expired', $aliceSource['source']['status']);
         $this->assertArrayNotHasKey('status', $aliceSource);
 
-        $carolSource = collect((array) $response->json('data.grantSources'))
+        $carolSource = collect((array) $response->json('grantSources'))
             ->firstWhere('principal', 'carol');
         $this->assertNotNull($carolSource);
         $this->assertSame('expired', $carolSource['source']['status']);
@@ -556,7 +556,7 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
         );
         $response->assertOk();
 
-        $publicShares = (array) $response->json('data.publicShares');
+        $publicShares = (array) $response->json('publicShares');
         $this->assertCount(1, $publicShares);
         $this->assertSame('expired', $publicShares[0]['status']);
         $this->assertTrue($publicShares[0]['inherited']);
@@ -577,7 +577,7 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
         );
         $response->assertOk();
 
-        $emailRow = collect((array) $response->json('data.grantSources'))
+        $emailRow = collect((array) $response->json('grantSources'))
             ->firstWhere('principal', 'pending@example.com');
         $this->assertNotNull($emailRow);
         $this->assertSame('pending', $emailRow['status']);
