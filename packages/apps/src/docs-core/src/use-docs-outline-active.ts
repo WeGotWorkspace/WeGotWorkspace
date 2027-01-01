@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { Node as PmNode } from "@tiptap/pm/model";
 import type { Editor } from "@tiptap/react";
 
-const HEADING_SELECTOR = "h1, h2, h3, h4, h5, h6";
 /** Where the reading line sits in the scrollport, from the top: below the floating bar. */
 const READING_LINE = 0.28;
 /** After a click the page is still scrolling to the heading: this long the choice stands. */
@@ -19,22 +19,48 @@ export function docsScrollportOf(editor: Editor): HTMLElement {
   );
 }
 
-/** Index of the heading the reader is in: the last one above the reading line. */
+const headingPositionsByDoc = new WeakMap<PmNode, number[]>();
+
+/** Positions of every heading, in document order: the editor's `h1`–`h6`, without a DOM query. */
+function headingPositions(doc: PmNode): number[] {
+  const cached = headingPositionsByDoc.get(doc);
+  if (cached) return cached;
+  const positions: number[] = [];
+  doc.descendants((node, pos) => {
+    if (node.type.name === "heading") positions.push(pos);
+    // A heading is a text block, and no text block holds one.
+    return !node.isTextblock;
+  });
+  headingPositionsByDoc.set(doc, positions);
+  return positions;
+}
+
+/**
+ * Index of the heading the reader is in: the last one above the reading line. Headings come
+ * in document order, so their tops rise with the index: a binary search measures a few of them
+ * instead of querying and measuring every heading on each edit (#3308).
+ */
 export function activeHeadingIndex(editor: Editor): number | null {
-  const headings = Array.from(editor.view.dom.querySelectorAll<HTMLElement>(HEADING_SELECTOR));
-  if (headings.length === 0) return null;
+  const positions = headingPositions(editor.state.doc);
+  if (positions.length === 0) return null;
   const port = docsScrollportOf(editor);
-  const portRect = port.getBoundingClientRect();
   const atBottom =
     port.scrollTop + port.clientHeight >= port.scrollHeight - 2 && port.scrollTop > 0;
-  if (atBottom) return headings.length - 1;
-  const line = portRect.top + port.clientHeight * READING_LINE;
-  let active = 0;
-  for (let index = 0; index < headings.length; index += 1) {
-    if (headings[index]!.getBoundingClientRect().top <= line) active = index;
-    else break;
+  if (atBottom) return positions.length - 1;
+  const line = port.getBoundingClientRect().top + port.clientHeight * READING_LINE;
+  const top = (index: number) => {
+    const dom = editor.view.nodeDOM(positions[index]!);
+    return dom instanceof HTMLElement ? dom.getBoundingClientRect().top : Number.POSITIVE_INFINITY;
+  };
+  // The first heading counts before any heading is above the line.
+  let low = 0;
+  let high = positions.length - 1;
+  while (low < high) {
+    const mid = (low + high + 1) >>> 1;
+    if (top(mid) <= line) low = mid;
+    else high = mid - 1;
   }
-  return active;
+  return low;
 }
 
 /**
