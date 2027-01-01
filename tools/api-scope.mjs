@@ -22,7 +22,9 @@ import { gitChangedPaths } from "./coverage-scope.mjs";
  * Paths whose change needs the API tests. A trailing slash is a folder.
  * Root package.json holds the ci:quality:api script; the file-size ratchet
  * and the CLI-name lint run in the API gate; compose.dev.yml and
- * docker/dovecot/ build the IMAP test server.
+ * docker/dovecot/ build the IMAP test server. The rest are files outside
+ * packages/api that the API tests read (deploy layout, .htaccess and ini
+ * parity, docs, the yjs the lockfile pins, app sources a test parses).
  */
 export const API_TEST_INPUTS = [
   "packages/api/",
@@ -31,6 +33,15 @@ export const API_TEST_INPUTS = [
   "package.json",
   "compose.dev.yml",
   "docker/dovecot/",
+  "docker/php/",
+  "apps/wegotworkspace/",
+  "INSTALL.md",
+  "docs/architecture/jmap-push.md",
+  "packages/apps/src/lib/pwa-icon-cache-version.json",
+  "packages/apps/src/lib/jmap-client/contacts/JmapContactsClient.ts",
+  "packages/apps/scripts/sync-runtime-app-builds.mjs",
+  "pnpm-lock.yaml",
+  "pnpm-workspace.yaml",
   "tools/api-scope.mjs",
   "tools/coverage-scope.mjs",
   "tools/cli-names/",

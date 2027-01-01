@@ -23,6 +23,16 @@ describe("apiTestsNeededForPaths", () => {
       "packages/openapi-types/generated/schema.ts",
       "tools/file-size-baseline.tsv",
       "tools/cli-names/lint.mjs",
+      "apps/wegotworkspace/.htaccess",
+      "apps/wegotworkspace/example.htaccess",
+      "INSTALL.md",
+      "docker/php/uploads.ini",
+      "docs/architecture/jmap-push.md",
+      "packages/apps/src/lib/pwa-icon-cache-version.json",
+      "packages/apps/src/lib/jmap-client/contacts/JmapContactsClient.ts",
+      "packages/apps/scripts/sync-runtime-app-builds.mjs",
+      "pnpm-lock.yaml",
+      "pnpm-workspace.yaml",
     ]) {
       assert.equal(apiTestsNeededForPaths([file]), true, file);
     }
@@ -38,7 +48,6 @@ describe("apiTestsNeededForPaths", () => {
         ".github/workflows/nightly-live-e2e.yml",
         "tools/perf/budget.mjs",
         "tools/bundle-size-baseline.json",
-        "pnpm-lock.yaml",
       ]),
       false,
     );
