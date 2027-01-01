@@ -20,16 +20,34 @@ export function docsScrollportOf(editor: Editor): HTMLElement {
 }
 
 const headingPositionsByDoc = new WeakMap<PmNode, number[]>();
+/** Heading offsets inside a top-level list, quote or table (unchanged blocks keep their node). */
+const headingOffsetsByBlock = new WeakMap<PmNode, number[]>();
+
+function headingOffsetsIn(block: PmNode): number[] {
+  let offsets = headingOffsetsByBlock.get(block);
+  if (!offsets) {
+    const found: number[] = [];
+    block.descendants((node, pos) => {
+      if (node.type.name === "heading") found.push(pos + 1);
+      // A heading is a text block, and no text block holds one.
+      return !node.isTextblock;
+    });
+    offsets = found;
+    headingOffsetsByBlock.set(block, offsets);
+  }
+  return offsets;
+}
 
 /** Positions of every heading, in document order: the editor's `h1`–`h6`, without a DOM query. */
 function headingPositions(doc: PmNode): number[] {
   const cached = headingPositionsByDoc.get(doc);
   if (cached) return cached;
   const positions: number[] = [];
-  doc.descendants((node, pos) => {
-    if (node.type.name === "heading") positions.push(pos);
-    // A heading is a text block, and no text block holds one.
-    return !node.isTextblock;
+  doc.forEach((block, offset) => {
+    if (block.type.name === "heading") positions.push(offset);
+    else if (!block.isTextblock && !block.isLeaf) {
+      for (const inner of headingOffsetsIn(block)) positions.push(offset + inner);
+    }
   });
   headingPositionsByDoc.set(doc, positions);
   return positions;
