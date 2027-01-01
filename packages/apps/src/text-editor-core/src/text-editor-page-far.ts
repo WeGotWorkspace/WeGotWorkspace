@@ -234,10 +234,21 @@ export class PageFarBlocks {
   }
 
   private dispatch(set: DecorationSet) {
-    const near = pageNearKey.getState(this.view.state);
-    if (!near) return;
+    const doc = this.view.state.doc;
+    // A key or click the view has not read yet would be undone by drawing the older state
+    // (its selection goes back into the DOM): let the view read it first.
+    (this.view as unknown as { domObserver?: { flush(): void } }).domObserver?.flush();
     // The page decorations' trick: no transaction, so no history entry and no collab step.
-    near.set = set;
+    const current = pageNearKey.getState(this.view.state);
+    if (!current) return;
+    if (this.view.state.doc !== doc) {
+      // The positions were worked out on the older document: work them out again.
+      this.lastTop = null;
+      this.lastKey = "";
+      this.later();
+      return;
+    }
+    current.set = set;
     this.view.updateState(this.view.state);
   }
 
