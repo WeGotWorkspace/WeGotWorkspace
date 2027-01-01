@@ -1,0 +1,118 @@
+diff --git a/dist/index.cjs b/dist/index.cjs
+index 4c6ed2d5cea5fa92fe5d8cd2ea1ec31d15a61997..dea4ecdcdcc1e54e0dad31ff610b2050f3f50c12 100644
+--- a/dist/index.cjs
++++ b/dist/index.cjs
+@@ -75,10 +75,46 @@ const createRelativePosition = (type, item) => {
+ 	return new yjs.RelativePosition(typeid, tname, item.id);
+ };
+ // src/lib/utils/positions/absolutePositionToRelativePosition.ts
++// WeGotWorkspace patch (#3308): find the top-level block holding `pos` from the ProseMirror
++// document the binding last synced (kept in mapping under the root type; the binding deletes it
++// when a change from elsewhere arrives), starting from the block found last time, instead of
++// walking every block before `pos` on each call. Returns null when it cannot, and the caller
++// then walks as before.
++const topLevelBlockCache = new WeakMap();
++const findTopLevelBlock = (pos, type, mapping) => {
++	const root = mapping.get(type);
++	if (!(root instanceof prosemirror_model.Node) || root.childCount !== type._length || root.childCount < 32 || pos >= root.content.size) return null;
++	const { index, offset } = root.content.findIndex(pos);
++	const target = root.child(index);
++	const cached = topLevelBlockCache.get(type);
++	let n = null;
++	let at = 0;
++	if (cached && cached.type._item !== null && !cached.type._item.deleted && cached.type._item.parent === type && root.maybeChild(cached.index) === mapping.get(cached.type)) {
++		n = cached.type;
++		at = cached.index;
++	} else n = getYType(type._first);
++	while (n !== null && at < index) {
++		n = n._item.next === null ? null : getYType(n._item.next);
++		at++;
++	}
++	while (n !== null && at > index) {
++		n = n._item.prev === null ? null : getYType(n._item.prev);
++		at--;
++	}
++	if (n === null || !(n instanceof yjs.XmlElement) || mapping.get(n) !== target) return null;
++	topLevelBlockCache.set(type, { type: n, index });
++	return { n, rest: pos - offset };
++};
+ /** Converts a ProseMirror position to a Yjs relative position. */
+ const absolutePositionToRelativePosition = (pos, type, mapping) => {
+ 	if (pos === 0) return yjs.createRelativePositionFromTypeIndex(type, 0, -1);
+ 	let n = getYType(type._first);
++	const block = findTopLevelBlock(pos, type, mapping);
++	if (block !== null) {
++		if (block.rest === 0) return createRelativePosition(type, block.n._item);
++		n = block.n;
++		pos = block.rest;
++	}
+ 	while (n !== null && type !== n) {
+ 		if (n instanceof yjs.XmlText) {
+ 			if (n._length >= pos) return yjs.createRelativePositionFromTypeIndex(n, pos, -1);
+@@ -1753,6 +1789,7 @@ var ProsemirrorBinding = class {
+ 		if (syncState.snapshot != null || syncState.prevSnapshot != null) return;
+ 		this.doc.transact(() => {
+ 			if (!changes || !preservePrependedTextblock(this.type, doc, changes, this)) updateYFragment(this.doc, this.type, doc, this);
++			else this.mapping.set(this.type, doc);
+ 			this.hasSharedContent || (this.hasSharedContent = this.type.length > 0);
+ 			this.beforeTransactionSelection = getRelativeSelection(this, this.view.state);
+ 		}, ySyncPluginKey);
+diff --git a/dist/index.js b/dist/index.js
+index d16fd4cd6e9517fab63faccf21788640bf840ca9..0cecb72e26b1fffc1d55aac420c3cae20755f70f 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -44,10 +44,46 @@ const createRelativePosition = (type, item) => {
+ 	return new Y.RelativePosition(typeid, tname, item.id);
+ };
+ // src/lib/utils/positions/absolutePositionToRelativePosition.ts
++// WeGotWorkspace patch (#3308): find the top-level block holding `pos` from the ProseMirror
++// document the binding last synced (kept in mapping under the root type; the binding deletes it
++// when a change from elsewhere arrives), starting from the block found last time, instead of
++// walking every block before `pos` on each call. Returns null when it cannot, and the caller
++// then walks as before.
++const topLevelBlockCache = new WeakMap();
++const findTopLevelBlock = (pos, type, mapping) => {
++	const root = mapping.get(type);
++	if (!(root instanceof Node) || root.childCount !== type._length || root.childCount < 32 || pos >= root.content.size) return null;
++	const { index, offset } = root.content.findIndex(pos);
++	const target = root.child(index);
++	const cached = topLevelBlockCache.get(type);
++	let n = null;
++	let at = 0;
++	if (cached && cached.type._item !== null && !cached.type._item.deleted && cached.type._item.parent === type && root.maybeChild(cached.index) === mapping.get(cached.type)) {
++		n = cached.type;
++		at = cached.index;
++	} else n = getYType(type._first);
++	while (n !== null && at < index) {
++		n = n._item.next === null ? null : getYType(n._item.next);
++		at++;
++	}
++	while (n !== null && at > index) {
++		n = n._item.prev === null ? null : getYType(n._item.prev);
++		at--;
++	}
++	if (n === null || !(n instanceof Y.XmlElement) || mapping.get(n) !== target) return null;
++	topLevelBlockCache.set(type, { type: n, index });
++	return { n, rest: pos - offset };
++};
+ /** Converts a ProseMirror position to a Yjs relative position. */
+ const absolutePositionToRelativePosition = (pos, type, mapping) => {
+ 	if (pos === 0) return Y.createRelativePositionFromTypeIndex(type, 0, -1);
+ 	let n = getYType(type._first);
++	const block = findTopLevelBlock(pos, type, mapping);
++	if (block !== null) {
++		if (block.rest === 0) return createRelativePosition(type, block.n._item);
++		n = block.n;
++		pos = block.rest;
++	}
+ 	while (n !== null && type !== n) {
+ 		if (n instanceof Y.XmlText) {
+ 			if (n._length >= pos) return Y.createRelativePositionFromTypeIndex(n, pos, -1);
+@@ -1722,6 +1758,7 @@ var ProsemirrorBinding = class {
+ 		if (syncState.snapshot != null || syncState.prevSnapshot != null) return;
+ 		this.doc.transact(() => {
+ 			if (!changes || !preservePrependedTextblock(this.type, doc, changes, this)) updateYFragment(this.doc, this.type, doc, this);
++			else this.mapping.set(this.type, doc);
+ 			this.hasSharedContent || (this.hasSharedContent = this.type.length > 0);
+ 			this.beforeTransactionSelection = getRelativeSelection(this, this.view.state);
+ 		}, ySyncPluginKey);
