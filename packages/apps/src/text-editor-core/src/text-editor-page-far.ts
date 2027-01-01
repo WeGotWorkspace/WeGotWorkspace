@@ -187,6 +187,41 @@ export class PageFarBlocks {
     if (fresh.length) this.later();
   }
 
+  /**
+   * Show the given top-level blocks for a moment: a hidden block whose page end moved away
+   * (its spacer gone) would keep the taller height it was last rendered at.
+   */
+  touch(indexes: readonly number[]) {
+    if (!indexes.length || !this.view.dom.classList.contains(PAGE_FAR_CLASS)) return;
+    const wanted = new Set(indexes);
+    const now = performance.now();
+    const added: Decoration[] = [];
+    const { doc } = this.view.state;
+    doc.forEach((node, offset, index) => {
+      if (wanted.has(index)) added.push(nearDecoration(offset, offset + node.nodeSize, now));
+    });
+    const set = (pageNearKey.getState(this.view.state)?.set ?? DecorationSet.empty).add(doc, added);
+    this.dispatch(set);
+    this.later();
+  }
+
+  /** Top-level blocks in `[from, to)` holding a page-end spacer now. */
+  static withSpacer(
+    elements: { get(index: number): Element | null | undefined },
+    from: number,
+    to: number,
+  ): Set<number> {
+    const out = new Set<number>();
+    for (let i = from; i < to; i++) {
+      if (elements.get(i)?.querySelector(".text-editor-page-spacer")) out.add(i);
+    }
+    return out;
+  }
+
+  get active(): boolean {
+    return this.view.dom.classList.contains(PAGE_FAR_CLASS);
+  }
+
   private dispatch(set: DecorationSet) {
     const near = pageNearKey.getState(this.view.state);
     if (!near) return;
