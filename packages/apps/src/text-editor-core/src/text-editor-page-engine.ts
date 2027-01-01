@@ -229,7 +229,11 @@ class PageEngineView {
   ) {
     // The page variables before the first frame: Tiptap's create event comes a task later.
     syncPageEngineRoot(view.dom, storage.config);
-    this.far = new PageFarBlocks(view, () => (this.storage.config.enabled ? this.flow : null));
+    this.far = new PageFarBlocks(
+      view,
+      () => (this.storage.config.enabled ? this.flow : null),
+      (from, to) => this.queueRender(from, to),
+    );
     view.dom.addEventListener("load", this.onLateLayout, true);
     // A web font loads when text first uses it, often after the first measure: `ready` alone
     // can resolve before that load has started.
@@ -403,8 +407,9 @@ class PageEngineView {
     const drawTo = Math.min(pending.to, doc.childCount);
     // A redraw of many blocks (an edit near the start of a long book): render everything for a
     // moment rather than show each changed block on its own.
-    if (this.far.active && drawTo - drawFrom > FAR_TOUCH_LIMIT) this.far.showAll();
-    const spacersBefore = this.far.active
+    const virtual = this.far.virtual;
+    if (!virtual && this.far.active && drawTo - drawFrom > FAR_TOUCH_LIMIT) this.far.showAll();
+    const spacersBefore = this.far.active && !virtual
       ? PageFarBlocks.spacers(elements, drawFrom, drawTo)
       : null;
     this.range ??= document.createRange();
@@ -427,6 +432,7 @@ class PageEngineView {
     this.drawnPages = flow.pageCount;
     this.view.dom.style.setProperty("--page-engine-pages", String(flow.pageCount));
     if (next !== current) this.dispatchDecorations(next);
+    if (virtual) this.far.resizeVirtual(viewBlocks(this.view), drawFrom, drawTo);
     if (spacersBefore) {
       const after = PageFarBlocks.spacers(viewBlocks(this.view), drawFrom, drawTo);
       this.far.touch(PageFarBlocks.spacersChanged(spacersBefore, after));

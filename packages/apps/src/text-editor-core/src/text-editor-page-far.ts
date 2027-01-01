@@ -1,6 +1,13 @@
 import type { Transaction } from "@tiptap/pm/state";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
-import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
+import { DOMSerializer, type Node as PmNode } from "@tiptap/pm/model";
+import {
+  Decoration,
+  DecorationSet,
+  type EditorView,
+  type NodeView,
+  type NodeViewConstructor,
+} from "@tiptap/pm/view";
 import { textEditorScreenScale } from "@/text-editor-core/src/text-editor-fit-scale";
 import type { PageFlow } from "@/text-editor-core/src/text-editor-page-flow";
 
@@ -121,7 +128,86 @@ function firstAbove(flow: PageFlow, y: number): number {
   return low;
 }
 
+/**
+ * Spike (#3308): far top-level paragraphs and headings are not rendered at all, only an empty
+ * element of the same height. localStorage `wgw.pageVirtual` = "0" keeps the CSS hiding only.
+ */
+function pageVirtualEnabled(): boolean {
+  try {
+    return globalThis.localStorage?.getItem("wgw.pageVirtual") !== "0";
+  } catch {
+    return true;
+  }
+}
+
+const VIRTUAL_TYPES = ["paragraph", "heading", "bulletList", "orderedList", "blockquote"];
+
+function virtualNodeViews(
+  view: EditorView,
+  flow: () => PageFlow | null,
+): Record<string, NodeViewConstructor> {
+  /** Height of the far block at `pos`, or null when it must render (near, split by a page end). */
+  const farHeight = (
+    pos: number | undefined,
+    decorations: readonly Decoration[],
+  ): number | null => {
+    if (pos == null) return null;
+    if (!view.dom.classList.contains(PAGE_FAR_CLASS)) return null;
+    if (decorations.some((deco) => (deco.spec as Partial<NearSpec>).pageNear)) return null;
+    const { doc } = view.state;
+    if (pos < 0 || pos >= doc.content.size) return null;
+    const $pos = doc.resolve(pos);
+    if ($pos.depth !== 0) return null;
+    const pages = flow();
+    if (!pages || pages.blockCount !== doc.childCount) return null;
+    const index = $pos.index(0);
+    const placed = pages.placement(index);
+    const block = pages.block(index);
+    if (block.forcedBreak) return null;
+    // A push on a box is drawn as a margin or padding on the block: keep those blocks real.
+    if (placed.pushes.some(({ atom }) => block.anchors?.[atom])) return null;
+    return placed.bottom - placed.top;
+  };
+  const create: NodeViewConstructor = (node, _view, getPos, decorations) => {
+    const spec = node.type.spec.toDOM!(node);
+    const rendered = DOMSerializer.renderSpec(document, spec);
+    const dom = rendered.dom as HTMLElement;
+    const height = farHeight(getPos(), decorations);
+    let current: PmNode = node;
+    if (height == null) {
+      const near: NodeView = {
+        dom,
+        contentDOM: rendered.contentDOM ?? null,
+        update: (next, decos) => {
+          if (!next.sameMarkup(current)) return false;
+          if (farHeight(getPos(), decos) != null) return false;
+          current = next;
+          return true;
+        },
+      };
+      return near;
+    }
+    dom.replaceChildren();
+    dom.classList.add("text-editor-page-virtual");
+    dom.style.height = `${height}px`;
+    dom.style.boxSizing = "border-box";
+    dom.style.overflow = "hidden";
+    const far: NodeView = {
+      dom,
+      update: (next, decos) => {
+        if (next !== current) return false;
+        return farHeight(getPos(), decos) === height;
+      },
+      ignoreMutation: () => true,
+    };
+    return far;
+  };
+  return Object.fromEntries(VIRTUAL_TYPES.map((name) => [name, create]));
+}
+
 export class PageFarBlocks {
+  private virtualInstalled = false;
+
   private frame: number | null = null;
   private enabled = true;
   /** Frames left before hiding may start (after a full measure). */
@@ -132,6 +218,8 @@ export class PageFarBlocks {
   constructor(
     private readonly view: EditorView,
     private readonly flow: () => PageFlow | null,
+    /** Draw the page ends of top-level blocks `[from, to)` again (blocks that came near). */
+    private readonly redraw: (from: number, to: number) => void = () => {},
   ) {
     this.enabled = pageFarEnabled();
     document.addEventListener("scroll", this.onScroll, { capture: true, passive: true });
@@ -155,6 +243,7 @@ export class PageFarBlocks {
   /** Render every block (before a full measure); hiding resumes a couple of frames later. */
   showAll() {
     this.view.dom.classList.remove(PAGE_FAR_CLASS);
+    if (this.virtualInstalled) this.installVirtual();
     this.warmup = 2;
     this.lastTop = null;
     this.later();
@@ -213,6 +302,8 @@ export class PageFarBlocks {
       if (key !== this.lastKey) {
         this.lastKey = key;
         this.dispatch(DecorationSet.create(doc, decos));
+        // A virtual block drew no page ends while far: draw the ones that came near.
+        if (this.virtual) this.redraw(first, last + 1);
       }
     }
 
@@ -222,7 +313,9 @@ export class PageFarBlocks {
       this.later();
       return;
     }
+    const wasActive = view.dom.classList.contains(PAGE_FAR_CLASS);
     view.dom.classList.add(PAGE_FAR_CLASS);
+    if (!wasActive && pageVirtualEnabled()) this.installVirtual();
     if (fresh.length) this.later();
   }
 
@@ -289,6 +382,37 @@ export class PageFarBlocks {
       if (before.get(el)?.height !== now.height) out.add(now.index);
     }
     return [...out];
+  }
+
+  /** Far blocks are placeholders (not only hidden): they take a new height, not a redraw. */
+  get virtual(): boolean {
+    return this.virtualInstalled && this.active;
+  }
+
+  /** Give the placeholders among blocks `[from, to)` the height their placement now has. */
+  resizeVirtual(elements: { get(index: number): Element | null | undefined }, from: number, to: number) {
+    const flow = this.flow();
+    if (!flow) return;
+    for (let i = from; i < to && i < flow.blockCount; i++) {
+      const el = elements.get(i);
+      if (!(el instanceof HTMLElement) || !el.classList.contains("text-editor-page-virtual")) continue;
+      const placed = flow.placement(i);
+      const height = `${placed.bottom - placed.top}px`;
+      if (el.style.height !== height) el.style.height = height;
+    }
+  }
+
+  /** Draw every block again through the virtual node views (once hiding is on). */
+  private installVirtual() {
+    const { view } = this;
+    const own = virtualNodeViews(view, this.flow);
+    const props = (view as unknown as { _props: { nodeViews?: Record<string, NodeViewConstructor> } })
+      ._props;
+    const others = { ...props.nodeViews };
+    for (const name of VIRTUAL_TYPES) delete others[name];
+    this.virtualInstalled = true;
+    // A new constructor makes the view draw every block again, far ones as placeholders.
+    view.setProps({ nodeViews: { ...others, ...own } });
   }
 
   get active(): boolean {
