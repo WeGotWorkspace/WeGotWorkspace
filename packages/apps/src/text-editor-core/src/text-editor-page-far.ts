@@ -36,7 +36,12 @@ const RESYNC_SCREENS = 1;
 const TOUCHED_MS = 1000;
 
 type NearSpec = { pageNear: true; touchedAt?: number };
-type NearState = { set: DecorationSet };
+/**
+ * `set` and `pages` are changed in place by {@link PageFarBlocks}. `pages`: the editor has a page
+ * flow. Without one nothing is hidden, so touched blocks are not tracked: thousands of top-level
+ * decorations make every ProseMirror update slow.
+ */
+type NearState = { set: DecorationSet; pages: boolean };
 
 export const pageNearKey = new PluginKey<NearState>("textEditorPageNear");
 
@@ -59,6 +64,7 @@ function applyNear(tr: Transaction, state: NearState): NearState {
   if (!tr.docChanged) return state;
   const { doc } = tr;
   const set = state.set.map(tr.mapping, doc);
+  if (!state.pages) return { set, pages: false };
   const touched = new Set<number>();
   tr.mapping.maps.forEach((map, index) => {
     const rest = tr.mapping.slice(index + 1);
@@ -70,13 +76,13 @@ function applyNear(tr: Transaction, state: NearState): NearState {
       for (let i = first; i <= last; i++) touched.add(i);
     });
   });
-  if (!touched.size) return { set };
+  if (!touched.size) return { set, pages: true };
   const now = performance.now();
   const added: Decoration[] = [];
   doc.forEach((node, offset, index) => {
     if (touched.has(index)) added.push(nearDecoration(offset, offset + node.nodeSize, now));
   });
-  return { set: set.add(doc, added) };
+  return { set: set.add(doc, added), pages: true };
 }
 
 export function createPageNearPlugin(): Plugin<NearState> {
@@ -84,7 +90,7 @@ export function createPageNearPlugin(): Plugin<NearState> {
   return new Plugin<NearState>({
     key: pageNearKey,
     state: {
-      init: () => ({ set: DecorationSet.empty }),
+      init: () => ({ set: DecorationSet.empty, pages: false }),
       apply: (tr, state) => (enabled ? applyNear(tr, state) : state),
     },
     props: { decorations: (state) => pageNearKey.getState(state)?.set },
@@ -157,11 +163,15 @@ export class PageFarBlocks {
   sync() {
     const flow = this.flow();
     const { view } = this;
+    const box = pageNearKey.getState(view.state);
     if (!this.enabled || !flow) {
       view.dom.classList.remove(PAGE_FAR_CLASS);
       this.warmup = 2;
+      if (box) box.pages = false;
+      if (box && box.set !== DecorationSet.empty) this.dispatch(DecorationSet.empty, false);
       return;
     }
+    if (box) box.pages = true;
     // The flow lags the document for a moment: try again next frame, hiding as it was.
     if (flow.blockCount !== view.state.doc.childCount) {
       this.later();

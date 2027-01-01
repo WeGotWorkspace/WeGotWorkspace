@@ -8,12 +8,15 @@ import { createPageNearPlugin, PageFarBlocks, pageNearKey } from "./text-editor-
 const schema = getSchema(createTextEditorExtensions({ format: "markdown" }));
 const paragraph = (text: string) => schema.nodes.paragraph.create(null, schema.text(text));
 
-function state() {
-  return EditorState.create({
+function state(pages = true) {
+  const created = EditorState.create({
     schema,
     doc: schema.nodes.doc.create(null, [paragraph("one"), paragraph("two"), paragraph("three")]),
     plugins: [createPageNearPlugin()],
   });
+  // PageFarBlocks marks this once the editor has a page flow.
+  pageNearKey.getState(created)!.pages = pages;
+  return created;
 }
 
 /** Top-level indexes that carry a near decoration. */
@@ -44,6 +47,12 @@ describe("far pages: near blocks", () => {
     expect(nearBlocks(touched)).toEqual([2]);
     const moved = touched.apply(touched.tr.insertText("abc", 2));
     expect(nearBlocks(moved)).toEqual([0, 2]);
+  });
+
+  it("adds nothing without pages (paper None)", () => {
+    const start = state(false);
+    const next = start.apply(start.tr.insertText("!", 7));
+    expect(nearBlocks(next)).toEqual([]);
   });
 
   it("adds nothing when switched off", () => {
