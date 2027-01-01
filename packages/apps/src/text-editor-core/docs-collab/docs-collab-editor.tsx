@@ -194,7 +194,13 @@ export function DocsCollabEditor({
         onContentChangeRef.current?.(collabEditorContentGetter(ed, format));
       },
       onSelectionUpdate: ({ editor: ed }) => {
-        ed.commands.updateUser(user);
+        // Only when the awareness lost the user: a command is a transaction, and every one runs
+        // the whole editor again (Yjs sync, pages, toolbar), on every key (#3308).
+        const current = awareness.getLocalState()?.user as Record<string, unknown> | undefined;
+        const fields = Object.entries(user) as [string, unknown][];
+        if (!current || fields.some(([key, value]) => current[key] !== value)) {
+          ed.commands.updateUser(user);
+        }
       },
     },
     [ydoc, awareness, format, user.color, user.name, trackChangesUserKey, hasPages],
