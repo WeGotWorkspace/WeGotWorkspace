@@ -38,6 +38,15 @@ type NearState = { set: DecorationSet };
 
 export const pageNearKey = new PluginKey<NearState>("textEditorPageNear");
 
+/** Prototype switch for measuring: localStorage `wgw.pageFar` = "0" turns it off. */
+function pageFarEnabled(): boolean {
+  try {
+    return globalThis.localStorage?.getItem("wgw.pageFar") !== "0";
+  } catch {
+    return true;
+  }
+}
+
 function nearDecoration(from: number, to: number, touchedAt?: number): Decoration {
   const spec: NearSpec = touchedAt == null ? { pageNear: true } : { pageNear: true, touchedAt };
   return Decoration.node(from, to, { [NEAR_ATTR]: "" }, spec);
@@ -69,9 +78,13 @@ function applyNear(tr: Transaction, state: NearState): NearState {
 }
 
 export function createPageNearPlugin(): Plugin<NearState> {
+  const enabled = pageFarEnabled();
   return new Plugin<NearState>({
     key: pageNearKey,
-    state: { init: () => ({ set: DecorationSet.empty }), apply: applyNear },
+    state: {
+      init: () => ({ set: DecorationSet.empty }),
+      apply: (tr, state) => (enabled ? applyNear(tr, state) : state),
+    },
     props: { decorations: (state) => pageNearKey.getState(state)?.set },
   });
 }
@@ -100,12 +113,7 @@ export class PageFarBlocks {
     private readonly view: EditorView,
     private readonly flow: () => PageFlow | null,
   ) {
-    // Prototype switch for measuring: localStorage `wgw.pageFar` = "0" turns it off.
-    try {
-      this.enabled = globalThis.localStorage?.getItem("wgw.pageFar") !== "0";
-    } catch {
-      // Storage can be blocked; keep it on.
-    }
+    this.enabled = pageFarEnabled();
     document.addEventListener("scroll", this.onScroll, { capture: true, passive: true });
     window.addEventListener("resize", this.onScroll, { passive: true });
   }
