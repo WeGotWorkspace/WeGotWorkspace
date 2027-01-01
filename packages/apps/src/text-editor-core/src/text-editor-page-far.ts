@@ -205,17 +205,28 @@ export class PageFarBlocks {
     this.later();
   }
 
-  /** Top-level blocks in `[from, to)` holding a page-end spacer now. */
+  /** The elements in top-level blocks `[from, to)` holding a page-end spacer, with their block. */
   static withSpacer(
     elements: { get(index: number): Element | null | undefined },
     from: number,
     to: number,
-  ): Set<number> {
-    const out = new Set<number>();
+  ): Map<Element, number> {
+    const out = new Map<Element, number>();
     for (let i = from; i < to; i++) {
-      if (elements.get(i)?.querySelector(".text-editor-page-spacer")) out.add(i);
+      for (const spacer of elements.get(i)?.querySelectorAll(".text-editor-page-spacer") ?? []) {
+        if (spacer.parentElement) out.set(spacer.parentElement, i);
+      }
     }
     return out;
+  }
+
+  /** Blocks of the elements that held a spacer before a redraw and hold none now. */
+  static lostSpacer(before: Map<Element, number>): number[] {
+    const out = new Set<number>();
+    for (const [el, index] of before) {
+      if (!el.isConnected || !el.querySelector(":scope > .text-editor-page-spacer")) out.add(index);
+    }
+    return [...out];
   }
 
   get active(): boolean {

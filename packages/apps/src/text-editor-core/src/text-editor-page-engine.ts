@@ -420,10 +420,7 @@ class PageEngineView {
     this.drawnPages = flow.pageCount;
     this.view.dom.style.setProperty("--page-engine-pages", String(flow.pageCount));
     if (next !== current) this.dispatchDecorations(next);
-    if (hadSpacer?.size) {
-      const now = PageFarBlocks.withSpacer(viewBlocks(this.view), drawFrom, drawTo);
-      this.far.touch([...hadSpacer].filter((index) => !now.has(index)));
-    }
+    if (hadSpacer?.size) this.far.touch(PageFarBlocks.lostSpacer(hadSpacer));
     this.far.later();
   }
 
