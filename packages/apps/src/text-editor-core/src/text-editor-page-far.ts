@@ -157,8 +157,14 @@ export class PageFarBlocks {
   sync() {
     const flow = this.flow();
     const { view } = this;
-    if (!this.enabled || !flow || flow.blockCount !== view.state.doc.childCount) {
+    if (!this.enabled || !flow) {
       view.dom.classList.remove(PAGE_FAR_CLASS);
+      this.warmup = 2;
+      return;
+    }
+    // The flow lags the document for a moment: try again next frame, hiding as it was.
+    if (flow.blockCount !== view.state.doc.childCount) {
+      this.later();
       return;
     }
     const scale = textEditorScreenScale(view.dom) || 1;
@@ -215,7 +221,14 @@ export class PageFarBlocks {
    * (its spacer gone) would keep the taller height it was last rendered at.
    */
   touch(indexes: readonly number[]) {
-    if (!indexes.length || !this.view.dom.classList.contains(PAGE_FAR_CLASS)) return;
+    if (!indexes.length) return;
+    if (!this.view.dom.classList.contains(PAGE_FAR_CLASS)) {
+      // Everything renders now; hiding waits a couple of frames more, so the browser has these
+      // blocks' new heights before they are hidden.
+      this.warmup = Math.max(this.warmup, 2);
+      this.later();
+      return;
+    }
     const wanted = new Set(indexes);
     const now = performance.now();
     const added: Decoration[] = [];
