@@ -10,6 +10,7 @@ import {
 } from "@tiptap/pm/view";
 import { textEditorScreenScale } from "@/text-editor-core/src/text-editor-fit-scale";
 import type { PageFlow } from "@/text-editor-core/src/text-editor-page-flow";
+import { BlockEstimator } from "@/text-editor-core/src/text-editor-page-estimate";
 
 /**
  * Far pages (#3308, prototype): text blocks a few screens away from the viewport skip layout,
@@ -35,6 +36,8 @@ import type { PageFlow } from "@/text-editor-core/src/text-editor-page-flow";
 
 const NEAR_ATTR = "data-page-near";
 export const PAGE_FAR_CLASS = "text-editor-page-far";
+/** Far blocks are placeholders: the stylesheet's hiding is off. */
+const PLACEHOLDERS_CLASS = "text-editor-page-placeholders";
 /** Blocks within this many screens of the viewport render. */
 const NEAR_SCREENS = 3;
 /** Sync again once the viewport moved this many screens from the last sync. */
@@ -92,15 +95,33 @@ function applyNear(tr: Transaction, state: NearState): NearState {
   return { set: set.add(doc, added), pages: true };
 }
 
-export function createPageNearPlugin(): Plugin<NearState> {
+/**
+ * What the near plugin and the page engine share per editor: the plugin's node views draw far
+ * blocks as placeholders from the first render, before the engine (a later plugin view) exists.
+ */
+export type PageVirtualShared = {
+  /** Pages are on. */
+  enabled: () => boolean;
+  estimator: BlockEstimator;
+  far: PageFarBlocks | null;
+};
+
+export function createPageVirtualShared(enabled: () => boolean): PageVirtualShared {
+  return { enabled, estimator: new BlockEstimator(), far: null };
+}
+
+export function createPageNearPlugin(shared?: PageVirtualShared): Plugin<NearState> {
   const enabled = pageFarEnabled();
+  // Far blocks are placeholders from the first render: a long book is never laid out whole.
+  const nodeViews =
+    shared && enabled && pageVirtualEnabled() ? virtualNodeViews(shared, {}) : undefined;
   return new Plugin<NearState>({
     key: pageNearKey,
     state: {
       init: () => ({ set: DecorationSet.empty, pages: false }),
       apply: (tr, state) => (enabled ? applyNear(tr, state) : state),
     },
-    props: { decorations: (state) => pageNearKey.getState(state)?.set },
+    props: { decorations: (state) => pageNearKey.getState(state)?.set, nodeViews },
   });
 }
 
@@ -132,7 +153,7 @@ function firstAbove(flow: PageFlow, y: number): number {
  * Spike (#3308): far top-level paragraphs and headings are not rendered at all, only an empty
  * element of the same height. localStorage `wgw.pageVirtual` = "0" keeps the CSS hiding only.
  */
-function pageVirtualEnabled(): boolean {
+export function pageVirtualEnabled(): boolean {
   try {
     return globalThis.localStorage?.getItem("wgw.pageVirtual") !== "0";
   } catch {
@@ -164,30 +185,55 @@ function originalNodeViews(view: EditorView, own: Record<string, NodeViewConstru
   return out;
 }
 
+/** A book shorter than this renders whole on open; a longer one starts with placeholders. */
+const EARLY_MIN_BLOCKS = 300;
+/** On open, before the engine knows where the viewport is: the blocks this far down render. */
+const EARLY_REAL_PX = 5000;
+const earlyReal = new WeakMap<PmNode, number>();
+
+/** How many blocks from the top render for real on open (estimated heights up to a point). */
+function earlyRealCount(doc: PmNode, estimator: BlockEstimator): number {
+  let count = earlyReal.get(doc);
+  if (count != null) return count;
+  let y = 0;
+  count = 0;
+  while (count < doc.childCount && y < EARLY_REAL_PX) y += estimator.height(doc.child(count++));
+  earlyReal.set(doc, count);
+  return count;
+}
+
 function virtualNodeViews(
-  view: EditorView,
-  flow: () => PageFlow | null,
+  shared: PageVirtualShared,
   original: Record<string, NodeViewConstructor>,
-  /** A top-level block is drawn for real while far blocks are placeholders. */
-  cameNear: (pos: number) => void,
 ): Record<string, NodeViewConstructor> {
   /** Height of the far block at `pos`, or null when it must render (near, split by a page end). */
   const farHeight = (
+    view: EditorView,
     pos: number | undefined,
     decorations: readonly Decoration[],
   ): number | null => {
-    if (pos == null) return null;
-    if (!view.dom.classList.contains(PAGE_FAR_CLASS)) return null;
+    if (pos == null || !shared.enabled()) return null;
     if (decorations.some((deco) => (deco.spec as Partial<NearSpec>).pageNear)) return null;
-    const { doc } = view.state;
+    const { doc, selection } = view.state;
     if (pos < 0 || pos >= doc.content.size) return null;
     const $pos = doc.resolve(pos);
     if ($pos.depth !== 0) return null;
-    const pages = flow();
-    if (!pages || pages.blockCount !== doc.childCount) return null;
     const index = $pos.index(0);
-    const placed = pages.placement(index);
-    const block = pages.block(index);
+    const far = shared.far;
+    const flow = far?.flowReady() ?? null;
+    if (far?.nearReady) {
+      if (!far.active || !flow) return null;
+    } else {
+      // Open: no near set yet. A short book renders whole; a long one its first screens and
+      // the selection's blocks, everything else as placeholders.
+      if (doc.childCount < EARLY_MIN_BLOCKS) return null;
+      if (index < earlyRealCount(doc, shared.estimator)) return null;
+      if (index === doc.resolve(selection.from).index(0)) return null;
+      if (index === doc.resolve(selection.to).index(0)) return null;
+      if (!flow) return shared.estimator.height(doc.child(index));
+    }
+    const placed = flow.placement(index);
+    const block = flow.block(index);
     if (block.forcedBreak) return null;
     // A push on a box is drawn as a margin or padding on the block: keep those blocks real.
     if (placed.pushes.some(({ atom }) => block.anchors?.[atom])) return null;
@@ -202,21 +248,21 @@ function virtualNodeViews(
     });
   const create =
     (name: string): NodeViewConstructor =>
-    (node, nodeView, getPos, decorations, innerDecorations) => {
-      const inner = base(name)(node, nodeView, getPos, decorations, innerDecorations);
-      const height = farHeight(getPos(), decorations);
+    (node, view, getPos, decorations, innerDecorations) => {
+      const inner = base(name)(node, view, getPos, decorations, innerDecorations);
+      let height = farHeight(view, getPos(), decorations);
       let current: PmNode = node;
       if (height == null) {
         // Its page ends may have been drawn while it was a placeholder (with nothing inside
         // to draw them on): draw them again now that it has content.
         const pos = getPos();
-        if (pos != null && view.dom.classList.contains(PAGE_FAR_CLASS)) cameNear(pos);
+        if (pos != null && shared.far?.active) shared.far.cameNear(pos);
         const near: NodeView = {
           dom: inner.dom,
           contentDOM: inner.contentDOM ?? null,
           update: (next, decos, innerDecos) => {
             if (next.type !== current.type) return false;
-            if (farHeight(getPos(), decos) != null) return false;
+            if (farHeight(view, getPos(), decos) != null) return false;
             if (inner.update) {
               const kept = inner.update(next, decos, innerDecos);
               if (kept) current = next;
@@ -245,7 +291,17 @@ function virtualNodeViews(
       dom.style.boxSizing = "border-box";
       const far: NodeView = {
         dom,
-        update: (next, decos) => next === current && farHeight(getPos(), decos) === height,
+        update: (next, decos) => {
+          if (next !== current) return false;
+          const now = farHeight(view, getPos(), decos);
+          if (now == null) return false;
+          // Still far at another height (the open's estimate, then the measured one): resize.
+          if (now !== height) {
+            height = now;
+            dom.style.height = `${snapHeight(now)}px`;
+          }
+          return true;
+        },
         ignoreMutation: () => true,
         stopEvent: () => false,
       };
@@ -272,6 +328,12 @@ export class PageFarBlocks {
   private lastTop: number | null = null;
   private lastKey = "";
 
+  /** The first near set was drawn: placeholders follow it (before, the open rules apply). */
+  nearReady = false;
+  private farOn = false;
+  /** The near window's first and last block, once drawn. */
+  nearRange: { first: number; last: number } | null = null;
+
   constructor(
     private readonly view: EditorView,
     private readonly flow: () => PageFlow | null,
@@ -279,10 +341,44 @@ export class PageFarBlocks {
     private readonly redraw: (from: number, to: number) => void = () => {},
     /** Every block was drawn again (new elements): node views that size themselves re-settle. */
     private readonly redrawnAll: () => void = () => {},
+    private readonly shared: PageVirtualShared = createPageVirtualShared(() => true),
   ) {
+    shared.far = this;
     this.enabled = pageFarEnabled();
+    view.dom.classList.toggle(PLACEHOLDERS_CLASS, this.placeholders);
     document.addEventListener("scroll", this.onScroll, { capture: true, passive: true });
     window.addEventListener("resize", this.onScroll, { passive: true });
+  }
+
+  /** The flow, when it matches the document. */
+  flowReady(): PageFlow | null {
+    const flow = this.flow();
+    return flow && flow.blockCount === this.view.state.doc.childCount ? flow : null;
+  }
+
+  /** A block at `pos` was drawn for real while far blocks are placeholders. */
+  cameNear(pos: number) {
+    const { doc } = this.view.state;
+    if (pos < 0 || pos >= doc.content.size) return;
+    const $pos = doc.resolve(pos);
+    if ($pos.depth !== 0) return;
+    const index = $pos.index(0);
+    this.redraw(index, index + 1);
+  }
+
+  /** Far blocks are placeholders from the first render (the near plugin's node views). */
+  get placeholders(): boolean {
+    return (
+      this.enabled &&
+      pageVirtualEnabled() &&
+      this.view.someProp("nodeViews", (views) =>
+        views === this.pluginViews() ? true : undefined,
+      ) === true
+    );
+  }
+
+  private pluginViews(): unknown {
+    return pageNearKey.get(this.view.state)?.props.nodeViews;
   }
 
   private readonly onScroll = () => {
@@ -311,7 +407,7 @@ export class PageFarBlocks {
 
   /** Render every block (before a full measure); hiding resumes a couple of frames later. */
   showAll() {
-    this.view.dom.classList.remove(PAGE_FAR_CLASS);
+    this.setFar(false);
     if (this.virtualInstalled) this.installVirtual();
     this.warmup = this.warmupFrames;
     this.lastTop = null;
@@ -323,8 +419,11 @@ export class PageFarBlocks {
     const { view } = this;
     const box = pageNearKey.getState(view.state);
     if (!this.enabled || !flow) {
-      view.dom.classList.remove(PAGE_FAR_CLASS);
+      this.setFar(false);
       this.warmup = this.warmupFrames;
+      this.nearReady = false;
+      // Placeholders drawn on open, with no near set to change: draw every block again.
+      if (view.dom.querySelector(":scope > .text-editor-page-virtual")) this.installVirtual();
       if (box) box.pages = false;
       if (box && box.set !== DecorationSet.empty) this.dispatch(DecorationSet.empty, false);
       return;
@@ -338,6 +437,13 @@ export class PageFarBlocks {
     const scale = textEditorScreenScale(view.dom) || 1;
     const screen = window.innerHeight / scale;
     const top = -view.dom.getBoundingClientRect().top / scale;
+    // Placeholders from the open turn into the near set's now: the class first (after the
+    // read above, which it would make lay out the whole book again), so a block redrawn while
+    // the set is dispatched already reads it.
+    if (this.placeholders && this.warmup === 0) this.setFar(true);
+    // The view can write its class attribute again (its `attributes` prop changed).
+    if (!view.dom.classList.contains(PLACEHOLDERS_CLASS) && this.placeholders)
+      view.dom.classList.add(PLACEHOLDERS_CLASS);
     const near = pageNearKey.getState(view.state)?.set ?? DecorationSet.empty;
     const now = performance.now();
     const touched = near.find(undefined, undefined, (spec: NearSpec) => spec.touchedAt != null);
@@ -359,7 +465,7 @@ export class PageFarBlocks {
       return (index < first || index > last) && !keep.has(index);
     });
 
-    if (moved || expiredOutside) {
+    if (moved || expiredOutside || !this.nearReady) {
       this.lastTop = top;
       const decos: Decoration[] = [...fresh];
       doc.forEach((node, offset, index) => {
@@ -368,8 +474,10 @@ export class PageFarBlocks {
         }
       });
       const key = decos.map((deco) => deco.from).join(",");
-      if (key !== this.lastKey) {
+      if (key !== this.lastKey || !this.nearReady) {
         this.lastKey = key;
+        this.nearRange = { first, last };
+        this.nearReady = true;
         this.dispatch(DecorationSet.create(doc, decos));
         // A virtual block drew no page ends while far: draw the ones that came near.
         if (this.virtual) this.redraw(first, last + 1);
@@ -382,9 +490,9 @@ export class PageFarBlocks {
       this.later();
       return;
     }
-    const wasActive = view.dom.classList.contains(PAGE_FAR_CLASS);
-    view.dom.classList.add(PAGE_FAR_CLASS);
-    if (!wasActive && pageVirtualEnabled()) this.installVirtual();
+    const wasActive = this.active;
+    this.setFar(true);
+    if (!wasActive && pageVirtualEnabled() && !this.placeholders) this.installVirtual();
     if (fresh.length) this.later();
   }
 
@@ -394,7 +502,7 @@ export class PageFarBlocks {
    */
   touch(indexes: readonly number[]) {
     if (!indexes.length) return;
-    if (!this.view.dom.classList.contains(PAGE_FAR_CLASS)) {
+    if (!this.active) {
       // Everything renders now; hiding waits a couple of frames more, so the browser has these
       // blocks' new heights before they are hidden.
       this.warmup = Math.max(this.warmup, this.warmupFrames);
@@ -455,7 +563,7 @@ export class PageFarBlocks {
 
   /** Far blocks are placeholders (not only hidden): they take a new height, not a redraw. */
   get virtual(): boolean {
-    return this.virtualInstalled && this.active;
+    return (this.virtualInstalled || this.placeholders) && this.active;
   }
 
   /** Give the placeholders among blocks `[from, to)` the height their placement now has. */
@@ -483,14 +591,7 @@ export class PageFarBlocks {
       view as unknown as { _props: { nodeViews?: Record<string, NodeViewConstructor> } }
     )._props;
     const original = originalNodeViews(view, this.ownViews);
-    const own = virtualNodeViews(view, this.flow, original, (pos) => {
-      const { doc } = view.state;
-      if (pos < 0 || pos >= doc.content.size) return;
-      const $pos = doc.resolve(pos);
-      if ($pos.depth !== 0) return;
-      const index = $pos.index(0);
-      this.redraw(index, index + 1);
-    });
+    const own = virtualNodeViews(this.shared, original);
     const others = { ...props.nodeViews };
     for (const name of VIRTUAL_TYPES)
       if (this.ownViews?.[name] === others[name]) delete others[name];
@@ -502,7 +603,16 @@ export class PageFarBlocks {
   }
 
   get active(): boolean {
-    return this.view.dom.classList.contains(PAGE_FAR_CLASS);
+    return this.farOn;
+  }
+
+  /**
+   * Far blocks hidden or not. With placeholders only a flag: the root's class would restyle
+   * every element of the book (a third of a second on 1,000 pages) for rules that are off.
+   */
+  private setFar(on: boolean) {
+    this.farOn = on;
+    if (!this.placeholders || !on) this.view.dom.classList.toggle(PAGE_FAR_CLASS, on);
   }
 
   private dispatch(set: DecorationSet, flush = true) {
@@ -528,6 +638,6 @@ export class PageFarBlocks {
     document.removeEventListener("scroll", this.onScroll, { capture: true });
     window.removeEventListener("resize", this.onScroll);
     if (this.frame != null) cancelAnimationFrame(this.frame);
-    this.view.dom.classList.remove(PAGE_FAR_CLASS);
+    this.view.dom.classList.remove(PAGE_FAR_CLASS, PLACEHOLDERS_CLASS);
   }
 }

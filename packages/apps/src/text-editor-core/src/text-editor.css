@@ -673,10 +673,10 @@
   .text-editor-prose.rm-with-pagination.text-editor-page-engine {
     position: relative;
     padding-block: var(--rm-margin-top) var(--rm-margin-bottom);
-    /* The root ends at the last page's bottom edge. */
-    min-height: calc(
-      var(--page-engine-pages, 1) * var(--page-engine-period) - var(--page-engine-gap)
-    );
+    /*
+     * The root ends at the last page's bottom edge: an inline min-height the engine sets (a
+     * custom property on the root restyled every element of the book on each page count).
+     */
   }
 
   /* A line moved to the next page: a float as tall as the move, as the old engine's page floats. */
@@ -689,7 +689,9 @@
 
   /*
    * Far pages (`text-editor-page-far.ts`): text blocks away from the viewport skip layout and
-   * paint, at the height they were last rendered at. Screen only: print shows everything.
+   * paint, at the height they were last rendered at. Screen only: print shows everything. Not
+   * with placeholders (`text-editor-page-placeholders`): far blocks are empty there, and turning
+   * containment on and off for thousands of them cost a second per switch.
    */
   .text-editor-page-engine :is(p, h1, h2, h3, h4, h5, h6, pre) {
     contain-intrinsic-block-size: auto 0px;
@@ -700,11 +702,11 @@
    * block keeps its children's margins in). Not inside tables or task lists: their widths come
    * from their content.
    */
-  .text-editor-page-engine.text-editor-page-far
+  .text-editor-page-engine.text-editor-page-far:not(.text-editor-page-placeholders)
     > :is(p, h1, h2, h3, h4, h5, h6, pre):not([data-page-near]):not(
       :has(> img, > .text-editor-image, > br.ProseMirror-trailingBreak:only-child)
     ),
-  .text-editor-page-engine.text-editor-page-far
+  .text-editor-page-engine.text-editor-page-far:not(.text-editor-page-placeholders)
     > :is(ul:not([data-type="taskList"]), ol, blockquote):not([data-page-near])
     :is(p, h1, h2, h3, h4, h5, h6, pre):not(
       :has(> img, > .text-editor-image, > br.ProseMirror-trailingBreak:only-child)
@@ -757,6 +759,11 @@
 @media print {
   .text-editor-page-engine :is(.text-editor-page-chrome, .text-editor-page-spacer) {
     display: none;
+  }
+
+  /* The engine's screen height (the last page's bottom edge). */
+  .text-editor-prose.text-editor-page-engine {
+    min-height: 0 !important;
   }
 }
 

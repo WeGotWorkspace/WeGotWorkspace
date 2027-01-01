@@ -1,4 +1,5 @@
 import { Extension, type Editor } from "@tiptap/core";
+import type { Node as PmNode } from "@tiptap/pm/model";
 import { type EditorState, Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
 import { DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { textEditorScreenScale } from "@/text-editor-core/src/text-editor-fit-scale";
@@ -14,6 +15,7 @@ import {
   pageGeometry,
 } from "@/text-editor-core/src/text-editor-page-flow";
 import {
+  type BlockShape,
   BlockShapeCache,
   PAGE_PUSH_ATTR,
   type BlockList,
@@ -27,7 +29,13 @@ import {
 import { createPageRowsPlugin, pageRowsKey } from "@/text-editor-core/src/text-editor-page-rows";
 import { changedBlocks, documentTables } from "@/text-editor-core/src/text-editor-page-tables";
 import { renderPageDecorations } from "@/text-editor-core/src/text-editor-page-engine-render";
-import { createPageNearPlugin, PageFarBlocks } from "@/text-editor-core/src/text-editor-page-far";
+import {
+  createPageNearPlugin,
+  createPageVirtualShared,
+  PageFarBlocks,
+  type PageVirtualShared,
+} from "@/text-editor-core/src/text-editor-page-far";
+import { PageRefiner } from "@/text-editor-core/src/text-editor-page-estimate";
 import { textEditorPageBox, type TextEditorPageSetup } from "@/lib/page-format";
 
 /**
@@ -50,6 +58,8 @@ const PAGINATION_CLASS = "rm-with-pagination";
 const LATE_SIZE_SELECTOR = ".text-editor-image";
 const ENGINE_CLASS = "text-editor-page-engine";
 const VIRTUAL_CLASS = "text-editor-page-virtual";
+/** Background measuring moves the page count often: the chrome follows once it is still. */
+const CHROME_SETTLE_MS = 400;
 /** Images are capped below one page of content, as the library does (`- 10`). */
 const MAX_CHILD_SLACK_PX = 10;
 /** A redraw of more top-level blocks than this shows every block for a moment (far pages). */
@@ -223,19 +233,35 @@ class PageEngineView {
   private lateSize: ResizeObserver | null = null;
   private readonly lateHeights = new WeakMap<Element, number>();
   private readonly far: PageFarBlocks;
+  private readonly refiner: PageRefiner;
+  private estimatedRange: { from: number; to: number } | null = null;
+  private chromeTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(
     private readonly view: EditorView,
     private readonly storage: PageEngineStorage,
+    private readonly shared: PageVirtualShared = createPageVirtualShared(() => true),
   ) {
     // The page variables before the first frame: Tiptap's create event comes a task later.
     syncPageEngineRoot(view.dom, storage.config);
     this.far = new PageFarBlocks(
       view,
       () => (this.storage.config.enabled ? this.flow : null),
-      (from, to) => this.queueRender(from, to),
+      (from, to) => {
+        this.queueRender(from, to);
+        this.measureEstimated(from, to);
+      },
       () => this.afterRedrawAll(),
+      shared,
     );
+    this.refiner = new PageRefiner({
+      view,
+      cache: this.cache,
+      flow: () => (this.storage.config.enabled ? this.flow : null),
+      scale: () => textEditorScreenScale(view.dom) || 1,
+      start: () => (this.far.nearRange?.last ?? -1) + 1,
+      apply: (from, shapes) => this.applyShapes(from, shapes),
+    });
     view.dom.addEventListener("load", this.onLoad, true);
     // A web font loads when text first uses it, often after the first measure: `ready` alone
     // can resolve before that load has started.
@@ -417,6 +443,7 @@ class PageEngineView {
     const current = pageDecorationsKey.getState(this.view.state)?.set ?? DecorationSet.empty;
     if (!flow) {
       this.drawnPages = 0;
+      this.view.dom.style.minHeight = "";
       if (current !== DecorationSet.empty) this.dispatchDecorations(DecorationSet.empty);
       return;
     }
@@ -469,7 +496,12 @@ class PageEngineView {
       pending.chrome || flow.pageCount !== this.drawnPages,
     );
     this.drawnPages = flow.pageCount;
-    this.view.dom.style.setProperty("--page-engine-pages", String(flow.pageCount));
+    // The last page's bottom edge: an inline height, not a custom property (one on the root
+    // restyles every element of the book).
+    const { period } = textEditorPageGeometry(this.storage.config.setup);
+    const gap = TEXT_EDITOR_PAGE_GAP_PX + TEXT_EDITOR_PAGE_GAP_BORDERS_PX;
+    const minHeight = `${Math.max(1, flow.pageCount) * period - gap}px`;
+    if (this.view.dom.style.minHeight !== minHeight) this.view.dom.style.minHeight = minHeight;
     if (next !== current) this.dispatchDecorations(next);
     if (virtual) this.far.resizeVirtual(viewBlocks(this.view), drawFrom, drawTo);
     if (spacersBefore) {
@@ -537,6 +569,8 @@ class PageEngineView {
       doc: this.view.state.doc,
       scale: textEditorScreenScale(this.view.dom),
       anchor: this.anchorOf,
+      estimate: (node: PmNode) => this.shared.estimator.estimate(node),
+      learn: (node: PmNode, shape: BlockShape) => this.shared.estimator.learn(node, shape),
     };
     const blocks = measureBlocks(target, elements, from, to, this.cache, this.range);
     if (blocks) this.watchLateSize(elements, from, to, target.scale);
@@ -547,8 +581,9 @@ class PageEngineView {
     // The width this measure lays out at: the observer's first report comes after the first
     // layout of a long book, and at this same width it must not measure the book again.
     this.width = contentWidth(this.view.dom);
-    // Every block rendered: a hidden block cannot be measured.
-    this.far.showAll();
+    // Every block rendered (a hidden block cannot be measured), unless far blocks are
+    // placeholders: those take their cached or estimated shape, measured later offscreen.
+    if (!this.far.placeholders) this.far.showAll();
     if (this.idle()) {
       this.flow = null;
       this.publish();
@@ -572,6 +607,54 @@ class PageEngineView {
     // block rendered made the browser lay out the whole book again (seconds on open).
     this.far.syncNow();
     this.queueRender(0, blocks.length, true);
+    this.refiner.kick();
+  }
+
+  /** Blocks in `[from, to)` drawn for real that only had an estimate: measure them, soon. */
+  private measureEstimated(from: number, to: number) {
+    const range = this.estimatedRange;
+    this.estimatedRange = range
+      ? { from: Math.min(range.from, from), to: Math.max(range.to, to) }
+      : { from, to };
+    if (range) return;
+    queueMicrotask(() => {
+      const next = this.estimatedRange;
+      this.estimatedRange = null;
+      if (!next || !this.flow || this.view.isDestroyed) return;
+      const { doc } = this.view.state;
+      const elements = viewBlocks(this.view);
+      const list: number[] = [];
+      for (let i = next.from; i < Math.min(next.to, doc.childCount); i++) {
+        const el = elements.get(i);
+        if (el && !el.classList.contains(VIRTUAL_CLASS) && !this.cache.get(doc.child(i)))
+          list.push(i);
+      }
+      if (list.length) this.remeasure(list);
+    });
+  }
+
+  /** Shapes measured offscreen for blocks `[from, …)`: placeholders take them, pages follow. */
+  private applyShapes(from: number, shapes: readonly (BlockShape | null)[]) {
+    const flow = this.flow;
+    if (!flow || from + shapes.length > flow.blockCount) return;
+    const blocks = shapes.map((shape, k) =>
+      shape ? { ...shape, gapBefore: flow.block(from + k).gapBefore } : flow.block(from + k),
+    );
+    const result = flow.replace(from, shapes.length, blocks);
+    this.publish();
+    if (result.firstChanged >= 0)
+      this.far.resizeVirtual(viewBlocks(this.view), result.firstChanged, result.lastChanged + 1);
+    // Page ends are drawn only near the viewport, when something there moved; the chrome (a
+    // box per page) once the page count has been still for a moment.
+    const near = this.far.nearRange;
+    if (near && result.firstChanged >= 0 && result.firstChanged <= near.last)
+      this.queueRender(Math.max(near.first, result.firstChanged), near.last + 1);
+    if (flow.pageCount !== this.drawnPages) {
+      clearTimeout(this.chromeTimer);
+      this.chromeTimer = setTimeout(() => {
+        if (!this.view.isDestroyed) this.queueRender(0, 0, true);
+      }, CHROME_SETTLE_MS);
+    }
   }
 
   update(previous: EditorState) {
@@ -667,6 +750,8 @@ class PageEngineView {
     this.resize?.disconnect();
     this.lateSize?.disconnect();
     this.far.destroy();
+    this.refiner.destroy();
+    clearTimeout(this.chromeTimer);
     if (this.frame != null) cancelAnimationFrame(this.frame);
     if (this.drawRetry) clearTimeout(this.drawRetry);
     this.storage.snapshot = null;
@@ -695,6 +780,7 @@ export const TextEditorPageEngine = Extension.create<PageEngineConfig, PageEngin
   addProseMirrorPlugins() {
     const storage = this.storage;
     const isEnabled = () => storage.config.enabled;
+    const shared = createPageVirtualShared(isEnabled);
     return [
       createPageColumnsPlugin({ isEnabled }),
       createPageRowsPlugin({
@@ -713,11 +799,11 @@ export const TextEditorPageEngine = Extension.create<PageEngineConfig, PageEngin
           handleKeyDown: (view, event) => stepOverPageEnd(view, event),
         },
       }),
-      createPageNearPlugin(),
+      createPageNearPlugin(shared),
       new Plugin({
         key: pageEngineKey,
         view: (view) => {
-          const engine = new PageEngineView(view, storage);
+          const engine = new PageEngineView(view, storage, shared);
           return {
             update: (_view, previous) => engine.update(previous),
             destroy: () => engine.destroy(),

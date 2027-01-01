@@ -7,6 +7,7 @@ import {
   PAGE_PULL_ATTR,
   PAGE_PUSH_ATTR,
   PAGE_SPACER_ATTR,
+  PAGE_VIRTUAL_CLASS,
   PAGE_WIDGET_ATTR,
   plainY,
   spacersIn,
@@ -272,7 +273,8 @@ function blockDecorations(
       margins.set(at, entry);
       continue;
     }
-    if (!element) continue;
+    // A placeholder has no lines to draw on: it draws them when it comes near.
+    if (!element || element.classList.contains(PAGE_VIRTUAL_CLASS)) continue;
     const lineTop = block.atoms[atom]?.top;
     if (lineTop == null) continue;
     const start = lineStartPos(view, element, lineTop, scale, range);

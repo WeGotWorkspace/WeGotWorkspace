@@ -7,6 +7,7 @@ import {
   applyTextEditorPageEngineSetup,
   changedBlocks,
   textEditorPageEngineSnapshot,
+  textEditorPageGeometry,
 } from "@/text-editor-core/src/text-editor-page-engine";
 
 const A4 = { format: "a4", orientation: "portrait", layout: "pages" } as const;
@@ -274,10 +275,13 @@ describe("TextEditorPageEngine", () => {
     expect(chrome?.querySelectorAll(".rm-page-break")).toHaveLength(pages);
     // The last page has a footer only.
     expect(chrome?.querySelectorAll(".rm-page-header")).toHaveLength(pages - 1);
-    expect(editor.view.dom.style.getPropertyValue("--page-engine-pages")).toBe(String(pages));
+    // The root ends at the last page's bottom edge.
+    const { period } = textEditorPageGeometry(A4);
+    expect(parseFloat(editor.view.dom.style.minHeight)).toBeCloseTo(pages * period - 26, 1);
     applyTextEditorPageEngineSetup(editor, A4, false);
     await frame();
     expect(editor.view.dom.querySelector("[data-page-engine-widget]")).toBeNull();
+    expect(editor.view.dom.style.minHeight).toBe("");
   });
 
   it("drops the pages when they are switched off and measures again when on", async () => {

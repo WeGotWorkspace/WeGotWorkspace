@@ -285,7 +285,14 @@ export type MeasureTarget = {
   scale: number;
   /** Document anchors of boxes inside the block starting at `blockPos`. */
   anchor?: (el: Element, blockPos: number) => PageBoxAnchor | null;
+  /** The shape of a placeholder block (a far block not drawn) with nothing cached. */
+  estimate?: (node: ProseMirrorNode) => BlockShape;
+  /** A block was measured for real. */
+  learn?: (node: ProseMirrorNode, shape: BlockShape) => void;
 };
+
+/** A far block drawn as an empty element of its placement's height. */
+export const PAGE_VIRTUAL_CLASS = "text-editor-page-virtual";
 
 /** Screen y of the root's content top (inside border and padding). */
 function contentTop(root: HTMLElement, scale: number): number {
@@ -417,13 +424,17 @@ export function measureBlocks(
     const node = doc.child(i);
     const rect = el.getBoundingClientRect();
     let shape = cache.get(node);
-    if (!shape) {
+    if (!shape && target.estimate && el.classList.contains(PAGE_VIRTUAL_CLASS)) {
+      // Nothing inside to measure: an estimate, not cached, until it is measured for real.
+      shape = target.estimate(node);
+    } else if (!shape) {
       const blockPos = pos;
       const anchor = target.anchor
         ? (box: Element) => target.anchor?.(box, blockPos) ?? null
         : undefined;
       shape = measureBlockShape(el, scale, range, anchor);
       cache.set(node, shape);
+      target.learn?.(node, shape);
     }
     // The block's own push (a margin) or pull (a forced break) is drawn, not part of the flow.
     const push = parseFloat(el.getAttribute(PAGE_PUSH_ATTR) ?? "") || 0;
