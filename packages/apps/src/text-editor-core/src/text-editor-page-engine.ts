@@ -51,6 +51,8 @@ const LATE_SIZE_SELECTOR = ".text-editor-image";
 const ENGINE_CLASS = "text-editor-page-engine";
 /** Images are capped below one page of content, as the library does (`- 10`). */
 const MAX_CHILD_SLACK_PX = 10;
+/** A redraw of more top-level blocks than this shows every block for a moment (far pages). */
+const FAR_TOUCH_LIMIT = 300;
 
 export const pageEngineKey = new PluginKey("textEditorPageEngine");
 /** The drawn page ends: a decoration set, replaced by the engine and mapped through edits. */
@@ -399,6 +401,9 @@ class PageEngineView {
     }
     const drawFrom = pending.from;
     const drawTo = Math.min(pending.to, doc.childCount);
+    // A redraw of many blocks (an edit near the start of a long book): render everything for a
+    // moment rather than show each changed block on its own.
+    if (this.far.active && drawTo - drawFrom > FAR_TOUCH_LIMIT) this.far.showAll();
     const spacersBefore = this.far.active
       ? PageFarBlocks.spacers(elements, drawFrom, drawTo)
       : null;
