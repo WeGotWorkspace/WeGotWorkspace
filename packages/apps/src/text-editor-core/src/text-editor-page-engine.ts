@@ -449,9 +449,8 @@ class PageEngineView {
     // moment rather than show each changed block on its own.
     const virtual = this.far.virtual;
     if (!virtual && this.far.active && drawTo - drawFrom > FAR_TOUCH_LIMIT) this.far.showAll();
-    const spacersBefore = this.far.active && !virtual
-      ? PageFarBlocks.spacers(elements, drawFrom, drawTo)
-      : null;
+    const spacersBefore =
+      this.far.active && !virtual ? PageFarBlocks.spacers(elements, drawFrom, drawTo) : null;
     this.range ??= document.createRange();
     const layout = textEditorPageLayout(this.storage.config.setup);
     const next = renderPageDecorations(
@@ -640,8 +639,7 @@ class PageEngineView {
     // A placeholder (a far block) has nothing to measure: it keeps the block it was measured
     // as, and is measured when it is drawn again.
     const elements = viewBlocks(this.view);
-    const placeholder = (i: number) =>
-      elements.get(i)?.classList.contains(VIRTUAL_CLASS) === true;
+    const placeholder = (i: number) => elements.get(i)?.classList.contains(VIRTUAL_CLASS) === true;
     for (const index of [...new Set(indexes)].sort((a, b) => a - b)) {
       if (placeholder(index)) continue;
       const to = Math.min(index + (placeholder(index + 1) ? 1 : 2), count);
