@@ -688,6 +688,26 @@
   }
 
   /*
+   * Far pages (`text-editor-page-far.ts`): text blocks away from the viewport skip layout and
+   * paint, at the height they were last rendered at. Screen only: print shows everything.
+   */
+  .text-editor-page-engine > :is(p, h1, h2, h3, h4, h5, h6, pre) {
+    contain-intrinsic-block-size: auto 0px;
+  }
+
+  .text-editor-page-engine.text-editor-page-far
+    > :is(p, h1, h2, h3, h4, h5, h6, pre):not([data-page-near]):not(
+      :has(
+        > .text-editor-page-spacer,
+        > img,
+        > .text-editor-image,
+        > br.ProseMirror-trailingBreak:only-child
+      )
+    ) {
+    content-visibility: hidden;
+  }
+
+  /*
    * Page ends, one absolutely placed element each (`text-editor-page-engine-render.ts`), with the
    * old engine's classes so the page view's styles draw them. Above the text, as before: they
    * cover whatever runs past a page end (a code block's background, a quote's bar).

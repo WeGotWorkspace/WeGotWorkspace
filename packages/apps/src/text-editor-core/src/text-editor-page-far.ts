@@ -1,107 +1,104 @@
-import type { EditorState, Transaction } from "@tiptap/pm/state";
+import type { Transaction } from "@tiptap/pm/state";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { textEditorScreenScale } from "@/text-editor-core/src/text-editor-fit-scale";
 import type { PageFlow } from "@/text-editor-core/src/text-editor-page-flow";
 
 /**
- * Far pages (#3308): text blocks a few screens away from the viewport get
- * `content-visibility: hidden` with the height they were last seen at, so the browser skips
- * their layout, paint and selection work on every key. On a 1,000-page book that work is most
- * of what the browser does per key.
+ * Far pages (#3308, prototype): text blocks a few screens away from the viewport skip layout,
+ * paint and selection work (`content-visibility: hidden`). On a 1,000-page book that browser
+ * work is a large part of every key.
  *
- * The page engine already knows where every block sits, so the browser does not have to watch
- * the blocks itself (`content-visibility: auto` costs an intersection check per block per frame).
+ * The browser is not asked to watch the blocks (`content-visibility: auto` checks every block
+ * against the viewport every frame). The engine knows where each block sits, so only the blocks
+ * near the viewport get a decoration (`data-page-near`); a stylesheet rule hides the other text
+ * blocks once the root has `text-editor-page-far`. A hidden block keeps the height it was last
+ * rendered at (`contain-intrinsic-block-size: auto`), so nothing moves.
  *
- * Only blocks whose size cannot change while hidden are hidden: a text block on one page, with
- * no image. A text block keeps its children's margins inside it, so hiding it moves nothing.
- * Blocks that hold other blocks (lists, quotes, tables) stay as they are: a child's margin can
- * reach past them, and a hidden box would keep it in.
- *
- * A transaction shows every block it touches again before the view draws it, so the engine
- * always measures a rendered block. A full measure (font, width, page setup) shows every block
- * first.
+ * - Only text blocks (`p`, headings, `pre`) are hidden: their children's margins stay inside
+ *   them. A text block that crosses a page end (it holds a spacer) or holds an image stays.
+ * - Every block a transaction touches is near for a moment, so it renders, the engine measures
+ *   it rendered, and the browser remembers its new height.
+ * - A full measure (font, width, page setup) turns hiding off first; it comes back two frames
+ *   later, once every block has been rendered and its height remembered.
+ * - Screen only: print shows everything (the rule sits in `@media screen`).
  */
 
-const FAR_ATTR = "data-page-far";
-/** Shown within this many screens of the viewport; hidden past `HIDE_SCREENS`. */
-const SHOW_SCREENS = 2;
-const HIDE_SCREENS = 4;
-const SKIP_SELECTOR = ".text-editor-image, img, iframe, video";
+const NEAR_ATTR = "data-page-near";
+export const PAGE_FAR_CLASS = "text-editor-page-far";
+/** Blocks within this many screens of the viewport render. */
+const NEAR_SCREENS = 3;
+/** Sync again once the viewport moved this many screens from the last sync. */
+const RESYNC_SCREENS = 1;
+/** A touched block stays near this long (ms), past the frames that measure it. */
+const TOUCHED_MS = 1000;
 
-type FarState = { set: DecorationSet };
+type NearSpec = { pageNear: true; touchedAt?: number };
+type NearState = { set: DecorationSet };
 
-export const pageFarKey = new PluginKey<FarState>("textEditorPageFar");
+export const pageNearKey = new PluginKey<NearState>("textEditorPageNear");
 
-function farDecoration(from: number, to: number, contentHeight: number): Decoration {
-  return Decoration.node(
-    from,
-    to,
-    {
-      [FAR_ATTR]: "",
-      style: `content-visibility:hidden;contain-intrinsic-block-size:${contentHeight.toFixed(3)}px`,
-    },
-    { pageFar: contentHeight },
-  );
+function nearDecoration(from: number, to: number, touchedAt?: number): Decoration {
+  const spec: NearSpec = touchedAt == null ? { pageNear: true } : { pageNear: true, touchedAt };
+  return Decoration.node(from, to, { [NEAR_ATTR]: "" }, spec);
 }
 
-/** Drop the decorations of every top-level block a transaction touched; map the rest. */
-function applyFar(tr: Transaction, state: FarState): FarState {
-  if (!tr.docChanged || state.set === DecorationSet.empty) return state;
-  let set = state.set.map(tr.mapping, tr.doc);
-  const touched: Decoration[] = [];
+/** Map the near blocks; every top-level block the transaction touched is near too. */
+function applyNear(tr: Transaction, state: NearState): NearState {
+  if (!tr.docChanged) return state;
+  const { doc } = tr;
+  const set = state.set.map(tr.mapping, doc);
+  const touched = new Set<number>();
   tr.mapping.maps.forEach((map, index) => {
+    const rest = tr.mapping.slice(index + 1);
     map.forEach((_oldStart, _oldEnd, newStart, newEnd) => {
-      // Positions after this step: map them through the later steps.
-      const rest = tr.mapping.slice(index + 1);
-      const from = rest.map(newStart, -1);
-      const to = rest.map(newEnd, 1);
-      touched.push(...set.find(Math.max(0, from - 1), Math.min(tr.doc.content.size, to + 1)));
+      const from = Math.max(0, Math.min(rest.map(newStart, -1), doc.content.size));
+      const to = Math.max(from, Math.min(rest.map(newEnd, 1), doc.content.size));
+      const first = doc.resolve(from).index(0);
+      const last = Math.min(doc.resolve(to).index(0), doc.childCount - 1);
+      for (let i = first; i <= last; i++) touched.add(i);
     });
   });
-  if (touched.length) set = set.remove(touched);
-  return { set };
+  if (!touched.size) return { set };
+  const now = performance.now();
+  const added: Decoration[] = [];
+  doc.forEach((node, offset, index) => {
+    if (touched.has(index)) added.push(nearDecoration(offset, offset + node.nodeSize, now));
+  });
+  return { set: set.add(doc, added) };
 }
 
-export function createPageFarPlugin(): Plugin<FarState> {
-  return new Plugin<FarState>({
-    key: pageFarKey,
-    state: { init: () => ({ set: DecorationSet.empty }), apply: applyFar },
-    props: { decorations: (state) => pageFarKey.getState(state)?.set },
+export function createPageNearPlugin(): Plugin<NearState> {
+  return new Plugin<NearState>({
+    key: pageNearKey,
+    state: { init: () => ({ set: DecorationSet.empty }), apply: applyNear },
+    props: { decorations: (state) => pageNearKey.getState(state)?.set },
   });
 }
 
-function farSet(state: EditorState): DecorationSet {
-  return pageFarKey.getState(state)?.set ?? DecorationSet.empty;
-}
-
-/**
- * Hidden blocks by top-level index, read from the decorations (which follow every edit), and
- * every block's start position. One walk over the top level: no `resolve` per decoration.
- */
-function hiddenIndexes(state: EditorState): { hidden: Map<number, Decoration>; offsets: number[] } {
-  const byPos = new Map<number, Decoration>();
-  for (const deco of farSet(state).find()) byPos.set(deco.from, deco);
-  const hidden = new Map<number, Decoration>();
-  const offsets: number[] = [];
-  let pos = 0;
-  state.doc.forEach((node, offset, index) => {
-    pos = offset;
-    offsets.push(pos);
-    const deco = byPos.get(pos);
-    if (deco) hidden.set(index, deco);
-  });
-  return { hidden, offsets };
+/** First block whose bottom is at or below `y` (placements are in document order). */
+function firstBelow(flow: PageFlow, y: number): number {
+  let low = 0;
+  let high = flow.blockCount;
+  while (low < high) {
+    const mid = (low + high) >>> 1;
+    if (flow.placement(mid).bottom < y) low = mid + 1;
+    else high = mid;
+  }
+  return low;
 }
 
 export class PageFarBlocks {
   private frame: number | null = null;
   private enabled = true;
+  /** Frames left before hiding may start (after a full measure). */
+  private warmup = 2;
+  private lastTop: number | null = null;
+  private lastKey = "";
 
   constructor(
     private readonly view: EditorView,
     private readonly flow: () => PageFlow | null,
-    private readonly elements: () => { get(index: number): Element | null | undefined },
   ) {
     // Prototype switch for measuring: localStorage `wgw.pageFar` = "0" turns it off.
     try {
@@ -111,124 +108,89 @@ export class PageFarBlocks {
     }
     document.addEventListener("scroll", this.onScroll, { capture: true, passive: true });
     window.addEventListener("resize", this.onScroll, { passive: true });
-    window.addEventListener("beforeprint", this.onBeforePrint);
-    window.addEventListener("afterprint", this.onAfterPrint);
   }
 
   private readonly onScroll = () => {
     if (this.frame != null) return;
+    if (typeof requestAnimationFrame !== "function") return;
     this.frame = requestAnimationFrame(() => {
       this.frame = null;
       if (!this.view.isDestroyed) this.sync();
     });
   };
 
-  private readonly onBeforePrint = () => {
-    this.enabled = false;
-    this.clear();
-  };
-
-  private readonly onAfterPrint = () => {
-    this.enabled = true;
-    this.later();
-  };
-
-  /** Sync in the next frame (after an edit or a redraw: the layout has settled by then). */
+  /** Sync in the next frame (after an edit or a redraw). */
   later() {
     this.onScroll();
   }
 
-  get hasHidden(): boolean {
-    const set = farSet(this.view.state);
-    return set !== DecorationSet.empty && set.find().length > 0;
+  /** Render every block (before a full measure); hiding resumes a couple of frames later. */
+  showAll() {
+    this.view.dom.classList.remove(PAGE_FAR_CLASS);
+    this.warmup = 2;
+    this.lastTop = null;
+    this.later();
   }
 
-  /** Show every block again (before a full measure, or to print). */
-  clear() {
-    const far = pageFarKey.getState(this.view.state);
-    if (!far || far.set === DecorationSet.empty) return;
-    this.dispatch(DecorationSet.empty);
-  }
-
-  /** Hide the far blocks and show the near ones, from the flow and the viewport. */
   sync() {
     const flow = this.flow();
     const { view } = this;
-    if (!flow || flow.blockCount !== view.state.doc.childCount) return;
-    if (!this.enabled) {
-      this.clear();
+    if (!this.enabled || !flow || flow.blockCount !== view.state.doc.childCount) {
+      view.dom.classList.remove(PAGE_FAR_CLASS);
       return;
     }
     const scale = textEditorScreenScale(view.dom) || 1;
-    const rootTop = view.dom.getBoundingClientRect().top;
     const screen = window.innerHeight / scale;
-    const top = -rootTop / scale;
-    const bottom = top + screen;
-    const { doc, selection } = view.state;
-    const selFrom = doc.resolve(selection.from).index(0);
-    const selTo = doc.resolve(selection.to).index(0);
-    const { hidden: current, offsets } = hiddenIndexes(view.state);
+    const top = -view.dom.getBoundingClientRect().top / scale;
+    const near = pageNearKey.getState(view.state)?.set ?? DecorationSet.empty;
+    const now = performance.now();
+    const touched = near.find(undefined, undefined, (spec: NearSpec) => spec.touchedAt != null);
+    const fresh = touched.filter((deco) => now - (deco.spec as NearSpec).touchedAt! < TOUCHED_MS);
+    const moved = this.lastTop == null || Math.abs(top - this.lastTop) > RESYNC_SCREENS * screen;
 
-    const show: Decoration[] = [];
-    const hide: number[] = [];
-    for (let i = 0; i < flow.blockCount; i++) {
-      const placed = flow.placement(i);
-      const near =
-        placed.bottom > top - SHOW_SCREENS * screen && placed.top < bottom + SHOW_SCREENS * screen;
-      const far =
-        placed.bottom < top - HIDE_SCREENS * screen || placed.top > bottom + HIDE_SCREENS * screen;
-      const deco = current.get(i);
-      const keep = i >= selFrom && i <= selTo;
-      if (deco) {
-        const [first, last] = flow.pagesOf(i);
-        if (near || keep || first !== last) show.push(deco);
-      } else if (far && !keep) {
-        hide.push(i);
+    if (moved || fresh.length !== touched.length) {
+      this.lastTop = top;
+      const { doc, selection } = view.state;
+      const first = firstBelow(flow, top - NEAR_SCREENS * screen);
+      const lastY = top + screen + NEAR_SCREENS * screen;
+      const keep = new Set([
+        doc.resolve(selection.from).index(0),
+        doc.resolve(selection.to).index(0),
+      ]);
+      const decos: Decoration[] = [...fresh];
+      doc.forEach((node, offset, index) => {
+        const inWindow = index >= first && flow.placement(index).top <= lastY;
+        if (inWindow || keep.has(index)) decos.push(nearDecoration(offset, offset + node.nodeSize));
+      });
+      const key = decos.map((deco) => deco.from).join(",");
+      if (key !== this.lastKey) {
+        this.lastKey = key;
+        this.dispatch(DecorationSet.create(doc, decos));
       }
     }
-    if (!show.length && !hide.length) return;
 
-    // Read every height first (one layout), then write once.
-    const added: Decoration[] = [];
-    const elements = this.elements();
-    for (const index of hide) {
-      const node = doc.child(index);
-      if (!node.isTextblock) continue;
-      const [first, last] = flow.pagesOf(index);
-      if (first !== last) continue;
-      const el = elements.get(index);
-      if (!(el instanceof HTMLElement) || el.hasAttribute(FAR_ATTR)) continue;
-      if (el.querySelector(SKIP_SELECTOR)) continue;
-      const style = getComputedStyle(el);
-      const box = el.getBoundingClientRect().height / scale;
-      const edges =
-        (parseFloat(style.paddingTop) || 0) +
-        (parseFloat(style.paddingBottom) || 0) +
-        (parseFloat(style.borderTopWidth) || 0) +
-        (parseFloat(style.borderBottomWidth) || 0);
-      const height = box - edges;
-      if (!(height > 0)) continue;
-      added.push(farDecoration(offsets[index]!, offsets[index]! + node.nodeSize, height));
+    if (this.warmup > 0) {
+      // Every block has to be rendered for a frame first, so the browser knows its height.
+      this.warmup -= 1;
+      this.later();
+      return;
     }
-    let set = farSet(view.state);
-    if (show.length) set = set.remove(show);
-    if (added.length) set = set.add(doc, added);
-    if (set !== farSet(view.state)) this.dispatch(set);
+    view.dom.classList.add(PAGE_FAR_CLASS);
+    if (fresh.length) this.later();
   }
 
   private dispatch(set: DecorationSet) {
-    const far = pageFarKey.getState(this.view.state);
-    if (!far) return;
-    // The same box trick as the page decorations: no transaction, no history, no collab step.
-    (far as { set: DecorationSet }).set = set;
+    const near = pageNearKey.getState(this.view.state);
+    if (!near) return;
+    // The page decorations' trick: no transaction, so no history entry and no collab step.
+    near.set = set;
     this.view.updateState(this.view.state);
   }
 
   destroy() {
     document.removeEventListener("scroll", this.onScroll, { capture: true });
     window.removeEventListener("resize", this.onScroll);
-    window.removeEventListener("beforeprint", this.onBeforePrint);
-    window.removeEventListener("afterprint", this.onAfterPrint);
     if (this.frame != null) cancelAnimationFrame(this.frame);
+    this.view.dom.classList.remove(PAGE_FAR_CLASS);
   }
 }

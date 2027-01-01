@@ -27,7 +27,7 @@ import {
 import { createPageRowsPlugin, pageRowsKey } from "@/text-editor-core/src/text-editor-page-rows";
 import { changedBlocks, documentTables } from "@/text-editor-core/src/text-editor-page-tables";
 import { renderPageDecorations } from "@/text-editor-core/src/text-editor-page-engine-render";
-import { createPageFarPlugin, PageFarBlocks } from "@/text-editor-core/src/text-editor-page-far";
+import { createPageNearPlugin, PageFarBlocks } from "@/text-editor-core/src/text-editor-page-far";
 import { textEditorPageBox, type TextEditorPageSetup } from "@/lib/page-format";
 
 /**
@@ -220,7 +220,6 @@ class PageEngineView {
   private lateSize: ResizeObserver | null = null;
   private readonly lateHeights = new WeakMap<Element, number>();
   private readonly far: PageFarBlocks;
-  private inUpdate = false;
 
   constructor(
     private readonly view: EditorView,
@@ -228,11 +227,7 @@ class PageEngineView {
   ) {
     // The page variables before the first frame: Tiptap's create event comes a task later.
     syncPageEngineRoot(view.dom, storage.config);
-    this.far = new PageFarBlocks(
-      view,
-      () => (this.storage.config.enabled ? this.flow : null),
-      () => viewBlocks(view),
-    );
+    this.far = new PageFarBlocks(view, () => (this.storage.config.enabled ? this.flow : null));
     view.dom.addEventListener("load", this.onLateLayout, true);
     // A web font loads when text first uses it, often after the first measure: `ready` alone
     // can resolve before that load has started.
@@ -490,16 +485,8 @@ class PageEngineView {
   }
 
   measureAll() {
-    if (this.far.hasHidden) {
-      // Every block rendered first: a hidden block cannot be measured. Not from inside the
-      // view's update (a redraw there would nest): the next frame measures.
-      if (this.inUpdate) queueMicrotask(() => this.far.clear());
-      else this.far.clear();
-      if (this.inUpdate) {
-        this.schedule();
-        return;
-      }
-    }
+    // Every block rendered: a hidden block cannot be measured.
+    this.far.showAll();
     if (this.idle()) {
       this.flow = null;
       this.publish();
@@ -525,15 +512,7 @@ class PageEngineView {
   update(previous: EditorState) {
     // Our own redraw (`updateState` with the same state): nothing to measure.
     if (previous === this.view.state) return;
-    this.inUpdate = true;
-    try {
-      this.updateFrom(previous);
-    } finally {
-      this.inUpdate = false;
-    }
-  }
 
-  private updateFrom(previous: EditorState) {
     const key = this.currentConfigKey();
     if (key !== this.configKey) {
       this.configKey = key;
@@ -664,7 +643,7 @@ export const TextEditorPageEngine = Extension.create<PageEngineConfig, PageEngin
           handleKeyDown: (view, event) => stepOverPageEnd(view, event),
         },
       }),
-      createPageFarPlugin(),
+      createPageNearPlugin(),
       new Plugin({
         key: pageEngineKey,
         view: (view) => {
