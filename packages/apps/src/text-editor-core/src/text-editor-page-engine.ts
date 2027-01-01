@@ -397,6 +397,9 @@ class PageEngineView {
       }
       return;
     }
+    const drawFrom = pending.from;
+    const drawTo = Math.min(pending.to, doc.childCount);
+    const hadSpacer = this.far.active ? PageFarBlocks.withSpacer(elements, drawFrom, drawTo) : null;
     this.range ??= document.createRange();
     const layout = textEditorPageLayout(this.storage.config.setup);
     const next = renderPageDecorations(
@@ -417,6 +420,10 @@ class PageEngineView {
     this.drawnPages = flow.pageCount;
     this.view.dom.style.setProperty("--page-engine-pages", String(flow.pageCount));
     if (next !== current) this.dispatchDecorations(next);
+    if (hadSpacer?.size) {
+      const now = PageFarBlocks.withSpacer(viewBlocks(this.view), drawFrom, drawTo);
+      this.far.touch([...hadSpacer].filter((index) => !now.has(index)));
+    }
     this.far.later();
   }
 

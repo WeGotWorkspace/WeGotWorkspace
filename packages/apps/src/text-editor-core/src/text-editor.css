@@ -691,12 +691,27 @@
    * Far pages (`text-editor-page-far.ts`): text blocks away from the viewport skip layout and
    * paint, at the height they were last rendered at. Screen only: print shows everything.
    */
-  .text-editor-page-engine > :is(p, h1, h2, h3, h4, h5, h6, pre) {
+  .text-editor-page-engine :is(p, h1, h2, h3, h4, h5, h6, pre) {
     contain-intrinsic-block-size: auto 0px;
   }
 
+  /*
+   * Text blocks at the top level, and inside lists and quotes (their own margins stay; a text
+   * block keeps its children's margins in). Not inside tables or task lists: their widths come
+   * from their content.
+   */
   .text-editor-page-engine.text-editor-page-far
     > :is(p, h1, h2, h3, h4, h5, h6, pre):not([data-page-near]):not(
+      :has(
+        > .text-editor-page-spacer,
+        > img,
+        > .text-editor-image,
+        > br.ProseMirror-trailingBreak:only-child
+      )
+    ),
+  .text-editor-page-engine.text-editor-page-far
+    > :is(ul:not([data-type="taskList"]), ol, blockquote):not([data-page-near])
+    :is(p, h1, h2, h3, h4, h5, h6, pre):not(
       :has(
         > .text-editor-page-spacer,
         > img,
