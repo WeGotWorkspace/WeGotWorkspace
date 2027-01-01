@@ -236,7 +236,7 @@ class PageEngineView {
       (from, to) => this.queueRender(from, to),
       () => this.afterRedrawAll(),
     );
-    view.dom.addEventListener("load", this.onLateLayout, true);
+    view.dom.addEventListener("load", this.onLoad, true);
     // A web font loads when text first uses it, often after the first measure: `ready` alone
     // can resolve before that load has started.
     document.fonts?.addEventListener?.("loadingdone", this.onLateLayout);
@@ -339,6 +339,23 @@ class PageEngineView {
       }
     }
     return null;
+  };
+
+  /**
+   * An image (or other resource) in a block finished loading: measure that block again. A full
+   * measure here ran for every image the caret scrolled near, over the whole book (#3308).
+   */
+  private readonly onLoad = (event: Event) => {
+    const flow = this.flow;
+    let block = event.target instanceof Element ? event.target : null;
+    while (block && block.parentElement !== this.view.dom) block = block.parentElement;
+    const index = flow && block && !this.idle() ? viewBlocks(this.view).indexOf(block) : -1;
+    if (index < 0) {
+      this.onLateLayout();
+      return;
+    }
+    this.cache.delete(this.view.state.doc.child(index));
+    this.remeasure([index]);
   };
 
   private readonly onLateLayout = () => {
@@ -644,7 +661,7 @@ class PageEngineView {
   }
 
   destroy() {
-    this.view.dom.removeEventListener("load", this.onLateLayout, true);
+    this.view.dom.removeEventListener("load", this.onLoad, true);
     document.fonts?.removeEventListener?.("loadingdone", this.onLateLayout);
     this.resize?.disconnect();
     this.lateSize?.disconnect();

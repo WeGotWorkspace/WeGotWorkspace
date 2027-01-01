@@ -336,4 +336,20 @@ describe("TextEditorPageEngine", () => {
     applyTextEditorPageEngineSetup(editor, A4, true);
     expect(pagesOfAll(editor)).toEqual(grown);
   });
+
+  it("an image that loads measures only its own block again", async () => {
+    const editor = await engineEditor(`${book(40)}\n\n![figure](/img/a.png)\n\n${book(40)}`);
+    const image = editor.view.dom.querySelector(":scope > .text-editor-image") as HTMLElement;
+    const img = image.querySelector("img") ?? image;
+    const before = textEditorPageEngineSnapshot(editor)?.pageCount ?? 0;
+    image.dataset.testLines = "100";
+    img.dispatchEvent(new Event("load"));
+    await frame();
+    expect(textEditorPageEngineSnapshot(editor)?.last?.measured).toBeLessThanOrEqual(2);
+    expect(textEditorPageEngineSnapshot(editor)?.pageCount).toBeGreaterThan(before);
+    const grown = pagesOfAll(editor);
+    applyTextEditorPageEngineSetup(editor, A4, false);
+    applyTextEditorPageEngineSetup(editor, A4, true);
+    expect(pagesOfAll(editor)).toEqual(grown);
+  });
 });
