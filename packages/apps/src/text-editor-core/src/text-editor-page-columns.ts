@@ -98,13 +98,21 @@ function contentWidth(el: HTMLElement, scale: number): number {
 }
 
 /** Width the table may take: its block's container (the text column, a list item, a quote). */
-function availableWidth(view: EditorView, table: HTMLTableElement): number {
+function availableWidth(
+  view: EditorView,
+  table: HTMLTableElement,
+  scale: number,
+  byContainer: Map<HTMLElement, number>,
+): number {
   const block = table.closest(".tableWrapper") ?? table;
-  const container = block.parentElement;
-  const scale = textEditorScreenScale(view.dom);
-  return container && container !== view.dom
-    ? contentWidth(container, scale)
-    : contentWidth(view.dom, scale);
+  const parent = block.parentElement;
+  const container = parent && parent !== view.dom ? parent : (view.dom as HTMLElement);
+  let width = byContainer.get(container);
+  if (width == null) {
+    width = contentWidth(container, scale);
+    byContainer.set(container, width);
+  }
+  return width;
 }
 
 function tableElement(view: EditorView, pos: number): HTMLTableElement | null {
@@ -113,47 +121,57 @@ function tableElement(view: EditorView, pos: number): HTMLTableElement | null {
   return dom instanceof HTMLTableElement ? dom : dom.querySelector("table");
 }
 
+type ColumnsJob = { table: HTMLTableElement; node: ProseMirrorNode; width: number };
+
 /**
- * Column widths of `table` laid out as a plain table `width` px wide (as print does).
+ * Column widths of each table laid out as a plain table `width` px wide (as print does).
  * Each width is the box of a cell spanning only that column: a `<col>` has no layout box
  * in Firefox or Safari. A column with no such cell falls back to its `<col>`.
+ *
+ * All tables are laid out in one probe, added and read once: a probe per table made the
+ * browser lay out the whole document again for every table (seconds on a long book).
  */
-function measureColumns(
-  view: EditorView,
-  table: HTMLTableElement,
-  node: ProseMirrorNode,
-  width: number,
-): number[] {
+function measureColumns(view: EditorView, jobs: readonly ColumnsJob[]): number[][] {
   const host = view.dom.parentElement;
-  if (!host) return [];
+  if (!host || jobs.length === 0) return jobs.map(() => []);
   const probe = document.createElement("div");
-  // The prose class brings the table, cell and text styles; no pagination class, so
-  // the table is a table again.
-  probe.className = "text-editor-prose";
   probe.setAttribute("aria-hidden", "true");
-  probe.style.cssText = `position:absolute;left:0;top:0;visibility:hidden;pointer-events:none;contain:layout style;width:${width}px`;
-  probe.appendChild(table.cloneNode(true));
+  probe.style.cssText =
+    "position:absolute;left:0;top:0;visibility:hidden;pointer-events:none;contain:layout style";
+  const boxes = jobs.map(({ table, width }) => {
+    const box = document.createElement("div");
+    // The prose class brings the table, cell and text styles; no pagination class, so
+    // the table is a table again.
+    box.className = "text-editor-prose";
+    box.style.width = `${width}px`;
+    box.appendChild(table.cloneNode(true));
+    probe.appendChild(box);
+    return box;
+  });
   host.appendChild(probe);
   try {
-    const map = TableMap.get(node);
-    const cols = probe.querySelectorAll(":scope > table > colgroup > col");
-    const rows = probe.querySelectorAll(":scope > table > tbody > tr");
-    const widths: number[] = Array.from({ length: map.width }, () => 0);
-    for (let row = 0; row < map.height; row += 1) {
-      const cells = rows[row]?.children;
-      if (!cells) continue;
-      let index = 0;
-      for (let col = 0; col < map.width; col += 1) {
-        const rect = map.findCell(map.map[row * map.width + col]);
-        if (rect.top !== row || rect.left !== col) continue;
-        const cell = cells[index];
-        index += 1;
-        if (rect.right - rect.left === 1 && cell && widths[col] === 0) {
-          widths[col] = cell.getBoundingClientRect().width;
+    return jobs.map(({ node }, job) => {
+      const box = boxes[job]!;
+      const map = TableMap.get(node);
+      const cols = box.querySelectorAll(":scope > table > colgroup > col");
+      const rows = box.querySelectorAll(":scope > table > tbody > tr");
+      const widths: number[] = Array.from({ length: map.width }, () => 0);
+      for (let row = 0; row < map.height; row += 1) {
+        const cells = rows[row]?.children;
+        if (!cells) continue;
+        let index = 0;
+        for (let col = 0; col < map.width; col += 1) {
+          const rect = map.findCell(map.map[row * map.width + col]);
+          if (rect.top !== row || rect.left !== col) continue;
+          const cell = cells[index];
+          index += 1;
+          if (rect.right - rect.left === 1 && cell && widths[col] === 0) {
+            widths[col] = cell.getBoundingClientRect().width;
+          }
         }
       }
-    }
-    return widths.map((value, col) => value || (cols[col]?.getBoundingClientRect().width ?? 0));
+      return widths.map((value, col) => value || (cols[col]?.getBoundingClientRect().width ?? 0));
+    });
   } finally {
     probe.remove();
   }
@@ -185,24 +203,35 @@ function currentColumns(
 ): TableColumns[] {
   if (!options.isEnabled() || !view.dom.classList.contains(PAGINATION_CLASS)) return [];
   if (tables.length === 0) return [];
-  return tables.flatMap(({ pos, node }) => {
+  // Reads first (one layout for every table), then one probe for the tables to measure.
+  const scale = textEditorScreenScale(view.dom);
+  const byContainer = new Map<HTMLElement, number>();
+  const found = tables.flatMap(({ pos, node }) => {
     const table = tableElement(view, pos);
     if (!table) return [];
-    const width = availableWidth(view, table);
+    const width = availableWidth(view, table, scale, byContainer);
     if (!(width > 0)) return [];
+    return [{ pos, node, table, width }];
+  });
+  const toMeasure = found.filter(({ node, width }) => {
     const cached = measured.get(node);
-    if (
+    return !(
       cached &&
       cached.generation === layoutGeneration &&
       Math.abs(cached.width - width) < WIDTH_EPSILON_PX
-    ) {
-      return [{ pos, widths: cached.widths }];
-    }
-    const widths = measureColumns(view, table, node, width);
-    if (widths.length !== TableMap.get(node).width || !widths.every((w) => w > 0)) return [];
+    );
+  });
+  const results = new Map<ProseMirrorNode, number[]>();
+  measureColumns(view, toMeasure).forEach((widths, index) => {
+    results.set(toMeasure[index]!.node, widths);
+  });
+  return found.flatMap(({ pos, node, table, width }) => {
+    const fresh = results.get(node);
+    if (!fresh) return [{ pos, widths: measured.get(node)!.widths }];
+    if (fresh.length !== TableMap.get(node).width || !fresh.every((w) => w > 0)) return [];
     const imagesPending = Array.from(table.querySelectorAll("img")).some((img) => !img.complete);
-    if (!imagesPending) measured.set(node, { width, widths, generation: layoutGeneration });
-    return [{ pos, widths }];
+    if (!imagesPending) measured.set(node, { width, widths: fresh, generation: layoutGeneration });
+    return [{ pos, widths: fresh }];
   });
 }
 

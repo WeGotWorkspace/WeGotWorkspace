@@ -314,15 +314,52 @@ type BlockView = {
   posAtDOM(node: Node, offset: number): number;
 };
 
-/** Block elements through the view: positions walked from the last lookup, not from 0. */
+/** ProseMirror's own tree of the root's children (internal): node views and widgets. */
+type RootDescs = {
+  node: ProseMirrorNode;
+  children: readonly { node?: ProseMirrorNode | null; dom: Node }[];
+};
+
+function rootDescs(view: BlockView): RootDescs | null {
+  const docView = (view as { docView?: RootDescs }).docView;
+  return docView && Array.isArray(docView.children) ? docView : null;
+}
+
+/**
+ * Block elements through the view, walked on from the last lookup, not from 0: through the
+ * view's own children when it has them (`nodeDOM` walks the root from the start on every call,
+ * which made a pass over a long book quadratic), else through positions.
+ */
 export function viewBlocks(view: BlockView): BlockList {
   const { doc } = view.state;
+  const descs = rootDescs(view);
   let index = 0;
   let pos = 0;
+  let descIndex = 0;
+  const fromDescs = (target: number): Element | null => {
+    const children = descs!.children;
+    if (target < index) {
+      index = 0;
+      descIndex = 0;
+    }
+    // Widgets (the page chrome, a caret) sit between the blocks: they have no node.
+    for (; descIndex < children.length; descIndex++) {
+      if (!children[descIndex]!.node) continue;
+      if (index === target) break;
+      index += 1;
+    }
+    const desc = children[descIndex];
+    // A view drawn for this document has one child per block, in order (an unchanged block
+    // can keep an equal node of an older document, so nodes are not compared one by one).
+    if (!desc || descs!.node !== doc) return null;
+    const dom = desc.dom;
+    return dom instanceof Element && dom.parentElement === view.dom ? dom : null;
+  };
   return {
     count: doc.childCount,
     get(target) {
       if (target < 0 || target >= doc.childCount) return null;
+      if (descs) return fromDescs(target);
       if (target < index) {
         index = 0;
         pos = 0;

@@ -86,6 +86,8 @@ const original = {
 };
 
 beforeAll(() => {
+  // Far blocks as placeholders have tests of their own (`text-editor-page-far-virtual.test.ts`).
+  localStorage.setItem("wgw.pageVirtual", "0");
   globalThis.ResizeObserver = FakeResizeObserver as unknown as typeof ResizeObserver;
   Element.prototype.getBoundingClientRect = function (this: Element) {
     if (this.classList.contains("ProseMirror")) {
@@ -108,6 +110,7 @@ beforeAll(() => {
 });
 
 afterAll(() => {
+  localStorage.removeItem("wgw.pageVirtual");
   globalThis.ResizeObserver = original.resizeObserver;
   Element.prototype.getBoundingClientRect = original.rect;
   if (original.rects) Range.prototype.getClientRects = original.rects;

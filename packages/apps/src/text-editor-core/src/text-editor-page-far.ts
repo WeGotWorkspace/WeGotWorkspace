@@ -146,8 +146,9 @@ const VIRTUAL_TYPES = [
   "bulletList",
   "orderedList",
   "blockquote",
-  "table",
   "codeBlock",
+  // Not tables: their column widths are measured on the drawn table, after the engine measured
+  // it; a table turned into a placeholder in between would keep a stale height.
 ];
 
 /** The node views the view has without ours: its own props first, then its plugins'. */
@@ -265,7 +266,9 @@ export class PageFarBlocks {
   private frame: number | null = null;
   private enabled = true;
   /** Frames left before hiding may start (after a full measure). */
-  private warmup = 2;
+  /** Placeholders take their height from the flow: no frames for the browser to remember it. */
+  private readonly warmupFrames = pageVirtualEnabled() ? 0 : 2;
+  private warmup = this.warmupFrames;
   private lastTop: number | null = null;
   private lastKey = "";
 
@@ -291,6 +294,16 @@ export class PageFarBlocks {
     });
   };
 
+  /** Sync now, when placeholders need no warm-up (right after a full measure). */
+  syncNow() {
+    if (this.warmupFrames > 0 || this.view.isDestroyed) return;
+    if (this.frame != null) {
+      cancelAnimationFrame(this.frame);
+      this.frame = null;
+    }
+    this.sync();
+  }
+
   /** Sync in the next frame (after an edit or a redraw). */
   later() {
     this.onScroll();
@@ -300,7 +313,7 @@ export class PageFarBlocks {
   showAll() {
     this.view.dom.classList.remove(PAGE_FAR_CLASS);
     if (this.virtualInstalled) this.installVirtual();
-    this.warmup = 2;
+    this.warmup = this.warmupFrames;
     this.lastTop = null;
     this.later();
   }
@@ -311,7 +324,7 @@ export class PageFarBlocks {
     const box = pageNearKey.getState(view.state);
     if (!this.enabled || !flow) {
       view.dom.classList.remove(PAGE_FAR_CLASS);
-      this.warmup = 2;
+      this.warmup = this.warmupFrames;
       if (box) box.pages = false;
       if (box && box.set !== DecorationSet.empty) this.dispatch(DecorationSet.empty, false);
       return;
@@ -384,7 +397,7 @@ export class PageFarBlocks {
     if (!this.view.dom.classList.contains(PAGE_FAR_CLASS)) {
       // Everything renders now; hiding waits a couple of frames more, so the browser has these
       // blocks' new heights before they are hidden.
-      this.warmup = Math.max(this.warmup, 2);
+      this.warmup = Math.max(this.warmup, this.warmupFrames);
       this.later();
       return;
     }

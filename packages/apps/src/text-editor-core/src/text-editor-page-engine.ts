@@ -49,6 +49,7 @@ const PAGINATION_CLASS = "rm-with-pagination";
 /** Node views that change size on their own (an image loads, fails or is blocked). */
 const LATE_SIZE_SELECTOR = ".text-editor-image";
 const ENGINE_CLASS = "text-editor-page-engine";
+const VIRTUAL_CLASS = "text-editor-page-virtual";
 /** Images are capped below one page of content, as the library does (`- 10`). */
 const MAX_CHILD_SLACK_PX = 10;
 /** A redraw of more top-level blocks than this shows every block for a moment (far pages). */
@@ -548,6 +549,9 @@ class PageEngineView {
       visited: result.visited,
     });
     this.publish();
+    // Far blocks become placeholders before the page ends are drawn: drawing them on every
+    // block rendered made the browser lay out the whole book again (seconds on open).
+    this.far.syncNow();
     this.queueRender(0, blocks.length, true);
   }
 
@@ -616,8 +620,14 @@ class PageEngineView {
     if (!flow) return;
     const count = this.view.state.doc.childCount;
     const stats: PageEngineStats = { measureMs: 0, reflowMs: 0, measured: 0, visited: 0 };
+    // A placeholder (a far block) has nothing to measure: it keeps the block it was measured
+    // as, and is measured when it is drawn again.
+    const elements = viewBlocks(this.view);
+    const placeholder = (i: number) =>
+      elements.get(i)?.classList.contains(VIRTUAL_CLASS) === true;
     for (const index of [...new Set(indexes)].sort((a, b) => a - b)) {
-      const to = Math.min(index + 2, count);
+      if (placeholder(index)) continue;
+      const to = Math.min(index + (placeholder(index + 1) ? 1 : 2), count);
       const t0 = performance.now();
       const blocks = this.measureRange(index, to);
       if (!blocks) return;
