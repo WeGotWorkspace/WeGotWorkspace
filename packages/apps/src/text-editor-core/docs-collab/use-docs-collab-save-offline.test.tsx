@@ -124,3 +124,52 @@ describe("useDocsCollabSave offline", () => {
     expect(refs.persistenceRef.current?.set).toHaveBeenCalledWith("pendingServerSave", 1);
   });
 });
+
+describe("useDocsCollabSave reads no text per key (#3266)", () => {
+  beforeEach(() => {
+    online.value = true;
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function hook(refs: DocsCollabSessionRefs) {
+    return renderHook(() =>
+      useDocsCollabSave({
+        refs,
+        room: "doc-uid-1",
+        urls: { signalUrl: "/events", documentUrl: "/docs/1", yjsUrl: "/y", room: "d1" },
+        setDocStatus: vi.fn(),
+        setLastSavedAt: vi.fn(),
+        setPendingSync: vi.fn(),
+        setFailedSync: vi.fn(),
+      }),
+    ).result;
+  }
+
+  it("arms the save without serialising while the Y.Doc listener marked the edit", () => {
+    const refs = sessionRefs();
+    refs.localDirtySinceLastSaveRef.current = true;
+    const getMarkdown = vi.fn(() => "a long document");
+    hook(refs).current.onMarkdownChange(getMarkdown);
+
+    expect(getMarkdown).not.toHaveBeenCalled();
+    expect(refs.getMarkdownRef.current).toBe(getMarkdown);
+    expect(refs.saveTimerRef.current).not.toBeNull();
+  });
+
+  it("reads the text when the edit is not marked yet, and saves when it changed", () => {
+    const refs = sessionRefs();
+    refs.localDirtySinceLastSaveRef.current = false;
+    refs.lastKnownMarkdownRef.current = "before";
+    const getMarkdown = vi.fn(() => "after");
+    hook(refs).current.onMarkdownChange(getMarkdown);
+
+    expect(getMarkdown).toHaveBeenCalledTimes(1);
+    expect(refs.localDirtySinceLastSaveRef.current).toBe(true);
+    expect(refs.lastKnownMarkdownRef.current).toBe("after");
+    expect(refs.saveTimerRef.current).not.toBeNull();
+  });
+});
