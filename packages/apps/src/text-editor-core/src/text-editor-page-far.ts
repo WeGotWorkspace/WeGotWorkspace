@@ -224,7 +224,9 @@ export class PageFarBlocks {
       if (wanted.has(index)) added.push(nearDecoration(offset, offset + node.nodeSize, now));
     });
     const set = (pageNearKey.getState(this.view.state)?.set ?? DecorationSet.empty).add(doc, added);
-    this.dispatch(set);
+    // Called right after the engine's own redraw, with the view's state current: no flush, which
+    // could move the document on and drop these blocks.
+    this.dispatch(set, false);
     this.later();
   }
 
@@ -270,11 +272,11 @@ export class PageFarBlocks {
     return this.view.dom.classList.contains(PAGE_FAR_CLASS);
   }
 
-  private dispatch(set: DecorationSet) {
+  private dispatch(set: DecorationSet, flush = true) {
     const doc = this.view.state.doc;
     // A key or click the view has not read yet would be undone by drawing the older state
     // (its selection goes back into the DOM): let the view read it first.
-    (this.view as unknown as { domObserver?: { flush(): void } }).domObserver?.flush();
+    if (flush) (this.view as unknown as { domObserver?: { flush(): void } }).domObserver?.flush();
     // The page decorations' trick: no transaction, so no history entry and no collab step.
     const current = pageNearKey.getState(this.view.state);
     if (!current) return;
