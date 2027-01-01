@@ -26,7 +26,7 @@ Command: `python3 -I spike.py probe` (TLS on port 993, greeting plus `CAPABILITY
 - **No provider advertises IMAP THREAD before login**, so the server-side thread key from References and In-Reply-To stays the plan.
 - Dovecot hosts (Soverin, Mijndomein) list only a short set before login. Dovecot normally adds CONDSTORE, QRESYNC, MOVE and SPECIAL-USE after login. Part 2 must confirm this before chunk E counts on them.
 
-## Part 2 — signed in (open)
+## Part 2 — signed in (Greenhost done; other providers later)
 
 Per provider: `read` (capabilities after login, SPECIAL-USE folders, INBOX UIDVALIDITY, UIDNEXT, HIGHESTMODSEQ, `CHANGEDSINCE`, time and round trips to fetch the newest 1,000 headers, share of messages with Message-ID, In-Reply-To, References), `write` (creates two `WGW-Spike-*` folders, appends one message, moves it, reports UIDPLUS `COPYUID`, deletes both folders), `send` (SMTP to the account itself with HTML and plain text, then counts copies in Sent and INBOX after 15 seconds). `read` runs again a day later to compare UIDVALIDITY.
 
