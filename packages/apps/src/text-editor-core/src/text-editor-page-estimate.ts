@@ -225,6 +225,14 @@ const OFFSCREEN_TYPES = new Set([
 const BATCH = 24;
 /** Longest background slice (ms) when the browser gives no idle deadline. */
 const SLICE_MS = 12;
+/**
+ * Measured shapes are handed to the engine once this many wait, or once the oldest has waited
+ * `APPLY_MS`, or when nothing is left to measure. Applying resizes placeholders in the
+ * document, and the next measure then lays out the whole document again: per batch of 24 that
+ * was about 300 full layouts of a 1,000-page Doc.
+ */
+const APPLY_BLOCKS = 1000;
+const APPLY_MS = 1000;
 
 export type RefineHost = {
   view: EditorView;
@@ -246,6 +254,9 @@ export class PageRefiner {
   private handle: number | null = null;
   private idle = false;
   private readonly measurer: OffscreenMeasurer;
+  /** Measured, not yet applied: each node with its shape, in the order measured. */
+  private pending: { node: PmNode; shape: BlockShape }[] = [];
+  private pendingSince = 0;
 
   constructor(private readonly host: RefineHost) {
     this.measurer = new OffscreenMeasurer(host.view);
@@ -284,14 +295,11 @@ export class PageRefiner {
       const after = found.map((i) => i > 0 && followsHeading(doc.child(i - 1), doc.child(i)));
       const shapes = this.measurer.measure(nodes, this.host.scale(), after);
       if (!shapes) return;
-      const from = found[0]!;
-      const to = found[found.length - 1]! + 1;
-      const out: (BlockShape | null)[] = new Array(to - from).fill(null);
-      found.forEach((index, k) => {
+      if (!this.pending.length) this.pendingSince = performance.now();
+      found.forEach((_index, k) => {
         cache.set(nodes[k]!, shapes[k]!);
-        out[index - from] = shapes[k]!;
+        this.pending.push({ node: nodes[k]!, shape: shapes[k]! });
       });
-      this.host.apply(from, out);
       found = [];
     };
     for (let step = 0; step < count; step++) {
@@ -309,7 +317,34 @@ export class PageRefiner {
       found.push(i);
     }
     measure();
+    if (
+      !more ||
+      this.pending.length >= APPLY_BLOCKS ||
+      performance.now() - this.pendingSince >= APPLY_MS
+    ) {
+      this.flush();
+    }
     if (more) this.kick();
+  }
+
+  /** Hands the waiting shapes to the engine, one call per run of neighbouring blocks. */
+  private flush() {
+    const pending = this.pending;
+    this.pending = [];
+    if (!pending.length) return;
+    const { doc } = this.host.view.state;
+    // Found by node: an edit since the measure can have moved blocks. A node no longer in the
+    // document is dropped (its edit measured it anyway).
+    const shapes = new Map(pending.map((entry) => [entry.node, entry.shape]));
+    const runs: { from: number; shapes: BlockShape[] }[] = [];
+    doc.forEach((node, _offset, index) => {
+      const shape = shapes.get(node);
+      if (!shape) return;
+      const last = runs[runs.length - 1];
+      if (last && last.from + last.shapes.length === index) last.shapes.push(shape);
+      else runs.push({ from: index, shapes: [shape] });
+    });
+    for (const run of runs) this.host.apply(run.from, run.shapes);
   }
 
   destroy() {
