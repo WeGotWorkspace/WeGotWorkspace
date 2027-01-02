@@ -1,4 +1,9 @@
 import { DOMSerializer, type Node as PmNode } from "@tiptap/pm/model";
+import {
+  AFTER_HEADING_CLASS,
+  followsHeading,
+  markAfterHeadings,
+} from "@/text-editor-core/src/text-editor-after-heading";
 import type { EditorView } from "@tiptap/pm/view";
 import type { PageAtom, PageFlow } from "@/text-editor-core/src/text-editor-page-flow";
 import {
@@ -178,11 +183,22 @@ export class OffscreenMeasurer {
     return box;
   }
 
-  measure(nodes: readonly PmNode[], scale: number): BlockShape[] | null {
+  /** `afterHeading[k]`: block `k` follows a heading in the document (its top margin goes). */
+  measure(
+    nodes: readonly PmNode[],
+    scale: number,
+    afterHeading: readonly boolean[] = [],
+  ): BlockShape[] | null {
     const box = this.ensureBox();
     if (!box) return null;
     const serializer = DOMSerializer.fromSchema(this.view.state.schema);
-    const elements = nodes.map((node) => serializer.serializeNode(node) as HTMLElement);
+    const elements = nodes.map((node, k) => {
+      const el = serializer.serializeNode(node) as HTMLElement;
+      // The editor draws these classes as decorations; the schema alone does not.
+      if (afterHeading[k]) el.classList.add(AFTER_HEADING_CLASS);
+      markAfterHeadings(el);
+      return el;
+    });
     box.replaceChildren(...elements);
     this.range ??= document.createRange();
     const shapes = elements.map((el) => measureBlockShape(el, scale, this.range!));
@@ -265,7 +281,8 @@ export class PageRefiner {
     const measure = () => {
       if (!found.length) return;
       const nodes = found.map((i) => doc.child(i));
-      const shapes = this.measurer.measure(nodes, this.host.scale());
+      const after = found.map((i) => i > 0 && followsHeading(doc.child(i - 1), doc.child(i)));
+      const shapes = this.measurer.measure(nodes, this.host.scale(), after);
       if (!shapes) return;
       const from = found[0]!;
       const to = found[found.length - 1]! + 1;

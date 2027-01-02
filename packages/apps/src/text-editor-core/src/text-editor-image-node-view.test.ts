@@ -62,6 +62,19 @@ describe("docs image node view layout and caption", () => {
     document.body.replaceChildren();
   });
 
+  it("writes nothing to the picture on a transaction elsewhere in the document", async () => {
+    const editor = mountEditor();
+    const wrapper = wrapperOf(editor);
+    const records: MutationRecord[] = [];
+    const observer = new MutationObserver((list) => records.push(...list));
+    observer.observe(wrapper, { attributes: true, subtree: true });
+    editor.chain().setTextSelection(3).insertContent("x").run();
+    await Promise.resolve();
+    observer.disconnect();
+    editor.destroy();
+    expect(records.map((record) => record.attributeName)).toEqual([]);
+  });
+
   it("has no hover trash: delete lives in the image bar", () => {
     const editor = mountEditor();
     expect(editor.view.dom.querySelector(".text-editor-image__delete-host")).toBeNull();

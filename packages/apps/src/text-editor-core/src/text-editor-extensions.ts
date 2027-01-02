@@ -25,6 +25,8 @@ import type { Awareness } from "y-protocols/awareness";
 import type * as Y from "yjs";
 import type { TextEditorContentFormat } from "@/text-editor-core/src/text-editor-content";
 import { PlainTextPaste } from "@/text-editor-core/src/text-editor-plain-paste";
+import { TextEditorStableNodeViews } from "@/text-editor-core/src/text-editor-stable-node-views";
+import { TextEditorAfterHeading } from "@/text-editor-core/src/text-editor-after-heading";
 import type { DocsImageContentFetcher } from "@/text-editor-core/src/text-editor-image-content";
 import { createHardBreak } from "@/text-editor-core/src/text-editor-hard-break";
 import { PageBreak } from "@/text-editor-core/src/text-editor-page-break";
@@ -145,6 +147,8 @@ export function createTextEditorExtensions(
   if (options.allow) return createRestrictedExtensions(options, format, placeholder);
 
   const extensions: Extensions = [
+    TextEditorStableNodeViews,
+    TextEditorAfterHeading,
     // Keep Link/Underline explicitly configured below without duplicating StarterKit marks.
     StarterKit.configure({ link: false, underline: false, hardBreak: false }),
     createHardBreak({ html: options.hardBreakHtml ?? true }),
@@ -273,6 +277,8 @@ function createRestrictedExtensions(
   const on = (feature: TextEditorFeature) => allowed.has(feature);
   const list = on("bulletList") || on("orderedList");
   const extensions: Extensions = [
+    TextEditorStableNodeViews,
+    TextEditorAfterHeading,
     StarterKit.configure({
       link: false,
       underline: false,

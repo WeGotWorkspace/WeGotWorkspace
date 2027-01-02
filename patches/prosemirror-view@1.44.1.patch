@@ -1,0 +1,123 @@
+diff --git a/dist/index.cjs b/dist/index.cjs
+index 4c1c34e3e2f1611ba3bf94c33cd88d2802a476de..0ef6bb3a4810e3b959fd503ba63c57f7cf28ced8 100644
+--- a/dist/index.cjs
++++ b/dist/index.cjs
+@@ -1822,6 +1822,11 @@ var ViewTreeUpdater = function () {
+       }
+       if (found < 0) return false;
+       this.destroyBetween(this.index, found);
++      // WeGotWorkspace patch (#3308): the view matched an equal node that is not the same
++      // object. Keep the new one, so the next update matches it by identity instead of
++      // comparing the whole node again (every block of a long document, on every change).
++      var matched = this.top.children[this.index];
++      if (matched.node && matched.node !== node) matched.node = node;
+       this.index++;
+       return true;
+     }
+@@ -4328,7 +4333,13 @@ var DecorationSet = function () {
+       }
+       var start = offset + 1,
+         end = start + node.content.size;
+-      for (var i = 0; i < this.local.length; i++) {
++      // WeGotWorkspace patch (#3308): only inline decorations reach into a child. A set
++      // without any (node decorations, widgets) skips the loop, which ran once per child
++      // for every local decoration: quadratic on a long document.
++      if (this.hasInline === undefined) this.hasInline = this.local.some(function (dec) {
++        return dec.type instanceof InlineType;
++      });
++      for (var i = 0; this.hasInline && i < this.local.length; i++) {
+         var dec = this.local[i];
+         if (dec.from < end && dec.to > start && dec.type instanceof InlineType) {
+           var from = Math.max(start, dec.from) - start,
+@@ -4621,6 +4632,20 @@ function insertAhead(array, i, deco) {
+   while (i < array.length && byPos(deco, array[i]) > 0) i++;
+   array.splice(i, 0, deco);
+ }
++// WeGotWorkspace patch (#3308): the view shows a document equal to `doc` that is not the
++// same object (a collaboration re-render makes one). Keep `doc`, and the new top-level nodes,
++// so the next change is compared by identity instead of the whole document again (every
++// block of a long document, on every change).
++function adoptEqualDoc(desc, doc) {
++  desc.node = doc;
++  var index = 0;
++  for (var i = 0; i < desc.children.length && index < doc.childCount; i++) {
++    var child = desc.children[i];
++    if (!child.node) continue;
++    var node = doc.child(index++);
++    if (child.node != node && child.node.type == node.type && child.node.nodeSize == node.nodeSize) child.node = node;
++  }
++}
+ function viewDecorations(view) {
+   var found = [];
+   view.someProp("decorations", function (f) {
+@@ -5371,6 +5396,7 @@ var EditorView = function () {
+         outerDeco = computeDocDeco(this);
+       var scroll = prev.plugins != state.plugins && !prev.doc.eq(state.doc) ? "reset" : state.scrollToSelection > prev.scrollToSelection ? "to selection" : "preserve";
+       var updateDoc = redraw || !this.docView.matchesNode(state.doc, outerDeco, innerDeco);
++      if (!updateDoc && this.docView.node != state.doc) adoptEqualDoc(this.docView, state.doc);
+       if (updateDoc || !state.selection.eq(prev.selection) || !this.domSel.synced && this.domSel.active) updateSel = true;
+       var oldScrollPos = scroll == "preserve" && updateSel && this.dom.style.overflowAnchor == null && storeScrollPos(this);
+       if (updateSel) this.domObserver.stopped(function () {
+diff --git a/dist/index.js b/dist/index.js
+index cdbc20a535d2bb8857f60c3942a5b25618f02960..15af4971fab1257bcf2f25f1f9e3718dad840d1e 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -1799,6 +1799,12 @@ class ViewTreeUpdater {
+         if (found < 0)
+             return false;
+         this.destroyBetween(this.index, found);
++        // WeGotWorkspace patch (#3308): the view matched an equal node that is not the same
++        // object. Keep the new one, so the next update matches it by identity instead of
++        // comparing the whole node again (every block of a long document, on every change).
++        let matched = this.top.children[this.index];
++        if (matched.node && matched.node !== node)
++            matched.node = node;
+         this.index++;
+         return true;
+     }
+@@ -4583,7 +4589,12 @@ class DecorationSet {
+             }
+         }
+         let start = offset + 1, end = start + node.content.size;
+-        for (let i = 0; i < this.local.length; i++) {
++        // WeGotWorkspace patch (#3308): only inline decorations reach into a child. A set
++        // without any (node decorations, widgets) skips the loop, which ran once per child
++        // for every local decoration: quadratic on a long document.
++        if (this.hasInline === undefined)
++            this.hasInline = this.local.some(dec => dec.type instanceof InlineType);
++        for (let i = 0; this.hasInline && i < this.local.length; i++) {
+             let dec = this.local[i];
+             if (dec.from < end && dec.to > start && (dec.type instanceof InlineType)) {
+                 let from = Math.max(start, dec.from) - start, to = Math.min(end, dec.to) - start;
+@@ -4922,6 +4933,22 @@ function insertAhead(array, i, deco) {
+     array.splice(i, 0, deco);
+ }
+ // Get the decorations associated with the current props of a view.
++// WeGotWorkspace patch (#3308): the view shows a document equal to `doc` that is not the
++// same object (a collaboration re-render makes one). Keep `doc`, and the new top-level nodes,
++// so the next change is compared by identity instead of the whole document again (every
++// block of a long document, on every change).
++function adoptEqualDoc(desc, doc) {
++    desc.node = doc;
++    let index = 0;
++    for (let i = 0; i < desc.children.length && index < doc.childCount; i++) {
++        let child = desc.children[i];
++        if (!child.node)
++            continue;
++        let node = doc.child(index++);
++        if (child.node != node && child.node.type == node.type && child.node.nodeSize == node.nodeSize)
++            child.node = node;
++    }
++}
+ function viewDecorations(view) {
+     let found = [];
+     view.someProp("decorations", f => {
+@@ -5751,6 +5778,8 @@ class EditorView {
+         let scroll = prev.plugins != state.plugins && !prev.doc.eq(state.doc) ? "reset"
+             : state.scrollToSelection > prev.scrollToSelection ? "to selection" : "preserve";
+         let updateDoc = redraw || !this.docView.matchesNode(state.doc, outerDeco, innerDeco);
++        if (!updateDoc && this.docView.node != state.doc)
++            adoptEqualDoc(this.docView, state.doc);
+         if (updateDoc || !state.selection.eq(prev.selection) || !this.domSel.synced && this.domSel.active)
+             updateSel = true;
+         let oldScrollPos = scroll == "preserve" && updateSel && this.dom.style.overflowAnchor == null && storeScrollPos(this);

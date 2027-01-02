@@ -408,8 +408,10 @@
 }
 
 /* A heading's own bottom margin sets the gap to what follows it (else the next block's top
-   margin would win and the heading would drift from its text). */
-.text-editor-prose :is(h1, h2, h3, h4, h5, h6) + :is(p, ul, ol, blockquote, pre) {
+   margin would win and the heading would drift from its text). A class, not `h2 + p`: any
+   sibling rule on these blocks makes the browser restyle every block of the document when a
+   block is added or removed (`text-editor-after-heading.ts`). */
+.text-editor-prose :is(p, ul, ol, blockquote, pre).text-editor-after-heading {
   margin-top: 0;
 }
 
@@ -630,7 +632,8 @@
     display: block;
   }
 
-  .text-editor-prose.rm-with-pagination table tr.text-editor-row--stacked > * + * {
+  /* `:not(:first-child)`, not `* + *`: see the heading rule above. */
+  .text-editor-prose.rm-with-pagination table tr.text-editor-row--stacked > :not(:first-child) {
     margin-top: -1px;
   }
 

@@ -183,9 +183,7 @@ export function textEditorPageGeometry(setup: TextEditorPageSetup): PageGeometry
  * The page box on the editor root: the same variables the library sets, which the page view's
  * CSS reads (`text-editor.css`). The class stays only while pages are on.
  */
-export function syncPageEngineRoot(dom: HTMLElement, config: PageEngineConfig): void {
-  dom.classList.toggle(PAGINATION_CLASS, config.enabled);
-  dom.classList.toggle(ENGINE_CLASS, config.enabled);
+function pageEngineVars(config: PageEngineConfig): Record<string, string> {
   const box = textEditorPageLayout(config.setup);
   const geometry = textEditorPageGeometry(config.setup);
   // The top padding holds the first header; the bottom one the last footer.
@@ -201,7 +199,28 @@ export function syncPageEngineRoot(dom: HTMLElement, config: PageEngineConfig): 
     "--page-engine-period": geometry.period,
     "--page-engine-gap": TEXT_EDITOR_PAGE_GAP_PX + TEXT_EDITOR_PAGE_GAP_BORDERS_PX,
   };
-  for (const [name, px] of Object.entries(vars)) dom.style.setProperty(name, `${px}px`);
+  return Object.fromEntries(Object.entries(vars).map(([name, px]) => [name, `${px}px`]));
+}
+
+/**
+ * The root's page classes and variables as view attributes: on the root from its first render,
+ * so the book is not restyled whole when the engine starts (a second on 1,000 pages).
+ */
+export function pageEngineRootAttributes(config: PageEngineConfig): Record<string, string> {
+  if (!config.enabled) return {};
+  const style = Object.entries(pageEngineVars(config))
+    .map(([name, value]) => `${name}: ${value}`)
+    .join("; ");
+  return { class: `${PAGINATION_CLASS} ${ENGINE_CLASS}`, style };
+}
+
+export function syncPageEngineRoot(dom: HTMLElement, config: PageEngineConfig): void {
+  dom.classList.toggle(PAGINATION_CLASS, config.enabled);
+  dom.classList.toggle(ENGINE_CLASS, config.enabled);
+  // Only what differs: every write to a custom property on the root restyles the whole book.
+  for (const [name, value] of Object.entries(pageEngineVars(config))) {
+    if (dom.style.getPropertyValue(name) !== value) dom.style.setProperty(name, value);
+  }
 }
 
 export { changedBlocks };
@@ -802,6 +821,7 @@ export const TextEditorPageEngine = Extension.create<PageEngineConfig, PageEngin
       createPageNearPlugin(shared),
       new Plugin({
         key: pageEngineKey,
+        props: { attributes: () => pageEngineRootAttributes(storage.config) },
         view: (view) => {
           const engine = new PageEngineView(view, storage, shared);
           return {

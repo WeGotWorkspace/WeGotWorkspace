@@ -115,7 +115,8 @@
       "ws@8": "^8.23.0"
     },
     "patchedDependencies": {
-      "@tiptap/y-tiptap@3.3.3": "patches/@tiptap__y-tiptap@3.3.3.patch"
+      "@tiptap/y-tiptap@3.3.3": "patches/@tiptap__y-tiptap@3.3.3.patch",
+      "prosemirror-view@1.44.1": "patches/prosemirror-view@1.44.1.patch"
     }
   }
 }

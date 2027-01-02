@@ -235,6 +235,10 @@ export function dragWidthPercent(options: {
  * size presets, alignment, replace and delete; this view draws them, owns the side drag handles
  * and the editable caption.
  */
+function setData(el: HTMLElement, key: string, value: string): void {
+  if (el.dataset[key] !== value) el.dataset[key] = value;
+}
+
 export function createDocsImageNodeView(
   props: Pick<NodeViewRendererProps, "node" | "editor" | "getPos">,
   fetchContent: DocsImageContentFetcher,
@@ -292,12 +296,17 @@ export function createDocsImageNodeView(
   let selected = false;
   /** Ends the drag in progress (if any): commits the width, or drops it. */
   let endDrag: ((commit: boolean) => void) | null = null;
+  // Runs on every transaction for every picture: writes only what changed (each write makes
+  // the browser restyle, a cost per key in a long Doc).
   const syncChrome = () => {
-    wrapper.classList.toggle("ProseMirror-selectednode", selected);
-    wrapper.dataset.focused = selected || document.activeElement === caption ? "true" : "false";
-    if (!selected) wrapper.dataset.focusVisible = "false";
-    wrapper.dataset.editable = editor.isEditable ? "true" : "false";
-    caption.contentEditable = editor.isEditable ? "true" : "false";
+    if (wrapper.classList.contains("ProseMirror-selectednode") !== selected) {
+      wrapper.classList.toggle("ProseMirror-selectednode", selected);
+    }
+    const editable = editor.isEditable ? "true" : "false";
+    setData(wrapper, "focused", selected || document.activeElement === caption ? "true" : "false");
+    if (!selected) setData(wrapper, "focusVisible", "false");
+    setData(wrapper, "editable", editable);
+    if (caption.contentEditable !== editable) caption.contentEditable = editable;
   };
 
   const syncCaption = (node: ProseMirrorNode) => {

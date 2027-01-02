@@ -198,20 +198,80 @@ function pageEnd(top: number, last: boolean): HTMLElement {
   return end;
 }
 
+/** Up to this many pages, every page end is drawn; a longer book draws those near the viewport. */
+const CHROME_ALL_PAGES = 40;
+/** Page ends drawn around the window the engine last reported. */
+const CHROME_MARGIN_PAGES = 3;
+
+type ChromeState = {
+  geometry: PageGeometry;
+  pageCount: number;
+  bodyTop: number;
+  first: number;
+  last: number;
+};
+const chromeStates = new WeakMap<HTMLElement, ChromeState>();
+/** Per editor root: the window (root px) the page ends are drawn for. */
+const chromeWindows = new WeakMap<HTMLElement, { top: number; bottom: number }>();
+
+function pageRange(state: ChromeState, window: { top: number; bottom: number } | undefined) {
+  const { geometry, pageCount, bodyTop } = state;
+  if (pageCount <= CHROME_ALL_PAGES) return { first: 0, last: pageCount - 1 };
+  const at = (y: number) => Math.floor((y - bodyTop - geometry.firstBandTop) / geometry.period);
+  const top = window?.top ?? 0;
+  const bottom = window?.bottom ?? top + 4 * geometry.period;
+  return {
+    first: Math.max(0, at(top) - CHROME_MARGIN_PAGES),
+    last: Math.min(pageCount - 1, at(bottom) + 1 + CHROME_MARGIN_PAGES),
+  };
+}
+
+function fillChrome(el: HTMLElement, state: ChromeState, first: number, last: number) {
+  const { geometry, pageCount, bodyTop } = state;
+  const ends: HTMLElement[] = [];
+  for (let page = first; page <= last; page++) {
+    const top = bodyTop + geometry.firstBandTop + page * geometry.period;
+    ends.push(pageEnd(top, page === pageCount - 1));
+  }
+  el.replaceChildren(...ends);
+  state.first = first;
+  state.last = last;
+}
+
 /**
  * The page ends of `pageCount` pages, in root px (from the root's padding box top). `bodyTop`
- * is where the first page's body starts.
+ * is where the first page's body starts. A long book draws only the pages near the viewport
+ * (thousands of page ends cost the browser most of a second whenever they were drawn again);
+ * {@link showPageChrome} moves them along.
  */
-function chromeWidget(geometry: PageGeometry, pageCount: number, bodyTop: number): HTMLElement {
+function chromeWidget(
+  root: HTMLElement,
+  geometry: PageGeometry,
+  pageCount: number,
+  bodyTop: number,
+): HTMLElement {
   const el = document.createElement("div");
   el.className = `rm-pages-wrapper ${CHROME_CLASS}`;
   el.setAttribute(PAGE_WIDGET_ATTR, "");
   el.contentEditable = "false";
-  for (let page = 0; page < pageCount; page++) {
-    const top = bodyTop + geometry.firstBandTop + page * geometry.period;
-    el.append(pageEnd(top, page === pageCount - 1));
-  }
+  const state: ChromeState = { geometry, pageCount, bodyTop, first: 0, last: -1 };
+  chromeStates.set(el, state);
+  const { first, last } = pageRange(state, chromeWindows.get(root));
+  fillChrome(el, state, first, last);
   return el;
+}
+
+/** The viewport moved (root px, near window included): draw the page ends around it. */
+export function showPageChrome(root: HTMLElement, top: number, bottom: number): void {
+  chromeWindows.set(root, { top, bottom });
+  const el = root.querySelector(`:scope > .${CHROME_CLASS}`);
+  const state = el instanceof HTMLElement ? chromeStates.get(el) : undefined;
+  if (!el || !state || state.pageCount <= CHROME_ALL_PAGES) return;
+  const { first, last } = pageRange(state, { top, bottom });
+  // Still inside what is drawn, with a page to spare on both sides: nothing to do.
+  if (first >= state.first && last <= state.last && first - state.first < 2 * CHROME_MARGIN_PAGES)
+    return;
+  fillChrome(el as HTMLElement, state, first, last);
 }
 
 /** Decorations of top-level block `index` (at `pos`), from its placement. */
@@ -364,7 +424,7 @@ export function renderPageDecorations(
     next = next.remove(next.find(0, 0, (spec) => spec.pageChrome === true));
     const pages = flow.pageCount;
     added.push(
-      Decoration.widget(0, () => chromeWidget(geometry, pages, input.bodyTop), {
+      Decoration.widget(0, () => chromeWidget(input.view.dom, geometry, pages, input.bodyTop), {
         side: -1,
         ignoreSelection: true,
         pageChrome: true,

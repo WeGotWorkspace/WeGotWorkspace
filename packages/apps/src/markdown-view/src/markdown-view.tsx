@@ -27,6 +27,9 @@ const LINK_REL = "noopener noreferrer nofollow";
 
 const HEADINGS = ["h1", "h2", "h3", "h4", "h5", "h6"] as const;
 
+/** The editor's class on a block after a heading (`text-editor-after-heading.ts`). */
+const AFTER_HEADING_CLASS = "text-editor-after-heading";
+
 /**
  * A Markdown document drawn as the read-only editor draws it (same elements, same classes on
  * the root), without an editor. Build `blocks` with `parseMarkdownDocument`.
@@ -51,24 +54,32 @@ function renderBlocks(
   blocks: readonly MarkdownBlock[],
   decorate: MarkdownLinkDecorator | undefined,
 ): ReactNode[] {
-  return blocks.map((block, index) => renderBlock(block, index, decorate));
+  return blocks.map((block, index) =>
+    renderBlock(block, index, decorate, blocks[index - 1]?.kind === "heading"),
+  );
 }
 
 function renderBlock(
   block: MarkdownBlock,
   key: number,
   decorate: MarkdownLinkDecorator | undefined,
+  afterHeading: boolean,
 ): ReactNode {
+  const after = afterHeading ? AFTER_HEADING_CLASS : undefined;
   switch (block.kind) {
     case "paragraph":
-      return <p key={key}>{renderTextblock(block.content, decorate)}</p>;
+      return (
+        <p key={key} className={after}>
+          {renderTextblock(block.content, decorate)}
+        </p>
+      );
     case "heading": {
       const Tag = HEADINGS[block.level - 1] ?? "h6";
       return <Tag key={key}>{renderTextblock(block.content, decorate)}</Tag>;
     }
     case "codeBlock":
       return (
-        <pre key={key}>
+        <pre key={key} className={after}>
           <code className={block.language ? `language-${block.language}` : undefined}>
             {block.text}
             {/* The editor shows an empty last line of code with an extra break. */}
@@ -77,22 +88,32 @@ function renderBlock(
         </pre>
       );
     case "blockquote":
-      return <blockquote key={key}>{renderBlocks(block.content, decorate)}</blockquote>;
+      return (
+        <blockquote key={key} className={after}>
+          {renderBlocks(block.content, decorate)}
+        </blockquote>
+      );
     case "bulletList":
     case "orderedList": {
       const items = block.items.map((item, index) => (
         <li key={index}>{renderBlocks(item, decorate)}</li>
       ));
-      const tight = block.tight ? { className: "tight", "data-tight": "true" as const } : undefined;
+      const tight = block.tight ? { "data-tight": "true" as const } : undefined;
+      const className = clsx(block.tight && "tight", after) || undefined;
       if (block.kind === "bulletList") {
         return (
-          <ul key={key} {...tight}>
+          <ul key={key} className={className} {...tight}>
             {items}
           </ul>
         );
       }
       return (
-        <ol key={key} {...tight} start={block.start === 1 ? undefined : block.start}>
+        <ol
+          key={key}
+          className={className}
+          {...tight}
+          start={block.start === 1 ? undefined : block.start}
+        >
           {items}
         </ol>
       );

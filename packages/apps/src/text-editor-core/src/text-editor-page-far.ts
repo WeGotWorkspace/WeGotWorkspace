@@ -11,6 +11,7 @@ import {
 import { textEditorScreenScale } from "@/text-editor-core/src/text-editor-fit-scale";
 import type { PageFlow } from "@/text-editor-core/src/text-editor-page-flow";
 import { BlockEstimator } from "@/text-editor-core/src/text-editor-page-estimate";
+import { showPageChrome } from "@/text-editor-core/src/text-editor-page-engine-render";
 
 /**
  * Far pages (#3308, prototype): text blocks a few screens away from the viewport skip layout,
@@ -121,7 +122,12 @@ export function createPageNearPlugin(shared?: PageVirtualShared): Plugin<NearSta
       init: () => ({ set: DecorationSet.empty, pages: false }),
       apply: (tr, state) => (enabled ? applyNear(tr, state) : state),
     },
-    props: { decorations: (state) => pageNearKey.getState(state)?.set, nodeViews },
+    props: {
+      decorations: (state) => pageNearKey.getState(state)?.set,
+      nodeViews,
+      // From the first render: a class added later restyles every element of the book.
+      attributes: nodeViews ? { class: PLACEHOLDERS_CLASS } : undefined,
+    },
   });
 }
 
@@ -345,7 +351,6 @@ export class PageFarBlocks {
   ) {
     shared.far = this;
     this.enabled = pageFarEnabled();
-    view.dom.classList.toggle(PLACEHOLDERS_CLASS, this.placeholders);
     document.addEventListener("scroll", this.onScroll, { capture: true, passive: true });
     window.addEventListener("resize", this.onScroll, { passive: true });
   }
@@ -437,6 +442,7 @@ export class PageFarBlocks {
     const scale = textEditorScreenScale(view.dom) || 1;
     const screen = window.innerHeight / scale;
     const top = -view.dom.getBoundingClientRect().top / scale;
+    showPageChrome(view.dom, top - NEAR_SCREENS * screen, top + (NEAR_SCREENS + 1) * screen);
     // Placeholders from the open turn into the near set's now: the class first (after the
     // read above, which it would make lay out the whole book again), so a block redrawn while
     // the set is dispatched already reads it.

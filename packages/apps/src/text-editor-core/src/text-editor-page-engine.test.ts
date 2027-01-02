@@ -9,6 +9,7 @@ import {
   textEditorPageEngineSnapshot,
   textEditorPageGeometry,
 } from "@/text-editor-core/src/text-editor-page-engine";
+import { showPageChrome } from "@/text-editor-core/src/text-editor-page-engine-render";
 
 const A4 = { format: "a4", orientation: "portrait", layout: "pages" } as const;
 const LINE = 10;
@@ -283,6 +284,31 @@ describe("TextEditorPageEngine", () => {
     expect(editor.view.dom.querySelector("[data-page-engine-widget]")).toBeNull();
     expect(editor.view.dom.style.minHeight).toBe("");
   });
+
+  it(
+    "a long book draws the page ends near the viewport only, and moves them along",
+    {
+      timeout: 20_000,
+    },
+    async () => {
+      const editor = await engineEditor(book(1000));
+      await frame();
+      const pages = textEditorPageEngineSnapshot(editor)?.pageCount ?? 0;
+      expect(pages).toBeGreaterThan(45);
+      const chrome = editor.view.dom.querySelector(".text-editor-page-chrome") as HTMLElement;
+      const tops = () =>
+        Array.from(chrome.querySelectorAll<HTMLElement>(".rm-page-break"), (el) =>
+          parseFloat(el.style.top),
+        );
+      expect(tops().length).toBeLessThan(20);
+      const { period } = textEditorPageGeometry(A4);
+      showPageChrome(editor.view.dom as HTMLElement, 40 * period, 42 * period);
+      const moved = tops();
+      expect(moved.length).toBeLessThan(20);
+      expect(Math.min(...moved)).toBeLessThan(40 * period);
+      expect(Math.max(...moved)).toBeGreaterThan(42 * period);
+    },
+  );
 
   it("drops the pages when they are switched off and measures again when on", async () => {
     const editor = await engineEditor(book(50));

@@ -46,7 +46,9 @@
   --tag-radius: 0;
 }
 
-.workspace-detail-footer .workspace-chrome-footer__group--end > * + * {
+/* `:not(:first-child)`, not `* + *`: a universal sibling rule makes the browser restyle every
+   sibling of any element added anywhere (a long Doc's blocks included). */
+.workspace-detail-footer .workspace-chrome-footer__group--end > :not(:first-child) {
   border-radius: 0;
   border-inline-start: 1px solid var(--workspace-chrome-footer-border, var(--border));
   margin-inline-start: 1rem;
