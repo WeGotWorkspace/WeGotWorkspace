@@ -1,27 +1,21 @@
-import {
-  parseApiErrorJson,
-  wgwErrorMessageFromBody,
-  wgwFetch,
-  wgwReadJson,
-} from "@/lib/api/wgw/http";
+import { parseApiErrorJson, wgwErrorMessageFromBody } from "@/lib/api/wgw/http";
 import { WgwRequestError } from "@/lib/api/wgw/request-error";
 import type {
   SettingsAppPassword,
   SettingsAppPasswordCreated,
   SettingsAppPasswordCreateRequest,
-  SettingsAppPasswordList,
   SettingsAppPasswordScopeRequest,
 } from "@wgw/openapi-types/settings-types";
 
 /**
- * Named app passwords for apps that cannot ask for a code (#2271, #2272). The plaintext
- * comes back once, from create; the list never carries it. Creating one asks for the account
- * password: a wrong one is 403 `current_password_invalid`, too many tries are 429 `throttled`
- * (with `Retry-After`), more than 50 active ones are 422 `app_password_limit`. A bad name is 400.
- * Delete answers 204 with no body.
+ * Named app passwords for apps that cannot ask for a code (#2271, #2272), as the JMAP type
+ * `AppPassword` (#3229). The plaintext comes back once, in the `created` answer of the
+ * `AppPassword/set` that made it; `AppPassword/get` never carries it. Creating one asks for the
+ * account password: a wrong one is `forbidden` (`current_password_invalid`), too many tries are
+ * `rateLimit` (with `retryAfter`), more than 50 active ones are `overQuota`
+ * (`app_password_limit`), a bad name is `invalidProperties`. The errors keep the status the
+ * REST route answered (403, 429, 422, 400), so callers classify as before.
  */
-const PATH = "/settings/app-passwords";
-
 export type AppPassword = SettingsAppPassword;
 
 /** The scope a create sends; the response adds `ownerName`. */
@@ -39,7 +33,7 @@ export type AppPasswordCreateInput =
 export type AppPasswordOperations = {
   list: () => Promise<AppPassword[]>;
   create: (input: AppPasswordCreateInput) => Promise<AppPasswordCreated>;
-  revoke: (id: number) => Promise<void>;
+  revoke: (id: string) => Promise<void>;
 };
 
 /** Longest name the server stores. */
@@ -83,29 +77,14 @@ export async function settingsRequestFailure(
   return new WgwRequestError(message, res.status, code);
 }
 
+/** The JMAP client loads on first use, out of the app entry. */
+const accountSecurity = () => import("@/lib/api/wgw/account-security-jmap");
+
 export function createWgwAppPasswordOperations(): AppPasswordOperations {
   return {
-    list: async () => {
-      const res = await wgwFetch(PATH);
-      if (!res.ok) throw await settingsRequestFailure(res, "GET", PATH);
-      const body = (await wgwReadJson(res)) as Partial<SettingsAppPasswordList>;
-      return Array.isArray(body.list) ? body.list : [];
-    },
-    create: async (input) => {
-      const res = await wgwFetch(PATH, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(input),
-      });
-      if (!res.ok) throw await settingsRequestFailure(res, "POST", PATH);
-      return (await wgwReadJson(res)) as AppPasswordCreated;
-    },
-    revoke: async (id) => {
-      const path = `${PATH}/${encodeURIComponent(String(id))}`;
-      const res = await wgwFetch(path, { method: "DELETE" });
-      // Already gone (another tab, another device) is what the user asked for.
-      if (!res.ok && res.status !== 404) throw await settingsRequestFailure(res, "DELETE", path);
-    },
+    list: async () => (await accountSecurity()).listAccountSecurity<AppPassword>("AppPassword"),
+    create: async (input) => (await accountSecurity()).createAppPassword(input),
+    revoke: async (id) => (await accountSecurity()).destroyAccountSecurity("AppPassword", id),
   };
 }
 

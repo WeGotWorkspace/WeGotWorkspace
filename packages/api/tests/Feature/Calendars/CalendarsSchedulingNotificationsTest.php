@@ -13,14 +13,17 @@ use App\Services\Jmap\JmapCapabilities;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Testing\TestResponse;
 use Sabre\CalDAV\Xml\Property\SupportedCalendarComponentSet;
+use Tests\Support\Calendars\CalendarExtrasOverJmap;
 use Tests\Support\CalendarsTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
 /**
- * Scheduling inbox REST (Task #484): list, RSVP, dismiss, cross-user 404.
+ * Scheduling inbox over JMAP (Task #484, #3228): list, RSVP, dismiss, another
+ * user's notification is notFound.
  */
 final class CalendarsSchedulingNotificationsTest extends WgwDatabaseTestCase
 {
+    use CalendarExtrasOverJmap;
     use CalendarsTestFixtures;
 
     protected function setUp(): void
@@ -33,8 +36,8 @@ final class CalendarsSchedulingNotificationsTest extends WgwDatabaseTestCase
     public function test_invitees_lists_instance_users_with_email(): void
     {
         $this->shareTeam(['bob', 'carol']);
-        $body = $this->asUser('bob')->getJson('/api/v1/calendars/scheduling/invitees')
-            ->assertOk()
+        $body = $this->calendarExtrasAs('bob')->invitees()
+            ->assertSucceeded()
             ->assertJsonStructure(['list', 'canSubmitEmail']);
         $this->assertIsBool($body->json('canSubmitEmail'));
         $list = $body->json('list');
@@ -55,8 +58,8 @@ final class CalendarsSchedulingNotificationsTest extends WgwDatabaseTestCase
         $bare->save();
         $this->shareTeam(['bob', 'admin', 'bare']);
 
-        $list = $this->asUser('bob')->getJson('/api/v1/calendars/scheduling/invitees')
-            ->assertOk()
+        $list = $this->calendarExtrasAs('bob')->invitees()
+            ->assertSucceeded()
             ->json('list');
         $this->assertIsArray($list);
         $byUsername = [];
@@ -80,8 +83,8 @@ final class CalendarsSchedulingNotificationsTest extends WgwDatabaseTestCase
             ['displayname' => 'Staff', 'email' => null],
         );
 
-        $list = $this->asUser('bob')->getJson('/api/v1/calendars/scheduling/invitees')
-            ->assertOk()
+        $list = $this->calendarExtrasAs('bob')->invitees()
+            ->assertSucceeded()
             ->json('list');
         $this->assertIsArray($list);
         $usernames = array_map(static fn (array $row): string => (string) $row['username'], $list);
@@ -108,8 +111,8 @@ final class CalendarsSchedulingNotificationsTest extends WgwDatabaseTestCase
             $this->inviteIcs($uid, '20300115T134500Z', '20300115T141500Z'),
         );
 
-        $list = $this->asUser('carol')->getJson('/api/v1/calendars/scheduling/notifications')
-            ->assertOk()
+        $list = $this->calendarExtrasAs('carol')->schedulingNotifications()
+            ->assertSucceeded()
             ->json('list');
 
         $this->assertIsArray($list);
@@ -136,8 +139,8 @@ final class CalendarsSchedulingNotificationsTest extends WgwDatabaseTestCase
             $this->inviteIcs($uid, '20300116T100000Z', '20300116T110000Z'),
         );
 
-        $list = $this->asUser('carol')->getJson('/api/v1/calendars/scheduling/notifications')
-            ->assertOk()
+        $list = $this->calendarExtrasAs('carol')->schedulingNotifications()
+            ->assertSucceeded()
             ->json('list');
 
         $this->assertIsArray($list);
@@ -149,8 +152,8 @@ final class CalendarsSchedulingNotificationsTest extends WgwDatabaseTestCase
     {
         $this->bobInvitesCarol();
 
-        $list = $this->asUser('carol')->getJson('/api/v1/calendars/scheduling/notifications')
-            ->assertOk()
+        $list = $this->calendarExtrasAs('carol')->schedulingNotifications()
+            ->assertSucceeded()
             ->json('list');
 
         $this->assertIsArray($list);
@@ -169,13 +172,12 @@ final class CalendarsSchedulingNotificationsTest extends WgwDatabaseTestCase
         $eventId = $this->bobInvitesCarol();
         $notificationId = $this->carolNotificationId();
 
-        $this->asUser('carol')->postJson(
-            '/api/v1/calendars/scheduling/notifications/'.$notificationId.'/respond',
-            ['participationStatus' => 'accepted'],
-        )->assertOk()->assertJsonPath('participationStatus', 'accepted');
+        $this->calendarExtrasAs('carol')->respond($notificationId, ['participationStatus' => 'accepted'])
+            ->assertSucceeded()
+            ->assertJsonPath('participationStatus', 'accepted');
 
-        $this->asUser('carol')->getJson('/api/v1/calendars/scheduling/notifications')
-            ->assertOk()
+        $this->calendarExtrasAs('carol')->schedulingNotifications()
+            ->assertSucceeded()
             ->assertJsonPath('list.0.participationStatus', 'accepted')
             ->assertJsonPath('list.0.method', 'REQUEST');
 
@@ -198,14 +200,13 @@ final class CalendarsSchedulingNotificationsTest extends WgwDatabaseTestCase
         $this->bobInvitesCarol();
         $this->seedCalendarFor('carol', 'work', 'Work');
         $notificationId = $this->carolNotificationId();
-        $eventId = (string) $this->asUser('carol')->getJson('/api/v1/calendars/scheduling/notifications')
-            ->assertOk()
+        $eventId = (string) $this->calendarExtrasAs('carol')->schedulingNotifications()
+            ->assertSucceeded()
             ->json('list.0.eventId');
 
-        $this->asUser('carol')->postJson(
-            '/api/v1/calendars/scheduling/notifications/'.$notificationId.'/respond',
-            ['participationStatus' => 'accepted', 'calendarId' => 'work'],
-        )->assertOk()->assertJsonPath('participationStatus', 'accepted');
+        $this->calendarExtrasAs('carol')->respond($notificationId, ['participationStatus' => 'accepted', 'calendarId' => 'work'])
+            ->assertSucceeded()
+            ->assertJsonPath('participationStatus', 'accepted');
 
         $carolEvent = $this->jmapAs('carol', [
             ['CalendarEvent/get', ['accountId' => 'carol', 'ids' => [$eventId]], 'c0'],
@@ -221,19 +222,17 @@ final class CalendarsSchedulingNotificationsTest extends WgwDatabaseTestCase
         $this->seedCalendarFor('carol', 'work', 'Work');
         $this->seedCalendarFor('carol', 'home', 'Home');
         $notificationId = $this->carolNotificationId();
-        $eventId = (string) $this->asUser('carol')->getJson('/api/v1/calendars/scheduling/notifications')
-            ->assertOk()
+        $eventId = (string) $this->calendarExtrasAs('carol')->schedulingNotifications()
+            ->assertSucceeded()
             ->json('list.0.eventId');
 
-        $this->asUser('carol')->postJson(
-            '/api/v1/calendars/scheduling/notifications/'.$notificationId.'/respond',
-            ['participationStatus' => 'accepted', 'calendarId' => 'work'],
-        )->assertOk()->assertJsonPath('participationStatus', 'accepted');
+        $this->calendarExtrasAs('carol')->respond($notificationId, ['participationStatus' => 'accepted', 'calendarId' => 'work'])
+            ->assertSucceeded()
+            ->assertJsonPath('participationStatus', 'accepted');
 
-        $this->asUser('carol')->postJson(
-            '/api/v1/calendars/scheduling/notifications/'.$notificationId.'/respond',
-            ['participationStatus' => 'accepted', 'calendarId' => 'home'],
-        )->assertOk()->assertJsonPath('participationStatus', 'accepted');
+        $this->calendarExtrasAs('carol')->respond($notificationId, ['participationStatus' => 'accepted', 'calendarId' => 'home'])
+            ->assertSucceeded()
+            ->assertJsonPath('participationStatus', 'accepted');
 
         $carolEvent = $this->jmapAs('carol', [
             ['CalendarEvent/get', ['accountId' => 'carol', 'ids' => [$eventId]], 'c0'],
@@ -257,23 +256,21 @@ final class CalendarsSchedulingNotificationsTest extends WgwDatabaseTestCase
 
         $this->bobInvitesCarol();
         $notificationId = $this->carolNotificationId();
-        $eventId = (string) $this->asUser('carol')->getJson('/api/v1/calendars/scheduling/notifications')
-            ->assertOk()
+        $eventId = (string) $this->calendarExtrasAs('carol')->schedulingNotifications()
+            ->assertSucceeded()
             ->json('list.0.eventId');
         $this->assertNotSame('', $eventId);
 
-        $this->asUser('carol')->postJson(
-            '/api/v1/calendars/scheduling/notifications/'.$notificationId.'/respond',
-            ['participationStatus' => 'accepted', 'calendarId' => 'default'],
-        )->assertOk()->assertJsonPath('participationStatus', 'accepted');
+        $this->calendarExtrasAs('carol')->respond($notificationId, ['participationStatus' => 'accepted', 'calendarId' => 'default'])
+            ->assertSucceeded()
+            ->assertJsonPath('participationStatus', 'accepted');
 
-        $this->asUser('carol')->postJson(
-            '/api/v1/calendars/scheduling/notifications/'.$notificationId.'/respond',
-            ['participationStatus' => 'accepted', 'calendarId' => $groupCalendarId],
-        )->assertOk()->assertJsonPath('participationStatus', 'accepted');
+        $this->calendarExtrasAs('carol')->respond($notificationId, ['participationStatus' => 'accepted', 'calendarId' => $groupCalendarId])
+            ->assertSucceeded()
+            ->assertJsonPath('participationStatus', 'accepted');
 
-        $list = $this->asUser('carol')->getJson('/api/v1/calendars/scheduling/notifications')
-            ->assertOk()
+        $list = $this->calendarExtrasAs('carol')->schedulingNotifications()
+            ->assertSucceeded()
             ->json('list');
         $this->assertIsArray($list);
         $this->assertCount(1, $list);
@@ -293,14 +290,13 @@ final class CalendarsSchedulingNotificationsTest extends WgwDatabaseTestCase
         $this->bobInvitesCarol();
         $this->seedCalendarFor('carol', 'work', 'Work');
         $notificationId = $this->carolNotificationId();
-        $eventId = (string) $this->asUser('carol')->getJson('/api/v1/calendars/scheduling/notifications')
-            ->assertOk()
+        $eventId = (string) $this->calendarExtrasAs('carol')->schedulingNotifications()
+            ->assertSucceeded()
             ->json('list.0.eventId');
 
-        $this->asUser('carol')->postJson(
-            '/api/v1/calendars/scheduling/notifications/'.$notificationId.'/respond',
-            ['participationStatus' => 'declined', 'calendarId' => 'work'],
-        )->assertOk()->assertJsonPath('participationStatus', 'declined');
+        $this->calendarExtrasAs('carol')->respond($notificationId, ['participationStatus' => 'declined', 'calendarId' => 'work'])
+            ->assertSucceeded()
+            ->assertJsonPath('participationStatus', 'declined');
 
         $carolEvent = $this->jmapAs('carol', [
             ['CalendarEvent/get', ['accountId' => 'carol', 'ids' => [$eventId]], 'c0'],
@@ -315,11 +311,11 @@ final class CalendarsSchedulingNotificationsTest extends WgwDatabaseTestCase
         $eventId = $this->bobInvitesCarol();
         $notificationId = $this->carolNotificationId();
 
-        $this->asUser('carol')->deleteJson('/api/v1/calendars/scheduling/notifications/'.$notificationId)
-            ->assertNoContent();
+        $this->calendarExtrasAs('carol')->dismiss($notificationId)
+            ->assertSucceeded();
 
-        $this->asUser('carol')->getJson('/api/v1/calendars/scheduling/notifications')
-            ->assertOk()
+        $this->calendarExtrasAs('carol')->schedulingNotifications()
+            ->assertSucceeded()
             ->assertJsonPath('list', []);
 
         $bobEvent = $this->jmapAs('bob', [
@@ -383,8 +379,8 @@ final class CalendarsSchedulingNotificationsTest extends WgwDatabaseTestCase
         ])->assertOk()->json('methodResponses.0.1.list.0.uid');
         $this->assertNotSame('', $uid);
 
-        $adminList = $this->asUser('admin')->getJson('/api/v1/calendars/scheduling/notifications')
-            ->assertOk()
+        $adminList = $this->calendarExtrasAs('admin')->schedulingNotifications()
+            ->assertSucceeded()
             ->json('list');
         $this->assertIsArray($adminList);
         $adminRequests = array_values(array_filter(
@@ -393,8 +389,8 @@ final class CalendarsSchedulingNotificationsTest extends WgwDatabaseTestCase
         ));
         $this->assertSame([], $adminRequests);
 
-        $wouterList = $this->asUser('wouter')->getJson('/api/v1/calendars/scheduling/notifications')
-            ->assertOk()
+        $wouterList = $this->calendarExtrasAs('wouter')->schedulingNotifications()
+            ->assertSucceeded()
             ->json('list');
         $this->assertIsArray($wouterList);
         $wouterRequests = array_values(array_filter(
@@ -424,8 +420,8 @@ final class CalendarsSchedulingNotificationsTest extends WgwDatabaseTestCase
             $this->schedulingIcs('CANCEL', 'cancel-uid', 'admin@localhost', 'wouter@example.test', 'DECLINED'),
         );
 
-        $list = $this->asUser('admin')->getJson('/api/v1/calendars/scheduling/notifications')
-            ->assertOk()
+        $list = $this->calendarExtrasAs('admin')->schedulingNotifications()
+            ->assertSucceeded()
             ->json('list');
         $this->assertIsArray($list);
         $byMethod = [];
@@ -443,18 +439,16 @@ final class CalendarsSchedulingNotificationsTest extends WgwDatabaseTestCase
         $this->bobInvitesCarol();
         $notificationId = $this->carolNotificationId();
 
-        $this->asUser('carol')->postJson(
-            '/api/v1/calendars/scheduling/notifications/'.$notificationId.'/respond',
-            ['participationStatus' => 'accepted'],
-        )->assertOk()->assertJsonPath('participationStatus', 'accepted');
+        $this->calendarExtrasAs('carol')->respond($notificationId, ['participationStatus' => 'accepted'])
+            ->assertSucceeded()
+            ->assertJsonPath('participationStatus', 'accepted');
 
-        $this->asUser('carol')->postJson(
-            '/api/v1/calendars/scheduling/notifications/'.$notificationId.'/respond',
-            ['participationStatus' => 'declined'],
-        )->assertOk()->assertJsonPath('participationStatus', 'declined');
+        $this->calendarExtrasAs('carol')->respond($notificationId, ['participationStatus' => 'declined'])
+            ->assertSucceeded()
+            ->assertJsonPath('participationStatus', 'declined');
 
-        $this->asUser('carol')->getJson('/api/v1/calendars/scheduling/notifications')
-            ->assertOk()
+        $this->calendarExtrasAs('carol')->schedulingNotifications()
+            ->assertSucceeded()
             ->assertJsonPath('list.0.participationStatus', 'declined');
     }
 
@@ -462,23 +456,17 @@ final class CalendarsSchedulingNotificationsTest extends WgwDatabaseTestCase
     {
         $eventId = $this->bobInvitesCarolWeekly();
         $notificationId = $this->carolNotificationId();
-        $carolEventId = (string) $this->asUser('carol')->getJson('/api/v1/calendars/scheduling/notifications')
-            ->assertOk()
+        $carolEventId = (string) $this->calendarExtrasAs('carol')->schedulingNotifications()
+            ->assertSucceeded()
             ->json('list.0.eventId');
 
-        $this->asUser('carol')->postJson(
-            '/api/v1/calendars/scheduling/notifications/'.$notificationId.'/respond',
-            ['participationStatus' => 'accepted'],
-        )->assertOk();
+        $this->calendarExtrasAs('carol')->respond($notificationId, ['participationStatus' => 'accepted'])->assertSucceeded();
 
-        $this->asUser('carol')->postJson(
-            '/api/v1/calendars/scheduling/notifications/'.$notificationId.'/respond',
-            [
-                'participationStatus' => 'declined',
-                'scope' => 'this',
-                'recurrenceId' => '2030-01-22T10:00:00Z',
-            ],
-        )->assertOk();
+        $this->calendarExtrasAs('carol')->respond($notificationId, [
+            'participationStatus' => 'declined',
+            'scope' => 'this',
+            'recurrenceId' => '2030-01-22T10:00:00Z',
+        ])->assertSucceeded();
 
         $carolEvent = $this->jmapAs('carol', [
             ['CalendarEvent/get', ['accountId' => 'carol', 'ids' => [$carolEventId]], 'c0'],
@@ -512,23 +500,17 @@ final class CalendarsSchedulingNotificationsTest extends WgwDatabaseTestCase
     {
         $this->bobInvitesCarolWeekly();
         $notificationId = $this->carolNotificationId();
-        $carolEventId = (string) $this->asUser('carol')->getJson('/api/v1/calendars/scheduling/notifications')
-            ->assertOk()
+        $carolEventId = (string) $this->calendarExtrasAs('carol')->schedulingNotifications()
+            ->assertSucceeded()
             ->json('list.0.eventId');
 
-        $this->asUser('carol')->postJson(
-            '/api/v1/calendars/scheduling/notifications/'.$notificationId.'/respond',
-            ['participationStatus' => 'accepted'],
-        )->assertOk();
+        $this->calendarExtrasAs('carol')->respond($notificationId, ['participationStatus' => 'accepted'])->assertSucceeded();
 
-        $this->asUser('carol')->postJson(
-            '/api/v1/calendars/scheduling/notifications/'.$notificationId.'/respond',
-            [
-                'participationStatus' => 'declined',
-                'scope' => 'future',
-                'recurrenceId' => '2030-01-22T10:00:00Z',
-            ],
-        )->assertOk();
+        $this->calendarExtrasAs('carol')->respond($notificationId, [
+            'participationStatus' => 'declined',
+            'scope' => 'future',
+            'recurrenceId' => '2030-01-22T10:00:00Z',
+        ])->assertSucceeded();
 
         $carolEvent = $this->jmapAs('carol', [
             ['CalendarEvent/get', ['accountId' => 'carol', 'ids' => [$carolEventId]], 'c0'],
@@ -546,28 +528,21 @@ final class CalendarsSchedulingNotificationsTest extends WgwDatabaseTestCase
     {
         $this->bobInvitesCarolWeekly();
         $notificationId = $this->carolNotificationId();
-        $carolEventId = (string) $this->asUser('carol')->getJson('/api/v1/calendars/scheduling/notifications')
-            ->assertOk()
+        $carolEventId = (string) $this->calendarExtrasAs('carol')->schedulingNotifications()
+            ->assertSucceeded()
             ->json('list.0.eventId');
 
-        $this->asUser('carol')->postJson(
-            '/api/v1/calendars/scheduling/notifications/'.$notificationId.'/respond',
-            ['participationStatus' => 'accepted'],
-        )->assertOk();
+        $this->calendarExtrasAs('carol')->respond($notificationId, ['participationStatus' => 'accepted'])->assertSucceeded();
 
-        $this->asUser('carol')->postJson(
-            '/api/v1/calendars/scheduling/notifications/'.$notificationId.'/respond',
-            [
-                'participationStatus' => 'tentative',
-                'scope' => 'this',
-                'recurrenceId' => '2030-01-22T10:00:00Z',
-            ],
-        )->assertOk();
+        $this->calendarExtrasAs('carol')->respond($notificationId, [
+            'participationStatus' => 'tentative',
+            'scope' => 'this',
+            'recurrenceId' => '2030-01-22T10:00:00Z',
+        ])->assertSucceeded();
 
-        $this->asUser('carol')->postJson(
-            '/api/v1/calendars/scheduling/notifications/'.$notificationId.'/respond',
-            ['participationStatus' => 'declined'],
-        )->assertOk()->assertJsonPath('participationStatus', 'declined');
+        $this->calendarExtrasAs('carol')->respond($notificationId, ['participationStatus' => 'declined'])
+            ->assertSucceeded()
+            ->assertJsonPath('participationStatus', 'declined');
 
         $carolEvent = $this->jmapAs('carol', [
             ['CalendarEvent/get', ['accountId' => 'carol', 'ids' => [$carolEventId]], 'c0'],
@@ -591,16 +566,16 @@ final class CalendarsSchedulingNotificationsTest extends WgwDatabaseTestCase
     public function test_organizer_cancel_removes_attendee_notification(): void
     {
         $eventId = $this->bobInvitesCarol();
-        $this->asUser('carol')->getJson('/api/v1/calendars/scheduling/notifications')
-            ->assertOk()
+        $this->calendarExtrasAs('carol')->schedulingNotifications()
+            ->assertSucceeded()
             ->assertJsonCount(1, 'list');
 
         $this->jmapAs('bob', [
             ['CalendarEvent/set', ['accountId' => 'bob', 'destroy' => [$eventId]], 'c0'],
         ])->assertOk();
 
-        $this->asUser('carol')->getJson('/api/v1/calendars/scheduling/notifications')
-            ->assertOk()
+        $this->calendarExtrasAs('carol')->schedulingNotifications()
+            ->assertSucceeded()
             ->assertJsonPath('list', []);
     }
 
@@ -616,8 +591,8 @@ final class CalendarsSchedulingNotificationsTest extends WgwDatabaseTestCase
             ."END:VEVENT\r\nEND:VCALENDAR\r\n",
         );
 
-        $this->asUser('bob')->getJson('/api/v1/calendars/scheduling/notifications')
-            ->assertOk()
+        $this->calendarExtrasAs('bob')->schedulingNotifications()
+            ->assertSucceeded()
             ->assertJsonPath('list', []);
     }
 
@@ -629,8 +604,8 @@ final class CalendarsSchedulingNotificationsTest extends WgwDatabaseTestCase
             $this->inviteIcs('past-oneoff', '20200115T100000Z', '20200115T103000Z'),
         );
 
-        $this->asUser('carol')->getJson('/api/v1/calendars/scheduling/notifications')
-            ->assertOk()
+        $this->calendarExtrasAs('carol')->schedulingNotifications()
+            ->assertSucceeded()
             ->assertJsonPath('list', []);
     }
 
@@ -642,8 +617,8 @@ final class CalendarsSchedulingNotificationsTest extends WgwDatabaseTestCase
             $this->inviteIcs('future-oneoff', '20300115T100000Z', '20300115T103000Z'),
         );
 
-        $list = $this->asUser('carol')->getJson('/api/v1/calendars/scheduling/notifications')
-            ->assertOk()
+        $list = $this->calendarExtrasAs('carol')->schedulingNotifications()
+            ->assertSucceeded()
             ->json('list');
         $this->assertIsArray($list);
         $this->assertCount(1, $list);
@@ -660,20 +635,19 @@ final class CalendarsSchedulingNotificationsTest extends WgwDatabaseTestCase
             $this->inviteIcs('inbox-only', '20300215T100000Z', '20300215T103000Z'),
         );
 
-        $notificationId = (string) $this->asUser('carol')->getJson('/api/v1/calendars/scheduling/notifications')
-            ->assertOk()
+        $notificationId = (string) $this->calendarExtrasAs('carol')->schedulingNotifications()
+            ->assertSucceeded()
             ->json('list.0.id');
-        $eventId = (string) $this->asUser('carol')->getJson('/api/v1/calendars/scheduling/notifications')
+        $eventId = (string) $this->calendarExtrasAs('carol')->schedulingNotifications()
             ->json('list.0.eventId');
         $this->assertNotSame('', $eventId);
 
-        $this->asUser('carol')->postJson(
-            '/api/v1/calendars/scheduling/notifications/'.$notificationId.'/respond',
-            ['participationStatus' => 'accepted'],
-        )->assertOk()->assertJsonPath('participationStatus', 'accepted');
+        $this->calendarExtrasAs('carol')->respond($notificationId, ['participationStatus' => 'accepted'])
+            ->assertSucceeded()
+            ->assertJsonPath('participationStatus', 'accepted');
 
-        $this->asUser('carol')->getJson('/api/v1/calendars/scheduling/notifications')
-            ->assertOk()
+        $this->calendarExtrasAs('carol')->schedulingNotifications()
+            ->assertSucceeded()
             ->assertJsonPath('list.0.participationStatus', 'accepted')
             ->assertJsonPath('list.0.eventId', $eventId);
     }
@@ -690,8 +664,8 @@ final class CalendarsSchedulingNotificationsTest extends WgwDatabaseTestCase
             ),
         );
 
-        $this->asUser('carol')->getJson('/api/v1/calendars/scheduling/notifications')
-            ->assertOk()
+        $this->calendarExtrasAs('carol')->schedulingNotifications()
+            ->assertSucceeded()
             ->assertJsonPath('list.0.allDay', true)
             ->assertJsonPath('list.0.start', '2030-12-08T00:00:00Z');
     }
@@ -709,8 +683,8 @@ final class CalendarsSchedulingNotificationsTest extends WgwDatabaseTestCase
             ),
         );
 
-        $list = $this->asUser('carol')->getJson('/api/v1/calendars/scheduling/notifications')
-            ->assertOk()
+        $list = $this->calendarExtrasAs('carol')->schedulingNotifications()
+            ->assertSucceeded()
             ->json('list');
         $this->assertIsArray($list);
         $this->assertCount(1, $list);
@@ -731,8 +705,8 @@ final class CalendarsSchedulingNotificationsTest extends WgwDatabaseTestCase
             ),
         );
 
-        $this->asUser('carol')->getJson('/api/v1/calendars/scheduling/notifications')
-            ->assertOk()
+        $this->calendarExtrasAs('carol')->schedulingNotifications()
+            ->assertSucceeded()
             ->assertJsonPath('list', []);
     }
 
@@ -744,8 +718,8 @@ final class CalendarsSchedulingNotificationsTest extends WgwDatabaseTestCase
             $this->inviteIcs('past-accepted', '20200115T100000Z', '20200115T103000Z', partstat: 'ACCEPTED'),
         );
 
-        $this->asUser('carol')->getJson('/api/v1/calendars/scheduling/notifications')
-            ->assertOk()
+        $this->calendarExtrasAs('carol')->schedulingNotifications()
+            ->assertSucceeded()
             ->assertJsonPath('list', []);
     }
 
@@ -754,20 +728,17 @@ final class CalendarsSchedulingNotificationsTest extends WgwDatabaseTestCase
         $this->bobInvitesCarol();
         $notificationId = $this->carolNotificationId();
 
-        $this->asUser('bob')->getJson('/api/v1/calendars/scheduling/notifications')
-            ->assertOk()
+        $this->calendarExtrasAs('bob')->schedulingNotifications()
+            ->assertSucceeded()
             ->assertJsonPath('list', []);
 
-        $this->asUser('bob')->postJson(
-            '/api/v1/calendars/scheduling/notifications/'.$notificationId.'/respond',
-            ['participationStatus' => 'accepted'],
-        )->assertNotFound();
+        $this->calendarExtrasAs('bob')->respond($notificationId, ['participationStatus' => 'accepted'])->assertSetError('notFound');
 
-        $this->asUser('bob')->deleteJson('/api/v1/calendars/scheduling/notifications/'.$notificationId)
-            ->assertNotFound();
+        $this->calendarExtrasAs('bob')->dismiss($notificationId)
+            ->assertSetError('notFound');
 
-        $this->asUser('carol')->getJson('/api/v1/calendars/scheduling/notifications')
-            ->assertOk()
+        $this->calendarExtrasAs('carol')->schedulingNotifications()
+            ->assertSucceeded()
             ->assertJsonCount(1, 'list');
     }
 
@@ -922,8 +893,8 @@ final class CalendarsSchedulingNotificationsTest extends WgwDatabaseTestCase
 
     private function carolNotificationId(): string
     {
-        $id = (string) $this->asUser('carol')->getJson('/api/v1/calendars/scheduling/notifications')
-            ->assertOk()
+        $id = (string) $this->calendarExtrasAs('carol')->schedulingNotifications()
+            ->assertSucceeded()
             ->json('list.0.id');
         $this->assertNotSame('', $id);
 

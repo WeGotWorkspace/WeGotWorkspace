@@ -3,6 +3,12 @@ import { readFile } from "node:fs/promises";
 import { expect, test } from "./helpers/live-test";
 import { putDriveFile } from "./helpers/drive-seed";
 import { E2E_PASSWORD, E2E_USERNAME } from "./helpers/notes-live";
+import {
+  createShareBody,
+  createdShare,
+  destroyShareBody,
+  type FileShareJmapBody,
+} from "./helpers/file-shares-jmap";
 
 // #1622: a share-link guest downloads a large file natively through a
 // download ticket, and can resume it with Range after a dropped connection.
@@ -26,15 +32,22 @@ async function ownerToken(): Promise<string> {
   return ((await response.json()) as { access_token: string }).access_token;
 }
 
-async function createPublicShare(token: string, path: string) {
-  const response = await fetch(`${V1}/files/shares`, {
+/** Shares over JMAP as the e2e user, whose token this is. */
+function shareJmap(token: string, body: FileShareJmapBody): Promise<Response> {
+  return fetch(`${V1}/jmap`, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ path, kind: "public", defaultAccess: "view" }),
+    body: JSON.stringify(body),
   });
+}
+
+async function createPublicShare(token: string, path: string) {
+  const response = await shareJmap(
+    token,
+    createShareBody(E2E_USERNAME, { path, kind: "public", defaultAccess: "view" }),
+  );
   expect(response.status).toBeLessThan(300);
-  const { data } = (await response.json()) as { data: { id: string; publicToken: string } };
-  return data;
+  return createdShare(await response.json());
 }
 
 /** Removes the seeded file over WebDAV, as the e2e user. */
@@ -47,10 +60,7 @@ async function deleteDriveFile(name: string): Promise<void> {
 }
 
 async function deleteShare(token: string, id: string): Promise<void> {
-  await fetch(`${V1}/files/shares/${id}`, {
-    method: "DELETE",
-    headers: { Authorization: `Bearer ${token}` },
-  });
+  await shareJmap(token, destroyShareBody(E2E_USERNAME, id));
 }
 
 // A guest has no sign-in: no saved session from the live setup.

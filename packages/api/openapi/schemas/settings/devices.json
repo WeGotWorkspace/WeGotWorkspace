@@ -1,27 +1,14 @@
 {
-  "SettingsDeviceList": {
-    "type": "object",
-    "required": ["list"],
-    "properties": {
-      "list": {
-        "type": "array",
-        "items": {
-          "$ref": "#/components/schemas/SettingsDevice"
-        }
-      },
-      "devices": {
-        "type": "array",
-        "items": {
-          "$ref": "#/components/schemas/SettingsDevice"
-        },
-        "deprecated": true,
-        "description": "Deprecated: the same items as list, sent for one release so a cached older app keeps working (#3120). Read list."
-      }
-    }
-  },
   "SettingsDevice": {
     "type": "object",
-    "required": ["id", "label", "clientId", "createdAt", "lastUsedAt", "current"],
+    "required": [
+      "id",
+      "label",
+      "clientId",
+      "createdAt",
+      "lastUsedAt",
+      "current"
+    ],
     "properties": {
       "id": {
         "type": "string"
@@ -38,12 +25,14 @@
       },
       "lastUsedAt": {
         "type": "string",
-        "format": "date-time"
+        "format": "date-time",
+        "description": "Last token refresh. Does not move the JMAP state."
       },
       "current": {
         "type": "boolean",
-        "description": "The device that asks."
+        "description": "The device that asks. Does not move the JMAP state."
       }
-    }
+    },
+    "description": "A `Device` object of the `urn:wgw:jmap:account-security` JMAP capability (#3229): a signed-in native client of the caller. `Device/set` destroy signs it out at once."
   }
 }

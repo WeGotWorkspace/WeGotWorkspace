@@ -144,7 +144,7 @@ final class JmapFileNodeTreePagingTest extends WgwDatabaseTestCase
 
     private function shareFolder(string $owner, string $path, string $grantee): void
     {
-        $this->withBearer($this->issueBearerTokenFor($owner))->postJson('/api/v1/files/shares', [
+        $this->withBearer($this->issueBearerTokenFor($owner))->shareJmap('POST', '/api/v1/files/shares', [
             'path' => $path,
             'kind' => 'member',
             'defaultAccess' => 'view',

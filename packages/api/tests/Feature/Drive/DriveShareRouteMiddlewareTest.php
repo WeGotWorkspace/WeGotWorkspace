@@ -9,23 +9,23 @@ use Illuminate\Support\Facades\Route;
 use Tests\TestCase;
 
 /**
- * Share dialog loads GET /files/shares/at-path. That route must not depend on Laravel
- * StartSession — SESSION_DRIVER=database without a sessions table would otherwise 500.
+ * The share dialog loads FileSharePath/get over POST /jmap (#3223). That route must not depend
+ * on Laravel StartSession — SESSION_DRIVER=database without a sessions table would otherwise 500.
  */
 final class DriveShareRouteMiddlewareTest extends TestCase
 {
-    public function test_share_at_path_does_not_use_start_session_middleware(): void
+    public function test_jmap_api_does_not_use_start_session_middleware(): void
     {
         $matched = null;
         foreach (Route::getRoutes() as $candidate) {
-            if ($candidate->uri() === 'api/v1/files/shares/at-path'
-                && in_array('GET', $candidate->methods(), true)) {
+            if ($candidate->uri() === 'api/v1/jmap'
+                && in_array('POST', $candidate->methods(), true)) {
                 $matched = $candidate;
                 break;
             }
         }
 
-        $this->assertNotNull($matched, 'Expected GET api/v1/files/shares/at-path to be registered');
+        $this->assertNotNull($matched, 'Expected POST api/v1/jmap to be registered');
 
         $middleware = $matched->gatherMiddleware();
         $this->assertNotContains(StartSession::class, $middleware);

@@ -14,8 +14,8 @@ use Illuminate\Support\Facades\Crypt;
  * One person at one partner, keyed by `(partner_id, subject)` (Epic #2569). Points at the local
  * `users` row (origin `federated`) by its generated username. Never matched by email or name.
  *
- * `invited` is listed for the admin from open invitations; a row is created when the invitation
- * is accepted, so a stored row starts `active`.
+ * A row is created when an invitation is accepted, so a stored row starts `active`; the admin
+ * sees open invitations as their own JMAP type.
  *
  * @property int $id
  * @property int $partner_id

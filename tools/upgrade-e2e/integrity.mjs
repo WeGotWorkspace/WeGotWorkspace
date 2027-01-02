@@ -33,6 +33,7 @@ const CONTACTS = "urn:ietf:params:jmap:contacts";
 const FILENODE = "urn:ietf:params:jmap:filenode";
 const NOTES = "urn:wgw:jmap:notes";
 const TASKS = "urn:ietf:params:jmap:tasks";
+const ADMIN = "urn:wgw:jmap:admin";
 const NOTEBOOK = "notes-general";
 const TASK_INBOX = "tasks-inbox";
 
@@ -159,6 +160,24 @@ async function accountId(token) {
   return primary;
 }
 
+// Seeding runs on the old release. Until a release ships AdminUser/set (#3230
+// removed POST /api/v1/admin/users), the user goes in over the REST create
+// that release still has; once the baseline's session lists the admin
+// capability, over JMAP.
+async function createUser(token, account, user) {
+  const session = await request("/api/v1/jmap/session", { token });
+  if (!session?.capabilities?.[ADMIN]) {
+    await request("/api/v1/admin/users", { method: "POST", token, body: user });
+    return;
+  }
+  const created = await jmap(token, [CORE, ADMIN], [[
+    "AdminUser/set",
+    { accountId: account, create: { u1: user } },
+    "c0",
+  ]]);
+  createdId(created, "u1");
+}
+
 async function seed() {
   const admin = await login(adminUser, adminPass);
   if (admin.role !== "admin" || admin.username !== adminUser) {
@@ -167,15 +186,11 @@ async function seed() {
   const token = admin.access_token;
   const account = await accountId(token);
 
-  await request("/api/v1/admin/users", {
-    method: "POST",
-    token,
-    body: {
-      username: memberUser,
-      password: memberPass,
-      email: memberEmail,
-      displayName: "Upgrade Member",
-    },
+  await createUser(token, account, {
+    username: memberUser,
+    password: memberPass,
+    email: memberEmail,
+    displayName: "Upgrade Member",
   });
   const member = await login(memberUser, memberPass);
   if (member.username !== memberUser) {

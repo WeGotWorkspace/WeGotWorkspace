@@ -70,7 +70,7 @@ final class MemberRemovalLiveRoomsTest extends WgwDatabaseTestCase
             }
         }
 
-        $this->asUser('alice')->deleteJson('/api/v1/admin/groups/t1')->assertOk();
+        $this->deleteTeam();
 
         foreach (['bob', 'dave'] as $user) {
             foreach ($this->rooms as $key => $room) {

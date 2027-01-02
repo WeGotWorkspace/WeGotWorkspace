@@ -65,10 +65,8 @@ describe("classifyRequest", () => {
     expect(classifyRequest("POST", url("/api/v1/jmap"))).toBe("write");
   });
 
-  it("paces only the inbox, not the scheduling invitation list", () => {
-    expect(classifyRequest("GET", url("/api/v1/calendars/scheduling/notifications"))).toBe(
-      "foreground",
-    );
+  it("paces only the bell inbox, not other lists", () => {
+    expect(classifyRequest("GET", url("/api/v1/notifications/unread"))).toBe("foreground");
     expect(classifyRequest("GET", url("/api/v1/notifications"))).toBe("background");
   });
 

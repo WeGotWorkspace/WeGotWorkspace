@@ -7,6 +7,7 @@ namespace Tests\Feature\Federation\Provider;
 use App\Services\Auth\BearerAuthenticationService;
 use App\Services\Auth\JwtConfigService;
 use App\Services\Auth\JwtTokenService;
+use App\Services\Jmap\JmapCapabilities;
 
 /**
  * T18: id-tokens and API access tokens share signing keys only.
@@ -26,7 +27,7 @@ final class IdTokenIsNotAccessTokenTest extends ProviderTestCase
         // Signed by the API's own key and still not a valid access token.
         $this->assertNull(app(JwtTokenService::class)->validate($idToken, $kid));
         $this->withBearer($idToken)->getJson('/api/v1/me')->assertStatus(401);
-        $this->withBearer($idToken)->getJson('/api/v1/admin/federation/provider')->assertStatus(401);
+        $this->withBearer($idToken)->postJson('/api/v1/jmap', ['using' => [JmapCapabilities::CORE, JmapCapabilities::ADMIN], 'methodCalls' => []])->assertStatus(401);
         $this->assertTrue(class_exists(BearerAuthenticationService::class));
     }
 

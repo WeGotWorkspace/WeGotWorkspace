@@ -205,7 +205,7 @@ final class JmapFileNodeConditionalDestroyTest extends WgwDatabaseTestCase
     public function test_someone_it_is_shared_with_moves_the_version_they_saw_to_the_owners_trash(): void
     {
         $this->seedPrivateFile('alice', 'Shared/plan.txt', 'version one');
-        $this->withBearer($this->issueBearerToken('alice'))->postJson('/api/v1/files/shares', [
+        $this->withBearer($this->issueBearerToken('alice'))->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/alice/Shared', 'shareWith' => ['bob' => ['access' => 'full']],
         ])->assertSuccessful();
         $this->call1('FileNode/query', ['filter' => ['parentId' => $this->node('Shared')['id']]]);
@@ -306,7 +306,7 @@ final class JmapFileNodeConditionalDestroyTest extends WgwDatabaseTestCase
     public function test_a_grantee_destroy_that_loses_the_claim_to_another_write_keeps_that_write(): void
     {
         $this->seedPrivateFile('alice', 'Shared/plan.txt', 'version one');
-        $this->withBearer($this->issueBearerToken('alice'))->postJson('/api/v1/files/shares', [
+        $this->withBearer($this->issueBearerToken('alice'))->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/alice/Shared', 'shareWith' => ['bob' => ['access' => 'full']],
         ])->assertSuccessful();
         $this->call1('FileNode/query', ['filter' => ['parentId' => $this->node('Shared')['id']]]);

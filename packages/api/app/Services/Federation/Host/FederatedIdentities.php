@@ -19,8 +19,8 @@ use Illuminate\Support\Facades\DB;
  *
  * States: `active`; `suspended` (its partner is, reversible); `ended` (the home ended the account
  * or the grant; a later valid id-token from an approved partner revives it); `blocked` (the admin
- * disabled this person: refused until the admin unblocks). `invited` is only ever listed, from the
- * open invitations.
+ * disabled this person: refused until the admin unblocks). An open invitation is not an identity:
+ * the admin sees it as a `FederationInvitation`.
  *
  * Blocking also disables the local `users` row and revokes every session, so the per-request
  * enabled check stops the person at once. Unblocking enables the row again and leaves the identity
@@ -34,13 +34,16 @@ final class FederatedIdentities
     ) {}
 
     /**
-     * Identities and open invitations of one partner, for the admin list.
+     * The identities of every workspace still in the list, by id, for the admin.
      *
      * @return list<array<string, mixed>>
      */
-    public function peopleOf(Partner $partner): array
+    public function identityRows(): array
     {
-        $identities = FederatedIdentity::query()->where('partner_id', $partner->id)->orderBy('id')->get();
+        $identities = FederatedIdentity::query()
+            ->whereIn('partner_id', Partner::query()->where('status', '!=', Partner::REMOVED)->select('id'))
+            ->orderBy('id')
+            ->get();
         $names = Principal::query()
             ->whereIn('uri', $identities->map(static fn (FederatedIdentity $i): string => 'principals/'.$i->username)->all())
             ->pluck('displayname', 'uri');
@@ -48,8 +51,8 @@ final class FederatedIdentities
         $rows = [];
         foreach ($identities as $identity) {
             $rows[] = [
-                'kind' => 'identity',
-                'id' => $identity->id,
+                'id' => (string) $identity->id,
+                'partnerId' => (string) $identity->partner_id,
                 'username' => $identity->username,
                 'displayName' => (string) ($names['principals/'.$identity->username] ?? ''),
                 'homeAddress' => $identity->home_address,
@@ -58,23 +61,38 @@ final class FederatedIdentities
                 'createdAt' => $identity->created_at?->toIso8601String(),
             ];
         }
-        foreach ($this->invites->openFor($partner) as $invite) {
-            $rows[] = $this->inviteRow($partner, $invite);
+
+        return $rows;
+    }
+
+    /**
+     * The open invitations of every workspace still in the list, newest first. A removed
+     * workspace has none: removing revokes them.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function invitationRows(): array
+    {
+        $partners = Partner::query()->where('status', '!=', Partner::REMOVED)->get()->keyBy('id');
+        $rows = [];
+        foreach ($this->invites->open() as $invite) {
+            $partner = $partners->get($invite->partner_id);
+            if ($partner instanceof Partner) {
+                $rows[] = $this->invitationRow($partner, $invite);
+            }
         }
 
         return $rows;
     }
 
     /** @return array<string, mixed> */
-    public function inviteRow(Partner $partner, FederationInvite $invite): array
+    public function invitationRow(Partner $partner, FederationInvite $invite): array
     {
         return [
-            'kind' => 'invitation',
-            'id' => $invite->id,
-            'username' => null,
-            'displayName' => '',
+            'id' => (string) $invite->id,
+            'partnerId' => (string) $partner->id,
+            'homeUsername' => $invite->home_username,
             'homeAddress' => $invite->home_username.'@'.$partner->displayHost(),
-            'state' => FederatedIdentity::INVITED,
             'teams' => $invite->teams(),
             'expiresAt' => $invite->expires_at->toIso8601String(),
             'createdAt' => $invite->created_at?->toIso8601String(),

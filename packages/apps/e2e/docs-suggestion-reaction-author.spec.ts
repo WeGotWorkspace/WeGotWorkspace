@@ -16,6 +16,7 @@ import {
   seedDocAtPath,
 } from "./helpers/docs-live";
 import { api, OWNER, openUser, TEAMMATE } from "./helpers/live-matrix";
+import { createShareBody, createdShare, FILE_SHARE_JMAP_PATH } from "./helpers/file-shares-jmap";
 import { threadEntries, writesThreads, type ThreadEntry } from "./helpers/threads-jmap";
 
 const API = process.env.WGW_E2E_API_URL ?? "http://127.0.0.1:9080";
@@ -56,13 +57,19 @@ test.describe("Docs suggestion reaction author (live app)", () => {
     const fileName = `e2e-suggestion-author-${Date.now()}.md`;
     const apiPath = `/${myDriveDocSearchPath(fileName)}`;
     await seedDocAtPath(apiPath, `# ${fileName}\n\nHello old world\n`);
-    const shared = await api(OWNER, "POST", "/files/shares", {
-      path: apiPath,
-      kind: "member",
-      defaultAccess: "view",
-      shareWith: { [TEAMMATE]: { access: "edit" } },
-    });
+    const shared = await api(
+      OWNER,
+      "POST",
+      FILE_SHARE_JMAP_PATH,
+      createShareBody(OWNER, {
+        path: apiPath,
+        kind: "member",
+        defaultAccess: "view",
+        shareWith: { [TEAMMATE]: { access: "edit" } },
+      }),
+    );
     expect(shared.status, JSON.stringify(shared.json)).toBeLessThan(300);
+    createdShare(shared.json);
 
     const contextA = await openUser(browser, OWNER);
     const contextB = await openUser(browser, TEAMMATE);

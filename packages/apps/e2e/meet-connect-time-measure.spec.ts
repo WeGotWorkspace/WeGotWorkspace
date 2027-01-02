@@ -5,6 +5,14 @@ import { api, chatMessageId, openUser, OWNER, passwordFor } from "./helpers/live
 import { admitFirstKnocker, meetLobby, openGuest } from "./helpers/meet-guest-chat";
 import { setRtcTestOverrides } from "./helpers/rtc-test-overrides";
 import { TrafficMeter } from "./helpers/traffic-meter";
+import {
+  adminAddTeamMember,
+  adminCreateTeam,
+  adminCreateUser,
+  adminRemoveTeamMember,
+  ensureAdmin,
+} from "./helpers/admin-jmap";
+import { setTeamAdmin } from "./helpers/teams-jmap";
 
 /**
  * Manual measurement for #2804, skipped unless `WGW_MEET_MEASURE=1`: how long
@@ -838,30 +846,32 @@ async function mctUsers(count: number): Promise<string[]> {
     (_, index) => `e2e-mct-${String(index + 1).padStart(2, "0")}`,
   );
   for (const user of users) {
-    ensureCreated(
-      await api(OWNER, "POST", "/admin/users", {
+    ensureAdmin(
+      await adminCreateUser(OWNER, {
         username: user,
         password: passwordFor(user),
         displayName: displayName(user),
         email: `${user}@example.test`,
       }),
       `create ${user}`,
+      { allowExisting: true },
     );
   }
-  ensureCreated(
-    await api(OWNER, "POST", "/admin/groups", { slug: TEAM, displayName: "Connect time" }),
-    "create Team",
-  );
+  ensureAdmin(await adminCreateTeam(OWNER, TEAM, "Connect time"), "create Team", {
+    allowExisting: true,
+  });
   for (const user of users) {
-    ensureCreated(await api(OWNER, "PUT", `/admin/groups/${TEAM}/members/${user}`), `add ${user}`);
+    ensureAdmin(await adminAddTeamMember(OWNER, TEAM, user), `add ${user}`, {
+      allowExisting: true,
+    });
   }
   return users;
 }
 
 /** A fresh channel in the Team (the admin adds it as Team admin, then leaves the Team). */
 async function teamChannel(name: string): Promise<string> {
-  ensureCreated(await api(OWNER, "PUT", `/admin/groups/${TEAM}/members/${OWNER}`), "admin in");
-  ensureCreated(await api(OWNER, "PUT", `/teams/${TEAM}/admins/${OWNER}`), "Team admin");
+  ensureAdmin(await adminAddTeamMember(OWNER, TEAM, OWNER), "admin in", { allowExisting: true });
+  ensureCreated(await setTeamAdmin(OWNER, TEAM, OWNER, true), "Team admin");
   const created = await api(OWNER, "POST", "/chat/channels", {
     name,
     kind: "channel",
@@ -870,7 +880,7 @@ async function teamChannel(name: string): Promise<string> {
   if (created.status !== 201) {
     throw new Error(`Create channel ${created.status}: ${JSON.stringify(created.json)}`);
   }
-  await api(OWNER, "DELETE", `/admin/groups/${TEAM}/members/${OWNER}`);
+  await adminRemoveTeamMember(OWNER, TEAM, OWNER);
   return (created.json as { id: string }).id;
 }
 
