@@ -176,7 +176,13 @@ function DocsWorkspaceShell({
 
   return (
     <WorkspaceAppLayout
-      className={cn("docs-workspace", className)}
+      className={cn(
+        "docs-workspace",
+        // No top format bar: plain text, read-only, or source view (see `docs-workspace.css`).
+        (controller.isPlainTextDocument || controller.readOnly || viewSource) &&
+          "docs-workspace--bar-off",
+        className,
+      )}
       sidebar={
         <DocsSidebar
           controller={controller}

@@ -23,6 +23,7 @@ import { DocsFooterTags } from "@/docs-core/src/docs-footer-tags";
 import { useDocsPageCount } from "@/docs-core/src/use-docs-page-count";
 import { mockWorkspaceSession } from "@/lib/api/mock/workspace-session-mock";
 import { cn } from "@/lib/utils";
+import { useCanHover } from "@/text-editor-core/src/use-selection-bar-position";
 import { useDocsStatusToasts } from "@/docs-core/src/collab/use-docs-status-toasts";
 import { useConnectivity } from "@/hooks/use-connectivity";
 import { NoticeBar } from "@/notice-bar/src/notice-bar";
@@ -299,6 +300,7 @@ function DocsCollabWorkspaceInner({
     editorFormat === "text",
     resolvedDocApiPath,
   );
+  const canHover = useCanHover();
   const docFonts = useDocsFonts(resolvedDocApiPath);
   const showMarkdownOutline = resolvedDocumentTitle.toLowerCase().endsWith(".md");
   const imageInsertEnabled = permissions.editable && editorFormat !== "text";
@@ -574,6 +576,16 @@ function DocsCollabWorkspaceInner({
   const suggestModeMenuItems = useDocsSuggestModeMenuItems(editor, viewSource);
 
   const history = useDocsVersionHistory({ versions, editor, urls, permissions, docApiPath });
+  // No bar directly on top of the page: hidden, floating over the selection (as `TextEditor`
+  // decides), source view (which nests the bar inside the formatted pane), or the snapshot preview.
+  // A shown Markdown version brings its own toolbar into the bar's place.
+  const liveBarOff =
+    viewSource ||
+    formatBarConfig === false ||
+    (formatBarConfig.placement === "selection" && canHover);
+  const formatBarOff = history.markdownVersionShown
+    ? false
+    : Boolean(collabSession && snapshotPreview) || liveBarOff;
   const headerActionsInput = {
     history: history.toggle,
     labels,
@@ -594,7 +606,11 @@ function DocsCollabWorkspaceInner({
     <TooltipProvider delayDuration={200}>
       <>
         <WorkspaceAppLayout
-          className={cn("docs-workspace", "min-h-screen")}
+          className={cn(
+            "docs-workspace",
+            "min-h-screen",
+            formatBarOff && "docs-workspace--bar-off",
+          )}
           panel={history.panelWith(reviewPanel)}
           sidebar={
             <AppSidebar
