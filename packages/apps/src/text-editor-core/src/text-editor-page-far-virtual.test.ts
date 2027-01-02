@@ -200,6 +200,21 @@ describe("far pages as placeholders", () => {
   });
 });
 
+describe("far headings", () => {
+  it("keep their text as the placeholder's name, and an empty one is hidden", () => {
+    const items = Array.from({ length: BLOCKS }, (_, i) => paragraph(`block ${i}`));
+    items[44] = schema.nodes.heading.create({ level: 2 }, schema.text("Chapter four"));
+    items[45] = schema.nodes.heading.create({ level: 2 });
+    const { far, blocks } = setup(schema.nodes.doc.create(null, items));
+    far.syncNow();
+    const [named, empty] = [blocks()[44]!, blocks()[45]!];
+    expect(named.classList.contains("text-editor-page-virtual")).toBe(true);
+    expect(named.textContent).toBe("");
+    expect(named.getAttribute("aria-label")).toBe("Chapter four");
+    expect(empty.getAttribute("aria-hidden")).toBe("true");
+  });
+});
+
 describe("viewBlocks through the view's own children", () => {
   it("finds every block's element, in order, after edits", () => {
     const { view, blocks } = setup();

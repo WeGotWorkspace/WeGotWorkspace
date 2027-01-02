@@ -333,6 +333,12 @@ function virtualNodeViews(
       dom.classList.add("text-editor-page-virtual");
       dom.style.height = `${snapHeight(height)}px`;
       dom.style.boxSizing = "border-box";
+      // A heading keeps its name for screen readers (their list of headings covers the whole
+      // Doc) and is not an empty heading.
+      if (node.type.name === "heading") {
+        if (node.textContent) dom.setAttribute("aria-label", node.textContent);
+        else dom.setAttribute("aria-hidden", "true");
+      }
       const far: NodeView = {
         dom,
         update: (next, decos) => {
