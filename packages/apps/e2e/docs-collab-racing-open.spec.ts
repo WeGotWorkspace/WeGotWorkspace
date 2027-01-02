@@ -13,16 +13,9 @@
 // watches, must still see the line: a typing owner would itself trigger the
 // exchange that brings its screen up to date and so hide a dead live link.
 import { devices, expect, test, webkit, type BrowserContext, type Page } from "./helpers/live-test";
-import {
-  api,
-  openUser,
-  OWNER,
-  putDoc,
-  readDoc,
-  removeQuietly,
-  TEAMMATE,
-} from "./helpers/docs-matrix";
+import { openUser, OWNER, putDoc, readDoc, removeQuietly, TEAMMATE } from "./helpers/docs-matrix";
 import { docsUrlForFile } from "./helpers/docs-live";
+import { adminAddTeamMember, adminCreateTeam, adminDeleteTeam } from "./helpers/admin-jmap";
 
 const ROUNDS = Number(process.env.WGW_E2E_RACE_ROUNDS ?? 3);
 
@@ -182,9 +175,9 @@ test.describe("Docs: two people open one document and type at once", () => {
 const SECOND_TEAM = "e2e-racing-team";
 
 async function ensureSecondTeam(): Promise<void> {
-  await api(OWNER, "POST", "/admin/groups", { slug: SECOND_TEAM, displayName: "E2E Racing Team" });
-  await api(OWNER, "PUT", `/admin/groups/${SECOND_TEAM}/members/${OWNER}`);
-  await api(OWNER, "PUT", `/admin/groups/${SECOND_TEAM}/members/${TEAMMATE}`);
+  await adminCreateTeam(OWNER, SECOND_TEAM, "E2E Racing Team");
+  await adminAddTeamMember(OWNER, SECOND_TEAM, OWNER);
+  await adminAddTeamMember(OWNER, SECOND_TEAM, TEAMMATE);
 }
 
 test.describe("Docs: two people open one document, only one types", () => {
@@ -233,7 +226,7 @@ test.describe("Docs: two people open one document, only one types", () => {
     } finally {
       await removeQuietly(OWNER, paths);
       // Later specs on this server expect only the default Team between the two.
-      await api(OWNER, "DELETE", `/admin/groups/${SECOND_TEAM}`);
+      await adminDeleteTeam(OWNER, SECOND_TEAM);
       await phone?.close();
     }
   });

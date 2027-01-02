@@ -180,7 +180,7 @@ final class JmapSelectionDownloadTicketTest extends WgwDatabaseTestCase
         ], $this->sortedEntries());
 
         $this->flushHeaders();
-        $this->withBearer($bob)->deleteJson('/api/v1/files/shares/'.$shareOne)->assertOk();
+        $this->withBearer($bob)->shareJmap('DELETE', '/api/v1/files/shares/'.$shareOne)->assertOk();
         $this->flushHeaders();
         $this->save($this->get($this->path($issued))->assertOk()->streamedContent());
         $this->assertSame([
@@ -190,7 +190,7 @@ final class JmapSelectionDownloadTicketTest extends WgwDatabaseTestCase
         ], $this->sortedEntries());
 
         $this->flushHeaders();
-        $this->withBearer($bob)->deleteJson('/api/v1/files/shares/'.$shareTwo)->assertOk();
+        $this->withBearer($bob)->shareJmap('DELETE', '/api/v1/files/shares/'.$shareTwo)->assertOk();
         $this->flushHeaders();
         $this->get($this->path($issued))->assertNotFound();
     }

@@ -20,6 +20,7 @@ use Illuminate\Testing\TestResponse;
 use Sabre\DAV\Exception as SabreDavException;
 use Sabre\HTTP\Request as SabreRequest;
 use Sabre\HTTP\Response as SabreResponse;
+use Tests\Support\Calendars\CalendarExtrasOverJmap;
 use Tests\Support\CalendarsTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
@@ -33,6 +34,7 @@ use Tests\Support\WgwDatabaseTestCase;
  */
 final class TeamAdminVisibilityTest extends WgwDatabaseTestCase
 {
+    use CalendarExtrasOverJmap;
     use CalendarsTestFixtures;
 
     /** @var array<string, string> */
@@ -112,9 +114,16 @@ final class TeamAdminVisibilityTest extends WgwDatabaseTestCase
         app(TeamRoles::class)->appoint('t1', 'bob');
         $this->startNextRequest();
 
-        $list = $this->asUser('bob')->getJson('/api/v1/teams/t1/member-candidates?q=car')->assertOk()->json('list');
+        $list = $this->asUser('bob')->postJson('/api/v1/jmap', [
+            'using' => [JmapCapabilities::CORE, JmapCapabilities::TEAMS],
+            'methodCalls' => [
+                ['TeamCandidate/query', ['accountId' => 'bob', 'filter' => ['teamId' => 't1', 'text' => 'car']], 'q'],
+                ['TeamCandidate/get', ['accountId' => 'bob', 'teamId' => 't1', '#ids' => ['resultOf' => 'q', 'name' => 'TeamCandidate/query', 'path' => '/ids']], 'g'],
+            ],
+        ])->assertOk()->json('methodResponses.1.1.list');
 
         $this->assertSame([[
+            'id' => 'carol',
             'username' => 'carol',
             'displayName' => (string) $this->principal('carol')->displayname,
             'email' => (string) $this->principal('carol')->email,
@@ -133,8 +142,8 @@ final class TeamAdminVisibilityTest extends WgwDatabaseTestCase
         $colleagues = app(TeamColleagues::class);
 
         $out = [
-            'invitees' => $this->asUser($viewer)->getJson('/api/v1/calendars/scheduling/invitees')->assertOk()->json(),
-            'share principals' => $this->asUser($viewer)->getJson('/api/v1/files/shares/principals?q=car')->assertOk()->json(),
+            'invitees' => $this->calendarExtrasAs($viewer)->invitees()->assertSucceeded()->json(),
+            'share principals' => $this->asUser($viewer)->shareJmap('GET', '/api/v1/files/shares/principals?q=car')->assertOk()->json(),
             'open a DM' => $this->statusAndBody($this->asUser($viewer)->postJson('/api/v1/chat/dms', ['principal' => 'carol'])),
             'channel list' => array_column(
                 (array) $this->asUser($viewer)->getJson('/api/v1/chat/channels')->assertOk()->json('list'),

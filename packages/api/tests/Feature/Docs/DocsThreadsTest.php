@@ -81,7 +81,7 @@ final class DocsThreadsTest extends WgwDatabaseTestCase
 
     public function test_comment_sharee_can_persist_view_only_cannot(): void
     {
-        $this->asBob()->postJson('/api/v1/files/shares', [
+        $this->asBob()->shareJmap('POST', '/api/v1/files/shares', [
             'path' => self::PATH,
             'kind' => 'member',
             'defaultAccess' => 'view',
@@ -391,7 +391,7 @@ final class DocsThreadsTest extends WgwDatabaseTestCase
      */
     public function test_review_grant_resolves_someone_elses_thread(): void
     {
-        $this->asBob()->postJson('/api/v1/files/shares', [
+        $this->asBob()->shareJmap('POST', '/api/v1/files/shares', [
             'path' => self::PATH,
             'kind' => 'member',
             'defaultAccess' => 'view',
@@ -471,7 +471,7 @@ final class DocsThreadsTest extends WgwDatabaseTestCase
 
     private function shareCommentAndEdit(): void
     {
-        $this->asBob()->postJson('/api/v1/files/shares', [
+        $this->asBob()->shareJmap('POST', '/api/v1/files/shares', [
             'path' => self::PATH,
             'kind' => 'member',
             'defaultAccess' => 'view',

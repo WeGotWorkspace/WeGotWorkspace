@@ -68,7 +68,7 @@ final class CollabJoinAuthorizationTest extends WgwDatabaseTestCase
 
     public function test_link_guest_session_does_not_join_collaboration_on_its_own_link(): void
     {
-        $publicToken = (string) $this->withBearer($this->userBearerToken())->postJson('/api/v1/files/shares', [
+        $publicToken = (string) $this->withBearer($this->userBearerToken())->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/workspace',
             'kind' => 'public',
             'defaultAccess' => 'view',
@@ -137,7 +137,7 @@ final class CollabJoinAuthorizationTest extends WgwDatabaseTestCase
 
     public function test_join_allowed_with_doc_share_grant(): void
     {
-        $this->withBearer($this->userBearerToken())->postJson('/api/v1/files/shares', [
+        $this->withBearer($this->userBearerToken())->shareJmap('POST', '/api/v1/files/shares', [
             'path' => self::DOC_PATH,
             'kind' => 'member',
             'defaultAccess' => 'view',

@@ -6,6 +6,7 @@ namespace Tests\Feature\Drive;
 
 use App\Models\DriveShare;
 use App\Models\DriveShareGrant;
+use Tests\Support\AdminOverJmap;
 use Tests\Support\DriveTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
@@ -16,6 +17,7 @@ use Tests\Support\WgwDatabaseTestCase;
  */
 final class DriveShareDeletedPrincipalTest extends WgwDatabaseTestCase
 {
+    use AdminOverJmap;
     use DriveTestFixtures;
 
     protected function setUp(): void
@@ -39,7 +41,7 @@ final class DriveShareDeletedPrincipalTest extends WgwDatabaseTestCase
         $groupPath = $this->seedGroupFile('box/doc.md', 'team body');
         $ownShareId = $this->memberShare($bob, $ownPath, ['carol' => ['access' => 'view']]);
         $groupShareId = $this->memberShare($bob, '/groups/team/box', ['carol' => ['access' => 'view']]);
-        $publicToken = (string) $this->withBearer($bob)->postJson('/api/v1/files/shares', [
+        $publicToken = (string) $this->withBearer($bob)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => $ownPath,
             'kind' => 'public',
             'defaultAccess' => 'view',
@@ -58,13 +60,13 @@ final class DriveShareDeletedPrincipalTest extends WgwDatabaseTestCase
             'Only the deleted user\'s shares are revoked.',
         );
 
-        $this->recreateBob(groups: ['principals/groups/team']);
+        $this->recreateBob(teams: ['team']);
         $this->seedPrivateFile('bob', 'own.md', 'new own body');
         $carol = $this->carolBearerToken();
 
-        $this->withBearer($this->issueBearerTokenFor('bob', 'secret-for-new-bob'))->getJson('/api/v1/files/shares/'.$ownShareId)
+        $this->withBearer($this->issueBearerTokenFor('bob', 'secret-for-new-bob'))->shareJmap('GET', '/api/v1/files/shares/'.$ownShareId)
             ->assertNotFound();
-        $this->withBearer($this->issueBearerTokenFor('bob', 'secret-for-new-bob'))->getJson('/api/v1/files/shares/'.$groupShareId)
+        $this->withBearer($this->issueBearerTokenFor('bob', 'secret-for-new-bob'))->shareJmap('GET', '/api/v1/files/shares/'.$groupShareId)
             ->assertNotFound();
         $this->assertAccessDenied($this->withBearer($carol)->get('/api/v1/files/content?path='.urlencode($ownPath)));
         $this->assertAccessDenied($this->withBearer($carol)->get('/api/v1/files/content?path='.urlencode($groupPath)));
@@ -89,7 +91,7 @@ final class DriveShareDeletedPrincipalTest extends WgwDatabaseTestCase
             DriveShareGrant::query()->where('share_id', $carolShareId)->pluck('grantee_user')->all(),
         );
 
-        $this->recreateBob(groups: []);
+        $this->recreateBob(teams: []);
         $newBob = $this->issueBearerTokenFor('bob', 'secret-for-new-bob');
 
         $this->assertAccessDenied($this->withBearer($newBob)->get('/api/v1/files/content?path='.urlencode($carolPath)));
@@ -101,7 +103,7 @@ final class DriveShareDeletedPrincipalTest extends WgwDatabaseTestCase
     public function test_deleting_a_group_removes_what_was_shared_with_it(): void
     {
         $admin = $this->adminBearerToken();
-        $this->withBearer($admin)->postJson('/api/v1/admin/groups', ['name' => 'crew'])->assertNoContent();
+        $this->assertAdminSetOk($this->adminCreateTeam($admin, 'alice', ['name' => 'crew']));
         // Epic #1915: carol may only share with Teams she is in.
         $this->seedSharedTeam('crew', 'carol');
         $this->seedSharedTeam('team', 'carol');
@@ -111,16 +113,16 @@ final class DriveShareDeletedPrincipalTest extends WgwDatabaseTestCase
             'groups/team' => ['access' => 'view'],
         ]);
 
-        $this->withBearer($admin)->deleteJson('/api/v1/admin/groups/crew')->assertOk();
+        $this->assertAdminSetOk($this->adminDestroyTeam($admin, 'alice', 'crew'));
 
         $this->assertSame(
             ['team'],
             DriveShareGrant::query()->where('share_id', $carolShareId)->pluck('grantee_group')->all(),
         );
 
-        $this->withBearer($admin)->postJson('/api/v1/admin/groups', ['name' => 'crew'])->assertNoContent();
-        $this->withBearer($admin)->putJson('/api/v1/admin/groups/crew/members/bob')->assertNoContent();
-        $this->withBearer($admin)->deleteJson('/api/v1/admin/groups/team/members/bob')->assertNoContent();
+        $this->assertAdminSetOk($this->adminCreateTeam($admin, 'alice', ['name' => 'crew']));
+        $this->assertAdminSetOk($this->adminSetTeamMember($admin, 'alice', 'crew', 'bob', true));
+        $this->assertAdminSetOk($this->adminSetTeamMember($admin, 'alice', 'team', 'bob', false));
 
         $this->assertAccessDenied(
             $this->withBearer($this->userBearerToken())->get('/api/v1/files/content?path='.urlencode($carolPath))
@@ -133,7 +135,7 @@ final class DriveShareDeletedPrincipalTest extends WgwDatabaseTestCase
      */
     private function memberShare(string $token, string $path, array $shareWith): string
     {
-        return (string) $this->withBearer($token)->postJson('/api/v1/files/shares', [
+        return (string) $this->withBearer($token)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => $path,
             'kind' => 'member',
             'defaultAccess' => 'view',
@@ -143,20 +145,20 @@ final class DriveShareDeletedPrincipalTest extends WgwDatabaseTestCase
 
     private function deleteUser(string $username): void
     {
-        $this->withBearer($this->adminBearerToken())->deleteJson('/api/v1/admin/users/'.$username)->assertNoContent();
+        $this->assertAdminSetOk($this->adminDestroyUser($this->adminBearerToken(), 'alice', $username));
     }
 
     /**
-     * @param  list<string>  $groups
+     * @param  list<string>  $teams  Team slugs
      */
-    private function recreateBob(array $groups): void
+    private function recreateBob(array $teams): void
     {
-        $this->withBearer($this->adminBearerToken())->postJson('/api/v1/admin/users', [
+        $this->assertAdminSetOk($this->adminCreateUser($this->adminBearerToken(), 'alice', [
             'username' => 'bob',
             'password' => 'secret-for-new-bob',
             'displayName' => 'New Bob',
-            'groups' => $groups,
-        ])->assertNoContent();
+            'teamIds' => array_fill_keys($teams, true),
+        ]));
     }
 
     /**
@@ -164,7 +166,7 @@ final class DriveShareDeletedPrincipalTest extends WgwDatabaseTestCase
      */
     private function sharedWithShareIds(string $token): array
     {
-        $rows = (array) $this->withBearer($token)->getJson('/api/v1/files/shared-with-me')
+        $rows = (array) $this->withBearer($token)->shareJmap('GET', '/api/v1/files/shared-with-me')
             ->assertOk()
             ->json('data');
 

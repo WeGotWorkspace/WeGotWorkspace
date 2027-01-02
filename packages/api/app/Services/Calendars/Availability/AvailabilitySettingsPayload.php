@@ -12,7 +12,7 @@ use App\Services\Drive\DriveGroupResolver;
 use Illuminate\Support\Facades\DB;
 
 /**
- * The REST resource `GET|PUT /calendars/availability`: the caller's switch,
+ * The `AvailabilitySettings` JMAP singleton (#3228): the caller's switch,
  * their Teams, and one row per own personal or Team event calendar. A PUT is
  * checked in full before anything is written: a wrong type is 400, a
  * calendar that is not one of the caller's sources or `details` on a Team

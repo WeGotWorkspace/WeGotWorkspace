@@ -554,7 +554,7 @@ final class NotificationReferencesMigrationTest extends WgwDatabaseTestCase
 
     private function shareDoc(string $path): void
     {
-        $this->asUser('bob')->postJson('/api/v1/files/shares', [
+        $this->asUser('bob')->shareJmap('POST', '/api/v1/files/shares', [
             'path' => $path,
             'kind' => 'member',
             'defaultAccess' => 'view',

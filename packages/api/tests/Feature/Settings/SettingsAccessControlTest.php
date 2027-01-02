@@ -34,8 +34,10 @@ final class SettingsAccessControlTest extends WgwDatabaseTestCase
     public static function guestSettingsRoutesProvider(): iterable
     {
         yield 'POST jmap (UserSettings)' => ['POST', '/api/v1/jmap', ['using' => ['urn:ietf:params:jmap:core', 'urn:wgw:jmap:settings'], 'methodCalls' => [['UserSettings/set', ['accountId' => 'bob', 'update' => ['singleton' => ['displayName' => 'Guest']]], 's']]]];
-        yield 'GET mcp grants' => ['GET', '/api/v1/settings/mcp-grants', null];
-        yield 'DELETE mcp grant' => ['DELETE', '/api/v1/settings/mcp-grants/00000000-0000-0000-0000-000000000000', null];
+        yield 'POST jmap McpGrant/get' => ['POST', '/api/v1/jmap', [
+            'using' => ['urn:ietf:params:jmap:core', 'urn:wgw:jmap:account-security'],
+            'methodCalls' => [['McpGrant/get', ['accountId' => 'bob'], 'a']],
+        ]];
     }
 
     #[DataProvider('guestSettingsRoutesProvider')]

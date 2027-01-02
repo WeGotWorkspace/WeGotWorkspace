@@ -157,6 +157,11 @@ trait OwnershipWorld
      */
     protected function requestAs(Actor $actor, string $method, string $uri, array $data = [], array $headers = []): TestResponse
     {
+        if (self::isRemovedShareRoute($uri)) {
+            // The share routes are JMAP now (#3223): the same operation, its JMAP twin.
+            return $this->shareJmap($method, '/api/v1'.$uri, $data, array_merge($this->headersFor($actor), $headers));
+        }
+
         return $this->json($method, '/api/v1'.$uri, $data, array_merge($this->headersFor($actor), $headers));
     }
 
@@ -174,6 +179,10 @@ trait OwnershipWorld
             OwnershipPrincipals::ADMIN => $this->tokenFor(Actor::Admin),
             default => $this->ownershipTokens['user:'.$username] ??= $this->mintUserToken($username, 'user'),
         };
+
+        if (self::isRemovedShareRoute($uri)) {
+            return $this->shareJmap($method, '/api/v1'.$uri, $data, array_merge($this->bearerHeaders($token), $headers));
+        }
 
         return $this->json($method, '/api/v1'.$uri, $data, array_merge($this->bearerHeaders($token), $headers));
     }

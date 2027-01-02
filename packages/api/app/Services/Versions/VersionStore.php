@@ -104,6 +104,8 @@ final class VersionStore
             }
             FileVersion::query()->where('document_id', $fromDocumentId)->update(['document_id' => $toDocumentId]);
         });
+        // Bulk updates fire no model event: the target's history changed (#3225).
+        app(VersionMarkers::class)->touch($toDocumentId);
     }
 
     /**
