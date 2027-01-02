@@ -9,7 +9,7 @@ import {
 } from "@/lib/print/print-frame";
 import { readTextEditorSheetPaddingToken } from "@/text-editor-core/src/text-editor-sheet-margin";
 import { readTextEditorProseFontSizeToken } from "@/text-editor-core/src/text-editor-prose-font";
-import { stripPageEngineDrawing } from "@/text-editor-core/src/text-editor-page-engine-render";
+import { stripPageEngineDrawing } from "@/text-editor-core/src/text-editor-page-marks";
 
 const PRINT_BODY_CLASS = "text-editor-print-active";
 const PRINT_SURFACE_CLASS = "text-editor-sheet__surface--print";

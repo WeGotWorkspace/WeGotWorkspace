@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import "@/text-editor-core/src/text-editor-page-engine-register";
 import { Editor } from "@tiptap/core";
 import { undoDepth } from "@tiptap/pm/history";
 import { afterAll, afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";

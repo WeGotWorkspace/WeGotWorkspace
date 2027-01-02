@@ -1,3 +1,4 @@
+import "@/text-editor-core/src/text-editor-page-engine-register";
 import { useCallback, useRef } from "react";
 import type { Editor } from "@tiptap/react";
 import type { Meta, StoryObj } from "@storybook/react-vite";

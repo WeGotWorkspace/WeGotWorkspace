@@ -1,3 +1,4 @@
+import "@/text-editor-core/src/text-editor-page-engine-register";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Editor } from "@tiptap/react";
 import { AppSidebar } from "@/app-sidebar/src/app-sidebar";

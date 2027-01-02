@@ -1,3 +1,5 @@
+// Docs draws pages: the editor core loads the page engine only where an app registers it.
+import "@/text-editor-core/src/text-editor-page-engine-register";
 import { useDocsHomeRouteView } from "@/docs-core/src/docs-home-route";
 import { moveDocsPageSetupOverride, startDocWithDefaultPageSetup } from "@/lib/docs-page-setup";
 import { useCallback, useEffect, useMemo, useState } from "react";

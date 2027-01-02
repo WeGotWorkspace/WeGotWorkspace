@@ -182,9 +182,11 @@ export function createTextEditorExtensions(
   }
 
   if (options.pagination) {
-    extensions.push(
-      createTextEditorPagination(options.pagination.setup, options.pagination.enabled),
+    const pagination = createTextEditorPagination(
+      options.pagination.setup,
+      options.pagination.enabled,
     );
+    if (pagination) extensions.push(pagination);
   }
 
   if (options.extraExtensions) extensions.push(...options.extraExtensions);

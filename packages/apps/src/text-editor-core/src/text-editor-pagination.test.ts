@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import "@/text-editor-core/src/text-editor-page-engine-register";
 import { Editor } from "@tiptap/core";
 import { afterEach, describe, expect, it } from "vitest";
 import { getTextEditorContent } from "./text-editor-content";

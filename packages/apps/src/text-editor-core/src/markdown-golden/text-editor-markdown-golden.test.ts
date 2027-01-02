@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import "@/text-editor-core/src/text-editor-page-engine-register";
 import { afterEach, describe, expect, it } from "vitest";
 import { createTextEditorExtensions, type TextEditorFeature } from "../text-editor-extensions";
 import { DocsTrackChangesExtension } from "../text-editor-track-changes-marks";

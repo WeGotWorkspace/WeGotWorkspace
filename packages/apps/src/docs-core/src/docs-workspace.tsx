@@ -1,3 +1,4 @@
+import "@/text-editor-core/src/text-editor-page-engine-register";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Editor } from "@tiptap/react";
 import { Pencil } from "lucide-react";

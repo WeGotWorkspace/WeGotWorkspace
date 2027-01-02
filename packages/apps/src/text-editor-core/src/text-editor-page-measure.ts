@@ -18,16 +18,20 @@ import type {
  * them out again, so a block measures the same with its page ends drawn or not.
  */
 
-/** A float the engine puts before a line it moves to the next page. */
-export const PAGE_SPACER_ATTR = "data-page-engine-spacer";
-/** On a box the engine moved to the next page with a margin: the px it added. */
-export const PAGE_PUSH_ATTR = "data-page-push";
-/** On a block whose first box the engine moved down with top padding: the px it added. */
-export const PAGE_PAD_ATTR = "data-page-pad";
-/** On a forced break: the px it is pulled up against the block before it. */
-export const PAGE_PULL_ATTR = "data-page-pull";
-/** Any element the engine adds to the editor (spacers, page chrome): not a block. */
-export const PAGE_WIDGET_ATTR = "data-page-engine-widget";
+export {
+  PAGE_PAD_ATTR,
+  PAGE_PULL_ATTR,
+  PAGE_PUSH_ATTR,
+  PAGE_SPACER_ATTR,
+  PAGE_WIDGET_ATTR,
+} from "@/text-editor-core/src/text-editor-page-marks";
+import {
+  PAGE_PAD_ATTR,
+  PAGE_PULL_ATTR,
+  PAGE_PUSH_ATTR,
+  PAGE_SPACER_ATTR,
+  PAGE_WIDGET_ATTR,
+} from "@/text-editor-core/src/text-editor-page-marks";
 
 const BOX_DISPLAY =
   /^(table|inline-table|flow-root|flex|inline-flex|grid|inline-grid|inline-block)$/;
