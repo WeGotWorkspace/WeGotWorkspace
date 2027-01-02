@@ -299,9 +299,14 @@
 
 @media (prefers-reduced-motion: no-preference) {
   /* Once per switch: a workspace that mounts a second time right after the first
-     (`app-switch-fade.ts`) marks its panes to skip the fade, so it does not flash again. */
+     (`app-switch-fade.ts`) marks its panes to skip the fade, so it does not flash again.
+     Only the column's own children are tested: written as `.app-rail ~ :not(...)` alone,
+     the rule made the browser look back through every earlier sibling of every element on
+     the page, about 200 ms of style per 1,000 pages in a long Doc, whose blocks are
+     siblings. (`:has(> .app-rail)` on the parent instead costs more: the browser tests it
+     on every element's parent.) */
   .app-rail
-    ~ :not(
+    ~ :where(.workspace-columns > *):not(
       .app-sidebar__scrim,
       .workspace-app-layout__panel,
       .workspace-app-layout__panel-scrim,
