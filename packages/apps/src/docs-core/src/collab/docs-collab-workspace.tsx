@@ -18,8 +18,8 @@ import { DocsOutlineSidebar } from "@/docs-core/src/docs-outline-sidebar";
 import { useDocsOutlineActive } from "@/docs-core/src/use-docs-outline-active";
 import { useDocsScrollMemory } from "@/docs-core/src/use-docs-scroll-memory";
 import { focusOutlineHeading } from "@/docs-core/src/docs-outline";
-import { useDocsTextStats } from "@/docs-core/src/use-docs-text-stats";
-import { DocsFooterTags } from "@/docs-core/src/docs-footer-tags";
+import { useDocsTextStatsStore } from "@/docs-core/src/use-docs-text-stats";
+import { DocsFooterTagsLive } from "@/docs-core/src/docs-footer-tags";
 import { useDocsPageCount } from "@/docs-core/src/use-docs-page-count";
 import { mockWorkspaceSession } from "@/lib/api/mock/workspace-session-mock";
 import { cn } from "@/lib/utils";
@@ -494,10 +494,11 @@ function DocsCollabWorkspaceInner({
   });
 
   const {
-    stats: { outline, wordCount, characterCount },
+    outline,
+    counts: textCounts,
     refresh: refreshTextStats,
     countSource: countSourceText,
-  } = useDocsTextStats(editor, editorFormat, showMarkdownOutline, viewSource);
+  } = useDocsTextStatsStore(editor, editorFormat, showMarkdownOutline, viewSource);
 
   const handleMarkdownChange = useCallback(
     (getContent: () => string) => {
@@ -709,10 +710,9 @@ function DocsCollabWorkspaceInner({
                   />
                 }
                 tags={
-                  <DocsFooterTags
+                  <DocsFooterTagsLive
                     labels={labels}
-                    wordCount={wordCount}
-                    characterCount={characterCount}
+                    counts={textCounts}
                     pageCount={pageCount}
                     lastSavedAt={lastSavedAt}
                     busy={showPendingSyncIndicator}
