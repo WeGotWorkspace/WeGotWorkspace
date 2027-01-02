@@ -84,7 +84,7 @@ final class JmapPushDocThreadStateTest extends WgwDatabaseTestCase
 
     public function test_a_grantee_sees_threads_on_the_shared_document_only(): void
     {
-        $this->asUser('bob')->postJson('/api/v1/files/shares', [
+        $this->asUser('bob')->shareJmap('POST', '/api/v1/files/shares', [
             'path' => self::PLAN,
             'kind' => 'member',
             'defaultAccess' => 'view',
@@ -113,7 +113,7 @@ final class JmapPushDocThreadStateTest extends WgwDatabaseTestCase
 
     public function test_revoking_a_share_takes_its_threads_out_of_the_state(): void
     {
-        $shareId = $this->asUser('bob')->postJson('/api/v1/files/shares', [
+        $shareId = $this->asUser('bob')->shareJmap('POST', '/api/v1/files/shares', [
             'path' => self::PLAN,
             'kind' => 'member',
             'defaultAccess' => 'view',
@@ -124,7 +124,7 @@ final class JmapPushDocThreadStateTest extends WgwDatabaseTestCase
         $shared = $this->changedStates($this->readEventSource($this->token('carol'), 'DocThread'), 'carol')['DocThread'];
         $this->assertStringStartsWith('1:share-', $shared);
 
-        $this->asUser('bob')->deleteJson('/api/v1/files/shares/'.$shareId)
+        $this->asUser('bob')->shareJmap('DELETE', '/api/v1/files/shares/'.$shareId)
             ->assertSuccessful();
 
         $this->assertSame('0:', $this->changedStates($this->readEventSource($this->token('carol'), 'DocThread'), 'carol')['DocThread']);

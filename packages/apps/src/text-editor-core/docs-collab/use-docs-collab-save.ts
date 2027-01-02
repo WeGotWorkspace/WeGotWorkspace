@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import type * as Y from "yjs";
 import { readLoggedOutMarker } from "@/lib/api/wgw/logged-out-marker";
 import { isWipedCollabPersistence } from "@/lib/collab/collab-room-persistence";
@@ -48,6 +48,8 @@ type UseDocsCollabSaveOptions = {
   setLastSavedAt: (iso: string | null) => void;
   setPendingSync: (pending: boolean) => void;
   setFailedSync: (failed: boolean) => void;
+  /** The editor is locked (rights not known yet, or no edit right): a change starts no save. */
+  readOnly?: boolean;
 };
 
 /**
@@ -71,7 +73,12 @@ export function useDocsCollabSave({
   setLastSavedAt,
   setPendingSync,
   setFailedSync,
+  readOnly = false,
 }: UseDocsCollabSaveOptions) {
+  const readOnlyRef = useRef(readOnly);
+  useEffect(() => {
+    readOnlyRef.current = readOnly;
+  }, [readOnly]);
   const updatePendingState = useCallback(
     async (pending: boolean, failed = false) => {
       setPendingSync(pending);
@@ -248,6 +255,7 @@ export function useDocsCollabSave({
 
   const onMarkdownChange = useCallback(
     (getMarkdown: () => string) => {
+      if (readOnlyRef.current) return;
       refs.getMarkdownRef.current = getMarkdown;
       const nextMarkdown = getMarkdown();
       // The Y.Doc listener already marks a local edit dirty. An edit back to

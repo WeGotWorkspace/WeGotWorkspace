@@ -77,6 +77,7 @@ export function useDocsCollab({
     setLastSavedAt,
     setPendingSync,
     setFailedSync,
+    readOnly,
   });
 
   const mesh = useDocsCollabMesh({

@@ -31,7 +31,13 @@ final class ExternalUserGate
         JmapCapabilities::SUBMISSION,
         JmapCapabilities::CONTACTS,
         JmapCapabilities::AVAILABILITY,
+        JmapCapabilities::TEAMS,
         JmapCapabilities::QUOTA,
+        // App passwords, devices and AI assistants are not for invited guests (#3229).
+        JmapCapabilities::ACCOUNT_SECURITY,
+        // Subscriptions, working hours, availability, reply mailbox and the invitee directory
+        // (#3228): the REST routes were `wgw.not-external`. The scheduling inbox stays.
+        JmapCapabilities::CALENDAR_SETTINGS,
     ];
 
     /** @var array<string, bool> */

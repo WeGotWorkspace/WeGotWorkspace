@@ -32,6 +32,14 @@ This runs, in order:
 
 CI sharding (`DONE_GATE_SHARD`) runs PHPStan on shard 1 with the other contract steps. Later shards run their PHPUnit slice only.
 
+## Parallel tests
+
+Step 5 runs the test files with ParaTest, one process per CPU core (at most 8 by default). Each process has its own in-memory SQLite database. Set `DONE_GATE_PROCESSES` to choose the number; `DONE_GATE_PROCESSES=1` runs one plain PHPUnit process, as before.
+
+Test files that talk to the IMAP test server share its seeded mailboxes, so they run after the parallel part in a single process (`scripts/phpunit-parallel.php` picks them out). A new test that needs a fixed path or another shared resource should make its own per-test copy (`uniqid()` in the path, as the fixtures in `tests/Support` do) so it can run next to other files.
+
+On pull requests, CI skips the API gate when the change touches no file the API tests read (`tools/api-scope.mjs`). The merge queue and pushes to main always run it; the `run-full-ci` label runs it on a pull request.
+
 ## PHPStan baseline
 
 `phpstan-baseline.neon` may only shrink. The done gate sums every `count:` and fails when that sum is higher than on `origin/main`. A missing file on `origin/main` is the initial baseline. Do not regenerate the file to clear new findings. Fix the code, then delete that finding's entry in the same pull request (remove the entry, or lower its count). There is no composer script that rewrites the baseline.

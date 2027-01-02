@@ -3,6 +3,12 @@ import { isInboxRead, listedRows, localAckIds, type InboxRow } from "./helpers/n
 import { api, OWNER, passwordFor, TEAMMATE } from "./helpers/live-matrix";
 import { admitFirstKnocker } from "./helpers/meet-lobby";
 import { APP, tokenFor } from "./helpers/notifications-live";
+import {
+  adminAddTeamMember,
+  adminCreateTeam,
+  adminCreateUser,
+  describeAdmin,
+} from "./helpers/admin-jmap";
 
 /**
  * #2129: a tab in a live Meet call keeps the push stream awake while the call
@@ -33,21 +39,21 @@ test("a hidden tab in a Meet call still hears a new DM and acks it", async ({ br
   const contexts: BrowserContext[] = [];
 
   try {
-    const created = await api(OWNER, "POST", "/admin/users", {
+    const created = await adminCreateUser(OWNER, {
       username: third,
       password: passwordFor(third),
       displayName: `HiddenCall ${run}`,
       email: `${third}@example.test`,
     });
-    expect(created.status, JSON.stringify(created.json)).toBeLessThan(300);
+    expect(created.ok, describeAdmin(created)).toBe(true);
 
     // A DM needs a shared Team.
     const team = `e2e-hct-${run}`;
-    const made = await api(OWNER, "POST", "/admin/groups", { slug: team, displayName: team });
-    expect(made.status, JSON.stringify(made.json)).toBeLessThan(300);
+    const made = await adminCreateTeam(OWNER, team, team);
+    expect(made.ok, describeAdmin(made)).toBe(true);
     for (const user of [third, TEAMMATE]) {
-      const added = await api(OWNER, "PUT", `/admin/groups/${team}/members/${user}`);
-      expect(added.status, JSON.stringify(added.json)).toBeLessThan(300);
+      const added = await adminAddTeamMember(OWNER, team, user);
+      expect(added.ok, describeAdmin(added)).toBe(true);
     }
 
     const host = await openAs(browser, OWNER);

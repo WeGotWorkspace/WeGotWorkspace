@@ -11,6 +11,7 @@ import { isExternalAccount } from "@/lib/api/wgw/external-account";
 import type { DriveFile, ViewKey } from "@/lib/files/drive-models";
 import { uiPathFromApiPath } from "@/lib/files/drive-path-utils";
 import type { DriveAPIOperations, DriveShareOperations } from "@/lib/files/drive-types";
+import { useLivePull } from "@/lib/live/use-live-pull";
 
 export type DriveSharedOnly = {
   /** Someone from outside: Drive shows only Shared with me (Epic #2840). */
@@ -59,6 +60,8 @@ export function useDriveSharedOnly(
     return () => controller.abort();
   }, [attempt, only, operations, shareOperations, starredOpen, username]);
   const retry = useCallback(() => setAttempt((value) => value + 1), []);
+  // A share made or ended for them: Shared with me reads again (#3223).
+  useLivePull("FileShares", retry, { enabled: only && Boolean(shareOperations) });
   const roots = useMemo(
     () =>
       only
