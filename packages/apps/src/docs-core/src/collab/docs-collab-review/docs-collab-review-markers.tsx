@@ -81,6 +81,14 @@ export function DocsCollabReviewMarkers({
   const measure = useCallback(() => {
     const host = hostRef.current;
     if (!editor || editor.isDestroyed || !host) return;
+    // Nothing to mark: no walk over the editor's marks on every key.
+    const anyOpen =
+      threads.some((thread) => !thread.resolved && thread.messages.length > 0) ||
+      suggestions.some((suggestion) => !suggestion.archived);
+    if (!anyOpen) {
+      setMarkers((previous) => (previous.length === 0 ? previous : []));
+      return;
+    }
     const hostRect = host.getBoundingClientRect();
     const dom = editor.view.dom;
     // The gap counts from the sheet's edge: the paper when there is one, otherwise the

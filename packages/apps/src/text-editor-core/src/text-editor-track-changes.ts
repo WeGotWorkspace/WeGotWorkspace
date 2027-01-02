@@ -1,3 +1,4 @@
+import { stateMayHaveTrackChanges } from "@/text-editor-core/src/text-editor-mark-presence";
 import { Editor } from "@tiptap/react";
 import "@/text-editor-core/src/text-editor-track-changes-augmentation";
 import {
@@ -36,7 +37,7 @@ export function getTrackChangesMode(editor: Editor | null): TrackChangesMode {
 }
 
 export function getTrackChangesPendingCount(editor: Editor | null): number {
-  if (!editorHasTrackChanges(editor)) return 0;
+  if (!editorHasTrackChanges(editor) || !stateMayHaveTrackChanges(editor.state)) return 0;
   return getPendingChangeCount(editor);
 }
 
@@ -195,7 +196,7 @@ function buildDocsTrackChangeGroup(
 
 /** Pending track-change groups sorted by document position. */
 export function getDocsTrackChangeGroups(editor: Editor | null): DocsTrackChangeGroup[] {
-  if (!editorHasTrackChanges(editor)) return [];
+  if (!editorHasTrackChanges(editor) || !stateMayHaveTrackChanges(editor.state)) return [];
 
   const groups: DocsTrackChangeGroup[] = [];
   for (const [changeId, rawParts] of getGroupedChanges(editor)) {
@@ -212,7 +213,7 @@ export function getDocsTrackChangeGroups(editor: Editor | null): DocsTrackChange
  * earlier visit's marks are included. Everyone else's marks stay excluded.
  */
 export function getSessionTrackChangeIds(editor: Editor | null): string[] {
-  if (!editorHasTrackChanges(editor)) return [];
+  if (!editorHasTrackChanges(editor) || !stateMayHaveTrackChanges(editor.state)) return [];
   const sessionAuthorId = editor.storage.trackChanges.author?.id;
   if (!sessionAuthorId) return [];
   const ids = new Set<string>();
@@ -223,7 +224,11 @@ export function getSessionTrackChangeIds(editor: Editor | null): string[] {
 }
 
 export function editorHasPendingTrackChanges(editor: Editor): boolean {
-  return editorHasTrackChanges(editor) && getPendingChangeCount(editor) > 0;
+  return (
+    editorHasTrackChanges(editor) &&
+    stateMayHaveTrackChanges(editor.state) &&
+    getPendingChangeCount(editor) > 0
+  );
 }
 
 /** Serialize publishable content — pending suggestions excluded (see `getBaseText`). */

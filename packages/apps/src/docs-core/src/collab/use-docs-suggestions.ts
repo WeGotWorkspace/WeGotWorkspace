@@ -82,6 +82,16 @@ function mergeArchivedWithSnapshot(
 
 const FALLBACK_DOC_PATH = "/users/bob/docs/plan.md";
 
+/** Same suggestions, positions and text included: no reason to render again. */
+function sameTrackChangeGroups(
+  a: readonly DocsTrackChangeGroup[],
+  b: readonly DocsTrackChangeGroup[],
+): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  return a.length === 0 || JSON.stringify(a) === JSON.stringify(b);
+}
+
 function isMemoryClient(client: DocsThreadsClient): client is DocsThreadsMemoryClient {
   return "setActor" in client;
 }
@@ -161,7 +171,8 @@ export function useDocsSuggestions(
 
     const syncSuggestions = () => {
       const next = getDocsTrackChangeGroups(editor);
-      setEditorSuggestions(next);
+      // Most keys change no suggestion: keep the old list, so the workspace does not render.
+      setEditorSuggestions((current) => (sameTrackChangeGroups(current, next) ? current : next));
       setActiveChangeId((current) =>
         current && next.some((item) => item.changeId === current) ? current : null,
       );

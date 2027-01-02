@@ -1,3 +1,4 @@
+import { commentPresence } from "@/text-editor-core/src/text-editor-mark-presence";
 import { Mark, mergeAttributes } from "@tiptap/react";
 import type { Editor } from "@tiptap/react";
 import type { CommandProps } from "@tiptap/core";
@@ -79,7 +80,7 @@ export const CommentMark = Mark.create({
   name: "comment",
   inclusive: false,
   addProseMirrorPlugins() {
-    return [createCommentActiveIdPlugin()];
+    return [createCommentActiveIdPlugin(), commentPresence.plugin()];
   },
   addAttributes() {
     return {
@@ -534,6 +535,10 @@ export function syncPersistedCommentMarks(
       validIds.add(thread.id);
     }
   }
+
+  // No open thread and no comment mark: nothing to remove or anchor, and no walk over a long
+  // document on every key.
+  if (validIds.size === 0 && !commentPresence.mayHave(editor.state)) return false;
 
   const { tr, doc } = editor.state;
   const groupsById = collectCommentMarkGroupsById(doc, markType);
