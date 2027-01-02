@@ -25,7 +25,11 @@ type ServerVersion = {
   restoredFrom: string | null;
 };
 
-const CHECKPOINTS_ROUTE = "**/api/v1/files/versions/checkpoints";
+/** Checkpoint uploads are `FileVersion/importCheckpoints` calls on the JMAP endpoint (#3225). */
+const JMAP_ROUTE = "**/api/v1/jmap";
+const isCheckpointImport = (postData: string | null): boolean =>
+  (postData ?? "").includes('"FileVersion/importCheckpoints"');
+const VERSIONS_USING = ["urn:ietf:params:jmap:core", "urn:wgw:jmap:versions"];
 /** Captures run 3 s after the last offline edit; leave room for it. */
 const CAPTURE_SETTLE_MS = 4_500;
 
@@ -68,12 +72,42 @@ async function fileNodeId(page: Page, fileName: string): Promise<string> {
   return id;
 }
 
-async function serverVersions(page: Page, nodeId: string): Promise<ServerVersion[]> {
-  const body = await apiJson<{ list: ServerVersion[] }>(
+type MethodResponses = { methodResponses: [string, Record<string, unknown>, string][] };
+
+/** One `FileVersion` call on the account, through JMAP; throws on a method error. */
+async function versionsCall(
+  page: Page,
+  calls: [string, Record<string, unknown>, string][],
+): Promise<MethodResponses["methodResponses"]> {
+  const session = await apiJson<{ primaryAccounts: Record<string, string> }>(
     page,
-    `/api/v1/files/versions?nodeId=${encodeURIComponent(nodeId)}&limit=200`,
+    "/api/v1/jmap/session",
   );
-  return body.list;
+  const accountId = session.primaryAccounts["urn:ietf:params:jmap:filenode"];
+  const body = await apiJson<MethodResponses>(page, "/api/v1/jmap", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      using: VERSIONS_USING,
+      methodCalls: calls.map(([name, args, id]) => [name, { accountId, ...args }, id]),
+    }),
+  });
+  for (const [name, args] of body.methodResponses) {
+    if (name === "error") throw new Error(`JMAP error: ${JSON.stringify(args)}`);
+  }
+  return body.methodResponses;
+}
+
+async function serverVersions(page: Page, nodeId: string): Promise<ServerVersion[]> {
+  const responses = await versionsCall(page, [
+    ["FileVersion/query", { filter: { nodeId }, limit: 200 }, "q"],
+    [
+      "FileVersion/get",
+      { "#ids": { resultOf: "q", name: "FileVersion/query", path: "/ids" } },
+      "g",
+    ],
+  ]);
+  return responses[1]![1].list as ServerVersion[];
 }
 
 const offlineVersions = (versions: ServerVersion[]) =>
@@ -101,14 +135,25 @@ async function expectMergeLinked(page: Page, nodeId: string, token: string): Pro
     .toBe("linked");
 }
 
+/** A version's text, from its JMAP blob. */
 async function versionText(page: Page, versionId: string): Promise<string> {
-  return page.evaluate(async (id) => {
-    const accessToken = localStorage.getItem("wgw.api.access_token");
-    const response = await fetch(`/api/v1/files/versions/${id}/content`, {
-      headers: { Authorization: `Bearer ${accessToken}` },
-    });
-    return response.ok ? response.text() : "";
-  }, versionId);
+  const responses = await versionsCall(page, [["FileVersion/get", { ids: [versionId] }, "g"]]);
+  const record = (responses[0]![1].list as { blobId?: string }[])[0];
+  if (!record?.blobId) return "";
+  const accountId = (
+    await apiJson<{ primaryAccounts: Record<string, string> }>(page, "/api/v1/jmap/session")
+  ).primaryAccounts["urn:ietf:params:jmap:filenode"];
+  return page.evaluate(
+    async ({ account, blobId }) => {
+      const accessToken = localStorage.getItem("wgw.api.access_token");
+      const response = await fetch(
+        `/api/v1/jmap/download/${encodeURIComponent(account!)}/${blobId}/version.txt`,
+        { headers: { Authorization: `Bearer ${accessToken}` } },
+      );
+      return response.ok ? response.text() : "";
+    },
+    { account: accountId, blobId: record.blobId },
+  );
 }
 
 /** The file's stored text, or null when it cannot be read. */
@@ -184,11 +229,18 @@ test.describe("Version history: offline checkpoints (live app)", () => {
       await onlinePage.goto(docsUrlForFile(apiPath));
       await expect(onlinePage.locator(".ProseMirror")).toBeVisible({ timeout: 30_000 });
 
+      // The HTTP status of each checkpoint import: the JMAP answer carries it on a method error.
       const uploads: number[] = [];
       offlinePage.on("response", (response) => {
-        if (response.url().includes("/api/v1/files/versions/checkpoints")) {
-          uploads.push(response.status());
-        }
+        if (!response.url().includes("/api/v1/jmap")) return;
+        if (!isCheckpointImport(response.request().postData())) return;
+        void response
+          .json()
+          .then((body: MethodResponses) => {
+            const [name, args] = body.methodResponses[0] ?? [];
+            uploads.push(name === "error" ? Number(args?.status ?? 500) : 200);
+          })
+          .catch(() => uploads.push(response.status()));
       });
 
       await offlineContext.setOffline(true);
@@ -229,7 +281,8 @@ test.describe("Version history: offline checkpoints (live app)", () => {
     const nodeId = await fileNodeId(page, name);
 
     let refused = 0;
-    await page.route(CHECKPOINTS_ROUTE, async (route) => {
+    await page.route(JMAP_ROUTE, async (route) => {
+      if (!isCheckpointImport(route.request().postData())) return route.fallback();
       refused += 1;
       await route.fulfill({ status: 503, body: "" });
     });
@@ -246,7 +299,7 @@ test.describe("Version history: offline checkpoints (live app)", () => {
     expect(offlineVersions(await serverVersions(page, nodeId))).toHaveLength(0);
 
     // The next page load uploads the leftover run with `mergedInto`.
-    await page.unroute(CHECKPOINTS_ROUTE);
+    await page.unroute(JMAP_ROUTE);
     await page.goto(docsUrlForFile(apiPath));
     await expect(page.locator(".ProseMirror")).toBeVisible({ timeout: 30_000 });
     await expect
@@ -328,12 +381,12 @@ async function navigateInApp(page: Page, path: string): Promise<void> {
 }
 
 async function nameVersion(page: Page, nodeId: string, name: string): Promise<string> {
-  const body = await apiJson<{ versionId: string }>(page, "/api/v1/files/versions", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ nodeId, name }),
-  });
-  return body.versionId;
+  const responses = await versionsCall(page, [
+    ["FileVersion/set", { create: { named: { nodeId, name } } }, "s"],
+  ]);
+  const created = responses[0]![1].created as Record<string, { versionId: string }> | undefined;
+  if (!created?.named) throw new Error(`Naming failed: ${JSON.stringify(responses[0]![1])}`);
+  return created.named.versionId;
 }
 
 async function restoreIn(page: Page, versionId: string): Promise<string> {

@@ -11,6 +11,7 @@ use App\Services\MailDelivery\OutboundMessageMail;
 use App\Services\Settings\SettingKeys;
 use Illuminate\Support\Facades\Mail;
 use PHPUnit\Framework\Attributes\Group;
+use Tests\Support\AdminOverJmap;
 use Tests\Support\LegacyAdministratorsTeam;
 use Tests\Support\WgwDatabaseTestCase;
 
@@ -21,6 +22,8 @@ use Tests\Support\WgwDatabaseTestCase;
 #[Group('security-review-2026-10')]
 final class HighFindingsTest extends WgwDatabaseTestCase
 {
+    use AdminOverJmap;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -127,9 +130,7 @@ final class HighFindingsTest extends WgwDatabaseTestCase
     {
         $bob = $this->login('bob');
 
-        $this->withBearer($this->login('alice')['access_token'])
-            ->deleteJson('/api/v1/admin/users/bob')
-            ->assertSuccessful();
+        $this->assertAdminSetOk($this->adminDestroyUser($this->login('alice')['access_token'], 'alice', 'bob'));
 
         $this->postRefresh($bob['refresh_token'])
             ->assertUnauthorized();
@@ -145,9 +146,7 @@ final class HighFindingsTest extends WgwDatabaseTestCase
         $this->grantAdminRole($carolPrincipal);
 
         // carol (second admin) demotes alice.
-        $this->withBearer($this->login('carol')['access_token'])
-            ->patchJson('/api/v1/admin/users/alice', ['isAdmin' => false])
-            ->assertNoContent();
+        $this->assertAdminSetOk($this->adminUpdateUser($this->login('carol')['access_token'], 'carol', 'alice', ['isAdmin' => false]));
 
         $refreshed = $this->postRefresh($alice['refresh_token']);
         if ($refreshed->status() === 401) {
@@ -175,9 +174,7 @@ final class HighFindingsTest extends WgwDatabaseTestCase
         $this->assertNotNull($carolPrincipal);
         $this->grantAdminRole($carolPrincipal);
 
-        $this->withBearer($this->login('carol')['access_token'])
-            ->patchJson('/api/v1/admin/users/alice', ['isAdmin' => false])
-            ->assertNoContent();
+        $this->assertAdminSetOk($this->adminUpdateUser($this->login('carol')['access_token'], 'carol', 'alice', ['isAdmin' => false]));
 
         $this->withBearer($alice['access_token'])
             ->getJson('/api/v1/admin/state')
@@ -200,9 +197,7 @@ final class HighFindingsTest extends WgwDatabaseTestCase
     {
         $bob = $this->login('bob');
 
-        $this->withBearer($this->login('alice')['access_token'])
-            ->patchJson('/api/v1/admin/users/bob', ['password' => 'a-brand-new-password'])
-            ->assertSuccessful();
+        $this->assertAdminSetOk($this->adminUpdateUser($this->login('alice')['access_token'], 'alice', 'bob', ['password' => 'a-brand-new-password']));
 
         $this->postRefresh($bob['refresh_token'])
             ->assertUnauthorized();
@@ -211,9 +206,7 @@ final class HighFindingsTest extends WgwDatabaseTestCase
     /** H3d: a disabled user's existing MCP (Passport) identity must not resolve. */
     public function test_h3_disabled_user_is_not_resolved_for_mcp_tokens(): void
     {
-        $this->withBearer($this->login('alice')['access_token'])
-            ->patchJson('/api/v1/admin/users/bob', ['enabled' => false])
-            ->assertSuccessful();
+        $this->assertAdminSetOk($this->adminUpdateUser($this->login('alice')['access_token'], 'alice', 'bob', ['enabled' => false]));
 
         $provider = auth()->createUserProvider('users');
         $this->assertNotNull($provider);

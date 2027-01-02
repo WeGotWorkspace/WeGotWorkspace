@@ -204,6 +204,7 @@ final class VersionMaintenance
         }
         FileVersion::query()->whereKey($version->id)->delete();
         $this->blobs->delete([$version->blob_key]);
+        app(VersionMarkers::class)->touch($documentId);
     }
 
     private static function elapsedMs(int $started): float

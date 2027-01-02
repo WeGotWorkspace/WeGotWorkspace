@@ -13,6 +13,7 @@ import {
   seedDocAtPath,
 } from "./helpers/docs-live";
 import { api, TEAMMATE } from "./helpers/live-matrix";
+import { createShareBody, createdShare, FILE_SHARE_JMAP_PATH } from "./helpers/file-shares-jmap";
 import { pushConnected } from "./helpers/mesh-spy";
 import { callsThreadMethod, postThreadEntry } from "./helpers/threads-jmap";
 
@@ -36,13 +37,19 @@ test("a second user's comments reach an open document by push, and by the poll w
   const run = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   const apiPath = `/users/${E2E_USERNAME}/Push comments ${run}.md`;
   await seedDocAtPath(apiPath, `${BODY}\n`);
-  const shared = await api(E2E_USERNAME, "POST", "/files/shares", {
-    path: apiPath,
-    kind: "member",
-    defaultAccess: "view",
-    shareWith: { [TEAMMATE]: { access: "edit" } },
-  });
+  const shared = await api(
+    E2E_USERNAME,
+    "POST",
+    FILE_SHARE_JMAP_PATH,
+    createShareBody(E2E_USERNAME, {
+      path: apiPath,
+      kind: "member",
+      defaultAccess: "view",
+      shareWith: { [TEAMMATE]: { access: "edit" } },
+    }),
+  );
   expect(shared.status, JSON.stringify(shared.json)).toBeLessThan(300);
+  createdShare(shared.json);
 
   let changesRequests = 0;
   page.on("request", (request) => {

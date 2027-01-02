@@ -53,8 +53,11 @@ final class JmapDispatcherTest extends WgwDatabaseTestCase
         $response->assertJsonPath('methodResponses.0.1.hello', 'world');
         $response->assertJsonPath('methodResponses.0.1.nested.a', 1);
         $response->assertJsonPath('methodResponses.0.2', 'c0');
-        // Derived session state: document version + enabled-capability digest.
-        $response->assertJsonPath('sessionState', app(JmapCapabilitySet::class)->sessionState());
+        // Derived session state: document version + the digest of this user's capabilities (a
+        // member has no urn:wgw:jmap:admin), the same state the user's Session shows.
+        $session = $this->withBearer($this->userBearerToken())->getJson('/api/v1/jmap/session')->assertOk();
+        $response->assertJsonPath('sessionState', $session->json('state'));
+        $this->assertNotSame(app(JmapCapabilitySet::class)->sessionState(), $response->json('sessionState'));
         $this->assertStringStartsWith(JmapCapabilities::SESSION_STATE.';', $response->json('sessionState'));
     }
 

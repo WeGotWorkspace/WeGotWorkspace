@@ -227,15 +227,6 @@ final class OpenApiContract
     public static function sampleQueryString(string $openApiPath, string $method): string
     {
         if (str_starts_with($openApiPath, '/files')) {
-            if ($openApiPath === '/files/shares/at-path') {
-                return 'path='.rawurlencode('/groups/team');
-            }
-            if ($openApiPath === '/files/shares/public/revoke-all') {
-                return 'path='.rawurlencode('/groups/team');
-            }
-            if ($openApiPath === '/files/shares/by-principal') {
-                return 'principal=alice';
-            }
             if ($openApiPath === '/files/node') {
                 // An unknown id is 404 for every role; a sample path would be an ACL 403.
                 return 'id=fn-'.str_repeat('0', 32);

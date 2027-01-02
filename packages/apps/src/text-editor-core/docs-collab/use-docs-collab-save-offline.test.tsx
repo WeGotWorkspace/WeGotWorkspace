@@ -123,6 +123,41 @@ describe("useDocsCollabSave offline", () => {
 
     expect(refs.persistenceRef.current?.set).toHaveBeenCalledWith("pendingServerSave", 1);
   });
+
+  it("starts no save and marks nothing pending while locked", async () => {
+    const refs = sessionRefs();
+    refs.localDirtySinceLastSaveRef.current = false;
+    const props = { readOnly: true };
+    const { result, rerender } = renderHook(
+      ({ readOnly }) =>
+        useDocsCollabSave({
+          refs,
+          room: "sheet-1",
+          urls: { signalUrl: "/events", documentUrl: "/files/1", yjsUrl: "/y", room: "s1" },
+          setDocStatus: vi.fn(),
+          setLastSavedAt: vi.fn(),
+          setPendingSync: vi.fn(),
+          setFailedSync: vi.fn(),
+          readOnly,
+        }),
+      { initialProps: props },
+    );
+
+    await act(async () => {
+      result.current.onMarkdownChange(() => "typed while locked");
+      await Promise.resolve();
+    });
+    expect(refs.persistenceRef.current?.set).not.toHaveBeenCalled();
+    expect(refs.localDirtySinceLastSaveRef.current).toBe(false);
+    expect(refs.lastKnownMarkdownRef.current).toBe("");
+
+    rerender({ readOnly: false });
+    await act(async () => {
+      result.current.onMarkdownChange(() => "typed once editable");
+      await Promise.resolve();
+    });
+    expect(refs.persistenceRef.current?.set).toHaveBeenCalledWith("pendingServerSave", 1);
+  });
 });
 
 describe("useDocsCollabSave reads no text per key (#3266)", () => {

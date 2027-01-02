@@ -2,7 +2,8 @@
 // notebook, the server state per user, and "does every tab match it". Users,
 // API calls and per-tab offline live in `live-matrix.ts`.
 import type { Browser, BrowserContext } from "@playwright/test";
-import { api, openUser, OWNER, sleep, TEAMMATE, type Tab } from "./live-matrix";
+import { adminAddTeamMember, adminCreateTeam } from "./admin-jmap";
+import { openUser, OWNER, sleep, TEAMMATE, type Tab } from "./live-matrix";
 import { NOTE_EDITOR } from "./notes-live";
 import { createNoteJmap, deleteNoteJmap, notesJmap, readNoteJmap } from "./notes-jmap";
 
@@ -17,9 +18,9 @@ export const PRIVATE_NOTEBOOK_NAME = "Personal";
 
 /** The shared notebook: a group with both users (idempotent). */
 export async function ensureTeamNotebook(): Promise<void> {
-  await api(OWNER, "POST", "/admin/groups", { slug: TEAM_SLUG, displayName: TEAM_NOTEBOOK_NAME });
-  await api(OWNER, "PUT", `/admin/groups/${TEAM_SLUG}/members/${OWNER}`);
-  await api(OWNER, "PUT", `/admin/groups/${TEAM_SLUG}/members/${TEAMMATE}`);
+  await adminCreateTeam(OWNER, TEAM_SLUG, TEAM_NOTEBOOK_NAME);
+  await adminAddTeamMember(OWNER, TEAM_SLUG, OWNER);
+  await adminAddTeamMember(OWNER, TEAM_SLUG, TEAMMATE);
   const [[, got]] = await notesJmap(
     [["Notebook/get", { accountId: TEAMMATE, ids: null }, "g"]],
     TEAMMATE,

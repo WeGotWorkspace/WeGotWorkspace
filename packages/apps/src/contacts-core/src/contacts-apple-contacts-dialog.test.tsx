@@ -41,7 +41,7 @@ function renderDialog(bookId: string, appleContacts?: ContactsAppleContactsSourc
 }
 
 const field = (label: string) => (screen.getByLabelText(label) as HTMLInputElement).value;
-const row = (scope: AppPassword["scope"], available = true, id = 1): AppPassword => ({
+const row = (scope: AppPassword["scope"], available = true, id = "1"): AppPassword => ({
   id,
   name: "Design contacts",
   createdAt: "2026-12-01T00:00:00Z",
@@ -56,7 +56,7 @@ const OWN = {
   owner: "group-design",
   ownerName: "Design",
 } as AppPassword["scope"];
-const serving = (rows: AppPassword[] = [row(OWN, true, 7)]) => vi.fn().mockResolvedValue(rows);
+const serving = (rows: AppPassword[] = [row(OWN, true, "7")]) => vi.fn().mockResolvedValue(rows);
 const regenerateButton = () =>
   screen.findByRole("button", { name: labels.appleContactsRegenerateLabel });
 
@@ -261,16 +261,16 @@ describe("Add to Apple Contacts", () => {
     it("asks for the password, creates the new one, then revokes only this shape", async () => {
       const calls: string[] = [];
       const rows = [
-        row(OWN, true, 7),
-        row(OWN, true, 8),
+        row(OWN, true, "7"),
+        row(OWN, true, "8"),
         // Other shapes stay: every owner, another Team, other apps, more apps.
-        row({ apps: ["contacts"], owner: null, ownerName: null }, true, 9),
-        row({ apps: ["contacts"], owner: "group-sales", ownerName: "Sales" }, true, 10),
-        row({ apps: ["calendar"], owner: "group-design", ownerName: "Design" }, true, 11),
+        row({ apps: ["contacts"], owner: null, ownerName: null }, true, "9"),
+        row({ apps: ["contacts"], owner: "group-sales", ownerName: "Sales" }, true, "10"),
+        row({ apps: ["calendar"], owner: "group-design", ownerName: "Design" }, true, "11"),
         row(
           { apps: ["contacts", "calendar"], owner: "group-design", ownerName: "Design" },
           true,
-          12,
+          "12",
         ),
       ];
       const src = source({

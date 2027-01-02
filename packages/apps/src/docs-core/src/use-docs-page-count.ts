@@ -1,11 +1,15 @@
 import { useEffect, useState } from "react";
 import type { Editor } from "@tiptap/react";
-import { textEditorPageEngineSnapshot } from "@/text-editor-core/src/text-editor-page-engine";
+import {
+  subscribeTextEditorPageEngine,
+  textEditorPageEngineSnapshot,
+} from "@/text-editor-core/src/text-editor-page-engine";
 
 /**
  * The number of pages the editor draws, or null while there are no pages (no paper
- * chosen, or not laid out yet). Read from the page engine after every transaction: an
- * edit, and the engine's own redraws when a late image or font moves a break.
+ * chosen, or not laid out yet). Read from the page engine whenever it publishes: after an
+ * edit, and after its own passes (first measure, late image or font) that run without a
+ * transaction.
  */
 export function useDocsPageCount(editor: Editor | null, paged: boolean): number | null {
   const [count, setCount] = useState<number | null>(null);
@@ -21,9 +25,10 @@ export function useDocsPageCount(editor: Editor | null, paged: boolean): number 
       setCount(pages > 0 ? pages : null);
     };
     read();
-    editor.on("transaction", read);
+    // The engine redraws without a transaction, so it tells us itself when it publishes.
+    const unsubscribe = subscribeTextEditorPageEngine(editor, read);
     return () => {
-      editor.off("transaction", read);
+      unsubscribe();
     };
   }, [editor, paged]);
 

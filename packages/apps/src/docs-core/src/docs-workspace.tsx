@@ -70,6 +70,7 @@ export function DocsWorkspace({
     path: apiPath,
     operations: shareOperations,
     enabled: shareFetchEnabled,
+    username: session.user.username,
   });
   const readOnlyFromShare =
     isGuestSession ||

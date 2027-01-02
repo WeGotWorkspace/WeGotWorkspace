@@ -164,7 +164,7 @@ describe("appPasswordCreateScope", () => {
 describe("appPasswordLastUsed", () => {
   const now = new Date(2026, 10, 20, 12, 0);
   const row: AppPassword = {
-    id: 1,
+    id: "1",
     name: "Phone",
     createdAt: new Date(2026, 10, 20, 9, 0).toISOString(),
     lastUsedAt: null,
@@ -600,7 +600,7 @@ describe("SettingsSecurityPane", () => {
     expect(within(confirm).getByText(labels.removeTitle("Android contacts"))).toBeTruthy();
     fireEvent.click(within(confirm).getByRole("button", { name: labels.removeConfirm }));
     await waitFor(() => expect(screen.queryByText("Android contacts")).toBeNull());
-    expect(operations.revoke).toHaveBeenCalledWith(1);
+    expect(operations.revoke).toHaveBeenCalledWith("1");
     expect(toast.success).toHaveBeenCalledWith(labels.removed);
   });
 

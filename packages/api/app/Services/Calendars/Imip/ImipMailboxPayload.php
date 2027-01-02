@@ -10,7 +10,7 @@ use App\Services\Imap\ImapEndpoint;
 use App\Services\Imap\ImapException;
 
 /**
- * REST shape of the caller's reply mailbox (`/calendars/reply-mailbox`). The
+ * Shape of the caller's reply mailbox (JMAP `CalendarReplyMailbox`, #3228). The
  * password is write-only: responses only say whether one is stored. Saving
  * logs in first, so a wrong password or host is reported at once.
  */

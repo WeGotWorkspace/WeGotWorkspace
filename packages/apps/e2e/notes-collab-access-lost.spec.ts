@@ -17,6 +17,8 @@ import {
   warmUpApp,
 } from "./helpers/notes-matrix";
 import { NOTE_EDITOR } from "./helpers/notes-live";
+import { adminAddTeamMember, adminRemoveTeamMember, describeAdmin } from "./helpers/admin-jmap";
+import { teamMembers } from "./helpers/teams-jmap";
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -52,13 +54,8 @@ test("a member removed from the group loses the open live note", async ({ browse
     await expect(avatars(memberRoster)).toHaveCount(1, { timeout: 60_000 });
 
     // Each avatar names the other user (the awareness username), by display name.
-    const members = await api(OWNER, "GET", `/teams/${TEAM_SLUG}/members`);
-    const names = new Map(
-      (members.json as { list: { username: string; displayName: string }[] }).list.map((m) => [
-        m.username,
-        m.displayName,
-      ]),
-    );
+    const members = await teamMembers(OWNER, TEAM_SLUG);
+    const names = new Map(members.json.list.map((m) => [m.username, m.displayName]));
     await expect(avatars(adminRoster).getByLabel(names.get(TEAMMATE)!)).toHaveCount(1);
     await expect(avatars(memberRoster).getByLabel(names.get(OWNER)!)).toHaveCount(1);
 
@@ -69,8 +66,8 @@ test("a member removed from the group loses the open live note", async ({ browse
         new URL(response.url()).pathname.endsWith("/events"),
       { timeout: 60_000 },
     );
-    const removed = await api(OWNER, "DELETE", `/admin/groups/${TEAM_SLUG}/members/${TEAMMATE}`);
-    expect(removed.status).toBeLessThan(300);
+    const removed = await adminRemoveTeamMember(OWNER, TEAM_SLUG, TEAMMATE);
+    expect(removed.ok, describeAdmin(removed)).toBe(true);
 
     // A linked mesh polls about every 20 seconds.
     await refused;
@@ -86,9 +83,7 @@ test("a member removed from the group loses the open live note", async ({ browse
   } finally {
     for (const event of events)
       test.info().annotations.push({ type: "page error", description: event });
-    await api(OWNER, "PUT", `/admin/groups/${TEAM_SLUG}/members/${TEAMMATE}`).catch(
-      () => undefined,
-    );
+    await adminAddTeamMember(OWNER, TEAM_SLUG, TEAMMATE).catch(() => undefined);
     await adminContext.close().catch(() => undefined);
     await memberContext.close().catch(() => undefined);
     await api(OWNER, "DELETE", `/notes/items/${uid}`).catch(() => undefined);
