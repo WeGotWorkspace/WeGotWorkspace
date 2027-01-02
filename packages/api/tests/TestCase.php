@@ -7,11 +7,14 @@ use Illuminate\Http\Request;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\Contract\ContractRecorder;
+use Tests\Support\Drive\DriveSharesOverJmap;
 use Tests\Support\ProblemAssertions;
 use Tests\Support\WgwInstallFixture;
 
 abstract class TestCase extends BaseTestCase
 {
+    use DriveSharesOverJmap;
+
     /** HTTP calls this test made, to spot one made while another ran. */
     private int $httpCalls = 0;
 

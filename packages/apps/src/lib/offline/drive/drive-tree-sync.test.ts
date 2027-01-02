@@ -1066,6 +1066,22 @@ describe("syncDriveTree", () => {
     expect((await row("/users/bob/deck.md"))?.area).toBe("share");
     spy.mockRestore();
   });
+
+  it("a shared-with-me row without an entry is skipped, the rest is still filed", async () => {
+    const server = standardTree();
+    await connect(server, { keyset: false });
+    const crawl = await import("@/lib/offline/drive/drive-metadata-sync");
+    const spy = vi.spyOn(crawl, "syncDriveMetadataTree").mockImplementation(async () => {
+      await upsertDriveEntry(username, staleEntry("/users/ada/a.md", "n-a"));
+      return { running: false, total: 1, synced: 1, failed: 0, updatedAt: 1 };
+    });
+    shares.list = [{ entry: undefined }, { entry: staleEntry("/users/bob/deck.md", "n-deck") }];
+
+    await syncDriveTree(username);
+
+    expect((await row("/users/bob/deck.md"))?.area).toBe("share");
+    spy.mockRestore();
+  });
 });
 
 describe("FileNode/changes applier and the tree", () => {

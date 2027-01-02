@@ -32,12 +32,14 @@ $verbose = in_array('--verbose', $cliArguments, true) || getenv('DONE_GATE_VERBO
  * baseline), and the Architecture suite; later shards run tests only.
  * Unset (local default) keeps the full gate behaviour below.
  */
+require_once __DIR__.'/phpunit-shard.php';
+require_once __DIR__.'/phpunit-parallel.php';
+
 $shardSpec = getenv('DONE_GATE_SHARD');
 $shardIndex = 1;
 $shardTotal = 1;
 $isSharded = false;
 if ($shardSpec !== false && trim($shardSpec) !== '') {
-    require_once __DIR__.'/phpunit-shard.php';
     [$shardIndex, $shardTotal] = wgw_parse_shard($shardSpec);
     $isSharded = $shardTotal > 1;
 }
@@ -85,6 +87,52 @@ function done_gate_phpunit_base(string $phpunit, string $config): array
         '--display-deprecations',
         '--display-phpunit-deprecations',
     ];
+}
+
+/**
+ * Runs $files with ParaTest in $processes processes, then the files that need
+ * the one IMAP test server in a single PHPUnit process. Both parts always run,
+ * so one round shows every failure.
+ *
+ * @param  list<string>  $files
+ */
+function done_gate_run_parallel(string $apiRoot, string $phpunit, string $config, array $files, int $processes, bool $verbose): int
+{
+    $paratest = $apiRoot.'/vendor/bin/paratest';
+    if (! is_file($paratest)) {
+        fwrite(STDERR, "done-gate: vendor/bin/paratest missing — run: composer install (or DONE_GATE_PROCESSES=1)\n");
+
+        return 127;
+    }
+
+    [$parallelFiles, $oneProcessFiles] = wgw_split_files_for_parallel($files);
+    $code = 0;
+
+    if ($parallelFiles !== []) {
+        $filesConfig = $apiRoot.'/.phpunit.done-gate.'.getmypid().'.xml';
+        register_shutdown_function(static function () use ($filesConfig): void {
+            @unlink($filesConfig);
+        });
+        wgw_write_files_config($config, $parallelFiles, $filesConfig);
+
+        $command = [$paratest, '-c', $filesConfig, '--processes', (string) $processes, '--display-deprecations'];
+        if ($verbose) {
+            $command[] = '--testdox';
+        }
+        $code = done_gate_run($command);
+    }
+
+    if ($oneProcessFiles !== []) {
+        fwrite(STDOUT, "\n".count($oneProcessFiles)." files share the IMAP test server: one process\n");
+        $command = done_gate_phpunit_base($phpunit, $config);
+        if ($verbose) {
+            $command[] = '--testdox';
+        }
+        $oneProcessCode = done_gate_run(array_merge($command, $oneProcessFiles));
+        $code = $code !== 0 ? $code : $oneProcessCode;
+    }
+
+    return $code;
 }
 
 /**
@@ -203,32 +251,32 @@ $phpunitLabel = $isSharded
     : 'PHPUnit (unit + feature + storage)';
 done_gate_step("Step {$step}/{$totalSteps}: {$phpunitLabel}");
 
-$testCommand = done_gate_phpunit_base($phpunit, $config);
-if ($verbose) {
-    $testCommand[] = '--testdox';
-}
-
+$suiteFiles = wgw_resolve_testsuite_files($config, ['Architecture']);
 if ($isSharded) {
-    $shardFiles = wgw_partition_files(
-        wgw_resolve_testsuite_files($config, ['Architecture']),
-        $shardIndex,
-        $shardTotal,
-    );
+    $suiteFiles = wgw_partition_files($suiteFiles, $shardIndex, $shardTotal);
 
-    if ($shardFiles === []) {
+    if ($suiteFiles === []) {
         fwrite(STDERR, "done-gate: shard {$shardIndex}/{$shardTotal} resolved to 0 test files\n");
         exit(1);
     }
+}
+$scope = $isSharded
+    ? sprintf('unit + feature + storage shard %d/%d (%d files', $shardIndex, $shardTotal, count($suiteFiles))
+    : sprintf('unit + feature + storage (%d files', count($suiteFiles));
 
-    $testCommand = array_merge($testCommand, $shardFiles);
-    $testDetail = sprintf('unit + feature + storage shard %d/%d (%d files)', $shardIndex, $shardTotal, count($shardFiles));
+$processes = wgw_test_processes();
+if ($processes === 1) {
+    $testCommand = done_gate_phpunit_base($phpunit, $config);
+    if ($verbose) {
+        $testCommand[] = '--testdox';
+    }
+    $testCode = done_gate_run(array_merge($testCommand, $suiteFiles));
+    $testDetail = $scope.', one process)';
 } else {
-    $testCommand[] = '--exclude-testsuite';
-    $testCommand[] = 'Architecture';
-    $testDetail = 'unit + feature + storage (architecture already run)';
+    $testCode = done_gate_run_parallel($apiRoot, $phpunit, $config, $suiteFiles, $processes, $verbose);
+    $testDetail = $scope.", {$processes} processes)";
 }
 
-$testCode = done_gate_run($testCommand);
 $results[] = [
     'label' => 'phpunit (full)',
     'ok' => $testCode === 0,

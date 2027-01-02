@@ -4,6 +4,7 @@ import { allowHiding, setHidden } from "./helpers/hidden-tab";
 import { contactsJmap, createContactCards } from "./helpers/contacts-jmap";
 import { docsUrlForFile, E2E_GROUP_ROOT, seedDocAtPath } from "./helpers/docs-live";
 import { api, apiToken, openUser, OWNER, passwordFor, sleep } from "./helpers/live-matrix";
+import { saveCalendarSetting } from "./helpers/calendar-settings-jmap";
 import {
   cachedAudience,
   meshOpen,
@@ -34,6 +35,12 @@ import {
   type TrafficReport,
 } from "./helpers/traffic-meter";
 import { collaboratorWorld } from "./helpers/project-collaborators";
+import {
+  adminAddTeamMember,
+  adminCreateTeam,
+  adminCreateUser,
+  adminDeleteTeam,
+} from "./helpers/admin-jmap";
 
 /**
  * Shared hosting traffic budget: how many requests one browser of one user
@@ -400,15 +407,18 @@ const TREE_MAX_MINUTES = Number(process.env.WGW_TRAFFIC_TREE_MAX_MINUTES ?? "30"
 const TREE_QUIET_MS = 90_000;
 
 /**
- * A request that lists files: a JMAP request with `FileNode/query`, the search
- * route Docs home listed through before #2063, and the REST listings.
+ * A request that lists files: a JMAP request with `FileNode/query` or `FileShare/query`
+ * (Shared with me, a REST route before #3223), the search route Docs home listed through
+ * before #2063, and the REST listings.
  */
 function isListingRequest(request: Request): boolean {
   const { pathname } = new URL(request.url());
   if (pathname.endsWith("/jmap")) {
-    return request.method() === "POST" && (request.postData() ?? "").includes('"FileNode/query"');
+    return (
+      request.method() === "POST" && /"File(Node|Share)\/query"/.test(request.postData() ?? "")
+    );
   }
-  return /^\/api\/v1\/(search\/results|files\/(children|starred|shared-with-me))$/.test(pathname);
+  return /^\/api\/v1\/(search\/results|files\/(children|starred))$/.test(pathname);
 }
 
 /**
@@ -427,6 +437,11 @@ function listingKind(request: Request): string {
     return "POST /jmap (unreadable)";
   }
   const queries = calls.filter(([name]) => name === "FileNode/query").map(([, args]) => args);
+  const shareQuery = calls.find(([name]) => name === "FileShare/query");
+  if (queries.length === 0 && shareQuery) {
+    const shareFilter = (shareQuery[1].filter ?? {}) as Record<string, unknown>;
+    return `FileShare/query filter ${Object.keys(shareFilter).sort().join(",") || "none"}`;
+  }
   const walk = queries.some((args) =>
     ["idAfter", "#idAfter", "asOfState", "#asOfState"].some((key) => key in args),
   );
@@ -828,9 +843,9 @@ test("Calendar with three colleagues ticked: active, idle, hidden, colleague wri
     });
     return (res.json as { methodResponses: [string, Record<string, unknown>][] }).methodResponses;
   };
-  await api(OWNER, "POST", "/admin/groups", { slug, displayName: "E2E availability traffic" });
+  await adminCreateTeam(OWNER, slug, "E2E availability traffic");
   for (const [index, user] of colleagues.entries()) {
-    await api(OWNER, "POST", "/admin/users", {
+    await adminCreateUser(OWNER, {
       username: user,
       password: passwordFor(user),
       displayName: `Avail Mate ${index + 1}`,
@@ -838,10 +853,10 @@ test("Calendar with three colleagues ticked: active, idle, hidden, colleague wri
     });
   }
   for (const user of [OWNER, ...colleagues]) {
-    await api(OWNER, "PUT", `/admin/groups/${slug}/members/${user}`);
+    await adminAddTeamMember(OWNER, slug, user);
   }
   for (const user of colleagues)
-    await api(user, "PUT", "/calendars/availability", { enabled: true });
+    await saveCalendarSetting("AvailabilitySettings", { enabled: true }, user);
   const write = async (user: string, title: string) => {
     const [[, calendars]] = await jmapAs(
       user,
@@ -923,6 +938,6 @@ test("Calendar with three colleagues ticked: active, idle, hidden, colleague wri
     await measure("hidden", () => sleep(10_000));
   } finally {
     await context.close();
-    await api(OWNER, "DELETE", `/admin/groups/${slug}`);
+    await adminDeleteTeam(OWNER, slug);
   }
 });

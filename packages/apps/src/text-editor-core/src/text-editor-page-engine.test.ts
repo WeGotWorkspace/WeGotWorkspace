@@ -6,6 +6,7 @@ import { createTextEditorExtensions } from "@/text-editor-core/src/text-editor-e
 import {
   applyTextEditorPageEngineSetup,
   changedBlocks,
+  subscribeTextEditorPageEngine,
   textEditorPageEngineSnapshot,
 } from "@/text-editor-core/src/text-editor-page-engine";
 
@@ -222,6 +223,21 @@ describe("TextEditorPageEngine", () => {
     expect(textEditorPageEngineSnapshot(editor)?.breaks()).toEqual(
       textEditorPageEngineSnapshot(fresh)?.breaks(),
     );
+  });
+
+  it("measures the old last block again when a block is appended, and tells subscribers", async () => {
+    const editor = await engineEditor(book(20));
+    let calls = 0;
+    const unsubscribe = subscribeTextEditorPageEngine(editor, () => (calls += 1));
+    const end = editor.state.doc.content.size;
+    editor.commands.insertContentAt(end, { type: "paragraph" });
+    // The new block and the old last one, which is no longer trimmed at the end.
+    expect(textEditorPageEngineSnapshot(editor)?.last?.measured).toBe(2);
+    expect(calls).toBeGreaterThan(0);
+    unsubscribe();
+    const seen = calls;
+    editor.commands.insertContentAt(editor.state.doc.content.size, { type: "paragraph" });
+    expect(calls).toBe(seen);
   });
 
   it("never changes the document or history", async () => {

@@ -160,7 +160,7 @@ final class CollabRosterAccessTest extends WgwDatabaseTestCase
 
     private function share(string $access): void
     {
-        $this->withBearer($this->userBearerToken())->postJson('/api/v1/files/shares', [
+        $this->withBearer($this->userBearerToken())->shareJmap('POST', '/api/v1/files/shares', [
             'path' => self::DOC_PATH,
             'kind' => 'member',
             'defaultAccess' => $access,

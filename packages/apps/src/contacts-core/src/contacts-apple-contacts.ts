@@ -25,10 +25,10 @@ export type ContactsAppleContactsSource = {
   /** The web app's origin, no path: the CardDAV server for the new account. */
   serverUrl: string;
   createAppPassword: (input: AppPasswordCreateInput) => Promise<AppPasswordCreated>;
-  /** The active app passwords (`GET /settings/app-passwords`): what the status tag reads. */
+  /** The active app passwords (`AppPassword/get` over JMAP): what the status tag reads. */
   listAppPasswords: () => Promise<AppPassword[]>;
-  /** `DELETE /settings/app-passwords/{id}`: a regenerated password replaces the old one. */
-  revokeAppPassword: (id: number) => Promise<void>;
+  /** `AppPassword/set` destroy: a regenerated password replaces the old one. */
+  revokeAppPassword: (id: string) => Promise<void>;
   /** Whether two-factor sign-in is on (`GET /me`): asks for a code instead of the password. */
   readTwoFactorOn: () => Promise<boolean>;
 };
@@ -70,7 +70,7 @@ export function appPasswordServesBook(
 export function appleContactsOwnPasswordIds(
   passwords: readonly Pick<AppPassword, "id" | "scope">[],
   bookId: string,
-): number[] {
+): string[] {
   return passwords
     .filter(
       ({ scope }) =>

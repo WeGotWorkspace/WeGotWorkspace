@@ -132,14 +132,10 @@ export class VersionOnlyOnlineError extends Error {
  * The text of a version to restore (spec § History cache): from the server
  * online, else from the offline version cache (also on a network error).
  */
-export async function readRestoreText(
-  urls: DocsCollabUrls,
-  versionId: string,
-  authToken: string | undefined,
-): Promise<string> {
+export async function readRestoreText(urls: DocsCollabUrls, versionId: string): Promise<string> {
   if (getConnectivitySnapshot()) {
     try {
-      return await fetchVersionContent(urls.documentUrl, versionId, authToken);
+      return await fetchVersionContent(urls.documentUrl, versionId);
     } catch (error) {
       if (!isServerUnreachableError(error)) throw error;
     }

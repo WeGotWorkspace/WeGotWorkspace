@@ -146,7 +146,7 @@ final class NotificationProjectIdTest extends WgwDatabaseTestCase
         $files->put('users/bob/own.md', '# Own');
         foreach (['groups/t1/Launch/plan.md', 'groups/t1/loose.md', 'users/bob/own.md'] as $key) {
             app(FileNodeIndexService::class)->recordCreate($key, null, null, WriteKind::Discovered);
-            $this->asUser('bob')->postJson('/api/v1/files/shares', [
+            $this->asUser('bob')->shareJmap('POST', '/api/v1/files/shares', [
                 'path' => '/'.$key,
                 'kind' => 'member',
                 'defaultAccess' => 'view',

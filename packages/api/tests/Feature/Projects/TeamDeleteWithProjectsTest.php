@@ -17,6 +17,7 @@ use Sabre\DAV\Exception\Forbidden;
 use Sabre\DAV\Server;
 use Sabre\HTTP\Request as SabreRequest;
 use Sabre\HTTP\Response as SabreResponse;
+use Tests\Support\AdminOverJmap;
 use Tests\Support\WgwDatabaseTestCase;
 
 /**
@@ -25,6 +26,7 @@ use Tests\Support\WgwDatabaseTestCase;
  */
 final class TeamDeleteWithProjectsTest extends WgwDatabaseTestCase
 {
+    use AdminOverJmap;
     use ProjectsWorld;
 
     protected function tearDown(): void
@@ -45,9 +47,8 @@ final class TeamDeleteWithProjectsTest extends WgwDatabaseTestCase
         $this->assertSame(3, $groups['t1']['projectCount']);
         $this->assertSame(1, $groups['t2']['projectCount'], 'T2 has its new Project only; its default comes on first read.');
 
-        $this->asUser('alice')->deleteJson('/api/v1/admin/groups/t1')
-            ->assertOk()
-            ->assertJsonPath('deletedProjects', 3);
+        $this->assertSame(3, $this->adminRecords($this->orgAdminToken(), 'alice', 'AdminTeam')['t1']['projectCount'] ?? null);
+        $this->assertAdminSetOk($this->adminDestroyTeam($this->orgAdminToken(), 'alice', 't1'));
 
         $this->assertSame([$other['id']], Project::query()->pluck('id')->all());
         $this->assertSame(0, ProjectResource::query()->whereIn('project_id', [$live['id'], $archived['id']])->count());
@@ -60,9 +61,9 @@ final class TeamDeleteWithProjectsTest extends WgwDatabaseTestCase
     public function test_a_team_made_again_with_the_same_slug_starts_without_projects(): void
     {
         $this->createProject('bob', 't1', 'Launch');
-        $this->asUser('alice')->deleteJson('/api/v1/admin/groups/t1')->assertOk();
+        $this->assertAdminSetOk($this->adminDestroyTeam($this->orgAdminToken(), 'alice', 't1'));
 
-        $this->asUser('alice')->postJson('/api/v1/admin/groups', ['name' => 't1', 'displayName' => 'T1 again'])->assertSuccessful();
+        $this->assertAdminSetOk($this->adminCreateTeam($this->orgAdminToken(), 'alice', ['name' => 't1', 'displayName' => 'T1 again']));
 
         $this->assertSame(['T1 again Project'], Project::query()->where('group_slug', 't1')->pluck('name')->all());
     }
@@ -123,5 +124,10 @@ final class TeamDeleteWithProjectsTest extends WgwDatabaseTestCase
         $this->assertTrue(app(WgwStorage::class)->files()->directoryExists('groups/t1'));
         $this->assertFalse($rights['mayRename']);
         $this->assertFalse($rights['mayDelete']);
+    }
+
+    private function orgAdminToken(): string
+    {
+        return $this->tokens['alice'] ??= $this->issueBearerTokenFor('alice');
     }
 }

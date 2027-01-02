@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { ulid } from "../../client/ids.mjs";
 import { USING, jmap1, postThreadEntry, setOk, updateThreadEntry } from "../../client/jmap.mjs";
+import { createShare } from "../../client/file-shares.mjs";
 import { need } from "./collab.mjs";
 import { baseName, davUrl, parentOf, projectFolder } from "./paths.mjs";
 
@@ -190,8 +191,7 @@ export const fileExecutors = {
 
   async "drive.share"(a, ctx) {
     const f = need(ctx, a.params.file);
-    const res = await ctx.client(a.persona).post("/api/v1/files/shares", { path: f.ids.path, kind: "public", defaultAccess: "view" });
-    const share = res.data ?? res;
+    const share = await createShare(ctx.client(a.persona), a.persona, { path: f.ids.path, kind: "public", defaultAccess: "view" });
     return { ids: { shareId: share.id, token: share.publicToken, path: f.ids.path }, extra: { file: a.params.file, bytes: f.bytes } };
   },
 

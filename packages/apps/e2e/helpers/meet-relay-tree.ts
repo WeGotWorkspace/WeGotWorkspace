@@ -1,6 +1,7 @@
 // Shared by the relay tree specs (#2562): the development override, a tap on
 // relay frames, the tree's own state, and which track a tile plays.
 import type { BrowserContext, Page } from "@playwright/test";
+import { adminDeleteTeam } from "./admin-jmap";
 import { api, OWNER } from "./live-matrix";
 
 /** Same key as `MEET_RELAY_DEV_OVERRIDE_KEY` in `meet-relay-stats.ts`. */
@@ -30,7 +31,7 @@ export async function setRelaySwitch(on: boolean): Promise<void> {
 
 /** Remove a Team a spec made; ignores one that is already gone. */
 export async function deleteTeam(group: string): Promise<void> {
-  await api(OWNER, "DELETE", `/admin/groups/${group}`).catch(() => {});
+  await adminDeleteTeam(OWNER, group).catch(() => {});
 }
 
 /**

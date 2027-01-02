@@ -136,6 +136,8 @@ type PageEngineStorage = {
   config: PageEngineConfig;
   snapshot: PageEngineSnapshot | null;
   totals: PageEngineTotals;
+  /** Called whenever the engine publishes, also for passes that run outside a transaction. */
+  listeners: Set<() => void>;
 };
 
 function engineStorage(editor: Editor): PageEngineStorage | undefined {
@@ -449,9 +451,9 @@ class PageEngineView {
           last: this.last,
         }
       : null;
+    for (const listener of [...this.storage.listeners]) listener();
   }
 
-  /** Nothing to lay out: pages off, or a hidden pane with no width. */
   /**
    * Off, hidden, or not yet at page width: nothing to measure. On open the root can be laid out
    * narrower for a moment (the sheet's width applies a frame later); a measure then would be
@@ -532,8 +534,20 @@ class PageEngineView {
     if (this.idle()) return;
     // The block after the change is read too: its gap to the block before may have changed.
     const extra = changed.to < doc.childCount ? 1 : 0;
+    // The first and the last block are trimmed (`text-box`), so a block's height depends on
+    // whether it is first or last. The block that stops being last is measured again, and a
+    // block that becomes or stops being first is not taken from the shape cache.
+    let start = changed.from;
+    if (start > 0 && changed.to === doc.childCount && doc.childCount !== previous.doc.childCount) {
+      start -= 1;
+      this.cache.delete(doc.child(start));
+    }
+    if (changed.from === 0) {
+      this.cache.delete(doc.child(0));
+      if (changed.to < doc.childCount) this.cache.delete(doc.child(changed.to));
+    }
     const t0 = performance.now();
-    const blocks = this.measureRange(changed.from, changed.to + extra);
+    const blocks = this.measureRange(start, changed.to + extra);
     if (!blocks) {
       this.flow = null;
       this.publish();
@@ -541,7 +555,7 @@ class PageEngineView {
       return;
     }
     const t1 = performance.now();
-    const result = this.flow.replace(changed.from, changed.oldTo - changed.from + extra, blocks);
+    const result = this.flow.replace(start, changed.oldTo - start + extra, blocks);
     this.record({
       layoutMs,
       measureMs: t1 - t0,
@@ -550,7 +564,7 @@ class PageEngineView {
       visited: result.visited,
     });
     this.publish();
-    this.queueAfterReflow(changed.from, changed.to + extra, result);
+    this.queueAfterReflow(start, changed.to + extra, result);
   }
 
   /** Column widths or stacked rows changed: measure the blocks that hold tables again. */
@@ -606,6 +620,7 @@ export const TextEditorPageEngine = Extension.create<PageEngineConfig, PageEngin
     return {
       config: { setup: this.options.setup, enabled: this.options.enabled },
       snapshot: null,
+      listeners: new Set<() => void>(),
       totals: { layoutMs: 0, drawWaits: 0, measureMs: 0, reflowMs: 0, renderMs: 0, passes: 0 },
     };
   },
@@ -665,6 +680,16 @@ export function applyTextEditorPageEngineSetup(
   syncPageEngineRoot(editor.view.dom, storage.config);
   // An empty transaction lets the plugin view see the new configuration.
   editor.view.dispatch(editor.state.tr.setMeta(pageEngineKey, true).setMeta("addToHistory", false));
+}
+
+/** Call `listener` after every pass of the engine; returns the unsubscribe function. */
+export function subscribeTextEditorPageEngine(editor: Editor, listener: () => void): () => void {
+  const storage = engineStorage(editor);
+  if (!storage) return () => {};
+  storage.listeners.add(listener);
+  return () => {
+    storage.listeners.delete(listener);
+  };
 }
 
 /** The engine's current breaks, or null (no pages, pages off, or not measured yet). */

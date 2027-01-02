@@ -15,7 +15,14 @@
 // `WGW_VIEW_OPEN_REPORT=<file>` writes the count per route and view to that file.
 import fs from "node:fs";
 import { expect, test, type Browser, type Request } from "./helpers/live-test";
-import { api, openUser, OWNER, passwordFor, sleep } from "./helpers/live-matrix";
+import { openUser, OWNER, passwordFor, sleep } from "./helpers/live-matrix";
+import {
+  adminCreateTeam,
+  adminCreateUser,
+  adminUpdateUser,
+  alreadyThere,
+  ensureAdmin,
+} from "./helpers/admin-jmap";
 
 test.skip(
   process.env.WGW_E2E_PRODUCTION_BUILD !== "1",
@@ -99,12 +106,17 @@ const VIEWS: View[] = [
 const RELOADED_ON_FIRST_PUSH = new Set([
   "GET /settings/state",
   "GET /notifications",
-  "GET /calendars/scheduling/notifications",
-  "GET /calendars/subscriptions",
   // The Overview's recent files and Meet's people directory.
   "GET /search/results",
   "GET /chat/dm-people",
 ]);
+
+/**
+ * The share/rights client reads its own session on purpose: rights never come from the read
+ * cache. A view that loads shares (any FileShare call) may read the session once more.
+ */
+const SESSION = "GET /jmap/session";
+const loadsShares = (reads: Read[]) => reads.some(({ route }) => /^JMAP FileShare/.test(route));
 
 /** Polls by design: the room mailboxes, the push stream and the connectivity probe. */
 const POLL = /^(GET|POST) \/rooms\/[^/]+\/events$|^GET \/jmap\/events\/|^HEAD \/health$/;
@@ -159,8 +171,11 @@ test.describe("View open request budget (live app)", () => {
       const sorted = Object.fromEntries([...byRoute].sort(([a], [b]) => a.localeCompare(b)));
       console.log(`${view.name}: ${JSON.stringify(sorted)}`);
       writeReport(view.name, sorted);
+      const extraSession = loadsShares(reads) ? 1 : 0;
+      const budget = (route: string) =>
+        (RELOADED_ON_FIRST_PUSH.has(route) ? 2 : 1) + (route === SESSION ? extraSession : 0);
       const over = [...bySame]
-        .filter(([, { route, count }]) => count > (RELOADED_ON_FIRST_PUSH.has(route) ? 2 : 1))
+        .filter(([, { route, count }]) => count > budget(route))
         .map(([same, { count }]) => `${count}× ${same.slice(0, 300)}`);
       expect(over, `${view.name}: reads sent more than once`).toEqual([]);
     });
@@ -198,18 +213,20 @@ async function countOpen(browser: Browser, view: View): Promise<Read[]> {
 }
 
 async function seed(): Promise<void> {
-  ok(
-    await api(OWNER, "POST", "/admin/users", {
-      username: USER,
-      password: passwordFor(USER),
-      displayName: "View Open",
-      email: `${USER}@example.test`,
-    }),
-    "user",
-  );
   for (const team of TEAMS) {
-    ok(await api(OWNER, "POST", "/admin/groups", { slug: team, displayName: team }), team);
-    ok(await api(OWNER, "PUT", `/admin/groups/${team}/members/${USER}`), `${team} member`);
+    ensureAdmin(await adminCreateTeam(OWNER, team, team), team, { allowExisting: true });
+  }
+  const created = await adminCreateUser(OWNER, {
+    username: USER,
+    password: passwordFor(USER),
+    displayName: "View Open",
+    email: `${USER}@example.test`,
+    teams: TEAMS,
+  });
+  if (alreadyThere(created)) {
+    ensureAdmin(await adminUpdateUser(OWNER, USER, { teams: TEAMS }), "user teams");
+  } else {
+    ensureAdmin(created, "user");
   }
   // A document, a spreadsheet and a plain file for the Docs, Sheets and Drive lists.
   await putFile(
@@ -231,11 +248,4 @@ async function putFile(path: string, body: string, type: string): Promise<void> 
     body,
   });
   if (!res.ok) throw new Error(`seed ${path}: ${res.status} ${await res.text()}`);
-}
-
-function ok(res: { status: number; json: unknown }, what: string): void {
-  if ([200, 201, 204].includes(res.status)) return;
-  const error = JSON.stringify(res.json ?? "");
-  if ([400, 409, 422].includes(res.status) && /already|exists|taken/i.test(error)) return;
-  throw new Error(`${what}: ${res.status} ${error}`);
 }
