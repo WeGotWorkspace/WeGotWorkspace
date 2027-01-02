@@ -300,10 +300,13 @@ function DocsCollabWorkspaceInner({
     editorFormat === "text",
     resolvedDocApiPath,
   );
-  // No bar on top of the page: hidden, or floating over the selection (as `TextEditor` decides).
+  // No bar directly on top of the page: hidden, floating over the selection (as `TextEditor`
+  // decides), or source view (which nests the bar inside the formatted pane).
   const canHover = useCanHover();
   const formatBarOff =
-    formatBarConfig === false || (formatBarConfig.placement === "selection" && canHover);
+    viewSource ||
+    formatBarConfig === false ||
+    (formatBarConfig.placement === "selection" && canHover);
   const docFonts = useDocsFonts(resolvedDocApiPath);
   const showMarkdownOutline = resolvedDocumentTitle.toLowerCase().endsWith(".md");
   const imageInsertEnabled = permissions.editable && editorFormat !== "text";
