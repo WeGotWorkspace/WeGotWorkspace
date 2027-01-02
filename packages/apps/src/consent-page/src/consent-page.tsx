@@ -3,6 +3,7 @@ import { Card } from "@/card/src/card";
 import { cn } from "@/lib/utils";
 import { WorkspaceShellHeader } from "@/workspace-shell/src/workspace-shell-header";
 import "@/authentication-page/src/login-screen.css";
+import { useLoginScreenRoot } from "@/authentication-page/src/use-login-screen-root";
 import "./consent-page.css";
 
 export type ConsentPageProps = {
@@ -30,6 +31,7 @@ export function ConsentPage({
   below,
   children,
 }: ConsentPageProps) {
+  useLoginScreenRoot();
   return (
     <main className="login-screen consent-page min-h-screen">
       <WorkspaceShellHeader brandLockup />

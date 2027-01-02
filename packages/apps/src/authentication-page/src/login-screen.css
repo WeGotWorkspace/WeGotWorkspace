@@ -32,7 +32,8 @@
   --color-foreground: var(--workspace-foreground);
 }
 
-html:has(.login-screen) {
+/* Set by `useLoginScreenRoot`: a class, as `html:has()` searched the page on every change. */
+html.login-screen-root {
   background-color: var(--workspace-sidebar-surface);
 }
 
