@@ -257,21 +257,13 @@ export function useDocsCollabSave({
     (getMarkdown: () => string) => {
       if (readOnlyRef.current) return;
       refs.getMarkdownRef.current = getMarkdown;
-      // The Y.Doc listener already marked this local edit dirty (the binding writes the Y.Doc
-      // before the editor reports the change): the text is read when the save runs, not on
-      // every key (#3266; a long document took tens of ms per key to serialise).
-      if (refs.localDirtySinceLastSaveRef.current) {
-        if (!getConnectivitySnapshot())
-          markOfflineCollabEdit(room, urls, refs, markPendingWhenUnsaved);
-        scheduleSave();
-        return;
+      // Marked dirty by the Y.Doc listener (even back to the last text): saves, text read then.
+      if (!refs.localDirtySinceLastSaveRef.current) {
+        const nextMarkdown = getMarkdown();
+        if (nextMarkdown === refs.lastKnownMarkdownRef.current) return;
+        refs.lastKnownMarkdownRef.current = nextMarkdown;
+        refs.localDirtySinceLastSaveRef.current = true;
       }
-      const nextMarkdown = getMarkdown();
-      // An edit back to the last known text (a note opened offline and emptied) still saves.
-      const changed = nextMarkdown !== refs.lastKnownMarkdownRef.current;
-      if (!changed && !refs.localDirtySinceLastSaveRef.current) return;
-      refs.lastKnownMarkdownRef.current = nextMarkdown;
-      refs.localDirtySinceLastSaveRef.current = true;
       if (!getConnectivitySnapshot())
         markOfflineCollabEdit(room, urls, refs, markPendingWhenUnsaved);
       scheduleSave();
