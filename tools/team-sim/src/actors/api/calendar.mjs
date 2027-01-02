@@ -59,10 +59,11 @@ export const calendarExecutors = {
   async "cal.rsvp"(a, ctx) {
     const ev = need(ctx, a.params.event);
     const c = ctx.client(a.persona);
-    const { list } = await c.get("/api/v1/calendars/scheduling/notifications");
+    // The scheduling inbox over JMAP (#3228); a simulated day stays well under maxObjectsInGet.
+    const { list = [] } = await jmap1(c, USING.calendarInbox, "CalendarSchedulingNotification/get", { accountId: a.persona, ids: null });
     const hit = list.find((n) => n.uid === ev.ids.uid) ?? list.find((n) => n.title === ev.title);
     if (!hit) throw new Error(`no invitation for "${ev.title}" in ${a.persona}'s scheduling inbox (${list.length} items)`);
-    await c.post(`/api/v1/calendars/scheduling/notifications/${encodeURIComponent(hit.id)}/respond`, { participationStatus: a.params.response, calendarId: "default" });
+    await jmap1(c, USING.calendarInbox, "CalendarSchedulingNotification/respond", { accountId: a.persona, id: hit.id, participationStatus: a.params.response, calendarId: "default" });
     return {};
   },
 

@@ -276,6 +276,8 @@ export type AdminStorage = {
 
 export type AdminAPIOperations = AdminSecurityPolicyOperations & {
   refreshState: (opts?: { signal?: AbortSignal }) => Promise<AdminUIData>;
+  /** Re-reads only the users and Teams lists (after a push from another tab). */
+  refreshDirectory?: (opts?: { signal?: AbortSignal }) => Promise<AdminUIData>;
   saveSettings: (
     values: Record<string, string | number | boolean | null>,
     opts?: { signal?: AbortSignal; clearSmtpPassword?: boolean; clearTurnSecret?: boolean },

@@ -6,6 +6,8 @@ import {
   openCalendarWeek,
 } from "./helpers/calendar-live";
 import { api, OWNER, TEAMMATE } from "./helpers/live-matrix";
+import { saveCalendarSetting } from "./helpers/calendar-settings-jmap";
+import { adminAddTeamMember, adminCreateTeam, adminDeleteTeam } from "./helpers/admin-jmap";
 
 /** A far-future week, so install seeds and the prefetch window stay out of it. */
 const WEEK = "2033-01-12";
@@ -88,12 +90,11 @@ test.describe("Calendar team availability offline (live app)", () => {
     const title = `e2e-busy-${Date.now()}`;
 
     // Setup: a shared Team, the teammate shares "Time only", and has one event that week.
-    await api(OWNER, "POST", "/admin/groups", TEAM);
+    await adminCreateTeam(OWNER, TEAM.slug, TEAM.displayName);
     for (const user of [OWNER, TEAMMATE]) {
-      await api(OWNER, "PUT", `/admin/groups/${TEAM.slug}/members/${user}`);
+      await adminAddTeamMember(OWNER, TEAM.slug, user);
     }
-    const sharing = await api(TEAMMATE, "PUT", "/calendars/availability", { enabled: true });
-    expect(sharing.status).toBe(200);
+    await saveCalendarSetting("AvailabilitySettings", { enabled: true }, TEAMMATE);
     const eventId = await createTeammateEvent(title);
 
     try {
@@ -136,8 +137,8 @@ test.describe("Calendar team availability offline (live app)", () => {
       await expect(page.getByText("teammates' availability")).toHaveCount(0, { timeout: 15_000 });
     } finally {
       await destroyTeammateEvent(eventId);
-      await api(TEAMMATE, "PUT", "/calendars/availability", { enabled: false });
-      await api(OWNER, "DELETE", `/admin/groups/${TEAM.slug}`);
+      await saveCalendarSetting("AvailabilitySettings", { enabled: false }, TEAMMATE);
+      await adminDeleteTeam(OWNER, TEAM.slug);
     }
   });
 });

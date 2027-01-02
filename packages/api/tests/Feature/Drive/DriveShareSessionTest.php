@@ -36,7 +36,7 @@ final class DriveShareSessionTest extends WgwDatabaseTestCase
     public function test_public_share_session_exchanges_for_guest_jwt_and_allows_view_routes(): void
     {
         $ownerToken = $this->userBearerToken();
-        $share = $this->withBearer($ownerToken)->postJson('/api/v1/files/shares', [
+        $share = $this->withBearer($ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => self::SHARE_ROOT,
             'kind' => 'public',
             'defaultAccess' => 'view',
@@ -88,7 +88,7 @@ final class DriveShareSessionTest extends WgwDatabaseTestCase
     public function test_public_share_password_protects_session_exchange(): void
     {
         $ownerToken = $this->userBearerToken();
-        $share = $this->withBearer($ownerToken)->postJson('/api/v1/files/shares', [
+        $share = $this->withBearer($ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => self::SHARE_ROOT,
             'kind' => 'public',
             'defaultAccess' => 'view',
@@ -125,7 +125,7 @@ final class DriveShareSessionTest extends WgwDatabaseTestCase
     public function test_revoked_public_share_returns_unavailable(): void
     {
         $ownerToken = $this->userBearerToken();
-        $share = $this->withBearer($ownerToken)->postJson('/api/v1/files/shares', [
+        $share = $this->withBearer($ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => self::SHARE_ROOT,
             'kind' => 'public',
             'defaultAccess' => 'view',
@@ -135,7 +135,7 @@ final class DriveShareSessionTest extends WgwDatabaseTestCase
         $publicToken = (string) $share->json('data.publicToken');
         $shareId = (string) $share->json('data.id');
 
-        $this->withBearer($ownerToken)->deleteJson('/api/v1/files/shares/'.$shareId)->assertOk();
+        $this->withBearer($ownerToken)->shareJmap('DELETE', '/api/v1/files/shares/'.$shareId)->assertOk();
 
         $this->postJson('/api/v1/files/share-sessions', [
             'token' => $publicToken,
@@ -147,7 +147,7 @@ final class DriveShareSessionTest extends WgwDatabaseTestCase
     public function test_public_token_is_hashed_and_column_dump_is_not_a_link(): void
     {
         $ownerToken = $this->userBearerToken();
-        $share = $this->withBearer($ownerToken)->postJson('/api/v1/files/shares', [
+        $share = $this->withBearer($ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => self::SHARE_ROOT,
             'kind' => 'public',
             'defaultAccess' => 'view',

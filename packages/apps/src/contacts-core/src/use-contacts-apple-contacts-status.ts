@@ -13,9 +13,9 @@ import {
 export function useAppleContactsStatus(
   bookId: string,
   source: ContactsAppleContactsSource,
-): { on: boolean | null; ownIds: number[]; refresh: () => void } {
+): { on: boolean | null; ownIds: string[]; refresh: () => void } {
   const [on, setOn] = useState<boolean | null>(null);
-  const [ownIds, setOwnIds] = useState<number[]>([]);
+  const [ownIds, setOwnIds] = useState<string[]>([]);
   const request = useRef(0);
   const refresh = useCallback(() => {
     const mine = ++request.current;

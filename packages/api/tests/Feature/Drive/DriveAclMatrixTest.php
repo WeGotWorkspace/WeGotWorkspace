@@ -328,7 +328,7 @@ final class DriveAclMatrixTest extends WgwDatabaseTestCase
         bool $mayShare,
     ): void {
         $this->withBearer($this->token($role))
-            ->getJson('/api/v1/files/shares/at-path?path='.urlencode(self::PLAN))
+            ->shareJmap('GET', '/api/v1/files/shares/at-path?path='.urlencode(self::PLAN))
             ->assertOk()
             ->assertJsonPath('data.myRights.mayView', true)
             ->assertJsonPath('data.myRights.mayEditContent', $mayEditContent)
@@ -339,7 +339,7 @@ final class DriveAclMatrixTest extends WgwDatabaseTestCase
     #[DataProvider('granteeProvider')]
     public function test_grantee_cannot_grant_change_or_revoke(string $role): void
     {
-        $this->withBearer($this->token($role))->postJson('/api/v1/files/shares', [
+        $this->withBearer($this->token($role))->shareJmap('POST', '/api/v1/files/shares', [
             'path' => self::WORKSPACE,
             'kind' => 'member',
             'defaultAccess' => self::VIEWER_ACCESS,
@@ -350,13 +350,13 @@ final class DriveAclMatrixTest extends WgwDatabaseTestCase
 
         // Load updatedAt before withBearer($role): that helper overwrites the default Authorization header.
         $updatedAt = $this->shareUpdatedAt();
-        $this->withBearer($this->token($role))->patchJson('/api/v1/files/shares/'.$this->shareId, [
+        $this->withBearer($this->token($role))->shareJmap('PATCH', '/api/v1/files/shares/'.$this->shareId, [
             'updatedAt' => $updatedAt,
             'shareWith' => ['carol' => ['access' => self::EDITOR_ACCESS]],
         ])->assertForbidden()
             ->assertJsonPath('code', 'forbidden');
 
-        $this->withBearer($this->token($role))->deleteJson('/api/v1/files/shares/'.$this->shareId)
+        $this->withBearer($this->token($role))->shareJmap('DELETE', '/api/v1/files/shares/'.$this->shareId)
             ->assertForbidden()
             ->assertJsonPath('code', 'forbidden');
 
@@ -374,7 +374,7 @@ final class DriveAclMatrixTest extends WgwDatabaseTestCase
         $this->writeCollab(self::PLAN, 'editor', "restored editor\n")->assertOk();
 
         $this->withBearer($this->token('owner'))
-            ->deleteJson('/api/v1/files/shares/'.$this->shareId)
+            ->shareJmap('DELETE', '/api/v1/files/shares/'.$this->shareId)
             ->assertOk()
             ->assertJsonPath('deleted', true)
             ->assertJsonPath('data', 'Deleted');
@@ -391,14 +391,14 @@ final class DriveAclMatrixTest extends WgwDatabaseTestCase
         $this->patchGrant('carol', ['access' => self::EDITOR_ACCESS]);
 
         $this->withBearer($this->token('viewer'))
-            ->getJson('/api/v1/files/shares/at-path?path='.urlencode(self::PLAN))
+            ->shareJmap('GET', '/api/v1/files/shares/at-path?path='.urlencode(self::PLAN))
             ->assertOk()
             ->assertJsonPath('data.myRights.mayEditContent', true)
             ->assertJsonPath('data.myRights.mayManageStructure', true)
             ->assertJsonPath('data.myRights.mayShare', false);
 
         $this->writeCollab(self::PLAN, 'viewer', "after upgrade\n")->assertOk();
-        $this->withBearer($this->token('viewer'))->postJson('/api/v1/files/shares', [
+        $this->withBearer($this->token('viewer'))->shareJmap('POST', '/api/v1/files/shares', [
             'path' => self::WORKSPACE,
             'kind' => 'member',
             'defaultAccess' => self::VIEWER_ACCESS,
@@ -412,7 +412,7 @@ final class DriveAclMatrixTest extends WgwDatabaseTestCase
         $this->patchGrant('bob', ['access' => self::VIEWER_ACCESS]);
 
         $this->withBearer($this->token('editor'))
-            ->getJson('/api/v1/files/shares/at-path?path='.urlencode(self::PLAN))
+            ->shareJmap('GET', '/api/v1/files/shares/at-path?path='.urlencode(self::PLAN))
             ->assertOk()
             ->assertJsonPath('data.myRights.mayView', true)
             ->assertJsonPath('data.myRights.mayEditContent', false)
@@ -438,7 +438,7 @@ final class DriveAclMatrixTest extends WgwDatabaseTestCase
     public function test_deleting_the_share_denies_former_grantees(): void
     {
         $this->withBearer($this->token('owner'))
-            ->deleteJson('/api/v1/files/shares/'.$this->shareId)
+            ->shareJmap('DELETE', '/api/v1/files/shares/'.$this->shareId)
             ->assertOk();
 
         $this->assertRevoked('editor');
@@ -449,7 +449,7 @@ final class DriveAclMatrixTest extends WgwDatabaseTestCase
     {
         $this->seedDave();
 
-        $invite = $this->withBearer($this->token('owner'))->postJson('/api/v1/files/shares/'.$this->shareId.'/invites', [
+        $invite = $this->withBearer($this->token('owner'))->shareJmap('POST', '/api/v1/files/shares/'.$this->shareId.'/invites', [
             'email' => 'dave@example.com',
             // Invited people never get `full` (Epic #2840); `edit` still writes but never re-shares.
             'access' => 'edit',
@@ -472,7 +472,7 @@ final class DriveAclMatrixTest extends WgwDatabaseTestCase
             ->assertJsonFragment(['name' => 'plan.md', 'type' => 'file']);
         $this->writeCollab(self::PLAN, 'guest', 'invited editor')->assertOk();
         $this->assertSame('invited editor', $this->readCollab(self::PLAN, 'guest')->assertOk()->getContent());
-        $this->withBearer($this->token('guest'))->postJson('/api/v1/files/shares', [
+        $this->withBearer($this->token('guest'))->shareJmap('POST', '/api/v1/files/shares', [
             'path' => self::WORKSPACE,
             'kind' => 'member',
             'defaultAccess' => self::VIEWER_ACCESS,
@@ -516,7 +516,7 @@ final class DriveAclMatrixTest extends WgwDatabaseTestCase
         $path = '/users/alice/group-share.md';
         app(WgwStorage::class)->files()->put('users/alice/group-share.md', 'group body');
 
-        $this->withBearer($this->token('owner'))->postJson('/api/v1/files/shares', [
+        $this->withBearer($this->token('owner'))->shareJmap('POST', '/api/v1/files/shares', [
             'path' => $path,
             'kind' => 'member',
             'defaultAccess' => self::EDITOR_ACCESS,

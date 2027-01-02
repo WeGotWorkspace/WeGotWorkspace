@@ -2,6 +2,7 @@
   "SettingsMcpGrant": {
     "type": "object",
     "required": [
+      "id",
       "clientId",
       "clientName",
       "clientOrigin",
@@ -13,6 +14,10 @@
       "shareCalls"
     ],
     "properties": {
+      "id": {
+        "type": "string",
+        "description": "JMAP id: the OAuth client id, the same as `clientId`."
+      },
       "clientId": {
         "type": "string"
       },
@@ -58,7 +63,8 @@
           "$ref": "#/components/schemas/SettingsMcpShareCall"
         }
       }
-    }
+    },
+    "description": "A `McpGrant` object of the `urn:wgw:jmap:account-security` JMAP capability (#3229): an AI assistant the caller connected over MCP. `McpGrant/set` destroy revokes its tokens at once. The consent record keeps the browser user agent and the time, no IP address. `lastUsedAt` and `shareCalls` do not move the JMAP state."
   },
   "SettingsMcpShareCall": {
     "type": "object",
@@ -76,26 +82,6 @@
       },
       "target": {
         "type": ["string", "null"]
-      }
-    }
-  },
-  "SettingsMcpGrantList": {
-    "type": "object",
-    "required": ["list"],
-    "properties": {
-      "list": {
-        "type": "array",
-        "items": {
-          "$ref": "#/components/schemas/SettingsMcpGrant"
-        }
-      },
-      "grants": {
-        "type": "array",
-        "items": {
-          "$ref": "#/components/schemas/SettingsMcpGrant"
-        },
-        "deprecated": true,
-        "description": "Deprecated: the same items as list, sent for one release so a cached older app keeps working (#3120). Read list."
       }
     }
   }

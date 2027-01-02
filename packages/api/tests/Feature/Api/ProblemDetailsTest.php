@@ -52,10 +52,10 @@ final class ProblemDetailsTest extends WgwDatabaseTestCase
 
     public function test_a_response_built_in_a_controller_answers_problem_details(): void
     {
-        $response = $this->withBearer($this->issueBearerToken())->deleteJson('/api/v1/settings/mcp-grants/no-such-client');
+        $response = $this->postJson('/api/v1/auth/mfa-challenges/nosuchchallenge/replacement', []);
 
-        $this->assertProblem($response, 404, 'not_found');
-        $this->assertSame('Grant not found.', $response->json('detail'));
+        $this->assertProblem($response, 400, 'bad_request');
+        $this->assertSame('Send the code from your authenticator app.', $response->json('detail'));
     }
 
     private function assertProblem(TestResponse $response, int $status, string $code): void

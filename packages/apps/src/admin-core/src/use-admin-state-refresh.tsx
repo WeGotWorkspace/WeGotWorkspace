@@ -1,5 +1,6 @@
 import { mutationErrorMessage } from "@/admin-core/src/admin-mutation-feedback";
 import type { AdminMutationSliceArgs } from "@/admin-core/src/admin-mutation-slice";
+import { useLivePull } from "@/lib/live/use-live-pull";
 
 export function useAdminStateRefresh({
   operations,
@@ -19,6 +20,17 @@ export function useAdminStateRefresh({
       showError(mutationErrorMessage(error, "Could not refresh admin state"));
     }
   };
+
+  // Another admin tab (or the CLI) changed users or Teams: re-read the lists, quietly.
+  const refreshDirectory = operations?.refreshDirectory;
+  useLivePull(
+    "AdminDirectory",
+    async () => {
+      if (!refreshDirectory) return;
+      applyAdminData(await refreshDirectory());
+    },
+    { enabled: refreshDirectory !== undefined },
+  );
 
   return { refresh };
 }

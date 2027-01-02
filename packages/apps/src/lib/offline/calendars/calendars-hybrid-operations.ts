@@ -22,22 +22,6 @@ import {
   patchCalendarLive,
   searchCalendarSharePrincipalsLive,
 } from "@/lib/api/wgw/calendar";
-import {
-  createCalendarSubscriptionLive,
-  deleteCalendarSubscriptionLive,
-  getCalendarFeedLive,
-  getCalendarSubscriptionLive,
-  listCalendarSubscriptionsLive,
-  publishCalendarFeedLive,
-  refreshStaleCalendarSubscriptionsLive,
-  unpublishCalendarFeedLive,
-} from "@/lib/api/wgw/calendar-ics-webcal";
-import {
-  dismissCalendarSchedulingNotification,
-  fetchCalendarSchedulingInvitees,
-  fetchCalendarSchedulingNotifications,
-  respondCalendarSchedulingNotification,
-} from "@/lib/api/wgw/calendar-scheduling";
 import { isServerUnreachableError, readBrowserOnline } from "@/lib/offline/core/browser-online";
 import {
   ConnectivitySyncRunner,
@@ -69,6 +53,11 @@ import {
 import { readOfflineCalendarsUsername } from "@/lib/offline/core/offline-session";
 import { calendarBootstrapWindow, type CalendarUtcRange } from "@/lib/calendar-load-window";
 import { OfflineNotCachedError } from "@/lib/offline/core/offline-not-cached-error";
+
+// Subscriptions, feeds and the scheduling inbox load on first use, so their JMAP
+// client stays out of the entry chunk (bundle-size ratchet).
+const webcalApi = () => import("@/lib/api/wgw/calendar-ics-webcal");
+const schedulingApi = () => import("@/lib/api/wgw/calendar-scheduling");
 
 function rethrowUnlessOfflineQueue(error: unknown): void {
   if (error instanceof DOMException && error.name === "AbortError") throw error;
@@ -329,7 +318,9 @@ export function createHybridCalendarOperations(username: string): CalendarAPIOpe
     },
     subscribeCalendar: async (draft: CalendarSubscriptionDraft) => {
       requireOnline("Subscribe");
-      const subscription = await createCalendarSubscriptionLive({
+      const subscription = await (
+        await webcalApi()
+      ).createCalendarSubscriptionLive({
         url: draft.url,
         ...(draft.name?.trim() ? { name: draft.name.trim() } : {}),
         ...(draft.color?.trim() ? { color: draft.color.trim() } : {}),
@@ -352,12 +343,16 @@ export function createHybridCalendarOperations(username: string): CalendarAPIOpe
     },
     getCalendarSubscription: async (subscriptionId) => {
       requireOnline("Load subscription");
-      return getCalendarSubscriptionLive(subscriptionId);
+      return (await webcalApi()).getCalendarSubscriptionLive(subscriptionId);
     },
     unsubscribeCalendar: async (subscriptionId) => {
       requireOnline("Unsubscribe");
-      const subscription = await getCalendarSubscriptionLive(subscriptionId).catch(() => null);
-      await deleteCalendarSubscriptionLive(subscriptionId);
+      const subscription = await (
+        await webcalApi()
+      )
+        .getCalendarSubscriptionLive(subscriptionId)
+        .catch(() => null);
+      await (await webcalApi()).deleteCalendarSubscriptionLive(subscriptionId);
       if (subscription?.calendarId) {
         await writeCalendarsToCache(username, (calendars) =>
           calendars.filter((calendar) => calendar.id !== subscription.calendarId),
@@ -367,19 +362,19 @@ export function createHybridCalendarOperations(username: string): CalendarAPIOpe
     },
     refreshStaleCalendarSubscriptions: async () => {
       if (!readBrowserOnline()) return false;
-      return refreshStaleCalendarSubscriptionsLive();
+      return (await webcalApi()).refreshStaleCalendarSubscriptionsLive();
     },
     getCalendarFeed: async (calendarId) => {
       requireOnline("Load calendar feed");
-      return getCalendarFeedLive(calendarId);
+      return (await webcalApi()).getCalendarFeedLive(calendarId);
     },
     publishCalendarFeed: async (calendarId, mode) => {
       requireOnline("Publish");
-      return publishCalendarFeedLive(calendarId, mode);
+      return (await webcalApi()).publishCalendarFeedLive(calendarId, mode);
     },
     unpublishCalendarFeed: async (calendarId) => {
       requireOnline("Unpublish");
-      await unpublishCalendarFeedLive(calendarId);
+      await (await webcalApi()).unpublishCalendarFeedLive(calendarId);
     },
     searchSharePrincipals: (query) => searchCalendarSharePrincipalsLive(query, username),
     deleteCalendar: async (calendarId: string) => {
@@ -416,8 +411,9 @@ export function createHybridCalendarOperations(username: string): CalendarAPIOpe
         await queueOffline();
       }
     },
-    listSchedulingNotifications: () => fetchCalendarSchedulingNotifications(),
-    listInvitees: () => fetchCalendarSchedulingInvitees(),
+    listSchedulingNotifications: async () =>
+      (await schedulingApi()).fetchCalendarSchedulingNotifications(),
+    listInvitees: async () => (await schedulingApi()).fetchCalendarSchedulingInvitees(),
     respondSchedulingNotification: async (notificationId, status, respondOptions) => {
       const queueOffline = async () => {
         await enqueueOutboxMutation(username, {
@@ -438,7 +434,9 @@ export function createHybridCalendarOperations(username: string): CalendarAPIOpe
         return;
       }
       try {
-        await respondCalendarSchedulingNotification(notificationId, status, respondOptions);
+        await (
+          await schedulingApi()
+        ).respondCalendarSchedulingNotification(notificationId, status, respondOptions);
         await runner.flush();
       } catch (error) {
         rethrowUnlessOfflineQueue(error);
@@ -459,7 +457,7 @@ export function createHybridCalendarOperations(username: string): CalendarAPIOpe
         return;
       }
       try {
-        await dismissCalendarSchedulingNotification(notificationId);
+        await (await schedulingApi()).dismissCalendarSchedulingNotification(notificationId);
         await runner.flush();
       } catch (error) {
         rethrowUnlessOfflineQueue(error);
@@ -476,7 +474,10 @@ export async function fetchCalendarHybridBootstrap(): Promise<CalendarAppBootstr
   // The snapshot can be seconds old when it is written. `requestedAt` keeps
   // what inbound sync (also another tab's) stored in the meantime (#2256).
   let requestedAt = Date.now();
-  const listSubscriptions = () => listCalendarSubscriptionsLive().catch(() => []);
+  const listSubscriptions = () =>
+    webcalApi()
+      .then((api) => api.listCalendarSubscriptionsLive())
+      .catch(() => []);
   const subscriptions = readBrowserOnline() ? listSubscriptions() : undefined;
   let bootstrap = await fetchCalendarLiveBootstrap(window);
   const username = bootstrap.session.user.username;
@@ -491,7 +492,11 @@ export async function fetchCalendarHybridBootstrap(): Promise<CalendarAppBootstr
     await runnerFor(username).flush();
     // Only the read goes out with the bootstrap: refreshes still wait for the outbox flush.
     const list = await (subscriptions ?? listSubscriptions());
-    const refreshed = await refreshStaleCalendarSubscriptionsLive(list).catch(() => false);
+    const refreshed = await (
+      await webcalApi()
+    )
+      .refreshStaleCalendarSubscriptionsLive(list)
+      .catch(() => false);
     if (refreshed) {
       requestedAt = Date.now();
       bootstrap = await fetchCalendarLiveBootstrap(window);

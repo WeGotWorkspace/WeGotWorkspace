@@ -23,6 +23,7 @@ use App\Support\WgwInstallConfig;
 use App\Support\WgwSettings;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
+use Tests\Support\AdminOverJmap;
 use Tests\Support\AdminTestFixtures;
 use Tests\Support\GuestTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
@@ -35,6 +36,7 @@ use Tests\Support\WgwTestDisks;
  */
 final class GuestIdentityNamespaceTest extends WgwDatabaseTestCase
 {
+    use AdminOverJmap;
     use AdminTestFixtures;
     use GuestTestFixtures;
 
@@ -211,11 +213,12 @@ final class GuestIdentityNamespaceTest extends WgwDatabaseTestCase
     {
         $token = $this->adminBearerToken();
         foreach (['gst-abc', 'GST-abc', ' gst-aaaaaaaaaaaaaaaa'] as $username) {
-            $this->withBearer($token)->postJson('/api/v1/admin/users', [
+            $set = $this->adminCreateUser($token, 'alice', [
                 'username' => $username,
                 'password' => 'a-long-enough-password',
                 'displayName' => 'X',
-            ])->assertStatus(400);
+            ]);
+            $this->assertSame('invalidProperties', $this->adminSetError($set)['type'] ?? null, $username);
         }
         $this->assertFalse(User::query()->where('username', 'like', 'gst-%')->exists());
         $this->assertTrue(ReservedUsername::isReserved('fed-x'));
@@ -237,11 +240,12 @@ final class GuestIdentityNamespaceTest extends WgwDatabaseTestCase
         $token = $this->adminBearerToken();
 
         foreach ([['password' => 'a-long-enough-password'], ['email' => 'gina@outside.example'], ['isAdmin' => true]] as $change) {
-            $this->withBearer($token)->patchJson('/api/v1/admin/users/'.$name, $change)->assertStatus(400);
+            $set = $this->adminUpdateUser($token, 'alice', $name, $change);
+            $this->assertSame('invalidProperties', $this->adminSetError($set)['type'] ?? null, (string) json_encode($change));
         }
         $this->assertFalse(User::query()->where('username', $name)->firstOrFail()->is_admin);
         $this->assertNull(Principal::forUsername($name)?->email);
-        $this->withBearer($token)->patchJson('/api/v1/admin/users/'.$name, ['displayName' => 'Gina O.'])->assertNoContent();
+        $this->assertAdminSetOk($this->adminUpdateUser($token, 'alice', $name, ['displayName' => 'Gina O.']));
     }
 
     public function test_blocking_a_guest_revokes_their_sessions(): void
@@ -262,7 +266,7 @@ final class GuestIdentityNamespaceTest extends WgwDatabaseTestCase
     {
         $name = $this->seedGuest()->username;
 
-        $this->withBearer($this->adminBearerToken())->deleteJson('/api/v1/admin/users/'.$name)->assertSuccessful();
+        $this->assertAdminSetOk($this->adminDestroyUser($this->adminBearerToken(), 'alice', $name));
 
         $this->assertFalse(GuestIdentity::query()->where('username', $name)->exists());
         $this->assertNull($this->app->make(GuestIdentities::class)->findByEmail('gina@outside.example'));

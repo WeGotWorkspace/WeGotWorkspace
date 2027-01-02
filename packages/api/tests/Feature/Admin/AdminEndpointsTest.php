@@ -8,6 +8,7 @@ use App\Models\Principal;
 use App\Storage\WgwStorage;
 use App\Support\WgwSettings;
 use Illuminate\Support\Facades\File;
+use Tests\Support\AdminOverJmap;
 use Tests\Support\LegacyAdministratorsTeam;
 use Tests\Support\WgwDatabaseTestCase;
 use Tests\Support\WgwInstallFixture;
@@ -15,6 +16,8 @@ use Tests\Support\WgwTestDisks;
 
 final class AdminEndpointsTest extends WgwDatabaseTestCase
 {
+    use AdminOverJmap;
+
     private string $dataDir = '';
 
     protected function setUp(): void
@@ -109,9 +112,7 @@ final class AdminEndpointsTest extends WgwDatabaseTestCase
             ->assertJsonPath('rtc.stunUrls', 'stun:stun.example.test:3478, stuns:stun-backup.example.test:5349')
             ->assertJsonPath('rtc.turnUrls', 'turn:turn.example.test:3478?transport=udp, turns:turn-backup.example.test:5349?transport=tcp');
 
-        $this->withBearer($token)
-            ->putJson('/api/v1/admin/groups/administrators/members/bob')
-            ->assertNoContent();
+        $this->assertAdminSetOk($this->adminSetTeamMember($token, 'alice', 'administrators', 'bob'));
 
         $state->assertOk();
         $this->withBearer($token)
@@ -129,36 +130,28 @@ final class AdminEndpointsTest extends WgwDatabaseTestCase
 
         $token = $this->adminToken();
 
-        $this->withBearer($token)
-            ->postJson('/api/v1/admin/users', [
-                'username' => 'carol',
-                'password' => 'carol-secret',
-                'displayName' => 'Carol',
-                'email' => 'carol@example.test',
-                'groups' => [],
-            ])
-            ->assertNoContent();
+        $this->assertAdminSetOk($this->adminCreateUser($token, 'alice', [
+            'username' => 'carol',
+            'password' => 'carol-secret',
+            'displayName' => 'Carol',
+            'email' => 'carol@example.test',
+            'teamIds' => [],
+        ]));
 
-        $this->withBearer($token)
-            ->patchJson('/api/v1/admin/users/carol', [
-                'displayName' => 'Carol Updated',
-                'email' => 'carol.updated@example.test',
-            ])
-            ->assertNoContent();
+        $this->assertAdminSetOk($this->adminUpdateUser($token, 'alice', 'carol', [
+            'displayName' => 'Carol Updated',
+            'email' => 'carol.updated@example.test',
+        ]));
 
-        $this->withBearer($token)
-            ->postJson('/api/v1/admin/groups', [
-                'name' => 'Support Team',
-                'displayName' => 'Support Team',
-            ])
-            ->assertNoContent();
+        $this->assertAdminSetOk($this->adminCreateTeam($token, 'alice', [
+            'name' => 'Support Team',
+            'displayName' => 'Support Team',
+        ]));
 
-        $this->withBearer($token)
-            ->patchJson('/api/v1/admin/groups/support-team', [
-                'displayName' => 'Support',
-                'members' => ['bob', 'carol'],
-            ])
-            ->assertNoContent();
+        $this->assertAdminSetOk($this->adminUpdateTeam($token, 'alice', 'support-team', [
+            'displayName' => 'Support',
+            'memberIds' => ['bob' => true, 'carol' => true],
+        ]));
 
         $state = $this->withBearer($token)
             ->getJson('/api/v1/admin/state');
@@ -168,13 +161,9 @@ final class AdminEndpointsTest extends WgwDatabaseTestCase
         $groupIds = array_column($state->json('groups'), 'id');
         $this->assertContains('principals/groups/support-team', $groupIds);
 
-        $this->withBearer($token)
-            ->deleteJson('/api/v1/admin/users/carol')
-            ->assertNoContent();
+        $this->assertAdminSetOk($this->adminDestroyUser($token, 'alice', 'carol'));
 
-        $this->withBearer($token)
-            ->deleteJson('/api/v1/admin/groups/support-team')
-            ->assertOk();
+        $this->assertAdminSetOk($this->adminDestroyTeam($token, 'alice', 'support-team'));
     }
 
     public function test_non_admin_cannot_access_admin_routes(): void

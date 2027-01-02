@@ -9,9 +9,10 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { api, OWNER, passwordFor } from "./helpers/live-matrix";
+import { OWNER, passwordFor } from "./helpers/live-matrix";
 import { expect, test, type Browser, type Page } from "./helpers/live-test";
 import { Authenticator } from "./helpers/totp";
+import { adminCreateUser, adminDeleteUser, describeAdmin } from "./helpers/admin-jmap";
 
 const API = process.env.WGW_E2E_API_URL ?? "http://127.0.0.1:9080";
 const APP = process.env.WGW_APPS_E2E_BASE_URL ?? "http://127.0.0.1:5173";
@@ -111,17 +112,17 @@ async function tokenStatus(): Promise<string> {
 }
 
 test.beforeAll(async () => {
-  const created = await api(OWNER, "POST", "/admin/users", {
+  const created = await adminCreateUser(OWNER, {
     username: USER,
     password: PASSWORD,
     displayName: DISPLAY_NAME,
     email: `${USER}@example.test`,
   });
-  expect(created.status, JSON.stringify(created.json)).toBeLessThan(300);
+  expect(created.ok, describeAdmin(created)).toBe(true);
 });
 
 test.afterAll(async () => {
-  await api(OWNER, "DELETE", `/admin/users/${USER}`);
+  await adminDeleteUser(OWNER, USER);
 });
 
 test("turns on two-factor in Settings and signs in with a code", async ({ browser }) => {

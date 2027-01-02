@@ -3,10 +3,11 @@
 # so a red CI round is found here instead. Usage: pnpm run ci:local [apps|api|bundle ...]
 #
 # - apps:   pnpm run ci:quality:apps with APPS_DONE_GATE_FULL=1 (unit + jsdom, as in CI).
-# - api:    ci:quality:api's checks, with the PHP done gate in CI's two shards side by side.
+# - api:    ci:quality:api's checks and the PHP done gate, its tests spread over the cores with
+#           ParaTest (DONE_GATE_PROCESSES, default: the core count, at most 8).
 #           Called directly, not through Composer: Composer stops a script after 900 seconds.
-#           This is the slow part on a laptop (all PHP tests); `pnpm run ci:local apps bundle`
-#           plus the PHP tests a change touches is the quick round, CI runs the rest.
+#           Without arguments this part runs only when the branch changes a file the API tests
+#           read (tools/api-scope.mjs), as on a pull request; `pnpm run ci:local api` forces it.
 #           IMAP/SMTP integration tests need CI's Dovecot container and skip here.
 # - bundle: pnpm run build, then the bundle-size ratchet. Local builds measure route:calendar
 #           about 20 KiB higher than CI; every other key matches, so treat that one with care.
@@ -29,7 +30,14 @@ fi
 LOGS="${CI_LOCAL_LOGS:-$(mktemp -d "${TMPDIR:-/tmp}/ci-local.XXXXXX")}"
 mkdir -p "$LOGS"
 PARTS=("$@")
-[ ${#PARTS[@]} -eq 0 ] && PARTS=(apps api bundle)
+if [ ${#PARTS[@]} -eq 0 ]; then
+  PARTS=(apps bundle)
+  if [ "$(node tools/api-scope.mjs --local)" = "api_tests=false" ]; then
+    echo "api skipped: this branch changes no file the API tests read (tools/api-scope.mjs). Force it with: pnpm run ci:local api"
+  else
+    PARTS+=(api)
+  fi
+fi
 wants() { [[ " ${PARTS[*]} " == *" $1 "* ]]; }
 
 declare -a NAMES=() PIDS=()
@@ -57,7 +65,7 @@ api_checks() {
     composer --working-dir packages/api format:check &&
     pnpm run check:cli-names
 }
-api_shard() { (cd packages/api && DONE_GATE_SHARD="$1/2" php scripts/done-gate.php); }
+api_gate() { (cd packages/api && php scripts/done-gate.php); }
 apps_gate() { APPS_DONE_GATE_FULL=1 pnpm run ci:quality:apps; }
 # The root build prunes Composer's dev packages (as for a release); put them back afterwards.
 bundle() {
@@ -70,8 +78,7 @@ bundle() {
 
 if wants api; then
   start api-checks api_checks
-  start api-shard-1 api_shard 1
-  start api-shard-2 api_shard 2
+  start api-gate api_gate
 fi
 wants apps && start apps-quality apps_gate
 # The build shares turbo's cache and CPU with the apps gate; it runs after the others finish.

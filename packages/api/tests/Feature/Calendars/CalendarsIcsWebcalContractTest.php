@@ -4,27 +4,31 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Calendars;
 
+use App\Services\Jmap\JmapCapabilities;
+use App\Services\Jmap\JmapMethodDispatcher;
 use Tests\Support\OpenApiContract;
 use Tests\TestCase;
 
 /**
  * Chunk A contract-first stubs for ICS / webcal subscribe + publish (#602 / #603).
- * HTTP behavior is implemented in later chunks; until then these paths 404.
+ * Subscriptions moved to JMAP (`CalendarSubscription/*`, #3228); publishing a feed stays REST.
  */
 final class CalendarsIcsWebcalContractTest extends TestCase
 {
-    public function test_openapi_documents_subscription_and_feed_operations(): void
+    public function test_openapi_documents_feed_operations_and_no_longer_the_subscription_routes(): void
     {
         $expected = [
-            'GET /calendars/subscriptions' => 'user',
-            'POST /calendars/subscriptions' => 'user',
-            'GET /calendars/subscriptions/{subscriptionId}' => 'user',
-            'DELETE /calendars/subscriptions/{subscriptionId}' => 'user',
-            'POST /calendars/subscriptions/{subscriptionId}/refresh' => 'user',
             'GET /calendars/{calendarId}/feed' => 'user',
             'POST /calendars/{calendarId}/feed' => 'user',
             'DELETE /calendars/{calendarId}/feed' => 'user',
             'GET /calendars/feeds/{token}' => 'guest',
+        ];
+        $removed = [
+            'GET /calendars/subscriptions',
+            'POST /calendars/subscriptions',
+            'GET /calendars/subscriptions/{subscriptionId}',
+            'DELETE /calendars/subscriptions/{subscriptionId}',
+            'POST /calendars/subscriptions/{subscriptionId}/refresh',
         ];
 
         $accessByOperation = [];
@@ -38,6 +42,18 @@ final class CalendarsIcsWebcalContractTest extends TestCase
                 $accessByOperation[$operation] ?? null,
                 "OpenAPI {$operation} must declare x-wgw-access: {$access}"
             );
+        }
+        foreach ($removed as $operation) {
+            $this->assertArrayNotHasKey($operation, $accessByOperation, "{$operation} moved to JMAP (#3228)");
+        }
+    }
+
+    public function test_subscriptions_are_jmap_methods_of_the_calendar_settings_capability(): void
+    {
+        $methods = $this->app->make(JmapMethodDispatcher::class)->methodCapabilities();
+
+        foreach (['get', 'changes', 'set', 'refresh'] as $verb) {
+            $this->assertSame(JmapCapabilities::CALENDAR_SETTINGS, $methods['CalendarSubscription/'.$verb] ?? null);
         }
     }
 

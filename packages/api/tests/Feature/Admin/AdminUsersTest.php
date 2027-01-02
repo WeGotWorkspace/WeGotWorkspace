@@ -4,12 +4,17 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Admin;
 
+use App\Models\User;
+use Tests\Support\AdminOverJmap;
 use Tests\Support\AdminTestFixtures;
+use Tests\Support\Calendars\CalendarExtrasOverJmap;
 use Tests\Support\WgwDatabaseTestCase;
 
 final class AdminUsersTest extends WgwDatabaseTestCase
 {
+    use AdminOverJmap;
     use AdminTestFixtures;
+    use CalendarExtrasOverJmap;
 
     protected function setUp(): void
     {
@@ -27,27 +32,25 @@ final class AdminUsersTest extends WgwDatabaseTestCase
     {
         $token = $this->adminBearerToken();
 
-        $this->withBearer($token)
-            ->postJson('/api/v1/admin/users', [
-                'username' => 'dave',
-                'password' => 'dave-secret',
-                'displayName' => 'Dave',
-                'email' => 'dave@example.test',
-                'groups' => [],
-            ])
-            ->assertNoContent();
+        $created = $this->adminCreateUser($token, 'alice', [
+            'username' => 'dave',
+            'password' => 'dave-secret',
+            'displayName' => 'Dave',
+            'email' => 'dave@example.test',
+            'teamIds' => [],
+        ]);
+        $this->assertAdminSetOk($created);
+        $this->assertSame('dave', $created['created']['new']['id']);
 
         $this->postJson('/api/v1/auth/token', [
             'username' => 'dave',
             'password' => 'dave-secret',
         ])->assertOk();
 
-        $this->withBearer($token)
-            ->patchJson('/api/v1/admin/users/dave', [
-                'displayName' => 'Dave Updated',
-                'email' => 'dave.updated@example.test',
-            ])
-            ->assertNoContent();
+        $this->assertAdminSetOk($this->adminUpdateUser($token, 'alice', 'dave', [
+            'displayName' => 'Dave Updated',
+            'email' => 'dave.updated@example.test',
+        ]));
 
         $state = $this->withBearer($token)->getJson('/api/v1/admin/state');
         $state->assertOk();
@@ -61,20 +64,16 @@ final class AdminUsersTest extends WgwDatabaseTestCase
         $this->assertNull($dave['createdAt']);
         $this->assertTrue($dave['enabled']);
 
-        $this->withBearer($token)
-            ->patchJson('/api/v1/admin/users/dave', [
-                'password' => 'new-password12',
-            ])
-            ->assertNoContent();
+        $this->assertAdminSetOk($this->adminUpdateUser($token, 'alice', 'dave', [
+            'password' => 'new-password12',
+        ]));
 
         $this->postJson('/api/v1/auth/token', [
             'username' => 'dave',
             'password' => 'new-password12',
         ])->assertOk();
 
-        $this->withBearer($token)
-            ->deleteJson('/api/v1/admin/users/dave')
-            ->assertNoContent();
+        $this->assertAdminSetOk($this->adminDestroyUser($token, 'alice', 'dave'));
 
         $usernames = array_column(
             $this->withBearer($token)->getJson('/api/v1/admin/state')->json('users'),
@@ -86,13 +85,13 @@ final class AdminUsersTest extends WgwDatabaseTestCase
     public function test_deleting_a_user_ends_their_public_availability_link(): void
     {
         $admin = $this->adminBearerToken();
-        $create = fn () => $this->withBearer($admin)->postJson('/api/v1/admin/users', [
+        $create = fn () => $this->assertAdminSetOk($this->adminCreateUser($admin, 'alice', [
             'username' => 'dave',
             'password' => 'dave-secret',
             'displayName' => 'Dave',
             'email' => 'dave@example.test',
-            'groups' => [],
-        ])->assertNoContent();
+            'teamIds' => [],
+        ]));
         $login = fn () => (string) $this->postJson('/api/v1/auth/token', [
             'username' => 'dave',
             'password' => 'dave-secret',
@@ -101,12 +100,12 @@ final class AdminUsersTest extends WgwDatabaseTestCase
         $create();
         $link = '/api/v1/calendars/availability/public-link';
         $dave = $login();
-        $this->withBearer($dave)->putJson('/api/v1/calendars/availability', ['enabled' => true])->assertOk();
+        $this->calendarExtrasAs('dave', $dave)->updateSetting('AvailabilitySettings', ['enabled' => true])->assertSucceeded();
         $url = $this->withBearer($dave)->postJson($link)->assertCreated()->json('httpsUrl');
         $feed = '/api/v1/calendars/availability/feeds/'.basename($url);
         $this->get($feed)->assertOk();
 
-        $this->withBearer($admin)->deleteJson('/api/v1/admin/users/dave')->assertNoContent();
+        $this->assertAdminSetOk($this->adminDestroyUser($admin, 'alice', 'dave'));
         $this->get($feed)->assertNotFound();
 
         $create();
@@ -118,12 +117,14 @@ final class AdminUsersTest extends WgwDatabaseTestCase
     {
         $token = $this->adminBearerToken();
 
-        $this->withBearer($token)
-            ->patchJson('/api/v1/admin/users/bob', [
-                'displayName' => 'Robert',
-                'username' => 'hacker',
-            ])
-            ->assertNoContent();
+        // A patch that changes the username is refused as a whole; the rest goes through alone.
+        $error = $this->adminSetError($this->adminUpdateUser($token, 'alice', 'bob', [
+            'displayName' => 'Robert',
+            'username' => 'hacker',
+        ]));
+        $this->assertSame('invalidProperties', $error['type']);
+        $this->assertSame(['username'], $error['properties']);
+        $this->assertAdminSetOk($this->adminUpdateUser($token, 'alice', 'bob', ['displayName' => 'Robert']));
 
         $bob = collect(
             $this->withBearer($token)->getJson('/api/v1/admin/state')->json('users'),
@@ -135,56 +136,52 @@ final class AdminUsersTest extends WgwDatabaseTestCase
 
     public function test_duplicate_username_returns_bad_request(): void
     {
-        $this->withBearer($this->adminBearerToken())
-            ->postJson('/api/v1/admin/users', [
-                'username' => 'bob',
-                'password' => 'another-secret',
-                'displayName' => 'Duplicate Bob',
-            ])
-            ->assertBadRequest()
-            ->assertJsonPath('error', 'That username is already taken.');
+        $error = $this->adminSetError($this->adminCreateUser($this->adminBearerToken(), 'alice', [
+            'username' => 'bob',
+            'password' => 'another-secret',
+            'displayName' => 'Duplicate Bob',
+        ]));
+        $this->assertSame('invalidProperties', $error['type']);
+        $this->assertSame('That username is already taken.', $error['description']);
     }
 
     public function test_short_password_returns_bad_request(): void
     {
         $token = $this->adminBearerToken();
 
-        $this->withBearer($token)
-            ->postJson('/api/v1/admin/users', [
-                'username' => 'dave',
-                'password' => 'short',
-                'displayName' => 'Dave',
-            ])
-            ->assertBadRequest()
-            ->assertJsonPath('code', 'bad_request');
+        $error = $this->adminSetError($this->adminCreateUser($token, 'alice', [
+            'username' => 'dave',
+            'password' => 'short',
+            'displayName' => 'Dave',
+        ]));
+        $this->assertSame('invalidProperties', $error['type']);
+        $this->assertSame('Use a password of at least 10 characters.', $error['description']);
 
-        $this->withBearer($token)
-            ->patchJson('/api/v1/admin/users/bob', [
-                'password' => 'short',
-            ])
-            ->assertBadRequest()
-            ->assertJsonPath('code', 'bad_request');
+        $error = $this->adminSetError($this->adminUpdateUser($token, 'alice', 'bob', [
+            'password' => 'short',
+        ]));
+        $this->assertSame('invalidProperties', $error['type']);
+        $this->assertSame('Use a password of at least 10 characters.', $error['description']);
     }
 
     public function test_missing_required_fields_on_create_returns_bad_request(): void
     {
-        $this->withBearer($this->adminBearerToken())
-            ->postJson('/api/v1/admin/users', [
-                'displayName' => 'No Credentials',
-            ])
-            ->assertBadRequest()
-            ->assertJsonPath('code', 'bad_request');
+        $error = $this->adminSetError($this->adminCreateUser($this->adminBearerToken(), 'alice', [
+            'displayName' => 'No Credentials',
+        ]));
+        $this->assertSame('invalidProperties', $error['type']);
     }
 
     public function test_invalid_username_format_returns_bad_request(): void
     {
-        $this->withBearer($this->adminBearerToken())
-            ->postJson('/api/v1/admin/users', [
-                'username' => 'INVALID',
+        foreach (['INVALID', 'not valid!'] as $username) {
+            $error = $this->adminSetError($this->adminCreateUser($this->adminBearerToken(), 'alice', [
+                'username' => $username,
                 'password' => 'valid-password',
-            ])
-            ->assertBadRequest()
-            ->assertJsonPath('code', 'bad_request');
+            ]));
+            $this->assertSame('invalidProperties', $error['type'], $username);
+        }
+        $this->assertFalse(User::query()->where('username', 'invalid')->exists());
     }
 
     public function test_admin_can_disable_and_reenable_user(): void
@@ -198,11 +195,9 @@ final class AdminUsersTest extends WgwDatabaseTestCase
         $bobAccess = (string) $bobTokenResponse->json('access_token');
         $bobRefresh = $this->refreshCookieValue($bobTokenResponse);
 
-        $this->withBearer($token)
-            ->patchJson('/api/v1/admin/users/bob', [
-                'enabled' => false,
-            ])
-            ->assertNoContent();
+        $this->assertAdminSetOk($this->adminUpdateUser($token, 'alice', 'bob', [
+            'enabled' => false,
+        ]));
 
         $bob = collect(
             $this->withBearer($token)->getJson('/api/v1/admin/state')->json('users'),
@@ -224,11 +219,9 @@ final class AdminUsersTest extends WgwDatabaseTestCase
 
         $this->postRefresh($bobRefresh)->assertUnauthorized();
 
-        $this->withBearer($token)
-            ->patchJson('/api/v1/admin/users/bob', [
-                'enabled' => true,
-            ])
-            ->assertNoContent();
+        $this->assertAdminSetOk($this->adminUpdateUser($token, 'alice', 'bob', [
+            'enabled' => true,
+        ]));
 
         $this->postJson('/api/v1/auth/token', [
             'username' => 'bob',
@@ -244,12 +237,11 @@ final class AdminUsersTest extends WgwDatabaseTestCase
 
     public function test_admin_cannot_disable_self(): void
     {
-        $this->withBearer($this->adminBearerToken())
-            ->patchJson('/api/v1/admin/users/alice', [
-                'enabled' => false,
-            ])
-            ->assertBadRequest()
-            ->assertJsonPath('error', 'You cannot disable your own account.');
+        $error = $this->adminSetError($this->adminUpdateUser($this->adminBearerToken(), 'alice', 'alice', [
+            'enabled' => false,
+        ]));
+        $this->assertSame('invalidProperties', $error['type']);
+        $this->assertSame('You cannot disable your own account.', $error['description']);
 
         $alice = collect(
             $this->withBearer($this->adminBearerToken())->getJson('/api/v1/admin/state')->json('users'),
@@ -265,14 +257,13 @@ final class AdminUsersTest extends WgwDatabaseTestCase
         )->firstWhere('username', 'alice');
         $this->assertIsArray($before);
 
-        $this->withBearer($this->adminBearerToken())
-            ->patchJson('/api/v1/admin/users/alice', [
-                'email' => 'alice-new@example.test',
-                'displayName' => 'Alice Renamed',
-                'enabled' => false,
-            ])
-            ->assertBadRequest()
-            ->assertJsonPath('error', 'You cannot disable your own account.');
+        $error = $this->adminSetError($this->adminUpdateUser($this->adminBearerToken(), 'alice', 'alice', [
+            'email' => 'alice-new@example.test',
+            'displayName' => 'Alice Renamed',
+            'enabled' => false,
+        ]));
+        $this->assertSame('invalidProperties', $error['type']);
+        $this->assertSame('You cannot disable your own account.', $error['description']);
 
         $after = collect(
             $this->withBearer($this->adminBearerToken())->getJson('/api/v1/admin/state')->json('users'),

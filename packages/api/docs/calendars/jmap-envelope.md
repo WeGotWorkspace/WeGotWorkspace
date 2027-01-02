@@ -66,6 +66,10 @@ ResultReferences (§3.7): every `#key` argument is resolved against the matching
 | `FileNode/copy` | — | Single account per principal: same-account → `invalidArguments` (RFC 8620 §5.4), other → `fromAccountNotFound` |
 | `FileNode/query` | node index | Supported filters `isTopLevel`/`parentId`/`ancestorId`/`nodeType`/`name`/`nameMatch` + `depth` recursion; sorts `name`/`nodeType`/`id`; rest → `unsupportedFilter`/`unsupportedSort`. With `https://wegotworkspace.org/jmap/filenode-tree` in `using`: top-level `idAfter` (node id keyset) and `asOfState` page the unfiltered tree in `node_id` order (#2063, [design](../files/jmap-filenode-design.md#paging-the-whole-tree-2063)) |
 | `FileNode/queryChanges` | — | Always `cannotCalculateChanges`, same rationale |
+| `FileShare/get` `/changes` `/query` `/set` | `DriveShareService` via `FileShareReader` (#3223) | Vendor `urn:wgw:jmap:fileshare`; see [FileShare capability](#fileshare-capability) |
+| `FileShareInvite/set` | `GuestDocumentInvites` (#3223) | Email invitations on a share: create, `resend`, destroy; owner only |
+| `FileSharePath/get` | `DriveShareService::atPath` (#3223) | Ids are paths; the share dialog's view of one path |
+| `FileShare/byPrincipal` `/searchPrincipals` `/revokePublic` | `DriveShareService` (#3223) | Share-dialog lookups and "revoke all public links"; refused for external users |
 | `Notebook/get` | `NotebookRepository::list()` | Vendor `urn:wgw:jmap:notes`; envelope-codec state over VJOURNAL notebooks |
 | `Notebook/changes` | `NoteRepository::notebookSyncTokens()` | Existence/token diff via the envelope codec |
 | `Notebook/set` | `NotebookRepository::create/update/delete` | Top-level `ifInState`; `onDestroyRemoveContents` → `notebookHasContents` |
@@ -130,6 +134,14 @@ Sharee `mayDelete: true` means the sharee can hide the collection from their lis
 - **Blob GC**: unreferenced envelope blobs expire after `wgw.jmap.blob_ttl_hours` (default 24h; re-upload refreshes); `php artisan wgw:jmap:blobs-gc` deletes expired blobs unless a registered domain reference checker (`JmapBlobGarbageCollector::CHECKERS` — the filenode seam) claims them. Contacts registers no checker: card media is copied into the vCard on write.
 - **`ContactCard/query` sorting** is not supported (`unsupportedSort`); RFC 9610 says servers MUST support `created`/`updated` sorts — deferred until the backing query grows ordering, rather than silently returning wrongly-ordered results.
 - **FileNode (#450, draft-ietf-jmap-filenode-14 pinned):** out-of-band renames (direct disk writes) are indistinguishable from delete+create, so the node id changes — inherent to indexing a plain filesystem. Shared-with-me subtrees are deferred (visible set = own tree + member group trees); leftover `.notes/` trees (and `.archive` under them) and `.Trash` may still be FileNodes while other dot-file internals are not — Notes themselves are VJOURNAL + `urn:wgw:jmap:notes`, not FileNodes; Drive browse still hides `.notes`; no symlink nodes; no client-controlled `modified`/`accessed` timestamps (`modified` is accepted on create only for `onExists: "newest"` comparisons); `FileNode/copy` is unusable with one account per principal; content blobIds are node-derived (`fnb-…`, streamed from disk, change with content) and `FileNode/set` consumes uploaded `jb-` blobs by copying bytes into the file — no blob-GC reference checker needed.
+
+## FileShare capability
+
+`urn:wgw:jmap:fileshare` (#3223) replaces the `/files/shares*` and `/files/shared-with-me` routes. It is advertised when `files_enabled` is on, also to external users (they see the shares they hold; `byPrincipal` and `searchPrincipals` refuse them through `ExternalUserGate::assertNotExternal`). Guest share sessions (`/files/share-sessions`) and download tickets stay HTTP.
+
+A `FileShare` is the share as the route returned it plus `isOwner`, and either the owner's `invites` (pending email invitations) or the sharee's `viaGroup`, `entry` and `fileNodeId`. A sharee gets the member view (`shareWith: null`), as before. Every write goes through `DriveShareService`, so ownership, Team and Project scope, guest rules and rate limits are the route's. A sharee's write is `forbidden`; anyone else's is `notFound`. `updatedAt` stays the update precondition; a stale one is `stateMismatch`. `shareWith` replaces the whole map; `shareWith/<principal>` (JSON Pointer, `~1` for `/`) patches one grant.
+
+The state is `fs1-` plus a hash over a version per share the user owns or holds (the share, its visible grants and pending invitations). Snapshots are kept in `jmap_file_share_states`, the newest 20 per user, so `FileShare/changes` can diff two states; an older or unknown state is `cannotCalculateChanges`. `FileShare/queryChanges` always answers `cannotCalculateChanges`. The `fileshares` push source carries the same state, so a share wakes the owner's other tabs and the sharee.
 
 ## Tasks capability and vendor fields
 

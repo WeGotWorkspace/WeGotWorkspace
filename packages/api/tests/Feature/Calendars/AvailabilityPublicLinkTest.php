@@ -13,6 +13,7 @@ use App\Services\Calendars\Availability\AvailabilitySettings;
 use Illuminate\Support\Facades\RateLimiter;
 use Sabre\VObject\Reader;
 use Tests\Support\AvailabilityTestFixtures;
+use Tests\Support\Calendars\CalendarExtrasOverJmap;
 use Tests\Support\WgwDatabaseTestCase;
 
 /**
@@ -23,6 +24,7 @@ use Tests\Support\WgwDatabaseTestCase;
 final class AvailabilityPublicLinkTest extends WgwDatabaseTestCase
 {
     use AvailabilityTestFixtures;
+    use CalendarExtrasOverJmap;
 
     private const LINK = '/api/v1/calendars/availability/public-link';
 
@@ -138,11 +140,11 @@ final class AvailabilityPublicLinkTest extends WgwDatabaseTestCase
         $url = $this->publicUrl();
         $this->assertCount(1, $this->feed($url));
 
-        $this->withBearer($this->token)->putJson('/api/v1/calendars/availability', ['enabled' => false])->assertOk();
+        $this->calendarExtrasAs('carol', $this->token)->updateSetting('AvailabilitySettings', ['enabled' => false])->assertSucceeded();
         $this->get($url)->assertNotFound();
         $this->assertSame(['enabled' => false], $this->withBearer($this->token)->getJson(self::LINK)->json());
 
-        $this->withBearer($this->token)->putJson('/api/v1/calendars/availability', ['enabled' => true])->assertOk();
+        $this->calendarExtrasAs('carol', $this->token)->updateSetting('AvailabilitySettings', ['enabled' => true])->assertSucceeded();
         $this->get($url)->assertNotFound();
         $this->assertSame(['enabled' => false], $this->withBearer($this->token)->getJson(self::LINK)->json());
     }
@@ -173,7 +175,7 @@ final class AvailabilityPublicLinkTest extends WgwDatabaseTestCase
         $migration->up();
         $this->assertSame(0, CalendarAvailabilityLink::query()->count());
 
-        $this->withBearer($this->token)->putJson('/api/v1/calendars/availability', ['enabled' => true])->assertOk();
+        $this->calendarExtrasAs('carol', $this->token)->updateSetting('AvailabilitySettings', ['enabled' => true])->assertSucceeded();
         $this->get($url)->assertNotFound();
         $this->assertSame(['enabled' => false], $this->withBearer($this->token)->getJson(self::LINK)->json());
 

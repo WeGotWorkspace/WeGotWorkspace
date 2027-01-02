@@ -21,6 +21,7 @@ use Sabre\HTTP\Request as SabreRequest;
 use Sabre\HTTP\Response as SabreResponse;
 use Sabre\VObject\Component\VCalendar;
 use Sabre\VObject\Reader;
+use Tests\Support\Calendars\CalendarExtrasOverJmap;
 use Tests\Support\CalendarsTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
@@ -31,6 +32,7 @@ use Tests\Support\WgwDatabaseTestCase;
  */
 final class CalendarInviteShowAsTest extends WgwDatabaseTestCase
 {
+    use CalendarExtrasOverJmap;
     use CalendarsTestFixtures;
 
     private const START = '2030-01-15T10:00:00Z';
@@ -235,20 +237,19 @@ final class CalendarInviteShowAsTest extends WgwDatabaseTestCase
 
     private function respondAsCarol(string $status): void
     {
-        $id = (string) $this->asUser('carol')->getJson('/api/v1/calendars/scheduling/notifications')
-            ->assertOk()
+        $id = (string) $this->calendarExtrasAs('carol')->schedulingNotifications()
+            ->assertSucceeded()
             ->json('list.0.id');
         $this->assertNotSame('', $id);
-        $this->asUser('carol')->postJson(
-            '/api/v1/calendars/scheduling/notifications/'.$id.'/respond',
-            ['participationStatus' => $status],
-        )->assertOk()->assertJsonPath('participationStatus', $status);
+        $this->calendarExtrasAs('carol')->respond($id, ['participationStatus' => $status])
+            ->assertSucceeded()
+            ->assertJsonPath('participationStatus', $status);
     }
 
     private function carolEventId(): string
     {
-        $id = (string) $this->asUser('carol')->getJson('/api/v1/calendars/scheduling/notifications')
-            ->assertOk()
+        $id = (string) $this->calendarExtrasAs('carol')->schedulingNotifications()
+            ->assertSucceeded()
             ->json('list.0.eventId');
         $this->assertNotSame('', $id);
 

@@ -4,6 +4,7 @@ import {
   CORE_CAPABILITY,
   DRIVE_CONTEXT_CAPABILITY,
   FILENODE_CAPABILITY,
+  FILESHARE_CAPABILITY,
   FILENODE_STARS_CAPABILITY,
   type JmapRequest,
 } from "@/lib/jmap-client";
@@ -36,6 +37,7 @@ import {
   fetchDriveLiveBootstrap,
   resetDriveJmapSessionForTests,
 } from "@/lib/api/wgw/drive";
+import { resetDriveSharesJmapClientForTests } from "@/lib/api/wgw/drive-share-jmap";
 import {
   DRIVE_READ_BLOB_MAX_BYTES,
   DriveFileTooLargeToOpenError,
@@ -69,6 +71,7 @@ function jmapSessionBody() {
       [CORE_CAPABILITY]: { maxSizeUpload: 25_000_000 },
       [CALENDARS_CAPABILITY]: {},
       [FILENODE_CAPABILITY]: {},
+      [FILESHARE_CAPABILITY]: {},
       [FILENODE_STARS_CAPABILITY]: {},
       [DRIVE_CONTEXT_CAPABILITY]: {},
     },
@@ -79,6 +82,7 @@ function jmapSessionBody() {
         isReadOnly: false,
         accountCapabilities: {
           [FILENODE_CAPABILITY]: {},
+          [FILESHARE_CAPABILITY]: {},
           [FILENODE_STARS_CAPABILITY]: {},
           [DRIVE_CONTEXT_CAPABILITY]: { name: "Bob", role: "user", roots: ["/users", "/groups"] },
         },
@@ -87,6 +91,7 @@ function jmapSessionBody() {
     primaryAccounts: {
       [CALENDARS_CAPABILITY]: ACCOUNT_ID,
       [FILENODE_CAPABILITY]: ACCOUNT_ID,
+      [FILESHARE_CAPABILITY]: ACCOUNT_ID,
     },
     username: ACCOUNT_ID,
     apiUrl: "/jmap",
@@ -219,6 +224,31 @@ function handleJmap(body: JmapRequest) {
   // A stars or name search query answers nodes with their tree `path`.
   let withPaths = false;
   const responses = body.methodCalls.map(([name, args, id]) => {
+    if (name === "FileShare/query") {
+      return [name, { accountId: ACCOUNT_ID, queryState: "fs1", ids: ["share-1"], total: 1 }, id];
+    }
+    if (name === "FileShare/get") {
+      return [
+        name,
+        {
+          accountId: ACCOUNT_ID,
+          state: "fs1",
+          notFound: [],
+          list: [
+            {
+              id: "share-1",
+              path: sharedRootPath,
+              isOwner: false,
+              viaGroup: null,
+              fileNodeId: SHARE_ROOT_ID,
+              entry: { path: "/users/alice/workspace", name: "workspace", type: "dir" },
+              invites: [],
+            },
+          ],
+        },
+        id,
+      ];
+    }
     if (name === "FileNode/query") {
       const filter = (args.filter ?? {}) as {
         isTopLevel?: boolean;
@@ -310,17 +340,6 @@ function mockSignedInFetch() {
     if (path.startsWith("/jmap/download/")) {
       return new Response(downloadStatus === 200 ? "hello" : "nope", { status: downloadStatus });
     }
-    if (path === "/files/shared-with-me" || path.startsWith("/files/shared-with-me?")) {
-      return jsonResponse({
-        list: [
-          {
-            share: { path: sharedRootPath },
-            fileNodeId: SHARE_ROOT_ID,
-            entry: { path: "/users/alice/workspace", name: "workspace", type: "dir" },
-          },
-        ],
-      });
-    }
     // Drive context, stars and search are JMAP since #3222; listings and content since #1500.
     if (
       path.startsWith("/files/context") ||
@@ -348,6 +367,7 @@ describe("createWgwDriveOperations FileNode cutover", () => {
     readmeSize = 12;
     readmeBlobId = "fnb-fn-readme-aaaaaaaa";
     resetDriveJmapSessionForTests();
+    resetDriveSharesJmapClientForTests();
     wgwIsGuestSession.mockReturnValue(false);
     wgwGuestSharePath.mockReturnValue(null);
     mockSignedInFetch();
@@ -818,7 +838,7 @@ describe("createWgwDriveOperations FileNode cutover", () => {
     );
     expect(parentQueries.length).toBeGreaterThan(0);
     expect(
-      wgwFetch.mock.calls.some((call) => String(call[0]).startsWith("/files/shared-with-me")),
+      queries.some((body) => body.methodCalls.some(([name]) => name === "FileShare/query")),
     ).toBe(true);
   });
 
