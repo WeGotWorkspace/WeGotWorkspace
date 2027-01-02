@@ -159,22 +159,24 @@ describe("appPasswordServesBook", () => {
 });
 
 describe("appleContactsOwnPasswordIds", () => {
-  const pw = (id: number, apps: string[] | null, owner: string | null) =>
+  const pw = (id: string, apps: string[] | null, owner: string | null) =>
     ({ id, scope: { apps, owner, ownerName: null } }) as Parameters<
       typeof appleContactsOwnPasswordIds
     >[0][number];
 
   it("picks Contacts-only passwords for exactly this book's owner", () => {
     const rows = [
-      pw(1, ["contacts"], "group-design"),
-      pw(2, ["contacts"], "group-design"),
-      pw(3, null, "group-design"),
-      pw(4, ["contacts"], null),
-      pw(5, ["contacts"], "group-sales"),
-      pw(6, ["contacts", "calendar"], "group-design"),
-      pw(7, ["calendar"], "group-design"),
+      pw("1", ["contacts"], "group-design"),
+      pw("2", ["contacts"], "group-design"),
+      pw("3", null, "group-design"),
+      pw("4", ["contacts"], null),
+      pw("5", ["contacts"], "group-sales"),
+      pw("6", ["contacts", "calendar"], "group-design"),
+      pw("7", ["calendar"], "group-design"),
     ];
-    expect(appleContactsOwnPasswordIds(rows, "group-design")).toEqual([1, 2]);
-    expect(appleContactsOwnPasswordIds([pw(8, ["contacts"], "personal")], "default")).toEqual([8]);
+    expect(appleContactsOwnPasswordIds(rows, "group-design")).toEqual(["1", "2"]);
+    expect(appleContactsOwnPasswordIds([pw("8", ["contacts"], "personal")], "default")).toEqual([
+      "8",
+    ]);
   });
 });

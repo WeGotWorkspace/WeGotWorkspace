@@ -8,6 +8,17 @@ import {
   wgwReadJson,
   wgwSettingsStateRead,
 } from "@/lib/api/wgw/http";
+import {
+  createAdminTeam,
+  createAdminUser,
+  destroyAdminTeam,
+  destroyAdminUser,
+  fetchAdminDirectory,
+  resetAdminUserMfa,
+  updateAdminTeam,
+  updateAdminUser,
+  type AdminDirectory,
+} from "@/lib/api/wgw/admin-directory";
 import { createWgwAdminSecurityPolicyOperations } from "@/lib/api/wgw/admin-security-policy";
 import { WgwRequestError } from "@/lib/api/wgw/request-error";
 import type {
@@ -138,29 +149,19 @@ export function mapWgwSearchReindexStateToUI(
   };
 }
 
+/**
+ * The admin page's data: users and Teams from JMAP (`AdminUser`, `AdminTeam`, #3230), the
+ * rest from `GET /admin/state`, whose own `users` and `groups` the page no longer reads.
+ */
 export function mapWgwAdminStateToUI(
   state: WgwAdminStateResponse,
+  directory: AdminDirectory,
   updateLogLines: string[],
   searchReindex: AdminSearchReindexState,
 ): AdminUIData {
   return {
-    users: state.users.map((user) => ({
-      id: user.id,
-      username: user.username,
-      email: user.email,
-      displayName: user.displayName,
-      groups: user.groups,
-      createdAt: user.createdAt,
-      enabled: user.enabled !== false,
-      isAdmin: user.isAdmin === true,
-      mfaEnabled: (user as { mfaEnabled?: unknown }).mfaEnabled === true,
-    })),
-    groups: state.groups.map((group) => ({
-      id: group.id,
-      name: group.name,
-      displayName: group.displayName,
-      teamAdmins: group.teamAdmins,
-    })),
+    users: directory.users,
+    groups: directory.groups,
     mail: {
       smtpHost: state.mail.smtpHost,
       smtpPort: state.mail.smtpPort,
@@ -295,9 +296,10 @@ export async function fetchAdminLiveBootstrap(): Promise<AdminAppBootstrap> {
   const maxAttempts = 5;
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     try {
-      const [session, state, logLines] = await Promise.all([
+      const [session, state, directory, logLines] = await Promise.all([
         wgwFetchPrincipal(),
         fetchAdminState(),
+        fetchAdminDirectory(),
         fetchAdminUpdateLog(),
       ]);
       let searchReindex: AdminSearchReindexState = {
@@ -315,7 +317,7 @@ export async function fetchAdminLiveBootstrap(): Promise<AdminAppBootstrap> {
       }
       return {
         session,
-        data: mapWgwAdminStateToUI(state, logLines, searchReindex),
+        data: rememberAdminData(mapWgwAdminStateToUI(state, directory, logLines, searchReindex)),
       };
     } catch (error) {
       if (!isServiceUnavailable(error) || attempt >= maxAttempts) {
@@ -328,8 +330,34 @@ export async function fetchAdminLiveBootstrap(): Promise<AdminAppBootstrap> {
   throw new Error("Could not load admin state.");
 }
 
+/** The last full admin data the page was given: a users or Teams write replaces only those two. */
+let lastAdminData: AdminUIData | null = null;
+
+function rememberAdminData(data: AdminUIData): AdminUIData {
+  lastAdminData = data;
+  return data;
+}
+
+/** Test-only: forget the last admin data. */
+export function resetAdminDataForTests(): void {
+  lastAdminData = null;
+}
+
+/**
+ * After a users or Teams write: the lists the write request read back, on top of the last
+ * full data (the write changed nothing else); the full read when there is none yet.
+ */
+async function withDirectory(
+  directory: AdminDirectory,
+  opts?: { signal?: AbortSignal },
+): Promise<AdminUIData> {
+  wgwInvalidateAccountReads();
+  if (lastAdminData === null) return fetchAdminUiData(opts);
+  return rememberAdminData({ ...lastAdminData, users: directory.users, groups: directory.groups });
+}
+
 async function fetchAdminUiData(opts?: { signal?: AbortSignal }): Promise<AdminUIData> {
-  const state = await fetchAdminState(opts);
+  const [state, directory] = await Promise.all([fetchAdminState(opts), fetchAdminDirectory(opts)]);
   let logLines: string[] = [];
   try {
     logLines = await fetchAdminUpdateLog(opts);
@@ -350,26 +378,7 @@ async function fetchAdminUiData(opts?: { signal?: AbortSignal }): Promise<AdminU
   } catch {
     // Keep admin usable when endpoint is unavailable.
   }
-  return mapWgwAdminStateToUI(state, logLines, searchReindex);
-}
-
-/**
- * A failed admin write as a typed error: the server's `{ error, code }` body when it sent one
- * (so the toast says why), else the request line. Callers classify on `status` and `code`.
- */
-async function adminRequestError(res: Response, fallback: string): Promise<WgwRequestError> {
-  let message = fallback;
-  let code: string | undefined;
-  try {
-    const payload = (await res.json()) as { code?: unknown };
-    message = apiErrorText(payload) ?? message;
-    if (typeof payload.code === "string" && payload.code !== "") {
-      code = payload.code;
-    }
-  } catch {
-    // Not a JSON body: keep the request line.
-  }
-  return new WgwRequestError(message, res.status, code);
+  return rememberAdminData(mapWgwAdminStateToUI(state, directory, logLines, searchReindex));
 }
 
 async function readApiError(res: Response, fallback: string): Promise<string> {
@@ -400,6 +409,7 @@ export function createWgwAdminOperations(): AdminAPIOperations {
   return {
     ...createWgwAdminSecurityPolicyOperations(),
     refreshState: (opts) => fetchAdminUiData(opts),
+    refreshDirectory: async (opts) => withDirectory(await fetchAdminDirectory(opts), opts),
     saveSettings: async (values, opts) => {
       const payload: WgwAdminSettingsSaveRequest = {
         values,
@@ -602,124 +612,42 @@ export function createWgwAdminOperations(): AdminAPIOperations {
         URL.revokeObjectURL(url);
       }
     },
-    createUser: async (input, opts) => {
-      const res = await wgwFetch("/admin/users", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          username: input.username,
-          password: input.password,
-          displayName: input.displayName,
-          email: input.email,
-          groups: (input.groups ?? []).filter((group) => group.startsWith("principals/groups/")),
-          isAdmin: input.isAdmin ?? false,
-        }),
-        signal: opts?.signal,
-      });
-      if (!res.ok) throw await adminRequestError(res, `POST /admin/users failed (${res.status})`);
-      await wgwReadJson(res);
-      wgwInvalidateAccountReads();
-      return fetchAdminUiData(opts);
-    },
-    updateUser: async (username, input, opts) => {
-      const res = await wgwFetch(`/admin/users/${encodeURIComponent(username)}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(input),
-        signal: opts?.signal,
-      });
-      if (!res.ok)
-        throw await adminRequestError(res, `PATCH /admin/users/${username} failed (${res.status})`);
-      await wgwReadJson(res);
-      wgwInvalidateAccountReads();
-      return fetchAdminUiData(opts);
-    },
-    deleteUser: async (username, opts) => {
-      const res = await wgwFetch(`/admin/users/${encodeURIComponent(username)}`, {
-        method: "DELETE",
-        signal: opts?.signal,
-      });
-      if (!res.ok)
-        throw await adminRequestError(
-          res,
-          `DELETE /admin/users/${username} failed (${res.status})`,
-        );
-      await wgwReadJson(res);
-      wgwInvalidateAccountReads();
-      return fetchAdminUiData(opts);
-    },
-    resetUserMfa: async (username, opts) => {
-      const path = `/admin/users/${encodeURIComponent(username)}/mfa-resets`;
-      const res = await wgwFetch(path, { method: "POST", signal: opts?.signal });
-      if (!res.ok) throw await adminRequestError(res, `POST ${path} failed (${res.status})`);
-      wgwInvalidateAccountReads();
-      return fetchAdminUiData(opts);
-    },
-    createGroup: async (input, opts) => {
-      const res = await wgwFetch("/admin/groups", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: input.name,
-          slug: input.name,
-          displayName: input.displayName ?? input.name,
-        }),
-        signal: opts?.signal,
-      });
-      if (!res.ok)
-        throw new WgwRequestError(`POST /admin/groups failed (${res.status})`, res.status);
-      await wgwReadJson(res);
-      wgwInvalidateAccountReads();
-      return fetchAdminUiData(opts);
-    },
+    createUser: async (input, opts) =>
+      withDirectory(await createAdminUser(input, opts?.signal), opts),
+    updateUser: async (username, input, opts) =>
+      withDirectory(await updateAdminUser(username, input, opts?.signal), opts),
+    deleteUser: async (username, opts) =>
+      withDirectory(await destroyAdminUser(username, opts?.signal), opts),
+    resetUserMfa: async (username, opts) =>
+      withDirectory(await resetAdminUserMfa(username, opts?.signal), opts),
+    createGroup: async (input, opts) =>
+      withDirectory(await createAdminTeam(input, opts?.signal), opts),
     updateGroup: async (groupSlug, input, opts) => {
       const slug = toGroupSlug(groupSlug);
-      const res = await wgwFetch(`/admin/groups/${encodeURIComponent(slug)}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ displayName: input.displayName, members: input.members }),
-        signal: opts?.signal,
-      });
-      if (!res.ok)
-        throw new WgwRequestError(`PATCH /admin/groups/${slug} failed (${res.status})`, res.status);
-      await wgwReadJson(res);
+      let directory = await updateAdminTeam(
+        slug,
+        { displayName: input.displayName, members: input.members },
+        opts?.signal,
+      );
       if (input.teamAdmins) {
         // After the member write: only a member can be team admin, and a removed member has
-        // already lost the role.
-        const before = (await fetchAdminState(opts)).groups.find((group) => group.name === slug);
-        const current = before?.teamAdmins ?? [];
+        // already lost the role. Team admins are the Team's own route, not the admin capability.
+        const current = directory.groups.find((group) => group.name === slug)?.teamAdmins ?? [];
         const wanted = input.teamAdmins;
-        const changes = [
-          ...wanted.filter((u) => !current.includes(u)).map((u) => ["PUT", u] as const),
-          ...current.filter((u) => !wanted.includes(u)).map((u) => ["DELETE", u] as const),
-        ];
-        for (const [method, username] of changes) {
-          const path = `/teams/${encodeURIComponent(slug)}/admins/${encodeURIComponent(username)}`;
-          const roleRes = await wgwFetch(path, { method, signal: opts?.signal });
-          if (!roleRes.ok)
-            throw new WgwRequestError(
-              `${method} ${path} failed (${roleRes.status})`,
-              roleRes.status,
-            );
-        }
+        // One Team/set for every role change (#3227); dismissals are applied after appointments,
+        // so the Team keeps a team admin while the list moves from one to another. The Teams
+        // client loads here, so it stays out of the entry chunk.
+        const roles = {
+          ...Object.fromEntries(current.filter((u) => !wanted.includes(u)).map((u) => [u, false])),
+          ...Object.fromEntries(wanted.filter((u) => !current.includes(u)).map((u) => [u, true])),
+        };
+        const { setTeamAdmins } = await import("@/lib/api/wgw/teams");
+        await setTeamAdmins(slug, roles);
+        if (Object.keys(roles).length > 0) directory = await fetchAdminDirectory(opts);
       }
-      wgwInvalidateAccountReads();
-      return fetchAdminUiData(opts);
+      return withDirectory(directory, opts);
     },
-    deleteGroup: async (groupSlug, opts) => {
-      const slug = toGroupSlug(groupSlug);
-      const res = await wgwFetch(`/admin/groups/${encodeURIComponent(slug)}`, {
-        method: "DELETE",
-        signal: opts?.signal,
-      });
-      if (!res.ok)
-        throw new WgwRequestError(
-          `DELETE /admin/groups/${slug} failed (${res.status})`,
-          res.status,
-        );
-      await wgwReadJson(res);
-      wgwInvalidateAccountReads();
-      return fetchAdminUiData(opts);
-    },
+    deleteGroup: async (groupSlug, opts) =>
+      withDirectory(await destroyAdminTeam(toGroupSlug(groupSlug), opts?.signal), opts),
   };
 }

@@ -84,6 +84,20 @@ const SERVER_ONLY_TYPES = {
   TeamAvailability:
     "use-team-availability-refresh (its own coalesced bell and backup poll, built before the declaration; migrate in a follow-up)",
   RtcRoom: "the room doorbell of lib/rtc (heartbeat wake, not a pull)",
+  Device:
+    "no web screen lists devices yet (#3229); add a LIVE_SOURCES entry with the first one",
+  CalendarSubscription:
+    "for other JMAP clients (#3228): the web app reads subscriptions with the calendar bootstrap, and a subscribed calendar rings Calendar",
+  FederationProvider:
+    "no web client yet: the admin federation types (#3232) are read by the wegot CLI; an admin screen declares it",
+  FederationPartner:
+    "no web client yet: the admin federation types (#3232) are read by the wegot CLI; an admin screen declares it",
+  FederationIdentity:
+    "no web client yet: the admin federation types (#3232) are read by the wegot CLI; an admin screen declares it",
+  FederationInvitation:
+    "no web client yet: the admin federation types (#3232) are read by the wegot CLI; an admin screen declares it",
+  FederationClient:
+    "no web client yet: the admin federation types (#3232) are read by the wegot CLI; an admin screen declares it",
 };
 
 function serverTypes() {

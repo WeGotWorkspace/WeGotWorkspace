@@ -5,8 +5,9 @@ declare(strict_types=1);
 namespace App\Http\Support;
 
 /**
- * Keeps a JSON-typed `/jmap/upload` body, or a version checkpoint upload
- * body, from being decoded before its size cap runs (#1500, #2399).
+ * Keeps a JSON-typed `/jmap/upload` body from being decoded before its size
+ * cap runs (#1500). Offline version checkpoints went with it until they
+ * moved into the JMAP request (FileVersion/importCheckpoints, #3225).
  *
  * `Illuminate\Http\Request::createFromBase()` decodes the whole body when the
  * Content-Type contains `/json` or `+json`, which would make `memory_limit`
@@ -27,7 +28,7 @@ final class JmapUploadContentType
         $uri = (string) ($server['REQUEST_URI'] ?? '');
         $path = (string) parse_url($uri, PHP_URL_PATH);
         if (($server['REQUEST_METHOD'] ?? '') !== 'POST'
-            || preg_match('#/api/v1/(jmap/upload/[^/]+|files/versions/checkpoints)/?$#', $path) !== 1) {
+            || preg_match('#/api/v1/jmap/upload/[^/]+/?$#', $path) !== 1) {
             return $server;
         }
         $type = (string) ($server['CONTENT_TYPE'] ?? $server['HTTP_CONTENT_TYPE'] ?? '');

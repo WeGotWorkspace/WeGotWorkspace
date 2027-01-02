@@ -16,6 +16,7 @@ use App\Services\Contacts\AddressBookCollectionUris;
 use App\Services\Jmap\JmapCapabilities;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
+use Tests\Support\AdminOverJmap;
 use Tests\Support\ContactsTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
@@ -25,6 +26,7 @@ use Tests\Support\WgwDatabaseTestCase;
  */
 final class JmapContactsProvisionTest extends WgwDatabaseTestCase
 {
+    use AdminOverJmap;
     use ContactsTestFixtures;
 
     protected function setUp(): void
@@ -61,15 +63,13 @@ final class JmapContactsProvisionTest extends WgwDatabaseTestCase
 
     public function test_eager_provision_on_new_user_create(): void
     {
-        $this->withBearer($this->adminBearerToken())
-            ->postJson('/api/v1/admin/users', [
-                'username' => 'dave',
-                'password' => 'dave-secret12',
-                'displayName' => 'Dave',
-                'email' => 'dave@example.test',
-                'groups' => [],
-            ])
-            ->assertNoContent();
+        $this->assertAdminSetOk($this->adminCreateUser($this->adminBearerToken(), 'alice', [
+            'username' => 'dave',
+            'password' => 'dave-secret12',
+            'displayName' => 'Dave',
+            'email' => 'dave@example.test',
+            'teamIds' => [],
+        ]));
 
         $this->assertDatabaseHas('addressbooks', [
             'principaluri' => 'principals/dave',
@@ -93,12 +93,10 @@ final class JmapContactsProvisionTest extends WgwDatabaseTestCase
 
     public function test_eager_provision_on_new_group_create(): void
     {
-        $this->withBearer($this->adminBearerToken())
-            ->postJson('/api/v1/admin/groups', [
-                'name' => 'studio',
-                'displayName' => 'Studio',
-            ])
-            ->assertNoContent();
+        $this->assertAdminSetOk($this->adminCreateTeam($this->adminBearerToken(), 'alice', [
+            'name' => 'studio',
+            'displayName' => 'Studio',
+        ]));
 
         $this->assertDatabaseHas('addressbooks', [
             'principaluri' => 'principals/groups/studio',
@@ -157,12 +155,10 @@ final class JmapContactsProvisionTest extends WgwDatabaseTestCase
 
     public function test_join_and_leave_group_toggles_membership_book(): void
     {
-        $this->withBearer($this->adminBearerToken())
-            ->postJson('/api/v1/admin/groups', [
-                'name' => 'studio',
-                'displayName' => 'Studio',
-            ])
-            ->assertNoContent();
+        $this->assertAdminSetOk($this->adminCreateTeam($this->adminBearerToken(), 'alice', [
+            'name' => 'studio',
+            'displayName' => 'Studio',
+        ]));
 
         $groupId = AddressBookCollectionUris::groupApiId('studio');
 
@@ -171,9 +167,7 @@ final class JmapContactsProvisionTest extends WgwDatabaseTestCase
         ])->assertOk()->json('methodResponses.0.1');
         $this->assertNotContains($groupId, array_column($before['list'], 'id'));
 
-        $this->withBearer($this->adminBearerToken())
-            ->putJson('/api/v1/admin/groups/studio/members/bob')
-            ->assertNoContent();
+        $this->assertAdminSetOk($this->adminSetTeamMember($this->adminBearerToken(), 'alice', 'studio', 'bob', true));
 
         $joined = $this->jmapAs('bob', [
             ['AddressBook/get', ['accountId' => 'bob', 'ids' => null], 'c1'],
@@ -184,9 +178,7 @@ final class JmapContactsProvisionTest extends WgwDatabaseTestCase
         $this->assertFalse($groupBook['isDefault']);
         $this->assertFalse($groupBook['myRights']['mayDelete']);
 
-        $this->withBearer($this->adminBearerToken())
-            ->deleteJson('/api/v1/admin/groups/studio/members/bob')
-            ->assertNoContent();
+        $this->assertAdminSetOk($this->adminSetTeamMember($this->adminBearerToken(), 'alice', 'studio', 'bob', false));
 
         $left = $this->jmapAs('bob', [
             ['AddressBook/get', ['accountId' => 'bob', 'ids' => null], 'c2'],
@@ -196,16 +188,12 @@ final class JmapContactsProvisionTest extends WgwDatabaseTestCase
 
     public function test_non_member_get_omits_group_book_and_card_create_is_forbidden(): void
     {
-        $this->withBearer($this->adminBearerToken())
-            ->postJson('/api/v1/admin/groups', [
-                'name' => 'studio',
-                'displayName' => 'Studio',
-            ])
-            ->assertNoContent();
+        $this->assertAdminSetOk($this->adminCreateTeam($this->adminBearerToken(), 'alice', [
+            'name' => 'studio',
+            'displayName' => 'Studio',
+        ]));
 
-        $this->withBearer($this->adminBearerToken())
-            ->putJson('/api/v1/admin/groups/studio/members/bob')
-            ->assertNoContent();
+        $this->assertAdminSetOk($this->adminSetTeamMember($this->adminBearerToken(), 'alice', 'studio', 'bob', true));
 
         $groupId = AddressBookCollectionUris::groupApiId('studio');
 
@@ -227,15 +215,11 @@ final class JmapContactsProvisionTest extends WgwDatabaseTestCase
 
     public function test_member_can_create_card_in_group_book(): void
     {
-        $this->withBearer($this->adminBearerToken())
-            ->postJson('/api/v1/admin/groups', [
-                'name' => 'studio',
-                'displayName' => 'Studio',
-            ])
-            ->assertNoContent();
-        $this->withBearer($this->adminBearerToken())
-            ->putJson('/api/v1/admin/groups/studio/members/bob')
-            ->assertNoContent();
+        $this->assertAdminSetOk($this->adminCreateTeam($this->adminBearerToken(), 'alice', [
+            'name' => 'studio',
+            'displayName' => 'Studio',
+        ]));
+        $this->assertAdminSetOk($this->adminSetTeamMember($this->adminBearerToken(), 'alice', 'studio', 'bob', true));
 
         $groupId = AddressBookCollectionUris::groupApiId('studio');
         $cardId = $this->jmapAs('bob', [
@@ -269,12 +253,10 @@ final class JmapContactsProvisionTest extends WgwDatabaseTestCase
 
     public function test_group_delete_cascades_carddav_and_caldav_rows_including_vjournal(): void
     {
-        $this->withBearer($this->adminBearerToken())
-            ->postJson('/api/v1/admin/groups', [
-                'name' => 'studio',
-                'displayName' => 'Studio',
-            ])
-            ->assertNoContent();
+        $this->assertAdminSetOk($this->adminCreateTeam($this->adminBearerToken(), 'alice', [
+            'name' => 'studio',
+            'displayName' => 'Studio',
+        ]));
 
         $principalUri = 'principals/groups/studio';
         $this->seedGroupDavObjects($principalUri, 'studio');
@@ -292,9 +274,7 @@ final class JmapContactsProvisionTest extends WgwDatabaseTestCase
         $this->assertGreaterThan(0, CalendarObject::query()->whereIn('calendarid', $calendarIds)->where('componenttype', 'VTODO')->count());
         $this->assertGreaterThan(0, CalendarObject::query()->whereIn('calendarid', $calendarIds)->where('componenttype', 'VJOURNAL')->count());
 
-        $this->withBearer($this->adminBearerToken())
-            ->deleteJson('/api/v1/admin/groups/studio')
-            ->assertOk();
+        $this->assertAdminSetOk($this->adminDestroyTeam($this->adminBearerToken(), 'alice', 'studio'));
 
         $this->assertSame(0, Addressbook::query()->where('principaluri', $principalUri)->count());
         $this->assertSame(0, Card::query()->where('addressbookid', (int) $book->id)->count());

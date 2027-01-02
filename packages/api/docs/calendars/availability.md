@@ -1,6 +1,6 @@
 # Team availability API
 
-Busy periods of teammates, computed on request. Architecture and rules: [docs/architecture/calendar-availability.md](../../../../docs/architecture/calendar-availability.md). OpenAPI: `openapi/schemas/calendars/availability.json` and the `/calendars/availability` path.
+Busy periods of teammates, computed on request. Architecture and rules: [docs/architecture/calendar-availability.md](../../../../docs/architecture/calendar-availability.md). Settings over JMAP: [jmap-calendar-extras.md](jmap-calendar-extras.md).
 
 ## JMAP capability `urn:wgw:jmap:availability`
 
@@ -56,12 +56,9 @@ Response: `{ accountId, list: [{ id, periods, complete }], notFound }`.
 
 `complete: false` means some busy time in the range could not be worked out (an unreadable or oversized event, a recurrence over the limit, more than 2000 periods in a week). A gap is then not proof of free time.
 
-## REST settings
+## Settings
 
-| Method | Path | Description |
-| --- | --- | --- |
-| GET | `/calendars/availability` | The caller's switch, Teams and calendars |
-| PUT | `/calendars/availability` | Partial update; returns the full settings |
+The `AvailabilitySettings` singleton (`urn:wgw:jmap:calendar-settings`, #3228): `AvailabilitySettings/get` returns the caller's switch, Teams and calendars; `AvailabilitySettings/set` with `update.singleton` is a partial update and returns the full settings.
 
 ```json
 {
@@ -74,24 +71,21 @@ Response: `{ accountId, list: [{ id, periods, complete }], notFound }`.
 }
 ```
 
-PUT body: `{ "enabled"?: boolean, "calendars"?: [{ "calendarId", "include"?, "detail"? }] }`, at most 200 calendars. `calendarId` is the JMAP Calendar id.
+Update: `{ "enabled"?: boolean, "calendars"?: [{ "calendarId", "include"?, "detail"? }] }`, at most 200 calendars. `calendarId` is the JMAP Calendar id.
 
-| Status | When |
+| Result | When |
 | --- | --- |
-| 200 | Saved; the full settings come back |
-| 400 | A field of the wrong type, an unknown field, or more than 200 calendars |
-| 422 | A `calendarId` that is not one of the caller's own personal or Team event calendars, or `detail: "details"` on a Team calendar |
+| `updated` | Saved; the full settings come back |
+| `invalidProperties` (was 400) | A field of the wrong type, an unknown field, or more than 200 calendars |
+| `invalidProperties` (was 422) | A `calendarId` that is not one of the caller's own personal or Team event calendars, or `detail: "details"` on a Team calendar |
 
-Nothing is written unless the whole body is valid. Choices are kept while the switch is off. There is no push for settings: other devices read them again when their settings pane opens.
+Nothing is written unless the whole body is valid. Choices are kept while the switch is off. A write moves the shared settings state (push source `calendarsettings`), so an open settings pane on another device reads them again.
 
 ## Working hours
 
 #2933. A person's own setting, kept while "Share my availability" is off and independent of it. Teammates only see it through `TeamMember/get` and CalDAV, so only while the switch is on.
 
-| Method | Path | Description |
-| --- | --- | --- |
-| GET | `/calendars/working-hours` | `{ enabled, timeZone, days }` |
-| PUT | `/calendars/working-hours` | Partial update; `days` replaces the whole list; returns the full model |
+The `WorkingHours` singleton (`urn:wgw:jmap:calendar-settings`, #3228): `WorkingHours/get` returns `{ id, enabled, timeZone, days }`; `WorkingHours/set` with `update.singleton` is a partial update (`days` replaces the whole list) and returns the full model.
 
 ```json
 { "enabled": true, "timeZone": "Europe/Amsterdam", "days": [{ "day": 1, "start": "09:00", "end": "17:00" }] }
@@ -99,7 +93,7 @@ Nothing is written unless the whole body is valid. Choices are kept while the sw
 
 - `day` is the ISO weekday (1 = Monday). At most one range per day; a day not listed is not a working day. `start` and `end` are `HH:MM` local time in `timeZone`, `end` may be `24:00`.
 - Someone who never saved gets `enabled: false`, `timeZone: null`, Monday to Friday 09:00–17:00.
-- 400: not an object, an unknown field, a wrong type or time format, more than 7 days. 422: an unknown timezone, a range that does not end after it starts, a weekday listed twice, or `enabled: true` without a timezone. Nothing is written unless the whole body is valid.
+- 400: not an object, an unknown field, a wrong type or time format, more than 7 days. 422: an unknown timezone, a range that does not end after it starts, a weekday listed twice, or `enabled: true` without a timezone. Over JMAP both are `invalidProperties`. Nothing is written unless the whole body is valid.
 - Stored in `calendar_working_hours`; its `updated_at` is part of the settings stamp and of the `TeamAvailability` push state.
 
 ## CalDAV

@@ -3,6 +3,7 @@ import { chooseRowMenuItem } from "@/share-ui/share-row-menu.testing";
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMockTeamMembersOperations } from "@/lib/api/mock/team-members";
+import { WgwRequestError } from "@/lib/api/wgw/request-error";
 import { SettingsMembershipsPane } from "@/settings-core/src/settings-memberships-pane";
 import type { SettingsGroup } from "@/lib/models/settings-types";
 import { TooltipProvider } from "@/ui/tooltip";
@@ -126,7 +127,7 @@ describe("Settings Teams pane for a team admin (#2278)", () => {
   it("shows the server's message when a change is refused", async () => {
     const operations = createMockTeamMembersOperations();
     operations.removeMember = async () => {
-      throw new Error("DELETE /teams/editorial/members/grace failed (404): Team not found.");
+      throw new WgwRequestError("Team not found.", 404, "notFound", "Team not found.");
     };
     render(
       <TooltipProvider>

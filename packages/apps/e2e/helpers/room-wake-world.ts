@@ -6,6 +6,13 @@ import { api, openUser, passwordFor, type Tab } from "./live-matrix";
 import { recordPushRequests, spyOnMesh } from "./mesh-spy";
 import { revealTask, showAllTasks, waitForTasks } from "./tasks-matrix";
 import { collaboratorWorld, ok, openGuest } from "./project-collaborators";
+import {
+  createInviteBody,
+  createShareBody,
+  createdInvite,
+  createdShare,
+  FILE_SHARE_JMAP_PATH,
+} from "./file-shares-jmap";
 import { getProject } from "./projects-jmap";
 
 /**
@@ -89,17 +96,28 @@ async function inviteGuest(
   apiPath: string,
   run: string,
 ): Promise<{ username: string; accessToken: string }> {
-  const share = (await ok(
-    api(owner, "POST", "/files/shares", { path: apiPath, kind: "member", defaultAccess: "view" }),
-  )) as { data: { id: string } };
-  const invited = (await ok(
-    api(owner, "POST", `/files/shares/${share.data.id}/invites`, {
-      email: `guest-${run}@outside.example`,
-      access: "edit",
-    }),
-  )) as { data: { inviteLink: string | null } };
-  const token = /#token=([a-f0-9]{64})/.exec(invited.data.inviteLink ?? "")?.[1];
-  if (!token) throw new Error(`no invite link: ${invited.data.inviteLink}`);
+  const share = createdShare(
+    await ok(
+      api(
+        owner,
+        "POST",
+        FILE_SHARE_JMAP_PATH,
+        createShareBody(owner, { path: apiPath, kind: "member", defaultAccess: "view" }),
+      ),
+    ),
+  );
+  const invited = createdInvite(
+    await ok(
+      api(
+        owner,
+        "POST",
+        FILE_SHARE_JMAP_PATH,
+        createInviteBody(owner, share.id, `guest-${run}@outside.example`, "edit"),
+      ),
+    ),
+  );
+  const token = /#token=([a-f0-9]{64})/.exec(invited.inviteLink ?? "")?.[1];
+  if (!token) throw new Error(`no invite link: ${invited.inviteLink}`);
   const accepting = await browser.newContext();
   try {
     const accepted = await accepting.request.post(`${API}/api/v1/auth/guest-invitations/accept`, {

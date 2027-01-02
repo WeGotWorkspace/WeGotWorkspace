@@ -30,6 +30,17 @@ import {
 import type { DocsCollabSessionRefs, DocsCollabUrls } from "./docs-collab-types";
 
 let online = false;
+let versionContentFails = false;
+vi.mock("@/lib/versions/restore-content", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/versions/restore-content")>();
+  return {
+    ...actual,
+    fetchVersionContent: async (documentUrl: string, versionId: string) =>
+      versionContentFails
+        ? Promise.reject(new TypeError("Failed to fetch"))
+        : actual.fetchVersionContent(documentUrl, versionId),
+  };
+});
 vi.mock("@/lib/offline/core/browser-online", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/offline/core/browser-online")>()),
   getConnectivitySnapshot: () => online,
@@ -179,28 +190,26 @@ describe("the text of a version to restore", () => {
   });
   afterEach(() => {
     vi.unstubAllGlobals();
+    versionContentFails = false;
     setVersionsAccountForTests(null);
   });
 
   it("comes from the offline cache, or says it is only online", async () => {
-    await expect(
-      readRestoreText(urls(NODE), "01JDVNOTCACHED000000000000", undefined),
-    ).rejects.toBeInstanceOf(VersionOnlyOnlineError);
+    await expect(readRestoreText(urls(NODE), "01JDVNOTCACHED000000000000")).rejects.toBeInstanceOf(
+      VersionOnlyOnlineError,
+    );
     await cacheVersion("01JDVCACHED000000000000000", "cached text\n");
-    await expect(
-      readRestoreText(urls(NODE), "01JDVCACHED000000000000000", undefined),
-    ).resolves.toBe("cached text\n");
+    await expect(readRestoreText(urls(NODE), "01JDVCACHED000000000000000")).resolves.toBe(
+      "cached text\n",
+    );
   });
 
   it("falls back to the cache when the server cannot be reached", async () => {
     online = true;
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => Promise.reject(new TypeError("Failed to fetch"))),
-    );
+    versionContentFails = true;
     await cacheVersion("01JDVCACHED000000000000000", "cached text\n");
-    await expect(
-      readRestoreText(urls(NODE), "01JDVCACHED000000000000000", undefined),
-    ).resolves.toBe("cached text\n");
+    await expect(readRestoreText(urls(NODE), "01JDVCACHED000000000000000")).resolves.toBe(
+      "cached text\n",
+    );
   });
 });

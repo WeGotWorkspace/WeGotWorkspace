@@ -13,12 +13,8 @@ import {
   patchCalendarEventLive,
   patchCalendarLive,
 } from "@/lib/api/wgw/calendar";
-import {
-  CalendarSchedulingGoneError,
-  dismissCalendarSchedulingNotification,
-  respondCalendarSchedulingNotification,
-  type CalendarSchedulingRespondStatus,
-} from "@/lib/api/wgw/calendar-scheduling";
+import type { CalendarSchedulingRespondStatus } from "@/lib/api/wgw/calendar-scheduling";
+import { CalendarSchedulingGoneError } from "@/lib/api/wgw/calendar-scheduling-gone-error";
 import { JmapSetItemError } from "@/lib/jmap-client";
 import { calendarBootstrapWindow } from "@/lib/calendar-load-window";
 import { httpStatusFromFlushError } from "@/lib/offline/core/outbox-error-status";
@@ -176,7 +172,9 @@ async function sendCalendarsRow(
       events: data.events.filter((event) => Object.keys(event.calendarIds ?? {})[0] !== calendarId),
     }));
   } else if (row.op === "respond-scheduling") {
-    await respondCalendarSchedulingNotification(
+    await (
+      await import("@/lib/api/wgw/calendar-scheduling")
+    ).respondCalendarSchedulingNotification(
       String(payload.notificationId ?? ""),
       payload.participationStatus as CalendarSchedulingRespondStatus,
       {
@@ -186,7 +184,9 @@ async function sendCalendarsRow(
       },
     );
   } else if (row.op === "dismiss-scheduling") {
-    await dismissCalendarSchedulingNotification(String(payload.notificationId ?? ""));
+    await (
+      await import("@/lib/api/wgw/calendar-scheduling")
+    ).dismissCalendarSchedulingNotification(String(payload.notificationId ?? ""));
   }
 }
 

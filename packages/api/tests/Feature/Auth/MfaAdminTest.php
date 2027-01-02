@@ -11,8 +11,10 @@ use App\Services\Admin\AdminUserProvisionerService;
 use App\Services\Auth\AuthTokenService;
 use App\Services\Auth\Mfa\TotpService;
 use App\Services\Auth\Mfa\UserMfaService;
+use App\Services\Jmap\JmapCapabilities;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\AdminOverJmap;
 use Tests\Support\TwoFactorTestHelpers;
 use Tests\Support\WgwDatabaseTestCase;
 
@@ -22,6 +24,7 @@ use Tests\Support\WgwDatabaseTestCase;
  */
 final class MfaAdminTest extends WgwDatabaseTestCase
 {
+    use AdminOverJmap;
     use TwoFactorTestHelpers;
 
     protected function setUp(): void
@@ -42,7 +45,7 @@ final class MfaAdminTest extends WgwDatabaseTestCase
         $this->challengeFor('bob');
         $session = app(AuthTokenService::class)->issueForUsername('bob');
 
-        $this->asAdmin()->postJson('/api/v1/admin/users/bob/mfa-resets')->assertNoContent();
+        $this->assertAdminSetOk($this->adminResetMfa($this->adminToken(), 'alice', 'bob'));
 
         $this->assertSame(0, UserMfa::query()->count());
         $this->assertSame(0, MfaRecoveryCode::query()->count());
@@ -57,7 +60,7 @@ final class MfaAdminTest extends WgwDatabaseTestCase
     {
         $this->turnOnMfa('bob');
 
-        $this->asAdmin()->patchJson('/api/v1/admin/users/bob', ['password' => 'newpassword12'])->assertNoContent();
+        $this->assertAdminSetOk($this->adminUpdateUser($this->adminToken(), 'alice', 'bob', ['password' => 'newpassword12']));
 
         $this->assertSame(1, UserMfa::query()->where('username', 'bob')->whereNotNull('enabled_at')->count());
         $this->signInWithPassword('bob', 'newpassword12')->assertJsonPath('status', 'mfa_required');
@@ -68,16 +71,15 @@ final class MfaAdminTest extends WgwDatabaseTestCase
         $this->turnOnMfa('bob');
         DB::connection('wgw')->table('user_mfa')->where('username', 'bob')->update(['totp_secret' => 'sealed-under-an-old-key']);
 
-        $this->asAdmin()->postJson('/api/v1/admin/users/bob/mfa-resets')->assertNoContent();
+        $this->assertAdminSetOk($this->adminResetMfa($this->adminToken(), 'alice', 'bob'));
 
         $this->signInWithPassword('bob')->assertJsonPath('status', 'ok');
     }
 
     public function test_reset_of_an_unknown_user_is_not_found(): void
     {
-        $this->asAdmin()->postJson('/api/v1/admin/users/nobody/mfa-resets')
-            ->assertNotFound()
-            ->assertJsonPath('code', 'not_found');
+        $error = $this->adminSetError($this->adminResetMfa($this->adminToken(), 'alice', 'nobody'));
+        $this->assertSame('notFound', $error['type'] ?? null);
     }
 
     public function test_only_admins_can_reset(): void
@@ -85,8 +87,14 @@ final class MfaAdminTest extends WgwDatabaseTestCase
         $this->turnOnMfa('bob');
         $carol = app(AuthTokenService::class)->issueForUsername('carol')['access_token'];
 
-        $this->withBearer($carol)->postJson('/api/v1/admin/users/bob/mfa-resets')->assertForbidden();
-        $this->flushHeaders()->postJson('/api/v1/admin/users/bob/mfa-resets')->assertUnauthorized();
+        $reset = [['AdminUser/set', ['accountId' => 'carol', 'update' => ['bob' => ['mfaEnabled' => false]]], 'r']];
+        $this->adminJmap($carol, $reset)
+            ->assertStatus(400)
+            ->assertJsonPath('type', 'urn:ietf:params:jmap:error:unknownCapability');
+        $this->flushHeaders()->postJson('/api/v1/jmap', [
+            'using' => [JmapCapabilities::CORE, JmapCapabilities::ADMIN],
+            'methodCalls' => $reset,
+        ])->assertUnauthorized();
         $this->assertSame(1, UserMfa::query()->count());
     }
 
@@ -129,7 +137,12 @@ final class MfaAdminTest extends WgwDatabaseTestCase
 
     private function asAdmin(): static
     {
-        return $this->withBearer(app(AuthTokenService::class)->issueForUsername('alice')['access_token']);
+        return $this->withBearer($this->adminToken());
+    }
+
+    private function adminToken(): string
+    {
+        return app(AuthTokenService::class)->issueForUsername('alice')['access_token'];
     }
 
     private function turnOnMfaHalfway(string $username): void

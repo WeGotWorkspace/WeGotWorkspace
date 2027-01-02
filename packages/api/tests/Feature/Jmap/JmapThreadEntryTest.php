@@ -42,7 +42,7 @@ final class JmapThreadEntryTest extends WgwDatabaseTestCase
         $this->seedDocFile('bob', 'plan.md', "# Plan\n\nInitial");
         $this->seedSharedTeamForEveryone();
         $this->seedWgwUser('dave', displayName: 'Dave');
-        $this->withBearer($this->issueBearerTokenFor('bob'))->postJson('/api/v1/files/shares', [
+        $this->withBearer($this->issueBearerTokenFor('bob'))->shareJmap('POST', '/api/v1/files/shares', [
             'path' => self::PATH,
             'kind' => 'member',
             'defaultAccess' => 'view',

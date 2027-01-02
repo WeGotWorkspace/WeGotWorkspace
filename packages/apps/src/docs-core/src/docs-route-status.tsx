@@ -11,14 +11,14 @@ type DocsRouteStatusProps = {
   onRetry: () => void;
   /** The app home "Back" opens. Default Docs. */
   route?: FileAppRoute;
-  labels?: Pick<
-    typeof docsLabels,
+  labels?: Record<
     | "documentOpening"
     | "documentNotFoundTitle"
     | "documentNotFoundOffline"
     | "documentNotFoundDescription"
     | "documentNotFoundRetry"
-    | "documentNotFoundBack"
+    | "documentNotFoundBack",
+    string
   >;
 };
 

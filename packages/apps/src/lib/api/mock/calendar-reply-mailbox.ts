@@ -54,7 +54,7 @@ export function mockCalendarReplyMailbox(
 }
 
 /**
- * In-memory stand-in for `/api/v1/calendars/reply-mailbox`, with the server's rules: the first
+ * In-memory stand-in for `CalendarReplyMailbox/get|set|test` (#3228), with the server's rules: the first
  * save needs a password, so does a new host or port, and the password `wrong` fails the login with 422 `auth_failed`.
  */
 export function createMockCalendarReplyMailboxOperations(
@@ -71,24 +71,20 @@ export function createMockCalendarReplyMailboxOperations(
     save: async (update) => {
       const password = update.password ?? null;
       if (!mailbox && !password) {
-        throw new WgwRequestError("PUT /calendars/reply-mailbox failed (400)", 400, "bad_request");
+        throw new WgwRequestError("CalendarReplyMailbox/set failed (400)", 400, "bad_request");
       }
       const port = update.port ?? (update.security === "ssl" ? 993 : 143);
       if (mailbox && !password && (update.host !== mailbox.host || port !== mailbox.port)) {
-        throw new WgwRequestError("PUT /calendars/reply-mailbox failed (400)", 400, "bad_request");
+        throw new WgwRequestError("CalendarReplyMailbox/set failed (400)", 400, "bad_request");
       }
       if (password === "wrong") {
-        throw new WgwRequestError("PUT /calendars/reply-mailbox failed (422)", 422, "auth_failed");
+        throw new WgwRequestError("CalendarReplyMailbox/set failed (422)", 422, "auth_failed");
       }
       let folder = update.folder || "INBOX";
       if (update.folderId) {
         const named = MOCK_FOLDER_NAMES[update.folderId];
         if (!named) {
-          throw new WgwRequestError(
-            "PUT /calendars/reply-mailbox failed (422)",
-            422,
-            "folder_missing",
-          );
+          throw new WgwRequestError("CalendarReplyMailbox/set failed (422)", 422, "folder_missing");
         }
         folder = named;
       }
@@ -105,7 +101,7 @@ export function createMockCalendarReplyMailboxOperations(
     },
     test: async () => {
       if (!mailbox) {
-        throw new WgwRequestError("POST /calendars/reply-mailbox/test failed (404)", 404);
+        throw new WgwRequestError("CalendarReplyMailbox/test failed (404)", 404);
       }
       mailbox = { ...mailbox, ...checkedNow() };
       return state();

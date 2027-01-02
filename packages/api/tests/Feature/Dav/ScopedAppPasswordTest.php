@@ -27,6 +27,7 @@ use Sabre\DAV\Exception as SabreDavException;
 use Sabre\HTTP\Request as SabreRequest;
 use Sabre\HTTP\Response as SabreResponse;
 use Tests\Support\CalendarsTestFixtures;
+use Tests\Support\InteractsWithAccountSecurityJmap;
 use Tests\Support\InteractsWithWgwBearerTokens;
 use Tests\Support\WgwDatabaseTestCase;
 use Tests\Support\WgwInstallFixture;
@@ -41,6 +42,7 @@ use Tests\Support\WgwInstallFixture;
 final class ScopedAppPasswordTest extends WgwDatabaseTestCase
 {
     use CalendarsTestFixtures;
+    use InteractsWithAccountSecurityJmap;
     use InteractsWithWgwBearerTokens;
 
     private ?string $sabreDataDir = null;
@@ -468,57 +470,58 @@ final class ScopedAppPasswordTest extends WgwDatabaseTestCase
         $this->assertNull(AppPassword::query()->where('name', 'Team')->sole()->apps);
     }
 
-    // ---- The settings route ----------------------------------------------------
+    // ---- AppPassword over JMAP (#3229) ----------------------------------------
 
-    public function test_the_settings_route_creates_and_lists_a_scoped_password(): void
+    public function test_jmap_creates_and_lists_a_scoped_password(): void
     {
         $token = $this->issueBearerTokenFor('bob');
-        $created = $this->withBearer($token)->postJson('/api/v1/settings/app-passwords', [
+        $created = $this->createAppPasswordOverJmap($token, [
             'name' => 'Apple Contacts: T1',
             'currentPassword' => 'secret',
             'scope' => ['apps' => ['contacts'], 'owner' => 'group-t1'],
-        ])->assertCreated()
-            ->assertJsonPath('appPassword.scope.apps', ['contacts'])
-            ->assertJsonPath('appPassword.scope.owner', 'group-t1')
-            ->assertJsonPath('appPassword.scope.ownerName', 'T1')
-            ->assertJsonPath('appPassword.available', true);
+        ]);
+        $this->assertSame(['apps' => ['contacts'], 'owner' => 'group-t1', 'ownerName' => 'T1'], $created['scope']);
+        $this->assertTrue($created['available']);
 
-        $this->assertSame(['team~t1~default'], $this->homeChildren('bob', (string) $created->json('password')));
+        $this->assertSame(['team~t1~default'], $this->homeChildren('bob', (string) $created['password']));
 
-        $this->withBearer($token)->getJson('/api/v1/settings/app-passwords')
-            ->assertOk()
-            ->assertJsonPath('list.0.scope.owner', 'group-t1')
-            ->assertJsonPath('list.0.available', true);
+        $listed = $this->securityList($token, 'AppPassword');
+        $this->assertSame('group-t1', $listed[0]['scope']['owner']);
+        $this->assertTrue($listed[0]['available']);
 
         // An unscoped password still reads as everything.
-        $this->withBearer($token)->postJson('/api/v1/settings/app-passwords', ['name' => 'Phone', 'currentPassword' => 'secret'])
-            ->assertCreated()
-            ->assertJsonPath('appPassword.scope.apps', null)
-            ->assertJsonPath('appPassword.scope.owner', null);
+        $phone = $this->createAppPasswordOverJmap($token, ['name' => 'Phone', 'currentPassword' => 'secret']);
+        $this->assertNull($phone['scope']['apps']);
+        $this->assertNull($phone['scope']['owner']);
 
+        $before = $this->securityCall($token, 'AppPassword/get', ['accountId' => 'bob', 'ids' => null])['state'];
         DB::connection('wgw')->table('groupmembers')->where('member_id', Principal::forUsername('bob')?->id)->delete();
-        $listed = $this->withBearer($token)->getJson('/api/v1/settings/app-passwords')->assertOk();
-        $byName = collect($listed->json('list'))->keyBy('name');
+        $byName = collect($this->securityList($token, 'AppPassword'))->keyBy('name');
         $this->assertFalse($byName['Apple Contacts: T1']['available']);
         $this->assertTrue($byName['Phone']['available']);
+        // Leaving the Team is a change of the scoped password, so the state moves.
+        $changes = $this->securityCall($token, 'AppPassword/changes', ['accountId' => 'bob', 'sinceState' => $before]);
+        $this->assertSame([$created['id']], $changes['updated']);
     }
 
-    public function test_the_settings_route_keeps_asking_for_the_current_password_and_refuses_bad_scopes(): void
+    public function test_jmap_keeps_asking_for_the_current_password_and_refuses_bad_scopes(): void
     {
         $token = $this->issueBearerTokenFor('bob');
         $scope = ['apps' => ['contacts'], 'owner' => 'group-t1'];
 
-        $this->withBearer($token)->postJson('/api/v1/settings/app-passwords', ['name' => 'X', 'scope' => $scope])->assertBadRequest();
-        $this->withBearer($token)->postJson('/api/v1/settings/app-passwords', ['name' => 'X', 'currentPassword' => 'wrong', 'scope' => $scope])
-            ->assertForbidden();
-        $this->withBearer($token)->postJson('/api/v1/settings/app-passwords', ['name' => 'X', 'currentPassword' => 'secret', 'scope' => ['owner' => 'nonsense']])
-            ->assertStatus(422)->assertJsonPath('code', 'app_password_scope_invalid');
-        $this->withBearer($token)->postJson('/api/v1/settings/app-passwords', ['name' => 'X', 'currentPassword' => 'secret', 'scope' => ['apps' => ['contacts'], 'owner' => 'group-t2']])
-            ->assertStatus(422)->assertJsonPath('code', 'app_password_scope_invalid');
-        $this->withBearer($token)->postJson('/api/v1/settings/app-passwords', ['name' => 'X', 'currentPassword' => 'secret', 'scope' => ['apps' => ['telepathy']]])
-            ->assertBadRequest();
-        $this->withBearer($token)->postJson('/api/v1/settings/app-passwords', ['name' => 'X', 'currentPassword' => 'secret', 'scope' => ['apps' => []]])
-            ->assertBadRequest();
+        $this->assertSame('invalidProperties', $this->refusedAppPasswordOverJmap($token, ['name' => 'X', 'scope' => $scope])['type']);
+        $this->assertSame('forbidden', $this->refusedAppPasswordOverJmap($token, ['name' => 'X', 'currentPassword' => 'wrong', 'scope' => $scope])['type']);
+        foreach ([
+            ['owner' => 'nonsense'],
+            ['apps' => ['contacts'], 'owner' => 'group-t2'],
+        ] as $bad) {
+            $refused = $this->refusedAppPasswordOverJmap($token, ['name' => 'X', 'currentPassword' => 'secret', 'scope' => $bad]);
+            $this->assertSame(['invalidProperties', 'app_password_scope_invalid', ['scope']], [$refused['type'], $refused['code'], $refused['properties']]);
+        }
+        foreach ([['apps' => ['telepathy']], ['apps' => []], ['apps' => ['contacts', 'contacts']], ['other' => 1], 'all'] as $bad) {
+            $refused = $this->refusedAppPasswordOverJmap($token, ['name' => 'X', 'currentPassword' => 'secret', 'scope' => $bad]);
+            $this->assertSame(['invalidProperties', ['scope']], [$refused['type'], $refused['properties']]);
+        }
 
         $this->assertSame(0, AppPassword::query()->count());
     }
@@ -559,9 +562,10 @@ final class ScopedAppPasswordTest extends WgwDatabaseTestCase
     {
         $scoped = $this->scopedPassword('bob', 't1');
 
-        $response = $this->call('GET', '/api/v1/settings/app-passwords', server: [
+        $response = $this->call('POST', '/api/v1/jmap', server: [
             'HTTP_AUTHORIZATION' => 'Basic '.base64_encode('bob:'.$scoped),
-        ]);
+            'CONTENT_TYPE' => 'application/json',
+        ], content: (string) json_encode(['using' => ['urn:ietf:params:jmap:core', 'urn:wgw:jmap:account-security'], 'methodCalls' => [['AppPassword/get', ['accountId' => 'bob'], 'a']]]));
         $this->assertContains($response->getStatusCode(), [401, 403]);
     }
 

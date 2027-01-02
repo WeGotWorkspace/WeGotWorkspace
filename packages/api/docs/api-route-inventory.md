@@ -72,9 +72,7 @@ The old mailbox client (`/api/v1/mail/*`, `PUT /api/v1/settings/mail`) was remov
 | Route | Access |
 |-------|--------|
 | `GET /api/v1/admin/state` | admin |
-| `POST/PATCH/DELETE /api/v1/admin/users/{username}` | admin |
-| `POST/PATCH/DELETE /api/v1/admin/groups/{group}` | admin |
-| `PUT/DELETE /api/v1/admin/groups/{group}/members/{username}` | admin |
+| JMAP `AdminUser/*`, `AdminTeam/*` (`urn:wgw:jmap:admin`, #3230) | admin |
 | `PUT /api/v1/admin/settings` | admin |
 | `POST /api/v1/admin/mail-delivery/test` | admin |
 | `GET /api/v1/admin/updates/state` | admin |

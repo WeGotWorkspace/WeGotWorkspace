@@ -12,11 +12,11 @@ use App\Dav\Storage\PlainDavPayloadCodec;
 use App\Events\EventDispatch;
 use App\Events\NotifyListener;
 use App\Events\ProjectCollaboratorRemoved;
-use App\Http\Middleware\VersionCheckpointBodyLimit;
 use App\Http\RateLimiting\MailImageRateLimiters;
 use App\Http\RateLimiting\RtcRoomRateLimiters;
-use App\Http\RateLimiting\VersionRateLimiters;
+use App\Models\FileVersion;
 use App\Models\OauthClient;
+use App\Observers\FileVersionObserver;
 use App\Services\Mail\Images\MailImageCache;
 use App\Services\Mcp\ConsentIntent;
 use App\Services\Mcp\McpOAuthSubscriber;
@@ -99,9 +99,8 @@ class AppServiceProvider extends ServiceProvider
         JsonResource::withoutWrapping();
 
         RtcRoomRateLimiters::register();
-        VersionRateLimiters::register();
         MailImageRateLimiters::register();
-        VersionCheckpointBodyLimit::register();
+        FileVersion::observe(FileVersionObserver::class);
 
         Passport::useClientModel(OauthClient::class);
         Passport::$deviceCodeGrantEnabled = false;

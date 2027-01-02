@@ -4,17 +4,17 @@
 import { expect, test } from "./helpers/live-test";
 import { dav, home, putDoc } from "./helpers/docs-matrix";
 import { api, openUser, OWNER, setTabOffline, TEAMMATE, type Tab } from "./helpers/live-matrix";
+import {
+  adminAddTeamMember,
+  adminCreateTeam,
+  adminDeleteTeam,
+  ensureAdmin,
+} from "./helpers/admin-jmap";
 
 test.use({ actionTimeout: 15_000, storageState: { cookies: [], origins: [] } });
 
 function run(): string {
   return `ci${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`;
-}
-
-async function ok(res: { status: number; json: unknown }, what: string): Promise<void> {
-  if (res.status < 200 || res.status >= 300) {
-    throw new Error(`${what} ${res.status}: ${JSON.stringify(res.json)}`);
-  }
 }
 
 async function openDm(
@@ -52,12 +52,9 @@ test.describe("meet chat files", () => {
     const team = `e2e-files-${id}`;
     const first = `${id}-plan.md`;
     const second = `${id}-notes.md`;
-    await ok(
-      await api(OWNER, "POST", "/admin/groups", { slug: team, displayName: `Files ${id}` }),
-      "create team",
-    );
+    ensureAdmin(await adminCreateTeam(OWNER, team, `Files ${id}`), "create team");
     for (const user of [OWNER, TEAMMATE]) {
-      await ok(await api(OWNER, "PUT", `/admin/groups/${team}/members/${user}`), "add member");
+      ensureAdmin(await adminAddTeamMember(OWNER, team, user), "add member");
     }
     await putDoc(OWNER, `${home(OWNER)}/${first}`, `# Plan ${id}\n`);
     await putDoc(OWNER, `${home(OWNER)}/${second}`, `# Notes ${id}\n`);
@@ -136,7 +133,7 @@ test.describe("meet chat files", () => {
       await mateContext.close();
       await dav(OWNER, "DELETE", `${home(OWNER)}/${first}`).catch(() => undefined);
       await dav(OWNER, "DELETE", `${home(OWNER)}/${second}`).catch(() => undefined);
-      await api(OWNER, "DELETE", `/admin/groups/${team}`).catch(() => undefined);
+      await adminDeleteTeam(OWNER, team).catch(() => undefined);
     }
   });
 });
