@@ -191,6 +191,46 @@ function originalNodeViews(view: EditorView, own: Record<string, NodeViewConstru
   return out;
 }
 
+/** Where each top-level block starts, per document: built once, then searched. */
+const blockStarts = new WeakMap<PmNode, Int32Array>();
+
+function startsOf(doc: PmNode): Int32Array {
+  let starts = blockStarts.get(doc);
+  if (starts) return starts;
+  starts = new Int32Array(doc.childCount);
+  let pos = 0;
+  for (let i = 0; i < doc.childCount; i++) {
+    starts[i] = pos;
+    pos += doc.child(i).nodeSize;
+  }
+  blockStarts.set(doc, starts);
+  return starts;
+}
+
+/**
+ * The index of the top-level block that contains `pos` (clamped to the document). Each node
+ * view asks this on open: `doc.resolve` scans the top-level blocks from the start every time,
+ * which over a 1,000-page Doc's 7,500 blocks added up to about a tenth of a second.
+ */
+export function topLevelIndex(doc: PmNode, pos: number): number {
+  const starts = startsOf(doc);
+  let low = 0;
+  let high = starts.length;
+  while (low < high) {
+    const mid = (low + high) >>> 1;
+    if (starts[mid]! <= pos) low = mid + 1;
+    else high = mid;
+  }
+  return Math.max(0, low - 1);
+}
+
+/** The index of the top-level block that starts at `pos`, or null when none does. */
+export function topLevelBlockAt(doc: PmNode, pos: number): number | null {
+  if (pos < 0 || pos >= doc.content.size) return null;
+  const index = topLevelIndex(doc, pos);
+  return startsOf(doc)[index] === pos ? index : null;
+}
+
 /** A book shorter than this renders whole on open; a longer one starts with placeholders. */
 const EARLY_MIN_BLOCKS = 300;
 /** On open, before the engine knows where the viewport is: the blocks this far down render. */
@@ -221,10 +261,8 @@ function virtualNodeViews(
     if (pos == null || !shared.enabled()) return null;
     if (decorations.some((deco) => (deco.spec as Partial<NearSpec>).pageNear)) return null;
     const { doc, selection } = view.state;
-    if (pos < 0 || pos >= doc.content.size) return null;
-    const $pos = doc.resolve(pos);
-    if ($pos.depth !== 0) return null;
-    const index = $pos.index(0);
+    const index = topLevelBlockAt(doc, pos);
+    if (index == null) return null;
     const far = shared.far;
     const flow = far?.flowReady() ?? null;
     if (far?.nearReady) {
@@ -234,8 +272,8 @@ function virtualNodeViews(
       // the selection's blocks, everything else as placeholders.
       if (doc.childCount < EARLY_MIN_BLOCKS) return null;
       if (index < earlyRealCount(doc, shared.estimator)) return null;
-      if (index === doc.resolve(selection.from).index(0)) return null;
-      if (index === doc.resolve(selection.to).index(0)) return null;
+      if (index === topLevelIndex(doc, selection.from)) return null;
+      if (index === topLevelIndex(doc, selection.to)) return null;
       if (!flow) return shared.estimator.height(doc.child(index));
     }
     const placed = flow.placement(index);
@@ -364,10 +402,8 @@ export class PageFarBlocks {
   /** A block at `pos` was drawn for real while far blocks are placeholders. */
   cameNear(pos: number) {
     const { doc } = this.view.state;
-    if (pos < 0 || pos >= doc.content.size) return;
-    const $pos = doc.resolve(pos);
-    if ($pos.depth !== 0) return;
-    const index = $pos.index(0);
+    const index = topLevelBlockAt(doc, pos);
+    if (index == null) return;
     this.redraw(index, index + 1);
   }
 
