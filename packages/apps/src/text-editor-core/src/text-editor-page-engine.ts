@@ -4,15 +4,12 @@ import { type EditorState, Plugin, PluginKey, TextSelection } from "@tiptap/pm/s
 import { DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { textEditorScreenScale } from "@/text-editor-core/src/text-editor-fit-scale";
 import {
-  type PageBox,
   type PageBreak,
   PageFlow,
   type PageBlock,
   type PageBoxAnchor,
-  type PageGeometry,
   type ReflowResult,
   contentHeight,
-  pageGeometry,
 } from "@/text-editor-core/src/text-editor-page-flow";
 import {
   type BlockShape,
@@ -22,11 +19,8 @@ import {
   viewBlocks,
   measureBlocks,
 } from "@/text-editor-core/src/text-editor-page-measure";
-import {
-  createPageColumnsPlugin,
-  pageColumnsKey,
-} from "@/text-editor-core/src/text-editor-page-columns";
-import { createPageRowsPlugin, pageRowsKey } from "@/text-editor-core/src/text-editor-page-rows";
+import { createPageColumnsPlugin } from "@/text-editor-core/src/text-editor-page-columns";
+import { createPageRowsPlugin, tablesLaidOut } from "@/text-editor-core/src/text-editor-page-rows";
 import { changedBlocks, documentTables } from "@/text-editor-core/src/text-editor-page-tables";
 import { renderPageDecorations } from "@/text-editor-core/src/text-editor-page-engine-render";
 import {
@@ -36,7 +30,17 @@ import {
   type PageVirtualShared,
 } from "@/text-editor-core/src/text-editor-page-far";
 import { PageRefiner } from "@/text-editor-core/src/text-editor-page-estimate";
-import { textEditorPageBox, type TextEditorPageSetup } from "@/lib/page-format";
+import type { TextEditorPageSetup } from "@/lib/page-format";
+import {
+  type PageEngineConfig,
+  contentWidth,
+  TEXT_EDITOR_PAGE_GAP_BORDERS_PX,
+  TEXT_EDITOR_PAGE_GAP_PX,
+  pageEngineRootAttributes,
+  syncPageEngineRoot,
+  textEditorPageGeometry,
+  textEditorPageLayout,
+} from "@/text-editor-core/src/text-editor-page-engine-setup";
 
 /**
  * Docs page engine (#3308), in place of `tiptap-pagination-plus` with the same page breaks:
@@ -49,19 +53,11 @@ import { textEditorPageBox, type TextEditorPageSetup } from "@/lib/page-format";
  * when their decorations change, the blocks holding tables are measured again.
  */
 
-/** Space between two pages on screen, in CSS px, and the 1px border drawn on each side of it. */
-export const TEXT_EDITOR_PAGE_GAP_PX = 24;
-export const TEXT_EDITOR_PAGE_GAP_BORDERS_PX = 2;
-
-const PAGINATION_CLASS = "rm-with-pagination";
 /** Node views that change size on their own (an image loads, fails or is blocked). */
 const LATE_SIZE_SELECTOR = ".text-editor-image";
-const ENGINE_CLASS = "text-editor-page-engine";
 const VIRTUAL_CLASS = "text-editor-page-virtual";
 /** Background measuring moves the page count often: the chrome follows once it is still. */
 const CHROME_SETTLE_MS = 400;
-/** Images are capped below one page of content, as the library does (`- 10`). */
-const MAX_CHILD_SLACK_PX = 10;
 /** A redraw of more top-level blocks than this shows every block for a moment (far pages). */
 const FAR_TOUCH_LIMIT = 300;
 
@@ -106,8 +102,6 @@ function stepOverPageEnd(view: EditorView, event: KeyboardEvent): boolean {
   view.dispatch(state.tr.setSelection(next).scrollIntoView());
   return true;
 }
-
-type PageEngineConfig = { setup: TextEditorPageSetup; enabled: boolean };
 
 /** What one measuring pass cost, for the bench harness. */
 export type PageEngineStats = {
@@ -157,97 +151,15 @@ function engineStorage(editor: Editor): PageEngineStorage | undefined {
     .textEditorPageEngine;
 }
 
-/**
- * The page for a page setup. Today every side has the same margin and there is no header or
- * footer; per-document margins, headers and footers (spec, "Later") only change this.
- */
-export function textEditorPageLayout(setup: TextEditorPageSetup): PageBox {
-  const { width, height, margin } = textEditorPageBox(setup);
-  return {
-    width,
-    height,
-    margins: { top: margin, right: margin, bottom: margin, left: margin },
-    header: 0,
-    footer: 0,
-  };
-}
-
-export function textEditorPageGeometry(setup: TextEditorPageSetup): PageGeometry {
-  return pageGeometry(
-    textEditorPageLayout(setup),
-    TEXT_EDITOR_PAGE_GAP_PX + TEXT_EDITOR_PAGE_GAP_BORDERS_PX,
-  );
-}
-
-/**
- * The page box on the editor root: the same variables the library sets, which the page view's
- * CSS reads (`text-editor.css`). The class stays only while pages are on.
- */
-function pageEngineVars(config: PageEngineConfig): Record<string, string> {
-  const box = textEditorPageLayout(config.setup);
-  const geometry = textEditorPageGeometry(config.setup);
-  // The top padding holds the first header; the bottom one the last footer.
-  const vars: Record<string, number> = {
-    "--rm-page-width": box.width,
-    "--rm-page-height": box.height,
-    "--rm-margin-top": box.margins.top + box.header,
-    "--rm-margin-bottom": box.margins.bottom + box.footer,
-    "--rm-margin-left": box.margins.left,
-    "--rm-margin-right": box.margins.right,
-    "--rm-max-content-child-height": contentHeight(geometry) - MAX_CHILD_SLACK_PX,
-    // The root ends at the last page's bottom: pages × period less one gap.
-    "--page-engine-period": geometry.period,
-    "--page-engine-gap": TEXT_EDITOR_PAGE_GAP_PX + TEXT_EDITOR_PAGE_GAP_BORDERS_PX,
-  };
-  return Object.fromEntries(Object.entries(vars).map(([name, px]) => [name, `${px}px`]));
-}
-
-/**
- * The root's page classes and variables as view attributes: on the root from its first render,
- * so the book is not restyled whole when the engine starts (a second on 1,000 pages).
- */
-export function pageEngineRootAttributes(config: PageEngineConfig): Record<string, string> {
-  if (!config.enabled) return {};
-  const style = Object.entries(pageEngineVars(config))
-    .map(([name, value]) => `${name}: ${value}`)
-    .join("; ");
-  return { class: `${PAGINATION_CLASS} ${ENGINE_CLASS}`, style };
-}
-
-export function syncPageEngineRoot(dom: HTMLElement, config: PageEngineConfig): void {
-  dom.classList.toggle(PAGINATION_CLASS, config.enabled);
-  dom.classList.toggle(ENGINE_CLASS, config.enabled);
-  // Only what differs: every write to a custom property on the root restyles the whole book.
-  for (const [name, value] of Object.entries(pageEngineVars(config))) {
-    if (dom.style.getPropertyValue(name) !== value) dom.style.setProperty(name, value);
-  }
-}
-
-export { changedBlocks };
-
-/**
- * The tables `page-columns` or `page-rows` laid out again, by position: those whose column
- * widths changed (columns are measured a few tables at a time after open), every table when
- * the rows changed, none when neither did.
- */
-export function tablesLaidOut(previous: EditorState, next: EditorState): number[] | "all" {
-  if (pageRowsKey.getState(previous) !== pageRowsKey.getState(next)) return "all";
-  const before = pageColumnsKey.getState(previous);
-  const after = pageColumnsKey.getState(next);
-  if (before === after) return [];
-  const old = new Map((before?.columns ?? []).map((entry) => [entry.pos, entry.widths]));
-  const positions = new Set<number>();
-  for (const { pos, widths } of after?.columns ?? []) {
-    const was = old.get(pos);
-    old.delete(pos);
-    if (!was || was.length !== widths.length || was.some((w, i) => w !== widths[i])) {
-      positions.add(pos);
-    }
-  }
-  // Tables that lost their widths.
-  for (const pos of old.keys()) positions.add(pos);
-  return [...positions];
-}
+export { changedBlocks, tablesLaidOut };
+export {
+  TEXT_EDITOR_PAGE_GAP_BORDERS_PX,
+  TEXT_EDITOR_PAGE_GAP_PX,
+  pageEngineRootAttributes,
+  syncPageEngineRoot,
+  textEditorPageGeometry,
+  textEditorPageLayout,
+};
 
 /** The engine for one editor view: owns the flow, the shape cache and the late-layout hooks. */
 class PageEngineView {
@@ -872,18 +784,4 @@ export function applyTextEditorPageEngineSetup(
 /** The engine's current breaks, or null (no pages, pages off, or not measured yet). */
 export function textEditorPageEngineSnapshot(editor: Editor): PageEngineSnapshot | null {
   return engineStorage(editor)?.snapshot ?? null;
-}
-
-/** The content-box width, as a ResizeObserver reports it (`contentRect.width`). */
-function contentWidth(el: HTMLElement): number {
-  if (typeof getComputedStyle !== "function") return 0;
-  const style = getComputedStyle(el);
-  const px = (v: string) => parseFloat(v) || 0;
-  return (
-    el.getBoundingClientRect().width -
-    px(style.paddingLeft) -
-    px(style.paddingRight) -
-    px(style.borderLeftWidth) -
-    px(style.borderRightWidth)
-  );
 }

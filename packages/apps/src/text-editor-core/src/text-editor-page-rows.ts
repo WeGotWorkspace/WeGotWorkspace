@@ -1,5 +1,5 @@
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
-import { Plugin, PluginKey } from "@tiptap/pm/state";
+import { type EditorState, Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { textEditorScreenScale } from "@/text-editor-core/src/text-editor-fit-scale";
 import { pageColumnsKey } from "./text-editor-page-columns";
@@ -187,4 +187,28 @@ export function createPageRowsPlugin(options: PageRowsOptions): Plugin<Decoratio
       };
     },
   });
+}
+
+/**
+ * The tables `page-columns` or `page-rows` laid out again, by position: those whose column
+ * widths changed (columns are measured a few tables at a time after open), every table when
+ * the rows changed, none when neither did.
+ */
+export function tablesLaidOut(previous: EditorState, next: EditorState): number[] | "all" {
+  if (pageRowsKey.getState(previous) !== pageRowsKey.getState(next)) return "all";
+  const before = pageColumnsKey.getState(previous);
+  const after = pageColumnsKey.getState(next);
+  if (before === after) return [];
+  const old = new Map((before?.columns ?? []).map((entry) => [entry.pos, entry.widths]));
+  const positions = new Set<number>();
+  for (const { pos, widths } of after?.columns ?? []) {
+    const was = old.get(pos);
+    old.delete(pos);
+    if (!was || was.length !== widths.length || was.some((w, i) => w !== widths[i])) {
+      positions.add(pos);
+    }
+  }
+  // Tables that lost their widths.
+  for (const pos of old.keys()) positions.add(pos);
+  return [...positions];
 }
