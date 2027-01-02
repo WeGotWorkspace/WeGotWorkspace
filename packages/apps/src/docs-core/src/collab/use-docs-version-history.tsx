@@ -111,5 +111,7 @@ export function useDocsVersionHistory({
       </>
     ),
     view,
+    /** A Markdown version is on screen, with its toolbar in the format bar's place. */
+    markdownVersionShown: markdown && Boolean(view),
   };
 }

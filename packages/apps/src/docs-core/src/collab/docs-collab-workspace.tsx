@@ -300,13 +300,7 @@ function DocsCollabWorkspaceInner({
     editorFormat === "text",
     resolvedDocApiPath,
   );
-  // No bar directly on top of the page: hidden, floating over the selection (as `TextEditor`
-  // decides), or source view (which nests the bar inside the formatted pane).
   const canHover = useCanHover();
-  const formatBarOff =
-    viewSource ||
-    formatBarConfig === false ||
-    (formatBarConfig.placement === "selection" && canHover);
   const docFonts = useDocsFonts(resolvedDocApiPath);
   const showMarkdownOutline = resolvedDocumentTitle.toLowerCase().endsWith(".md");
   const imageInsertEnabled = permissions.editable && editorFormat !== "text";
@@ -582,6 +576,16 @@ function DocsCollabWorkspaceInner({
   const suggestModeMenuItems = useDocsSuggestModeMenuItems(editor, viewSource);
 
   const history = useDocsVersionHistory({ versions, editor, urls, permissions, docApiPath });
+  // No bar directly on top of the page: hidden, floating over the selection (as `TextEditor`
+  // decides), source view (which nests the bar inside the formatted pane), or the snapshot preview.
+  // A shown Markdown version brings its own toolbar into the bar's place.
+  const liveBarOff =
+    viewSource ||
+    formatBarConfig === false ||
+    (formatBarConfig.placement === "selection" && canHover);
+  const formatBarOff = history.markdownVersionShown
+    ? false
+    : Boolean(collabSession && snapshotPreview) || liveBarOff;
   const headerActionsInput = {
     history: history.toggle,
     labels,
