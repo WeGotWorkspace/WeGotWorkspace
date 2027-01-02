@@ -80,6 +80,38 @@ describe("page rows", () => {
     expect(stacked(view.dom)).toEqual(["tallc"]);
   });
 
+  it("a key outside a table reads no row; a key in a table reads that table only", async () => {
+    const view = await mount();
+    const rect = vi.mocked(HTMLElement.prototype.getBoundingClientRect);
+    const rowsRead = () =>
+      rect.mock.contexts.filter((el) => (el as HTMLElement).tagName === "TR").length;
+    rect.mockClear();
+    view.dispatch(view.state.tr.insertText("y", 2));
+    await frame();
+    expect(rowsRead()).toBe(0);
+    expect(stacked(view.dom)).toEqual(["tallc", "tallh"]);
+
+    // In the last table (one row): only its row is read, the stacked rows elsewhere stay.
+    let last = -1;
+    view.state.doc.descendants((node, pos) => {
+      if (node.isText && node.text === "i") last = pos;
+    });
+    rect.mockClear();
+    view.dispatch(view.state.tr.insertText("z", last));
+    await frame();
+    expect(rowsRead()).toBe(1);
+    expect(stacked(view.dom)).toEqual(["tallc", "tallh"]);
+  });
+
+  it("checks every row again after an image or font loads", async () => {
+    const view = await mount();
+    const rect = vi.mocked(HTMLElement.prototype.getBoundingClientRect);
+    rect.mockClear();
+    view.dom.dispatchEvent(new Event("load"));
+    await frame();
+    expect(rect.mock.contexts.filter((el) => (el as HTMLElement).tagName === "TR").length).toBe(6);
+  });
+
   it("finds rows from their table, not one lookup per row", async () => {
     const host = document.createElement("div");
     document.body.appendChild(host);
