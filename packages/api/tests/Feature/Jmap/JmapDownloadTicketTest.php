@@ -303,7 +303,7 @@ final class JmapDownloadTicketTest extends WgwDatabaseTestCase
     {
         $this->seedPrivateFile('bob', 'shared.txt', self::BODY);
         $bob = $this->userBearerToken();
-        $share = $this->withBearer($bob)->postJson('/api/v1/files/shares', [
+        $share = $this->withBearer($bob)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/shared.txt',
             'kind' => 'member',
             'defaultAccess' => 'view',
@@ -319,7 +319,7 @@ final class JmapDownloadTicketTest extends WgwDatabaseTestCase
         $this->assertSame(substr(self::BODY, 0, 9), $first->streamedContent());
 
         $this->flushHeaders();
-        $this->withBearer($bob)->deleteJson('/api/v1/files/shares/'.$shareId)->assertOk();
+        $this->withBearer($bob)->shareJmap('DELETE', '/api/v1/files/shares/'.$shareId)->assertOk();
 
         $this->flushHeaders();
         $this->withHeader('Range', 'bytes=9-')->get($path)->assertNotFound();

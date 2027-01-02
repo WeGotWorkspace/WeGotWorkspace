@@ -10,9 +10,10 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { api, OWNER, passwordFor } from "./helpers/live-matrix";
+import { OWNER, passwordFor } from "./helpers/live-matrix";
 import { expect, test, type Browser, type Page } from "./helpers/live-test";
 import { Authenticator } from "./helpers/totp";
+import { adminCreateUser, adminDeleteUser, describeAdmin } from "./helpers/admin-jmap";
 
 const API = process.env.WGW_E2E_API_URL ?? "http://127.0.0.1:9080";
 const APP = process.env.WGW_APPS_E2E_BASE_URL ?? "http://127.0.0.1:5173";
@@ -55,19 +56,19 @@ test.beforeAll(async () => {
     !["127.0.0.1", "localhost"].includes(new URL(API).hostname),
     "sets the policy with artisan on this machine",
   );
-  const created = await api(OWNER, "POST", "/admin/users", {
+  const created = await adminCreateUser(OWNER, {
     username: USER,
     password: PASSWORD,
     displayName: "E2E Policy",
     email: `${USER}@example.test`,
   });
-  expect(created.status, JSON.stringify(created.json)).toBeLessThan(300);
+  expect(created.ok, describeAdmin(created)).toBe(true);
 });
 
 test.afterAll(async () => {
   if (!["127.0.0.1", "localhost"].includes(new URL(API).hostname)) return;
   setPolicy(["--two-factor=off", "--protocol=account_password_allowed", "--grace-days=7"]);
-  await api(OWNER, "DELETE", `/admin/users/${USER}`);
+  await adminDeleteUser(OWNER, USER);
 });
 
 test("within the grace period the setup step can be skipped", async ({ browser }) => {

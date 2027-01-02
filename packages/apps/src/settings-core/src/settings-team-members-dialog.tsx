@@ -18,18 +18,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/ui/dialog";
-import {
-  TEAM_CANDIDATE_MIN_QUERY,
-  type TeamMember,
-  type TeamMemberCandidate,
-  type TeamMembersOperations,
-} from "@/lib/api/wgw/teams";
+import type { TeamMember, TeamMemberCandidate, TeamMembersOperations } from "@/lib/api/wgw/teams";
+import { TEAM_CANDIDATE_MIN_QUERY } from "@/lib/teams/team-candidate-query";
 import { type ShareSearchOption } from "@/share-ui/share-principal-search-dropdown";
 import { teamMembersLabels as labels } from "@/share-ui/team-members-labels";
 import { AutosaveStatusProvider, AutosaveStatusTag, useTrackAutosave } from "@/ui/autosave-status";
 import { FieldLabelRow } from "@/ui/field-label-row";
 import { Input } from "@/ui/input";
 import { TeamMembersCard } from "@/share-ui/team-members-card";
+import { wgwLiveApiEnabled } from "@/lib/api/wgw/http";
+import { useLivePull } from "@/lib/live/use-live-pull";
 
 export type SettingsTeamMembersDialogProps = {
   open: boolean;
@@ -93,6 +91,11 @@ function TeamMembersDialogBody({
     },
     [operations],
   );
+
+  // Another admin's change, in another tab or device, shows while the dialog is open (#3227).
+  useLivePull("Teams", () => (slug === null ? undefined : reload(slug)), {
+    enabled: open && slug !== null && wgwLiveApiEnabled(),
+  });
 
   useEffect(() => {
     if (!open || slug === null) return;

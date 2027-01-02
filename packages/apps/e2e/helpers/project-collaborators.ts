@@ -2,7 +2,9 @@ import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Browser, BrowserContext } from "@playwright/test";
-import { api, OWNER, passwordFor } from "./live-matrix";
+import { adminAddTeamMember, adminCreateTeam, adminCreateUser, ensureAdmin } from "./admin-jmap";
+import { OWNER, passwordFor } from "./live-matrix";
+import { setTeamAdmin } from "./teams-jmap";
 import { addCollaborator, createProject } from "./projects-jmap";
 
 /** Project collaborators (#2841): a Team with a lead (team admin) and a mate, a Project, a guest. */
@@ -33,20 +35,21 @@ export async function collaboratorWorld(): Promise<CollaboratorWorld> {
   const mate = `e2e-mate-${run}`;
   const team = `e2e-pc-${run}`;
   for (const username of [lead, mate]) {
-    await ok(
-      api(OWNER, "POST", "/admin/users", {
+    ensureAdmin(
+      await adminCreateUser(OWNER, {
         username,
         password: passwordFor(username),
         displayName: username,
         email: `${username}@example.test`,
       }),
+      `create ${username}`,
     );
   }
-  await ok(api(OWNER, "POST", "/admin/groups", { slug: team, displayName: team }));
+  ensureAdmin(await adminCreateTeam(OWNER, team, team), "create Team");
   for (const member of [lead, mate]) {
-    await ok(api(OWNER, "PUT", `/admin/groups/${team}/members/${member}`));
+    ensureAdmin(await adminAddTeamMember(OWNER, team, member), `add ${member}`);
   }
-  await ok(api(OWNER, "PUT", `/teams/${team}/admins/${lead}`));
+  await ok(setTeamAdmin(OWNER, team, lead, true));
   const project = (await ok(
     createProject(lead, { teamSlug: team, name: `Launch ${run}` }),
   )) as CollaboratorWorld["project"];

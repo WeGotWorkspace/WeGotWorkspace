@@ -37,7 +37,7 @@ export function useContactsAppleContactsPassword(
   source: ContactsAppleContactsSource,
   labels: ContactsAppleContactsPasswordLabels,
   /** Passwords the new one replaces: revoked after it was made, never before. */
-  replaceIds: readonly number[] = [],
+  replaceIds: readonly string[] = [],
 ): ContactsAppleContactsPassword {
   const [asksCode, setAsksCode] = useState<boolean | null>(null);
   const [secret, setSecretState] = useState("");

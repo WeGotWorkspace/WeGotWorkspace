@@ -73,7 +73,7 @@ final class FilesShareeStarTest extends WgwDatabaseTestCase
 
     public function test_a_sharee_star_is_invisible_to_the_owner_and_other_sharees(): void
     {
-        $this->withBearer($this->ownerToken)->postJson('/api/v1/files/shares', [
+        $this->withBearer($this->ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => self::SHARE_ROOT,
             'kind' => 'member',
             'defaultAccess' => 'view',
@@ -127,7 +127,7 @@ final class FilesShareeStarTest extends WgwDatabaseTestCase
 
         $this->assertStarSet($carol, 'carol', self::SHARED_FILE, true);
 
-        $this->withBearer($this->ownerToken)->deleteJson('/api/v1/files/shares/'.$shareId)->assertOk();
+        $this->withBearer($this->ownerToken)->shareJmap('DELETE', '/api/v1/files/shares/'.$shareId)->assertOk();
 
         $this->assertSame([], $this->starredPaths($carol, 'carol'));
 
@@ -138,7 +138,7 @@ final class FilesShareeStarTest extends WgwDatabaseTestCase
 
     private function shareWithCarol(string $access): string
     {
-        $response = $this->withBearer($this->ownerToken)->postJson('/api/v1/files/shares', [
+        $response = $this->withBearer($this->ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => self::SHARE_ROOT,
             'kind' => 'member',
             'defaultAccess' => $access,

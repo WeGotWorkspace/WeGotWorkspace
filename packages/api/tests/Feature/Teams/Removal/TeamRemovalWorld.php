@@ -12,6 +12,7 @@ use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Tests\Feature\Projects\ProjectsWorld;
+use Tests\Support\AdminOverJmap;
 use Tests\Support\Tasks\TasksOverJmap;
 use Tests\Support\Threads\ThreadsOverJmap;
 use Tests\Support\WgwInstallFixture;
@@ -27,6 +28,7 @@ use Tests\Support\WgwTestDisks;
  */
 trait TeamRemovalWorld
 {
+    use AdminOverJmap;
     use ProjectsWorld {
         setUpProjectsWorld as private seedProjectsWorld;
     }
@@ -34,6 +36,8 @@ trait TeamRemovalWorld
     use ThreadsOverJmap;
 
     private string $installRoot = '';
+
+    private string $orgAdminToken = '';
 
     /** @var array<string, mixed> */
     protected array $project = [];
@@ -76,12 +80,27 @@ trait TeamRemovalWorld
 
     protected function addToTeam(string $user): void
     {
-        $this->asUser('alice')->putJson('/api/v1/admin/groups/t1/members/'.$user)->assertNoContent();
+        $this->assertAdminSetOk($this->adminSetTeamMember($this->orgAdminToken(), 'alice', 't1', $user, true));
     }
 
     protected function removeFromTeam(string $user): void
     {
-        $this->asUser('alice')->deleteJson('/api/v1/admin/groups/t1/members/'.$user)->assertNoContent();
+        $this->assertAdminSetOk($this->adminSetTeamMember($this->orgAdminToken(), 'alice', 't1', $user, false));
+    }
+
+    /** The organization admin (alice) deletes T1. */
+    protected function deleteTeam(): void
+    {
+        $this->assertAdminSetOk($this->adminDestroyTeam($this->orgAdminToken(), 'alice', 't1'));
+    }
+
+    private function orgAdminToken(): string
+    {
+        if ($this->orgAdminToken === '') {
+            $this->orgAdminToken = $this->issueBearerTokenFor('alice');
+        }
+
+        return $this->orgAdminToken;
     }
 
     protected function resource(string $key): string

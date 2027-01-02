@@ -4,6 +4,14 @@
 // per-tab offline live in `live-matrix.ts`.
 import { setStarOverJmap, starredPathsOverJmap, type JmapCaller } from "./drive-stars-jmap";
 import { api, passwordFor, type Tab } from "./live-matrix";
+import {
+  destroyShareBody,
+  FILE_SHARE_JMAP_PATH,
+  type FileShare,
+  ownSharesAtPathBody,
+  sharedWithMeBody,
+  sharesListed,
+} from "./file-shares-jmap";
 
 export { api, openUser, OWNER, setTabOffline, TEAMMATE, type Tab } from "./live-matrix";
 
@@ -192,18 +200,23 @@ export async function driveKnows(tab: Tab, apiPath: string): Promise<boolean> {
 
 /** Shared with `user`, by the owner's path (the "Shared with me" view). */
 export async function sharedWith(user: string): Promise<string[]> {
-  const res = await api(user, "GET", "/files/shared-with-me");
-  if (res.status !== 200) throw new Error(`GET shared-with-me as ${user}: ${res.status}`);
-  const rows = (res.json as { list?: Array<{ entry?: { path?: string } }> }).list ?? [];
-  return rows.map((row) => normalizePath(row.entry?.path ?? "")).filter((path) => path !== "/");
+  const res = await api(user, "POST", FILE_SHARE_JMAP_PATH, sharedWithMeBody(user));
+  if (res.status !== 200)
+    throw new Error(`FileShare query (shared with me) as ${user}: ${res.status}`);
+  return sharesListed(res.json)
+    .map((share) => normalizePath(share.entry?.path ?? ""))
+    .filter((path) => path !== "/");
 }
 
 /** Who else `path` is shared with, as its owner sees it. */
 export async function sharesOf(owner: string, apiPath: string): Promise<string[]> {
-  const res = await api(owner, "GET", `/files/shares?path=${encodeURIComponent(apiPath)}`);
+  const res = await api(owner, "POST", FILE_SHARE_JMAP_PATH, ownSharesAtPathBody(owner, apiPath));
   if (res.status !== 200) return [];
-  const body = res.json as { list?: Array<{ shareWith?: Record<string, unknown> }> };
-  return (body.list ?? []).flatMap((share) => Object.keys(share.shareWith ?? {}));
+  try {
+    return sharesListed(res.json).flatMap((share) => Object.keys(share.shareWith ?? {}));
+  } catch {
+    return [];
+  }
 }
 
 export async function starOnServer(user: string, apiPath: string): Promise<void> {
@@ -212,9 +225,16 @@ export async function starOnServer(user: string, apiPath: string): Promise<void>
 
 /** A share between the two users stays out of every other case: drop it. */
 export async function unshareQuietly(owner: string, apiPath: string): Promise<void> {
-  const res = await api(owner, "GET", `/files/shares?path=${encodeURIComponent(apiPath)}`);
-  const body = res.json as { list?: Array<{ id?: string }> } | null;
-  for (const share of body?.list ?? []) {
-    if (share.id) await api(owner, "DELETE", `/files/shares/${share.id}`).catch(() => undefined);
+  const res = await api(owner, "POST", FILE_SHARE_JMAP_PATH, ownSharesAtPathBody(owner, apiPath));
+  let shares: FileShare[] = [];
+  try {
+    shares = sharesListed(res.json);
+  } catch {
+    return;
+  }
+  for (const share of shares) {
+    await api(owner, "POST", FILE_SHARE_JMAP_PATH, destroyShareBody(owner, share.id)).catch(
+      () => undefined,
+    );
   }
 }

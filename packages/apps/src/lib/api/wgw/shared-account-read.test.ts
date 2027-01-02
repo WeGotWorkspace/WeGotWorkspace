@@ -263,26 +263,35 @@ describe("createAccountReads invitees", () => {
   });
 
   const json = async (res: Response) => res.json();
-  const respond = () =>
-    new Response(JSON.stringify({ list: [{ username: "bob" }], canSubmitEmail: true }), {
-      status: 200,
-    });
+  const directory = { list: [{ username: "bob" }], canSubmitEmail: true };
+  const respond = async (): Promise<AccountRead> => ({ ok: true, status: 200, json: directory });
+  const unused = vi.fn(async () => new Response("{}", { status: 200 }));
 
   it("reads the directory once for apps that open together, and again when asked fresh", async () => {
-    const fetch = vi.fn(async () => respond());
-    const reads = createAccountReads({ fetch, readJson: json, identity: () => "alice" });
+    const loadInvitees = vi.fn(respond);
+    const reads = createAccountReads({
+      fetch: unused,
+      readJson: json,
+      identity: () => "alice",
+      loadInvitees,
+    });
     await Promise.all([reads.invitees.read(), reads.invitees.read(), reads.invitees.read()]);
-    await reads.invitees.read();
-    expect(fetch).toHaveBeenCalledTimes(1);
-    expect(fetch).toHaveBeenCalledWith("/calendars/scheduling/invitees");
+    expect(await reads.invitees.read()).toEqual({ ok: true, status: 200, json: directory });
+    expect(loadInvitees).toHaveBeenCalledTimes(1);
+    expect(unused).not.toHaveBeenCalled();
     await reads.invitees.readFresh();
-    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(loadInvitees).toHaveBeenCalledTimes(2);
   });
 
   it("never serves one account's directory to another, nor an old one", async () => {
-    const fetch = vi.fn(async () => respond());
+    const fetch = vi.fn(respond);
     let user: string | null = "alice";
-    const reads = createAccountReads({ fetch, readJson: json, identity: () => user });
+    const reads = createAccountReads({
+      fetch: unused,
+      readJson: json,
+      identity: () => user,
+      loadInvitees: fetch,
+    });
     await reads.invitees.read();
     user = "carol";
     await reads.invitees.read();
@@ -294,11 +303,16 @@ describe("createAccountReads invitees", () => {
   });
 
   it("keeps no failure", async () => {
-    const fetch = vi
-      .fn()
-      .mockResolvedValueOnce(new Response("no", { status: 503 }))
-      .mockResolvedValueOnce(respond());
-    const reads = createAccountReads({ fetch, readJson: json, identity: () => "alice" });
+    const loadInvitees = vi
+      .fn<() => Promise<AccountRead>>()
+      .mockResolvedValueOnce({ ok: false, status: 503 })
+      .mockImplementationOnce(respond);
+    const reads = createAccountReads({
+      fetch: unused,
+      readJson: json,
+      identity: () => "alice",
+      loadInvitees,
+    });
     expect((await reads.invitees.read()).ok).toBe(false);
     expect((await reads.invitees.read()).ok).toBe(true);
   });

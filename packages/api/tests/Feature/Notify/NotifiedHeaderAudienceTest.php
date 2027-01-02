@@ -92,7 +92,7 @@ final class NotifiedHeaderAudienceTest extends WgwDatabaseTestCase
 
     private function shareWith(string $username): void
     {
-        $this->withBearer($this->asBobToken())->postJson('/api/v1/files/shares', [
+        $this->withBearer($this->asBobToken())->shareJmap('POST', '/api/v1/files/shares', [
             'path' => self::PATH,
             'kind' => 'member',
             'defaultAccess' => 'view',

@@ -8,8 +8,8 @@ use App\Exceptions\ApiHttpException;
 use Illuminate\Support\Carbon;
 
 /**
- * A parsed `POST files/versions/checkpoints` body
- * (`FileVersionCheckpointUploadRequest`). The shape is checked here, before
+ * The parsed arguments of JMAP `FileVersion/importCheckpoints`
+ * (`CheckpointUploadRequest`). The shape is checked here, before
  * any lock or storage work: 400 for a malformed body, 422
  * `too_many_checkpoints` past {@see VersionLimits::CHECKPOINT_MAX_PER_REQUEST}.
  * Scripts are only checked for type here; {@see EditScript::apply} checks

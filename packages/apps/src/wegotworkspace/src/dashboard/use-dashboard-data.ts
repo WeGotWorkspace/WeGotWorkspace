@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef } from "react";
 import { createDefaultCalendarApiSource } from "@/calendar-core/src/calendar-api-source";
 import { createDefaultTasksApiSource } from "@/tasks-core/src/tasks-api-source";
 import { createDefaultDriveApiSource } from "@/drive-core/src/drive-api-source";
-import { fetchCalendarSchedulingNotifications } from "@/lib/api/wgw/calendar-scheduling";
 import { listNotifications } from "@/lib/api/wgw/notifications";
 import { wgwLiveApiEnabled } from "@/lib/api/wgw/http";
 import { usePushRefreshed } from "@/lib/live/use-push-refreshed";
@@ -80,7 +79,13 @@ export function useDashboardData(now: Date, sessionEmail?: string): DashboardDat
     return page?.entries ?? [];
   }, ["FileNode"]);
   const invites = usePushRefreshed(
-    () => (live ? fetchCalendarSchedulingNotifications() : Promise.resolve([])),
+    // The scheduling client loads on first use, outside the entry chunk.
+    () =>
+      live
+        ? import("@/lib/api/wgw/calendar-scheduling").then((api) =>
+            api.fetchCalendarSchedulingNotifications(),
+          )
+        : Promise.resolve([]),
     ["CalendarEvent"],
   );
 

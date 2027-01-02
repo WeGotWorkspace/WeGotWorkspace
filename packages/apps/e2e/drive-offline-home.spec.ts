@@ -8,6 +8,7 @@
 import { type BrowserContext, expect, type Page, test } from "./helpers/live-test";
 import { api, dav, makeFolder, putDoc, TEAMMATE, unshareQuietly } from "./helpers/docs-matrix";
 import { E2E_USERNAME } from "./helpers/notes-live";
+import { createShareBody, createdShare, FILE_SHARE_JMAP_PATH } from "./helpers/file-shares-jmap";
 import {
   API,
   jmapFileNodes,
@@ -131,13 +132,19 @@ test.describe("Drive views on the file tree (live app)", () => {
     if (!moved.ok) throw new Error(`MOVE ${TRASHED} to Trash: ${moved.status}`);
     // 2. A file the teammate shares with the E2E user.
     await putDoc(TEAMMATE, SHARED_PATH, `# ${SHARED}\n`);
-    const shared = await api(TEAMMATE, "POST", "/files/shares", {
-      path: SHARED_PATH,
-      kind: "member",
-      defaultAccess: "view",
-      shareWith: { [E2E_USERNAME]: { access: "view" } },
-    });
+    const shared = await api(
+      TEAMMATE,
+      "POST",
+      FILE_SHARE_JMAP_PATH,
+      createShareBody(TEAMMATE, {
+        path: SHARED_PATH,
+        kind: "member",
+        defaultAccess: "view",
+        shareWith: { [E2E_USERNAME]: { access: "view" } },
+      }),
+    );
     if (shared.status >= 300) throw new Error(`share ${SHARED}: ${JSON.stringify(shared.json)}`);
+    createdShare(shared.json);
   });
 
   test.afterAll(async () => {

@@ -130,7 +130,7 @@ final class FilesNotFoundAnswersTest extends WgwDatabaseTestCase
         $this->createDriveDirectory('/users/bob', 'shared');
         $this->createDriveFile($bob, '/users/bob/shared', 'note.md');
         $this->seedPrivateFile('bob', 'outside.md', 'not shared');
-        $share = $this->withBearer($bob)->postJson('/api/v1/files/shares', [
+        $share = $this->withBearer($bob)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/shared',
             'kind' => 'public',
             'defaultAccess' => 'view',
@@ -143,7 +143,7 @@ final class FilesNotFoundAnswersTest extends WgwDatabaseTestCase
         $this->assertPathNotFound($this->withBearer($guest)->getJson('/api/v1/files/children?path=/users/bob'));
         $this->assertPathNotFound($this->withBearer($guest)->get('/api/v1/files/content?path=/users/bob/outside.md'));
 
-        $this->withBearer($bob)->deleteJson('/api/v1/files/shares/'.$share->json('data.id'))->assertOk();
+        $this->withBearer($bob)->shareJmap('DELETE', '/api/v1/files/shares/'.$share->json('data.id'))->assertOk();
 
         $this->assertPathNotFound($this->withBearer($guest)->getJson('/api/v1/files/children?path=/users/bob/shared'));
     }

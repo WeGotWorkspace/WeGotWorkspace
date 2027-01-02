@@ -206,7 +206,7 @@ final class JmapFolderDownloadTicketTest extends WgwDatabaseTestCase
         ], $entries);
 
         $this->flushHeaders();
-        $this->withBearer($bob)->deleteJson('/api/v1/files/shares/'.$shareId)->assertOk();
+        $this->withBearer($bob)->shareJmap('DELETE', '/api/v1/files/shares/'.$shareId)->assertOk();
         $this->flushHeaders();
         $this->get($this->path($issued))->assertNotFound();
     }

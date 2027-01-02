@@ -1,5 +1,6 @@
 import { expect, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { putDriveFile } from "./drive-seed";
+import { createShareBody, createdShare } from "./file-shares-jmap";
 import { setRtcTestOverrides } from "./rtc-test-overrides";
 
 export { admitFirstKnocker, meetLobby } from "./meet-lobby";
@@ -167,27 +168,34 @@ export async function shareWithViewer(
   username: string,
   access: "view" | "edit" = "view",
 ): Promise<void> {
-  const result = await page.evaluate(
-    async ({ path, sharee, grant }) => {
-      const accessToken = localStorage.getItem("wgw.api.access_token");
-      const response = await fetch("/api/v1/files/shares", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          path,
-          kind: "member",
-          defaultAccess: "view",
-          shareWith: { [sharee]: { access: grant } },
-        }),
-      });
-      return { ok: response.ok, text: await response.text() };
-    },
-    { path: apiPath, sharee: username, grant: access },
-  );
+  // The page's own sign-in shares, so the JMAP account is the page's user.
+  const accountId = await page.evaluate(async () => {
+    const accessToken = localStorage.getItem("wgw.api.access_token");
+    const session = await fetch("/api/v1/jmap/session", {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    return ((await session.json()) as { username: string }).username;
+  });
+  const body = createShareBody(accountId, {
+    path: apiPath,
+    kind: "member",
+    defaultAccess: "view",
+    shareWith: { [username]: { access } },
+  });
+  const result = await page.evaluate(async (jmapBody) => {
+    const accessToken = localStorage.getItem("wgw.api.access_token");
+    const response = await fetch("/api/v1/jmap", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(jmapBody),
+    });
+    return { ok: response.ok, text: await response.text() };
+  }, body);
   expect(result.ok, result.text).toBeTruthy();
+  createdShare(JSON.parse(result.text));
 }
 
 export async function editorOccurrenceCount(page: Page, needle: string): Promise<number> {

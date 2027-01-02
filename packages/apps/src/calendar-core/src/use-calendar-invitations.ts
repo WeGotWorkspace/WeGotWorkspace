@@ -199,8 +199,8 @@ export function useCalendarInvitations(
   }, [busy, canListNotifications, refreshIfIdle]);
 
   // The invitations backup poll: armed only while push is down (#2582). A pushed
-  // `CalendarEvent` state refreshes them (below), as delivering an invitation
-  // writes the invitee's event copy, so while push is connected no timer runs.
+  // `CalendarSchedulingNotification` state refreshes them (below), so while push
+  // is connected no timer runs.
   const busyRef = useRef(busy);
   busyRef.current = busy;
   // Stable, so a busy flip does not restart the timer.
@@ -217,7 +217,7 @@ export function useCalendarInvitations(
     if (!canListNotifications || busy) return;
     if (typeof document !== "undefined" && document.hidden) return;
     // Hidden, busy and missing-list exits stay void: the visibility handler and
-    // `respond` refresh later, and `false` would pin `CalendarEvent` unconfirmed.
+    // `respond` refresh later, and `false` would pin the inbox type unconfirmed.
     return refreshIfIdle().catch(() => false);
   });
 

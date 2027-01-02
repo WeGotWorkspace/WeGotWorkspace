@@ -8,6 +8,7 @@ use App\Services\Settings\GroupDirectoryService;
 use Illuminate\Support\Facades\Cache;
 use Tests\Feature\Projects\ProjectsWorld;
 use Tests\Support\InteractsWithJmapEventSource;
+use Tests\Support\Teams\TeamsOverJmap;
 use Tests\Support\WgwDatabaseTestCase;
 
 /**
@@ -19,6 +20,7 @@ final class JmapEventSourceProjectTest extends WgwDatabaseTestCase
 {
     use InteractsWithJmapEventSource;
     use ProjectsWorld;
+    use TeamsOverJmap;
 
     protected function tearDown(): void
     {
@@ -66,11 +68,11 @@ final class JmapEventSourceProjectTest extends WgwDatabaseTestCase
         $dave = $this->issueBearerTokenFor('dave');
         $start = $this->readEventSource($dave, 'Project');
 
-        $this->asUser('bob')->putJson('/api/v1/teams/t1/admins/dave')->assertNoContent();
+        $this->assertNull($this->updateTeamAs('bob', 't1', ['members/dave/isTeamAdmin' => true]));
         $appointed = $this->readEventSource($dave, 'Project', $start['id']);
         $this->assertArrayHasKey('Project', $this->changedStates($appointed, 'dave'));
 
-        $this->asUser('bob')->deleteJson('/api/v1/teams/t1/admins/dave')->assertNoContent();
+        $this->assertNull($this->updateTeamAs('bob', 't1', ['members/dave/isTeamAdmin' => false]));
         $this->assertArrayHasKey('Project', $this->changedStates($this->readEventSource($dave, 'Project', $appointed['id']), 'dave'));
     }
 }

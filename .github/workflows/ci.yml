@@ -77,8 +77,14 @@ jobs:
       - name: File-size ratchet
         run: node tools/file-size-ratchet.mjs check tools/mcp-server/src
 
+  # Pull requests that change no file the API tests read (tools/api-scope.mjs)
+  # skip every step but the first, so the check still reports for build. Pushes
+  # to main, the merge queue and run-full-ci always run the full gate.
+  # Each shard runs its tests with ParaTest in one process per runner core;
+  # files that share the IMAP test server run after that in one process
+  # (packages/api/scripts/phpunit-parallel.php).
   api-quality:
-    needs: gate
+    needs: [gate, coverage-scope]
     if: >-
       needs.gate.outputs.run == 'true' &&
       (github.event_name != 'push' ||
@@ -88,23 +94,38 @@ jobs:
       fail-fast: false
       matrix:
         shard: [1, 2]
+    env:
+      API_TESTS: ${{ needs.coverage-scope.outputs.api_tests }}
     steps:
+      - name: API scope
+        run: |
+          if [ "$API_TESTS" = true ]; then
+            echo "Running the API quality gate."
+          else
+            echo "This pull request changes no file the API tests read (tools/api-scope.mjs): the API gate runs in the merge queue. Label the PR run-full-ci to run it here." | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: env.API_TESTS == 'true'
 
       - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        if: env.API_TESTS == 'true'
         with:
           php-version: "8.3"
           extensions: ctype, dom, iconv, json, mbstring, pdo, pdo_sqlite, simplexml, zip
           coverage: none
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: env.API_TESTS == 'true'
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: env.API_TESTS == 'true'
         with:
           node-version: "24"
           cache: "pnpm"
 
       - name: Cache Composer vendor
+        if: env.API_TESTS == 'true'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: packages/api/vendor
@@ -113,6 +134,7 @@ jobs:
             ${{ runner.os }}-composer-
 
       - name: Cache Turbo
+        if: env.API_TESTS == 'true'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo
@@ -122,12 +144,15 @@ jobs:
             ${{ runner.os }}-turbo-${{ github.job }}-
 
       - name: Install JS workspace
+        if: env.API_TESTS == 'true'
         run: pnpm install --frozen-lockfile
 
       - name: Install backend Composer dependencies
+        if: env.API_TESTS == 'true'
         run: composer --working-dir packages/api install --no-interaction --prefer-dist
 
       - name: Prepare Laravel env for tests
+        if: env.API_TESTS == 'true'
         run: |
           cp packages/api/.env.example packages/api/.env
           php packages/api/artisan key:generate --force --no-interaction
@@ -136,6 +161,7 @@ jobs:
       # checkout of the PR head does not include that ref. Pin the refspec
       # so the update does not depend on the remote's default fetch mapping.
       - name: Fetch main for the PHPStan baseline shrink check
+        if: env.API_TESTS == 'true'
         run: git fetch --depth=1 origin +refs/heads/main:refs/remotes/origin/main
 
       # Dovecot IMAP test server for Mail contract tests (Epic #401), the same
@@ -144,12 +170,14 @@ jobs:
       # do. WGW_TEST_IMAP_REQUIRED turns its skip into a failure here.
       # packages/api/docs/mail/imap-test-server.md
       - name: Start IMAP test server
+        if: env.API_TESTS == 'true'
         run: docker compose -f compose.dev.yml --profile imap up -d --build --wait --wait-timeout 120 dovecot
 
       # Shard 1 also runs the file-size ratchet, greenfield-guard, PHPStan
       # level 8, and the Architecture suite; later shards run only their
       # round-robin slice of unit/feature/storage tests.
       - name: API quality gate (shard ${{ matrix.shard }}/2)
+        if: env.API_TESTS == 'true'
         env:
           DONE_GATE_SHARD: ${{ matrix.shard }}/2
           WGW_TEST_IMAP_HOST: 127.0.0.1
@@ -160,7 +188,7 @@ jobs:
         run: pnpm run ci:quality:api
 
       - name: IMAP test server log
-        if: failure()
+        if: failure() && env.API_TESTS == 'true'
         run: docker compose -f compose.dev.yml --profile imap logs --no-color dovecot | tail -200
 
   apps-quality:
@@ -732,7 +760,8 @@ jobs:
 
   # Which coverage jobs this run needs; tools/coverage-scope.mjs has the rules.
   # Pushes to main run both, the merge queue the side that changed, pull
-  # requests only with run-full-ci or run-apps-coverage.
+  # requests only with run-full-ci or run-apps-coverage. Also decides whether
+  # api-quality runs its gate (api_tests, tools/api-scope.mjs).
   coverage-scope:
     needs: gate
     if: needs.gate.outputs.run == 'true'
@@ -741,6 +770,7 @@ jobs:
     outputs:
       api: ${{ steps.scope.outputs.api }}
       apps: ${{ steps.scope.outputs.apps }}
+      api_tests: ${{ steps.scope.outputs.api_tests }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -757,10 +787,11 @@ jobs:
           HEAD_SHA: ${{ github.event.merge_group.head_sha || github.sha }}
         run: |
           set -euo pipefail
-          if [[ "$EVENT" == merge_group ]] || [[ "$EVENT" == pull_request && "$LABELS" == *'"run-full-ci"'* ]]; then
+          if [[ "$EVENT" == merge_group || "$EVENT" == pull_request ]]; then
             git fetch --no-tags --depth=1 origin "$BASE_SHA"
           fi
           node tools/coverage-scope.mjs | tee -a "$GITHUB_OUTPUT"
+          node tools/api-scope.mjs | tee -a "$GITHUB_OUTPUT"
 
   # One PHPUnit process for the whole suite outgrew the 45-minute limit. It
   # took 26 minutes at 6952 tests (2026-11-04) and 34 to over 45 at 7366

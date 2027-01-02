@@ -4,9 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\RateLimiting;
 
-use App\Http\Middleware\AuthenticateWgwApi;
-use Illuminate\Cache\RateLimiting\Limit;
-use Illuminate\Http\Request;
+use App\Exceptions\ApiHttpException;
 use Illuminate\Support\Facades\RateLimiter;
 
 /**
@@ -14,7 +12,10 @@ use Illuminate\Support\Facades\RateLimiter;
  * per principal, not per address. Checkpoint uploads have their own 30 per
  * minute; saving, renaming and restoring versions share another 30. History
  * does not count toward storage yet, so this keeps one editor from filling
- * `wgw_data`. Over the limit is 429 `rate_limited` with `Retry-After`.
+ * `wgw_data`. Since #3225 the writes are JMAP methods, so one counted call
+ * is one FileVersion/set, FileVersion/restore or FileVersion/importCheckpoints.
+ * Over the limit is 429 `rate_limited` with `Retry-After` (the method error
+ * carries it as `retryAfter`).
  */
 final class VersionRateLimiters
 {
@@ -22,23 +23,19 @@ final class VersionRateLimiters
 
     public const REQUESTS_PER_MINUTE = 30;
 
-    public static function register(): void
-    {
-        RateLimiter::for(self::WRITE, static function (Request $request): Limit {
-            $bucket = $request->is('api/v1/files/versions/checkpoints') ? 'checkpoints' : 'versions';
+    public const VERSIONS = 'versions';
 
-            return Limit::perMinute(self::REQUESTS_PER_MINUTE)->by($bucket.'|'.self::principal($request));
-        });
-    }
+    public const CHECKPOINTS = 'checkpoints';
 
-    private static function principal(Request $request): string
+    /** Counts one write in `$bucket`; throws 429 when the minute is full. */
+    public static function hit(string $bucket, string $username): void
     {
-        $principal = $request->attributes->get(AuthenticateWgwApi::PRINCIPAL_ATTRIBUTE);
-        if (is_array($principal) && is_string($principal['username'] ?? null) && $principal['username'] !== '') {
-            return 'user:'.$principal['username'];
+        $key = self::WRITE.'|'.$bucket.'|user:'.$username;
+        if (RateLimiter::tooManyAttempts($key, self::REQUESTS_PER_MINUTE)) {
+            throw new ApiHttpException(429, 'Too many version writes. Try again shortly.', 'rate_limited', [], [
+                'Retry-After' => max(1, RateLimiter::availableIn($key)),
+            ]);
         }
-        $ip = $request->ip();
-
-        return 'ip:'.(is_string($ip) && $ip !== '' ? $ip : 'unknown');
+        RateLimiter::hit($key, 60);
     }
 }

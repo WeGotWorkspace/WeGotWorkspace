@@ -254,6 +254,8 @@ Table `wgw_file_version_swaps`: `path_key`, `document_id`, `created_at`. This is
 
 All routes are REST under the `files/*` group, with the same auth as `files/collaboration`.
 
+> **Update (#3225):** these routes moved to JMAP under `urn:wgw:jmap:versions`. The list is `FileVersion/query` (filter `nodeId`, paged by `position`/`limit` with `total`) plus `FileVersion/get`; content is a blob download (`/jmap/download/{accountId}/{blobId}/{name}`, `blobId` from the record); naming and renaming are `FileVersion/set` (create `{nodeId, name}`, update `{name}`); restore is `FileVersion/restore` `{id}`; checkpoints are `FileVersion/importCheckpoints`. Access rules, limits and error codes are unchanged; errors carry the old HTTP `status` and `code`. The table below is the original REST design.
+
 - Every route requires edit access to the document (see Who sees history).
 - Versions of a document the caller cannot edit return 404.
 

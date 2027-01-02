@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\V1\Jmap;
 
 use App\Http\Middleware\AuthenticateWgwApi;
-use App\Services\Guest\ExternalUserGate;
+use App\Services\Jmap\Admin\AdminJmapGate;
 use App\Services\Jmap\Capabilities\JmapCapabilitySet;
 use App\Services\Jmap\Guest\GuestJmapGateway;
 use App\Services\Jmap\Guest\GuestUploadGate;
@@ -33,7 +33,7 @@ final class JmapSessionController
         private readonly JmapCapabilitySet $capabilities,
         private readonly GuestJmapGateway $guest,
         private readonly GuestUploadGate $guestGate,
-        private readonly ExternalUserGate $external,
+        private readonly AdminJmapGate $gate,
         private readonly MailSessionAccounts $mail,
     ) {}
 
@@ -46,7 +46,7 @@ final class JmapSessionController
         $username = (string) $principal['username'];
         $base = rtrim(url('/api/v1/jmap'), '/');
         // An invited guest's Session leaves out Mail, Contacts and Availability (Epic #2840).
-        $capabilities = $this->capabilities->without($this->external->excludedJmapCapabilities($username));
+        $capabilities = $this->capabilities->without($this->gate->excludedJmapCapabilities($username));
 
         $accountCapabilities = $capabilities->accountCapabilities();
         // Mail capabilities sit on the mail accounts only (#401), never on the username account.

@@ -5,13 +5,12 @@ import type {
 } from "@/lib/models/notifications-types";
 import { wgwFetch, wgwReadJson } from "@/lib/api/wgw/http";
 import { createWgwJmapClient } from "@/lib/api/wgw/wgw-jmap-client";
+import { wgwJmapRequest } from "@/lib/api/wgw/wgw-jmap-request";
 import {
   CORE_CAPABILITY,
   type JmapClient,
-  JmapRequestError,
   NOTIFICATIONS_CAPABILITY,
   type JmapInvocation,
-  type JmapMethodErrorArgs,
 } from "@/lib/jmap-client";
 import { TRAFFIC_CLASS_HEADER } from "@/lib/traffic/request-governor";
 
@@ -48,25 +47,14 @@ async function inboxRequest(
   calls: (accountId: string) => JmapInvocation[],
   init?: { signal?: AbortSignal; headers?: Record<string, string> },
 ): Promise<Record<string, unknown>[]> {
-  const client = notificationsJmapClient();
-  try {
-    if (!client.isConnected) await client.connect();
-    const accountId = client.primaryAccountId(NOTIFICATIONS_CAPABILITY);
-    const response = await client.request(calls(accountId), USING, init);
-    return response.methodResponses.map(([name, args]) => {
-      if (name === "error") {
-        const error = args as JmapMethodErrorArgs;
-        const status = error.type === "serverFail" ? 500 : 400;
-        throw new WgwRequestError(`${what} failed (${error.type})`, status, error.type);
-      }
-      return args;
-    });
-  } catch (error) {
-    if (error instanceof JmapRequestError) {
-      throw new WgwRequestError(`${what} failed (${error.status ?? 0})`, error.status ?? 0);
-    }
-    throw error;
-  }
+  return wgwJmapRequest(notificationsJmapClient(), {
+    what,
+    capability: NOTIFICATIONS_CAPABILITY,
+    using: USING,
+    calls,
+    init,
+    methodErrorStatus: (type) => (type === "serverFail" ? 500 : 400),
+  });
 }
 
 /**
