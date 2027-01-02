@@ -72,6 +72,8 @@ export const liveTierSpecs = [
   "docs-open-by-id",
   "docs-open-cached-row",
   "docs-page-break-two-tabs",
+  "docs-page-engine",
+  "docs-page-engine-collab",
   "docs-print",
   "docs-second-tab-principal-roster",
   "docs-share-rights-offline",

@@ -5,7 +5,7 @@ import {
   textEditorFitScale,
 } from "@/text-editor-core/src/text-editor-fit-scale";
 
-/** `tiptap-pagination-plus` draws the page gap 1px left of the page, with a border each side. */
+/** The page ends reach 1px past the page on each side (`docs-workspace.css`). */
 const PAGE_GAP_OVERHANG_PX = 2;
 
 function clearFit(dom: HTMLElement, surface: HTMLElement) {

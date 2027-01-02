@@ -9,6 +9,7 @@ import {
 } from "@/lib/print/print-frame";
 import { readTextEditorSheetPaddingToken } from "@/text-editor-core/src/text-editor-sheet-margin";
 import { readTextEditorProseFontSizeToken } from "@/text-editor-core/src/text-editor-prose-font";
+import { stripPageEngineDrawing } from "@/text-editor-core/src/text-editor-page-engine-render";
 
 const PRINT_BODY_CLASS = "text-editor-print-active";
 const PRINT_SURFACE_CLASS = "text-editor-sheet__surface--print";
@@ -104,7 +105,12 @@ async function buildPrintFrame(
     PRINT_PAGE_MARGIN_VAR,
     options?.pageMargin ?? readTextEditorSheetPaddingToken(editorRoot),
   );
-  html.style.setProperty(PRINT_PROSE_FONT_SIZE_VAR, readTextEditorProseFontSizeToken(editorRoot));
+  // A page view prints in the size its pages are laid out in, whatever the window's width.
+  const pageView = surface.querySelector(".text-editor-page-engine");
+  html.style.setProperty(
+    PRINT_PROSE_FONT_SIZE_VAR,
+    readTextEditorProseFontSizeToken(pageView ?? editorRoot),
+  );
   doc.body.className =
     `${document.body.className.replace(PRINT_BODY_CLASS, "")} ${PRINT_BODY_CLASS}`.trim();
 
@@ -113,6 +119,7 @@ async function buildPrintFrame(
   // The sheet under copies of its ancestors, outermost first.
   const sheet = surface.cloneNode(true) as HTMLElement;
   sheet.classList.add(PRINT_SURFACE_CLASS);
+  stripPageEngineDrawing(sheet);
   // Every page prints: the copy loads its images now, not when they would scroll into view.
   sheet.querySelectorAll("img").forEach((img) => img.setAttribute("loading", "eager"));
   const titleText = options?.title?.trim();
