@@ -1,11 +1,7 @@
 import { Editor } from "@tiptap/react";
 import Collaboration from "@tiptap/extension-collaboration";
 import { Slice } from "@tiptap/pm/model";
-import {
-  yXmlFragmentToProseMirrorFragment,
-  yXmlFragmentToProseMirrorRootNode,
-  ySyncPluginKey,
-} from "@tiptap/y-tiptap";
+import { yXmlFragmentToProseMirrorFragment, ySyncPluginKey } from "@tiptap/y-tiptap";
 import StarterKit from "@tiptap/starter-kit";
 import type { Awareness } from "y-protocols/awareness";
 import * as Y from "yjs";
@@ -18,6 +14,7 @@ import { createTextEditorExtensions } from "@/text-editor-core/src/text-editor-e
 import { DocsTrackChangesExtension } from "@/text-editor-core/src/text-editor-track-changes-marks";
 import { DocsCollabEditor } from "./docs-collab-editor";
 import { seedClientId } from "./docs-collab-seed";
+import { copyOf } from "./docs-collab-editor-shows-doc";
 
 const SEED_ORIGIN = "seed";
 
@@ -63,34 +60,7 @@ export function applyContentSeedToYDoc(
 /** The Y.Doc field the editors bind to (`Collaboration`'s default). */
 const BODY_FIELD = "default";
 
-/**
- * A copy to read from. y-prosemirror's conversion merges adjacent text and deletes nodes
- * that do not fit the schema as it reads, so it never reads the live doc.
- */
-function copyOf(source: Y.Doc): Y.Doc {
-  const copy = new Y.Doc();
-  Y.applyUpdate(copy, Y.encodeStateAsUpdate(source));
-  return copy;
-}
-
-/**
- * True when `editor` shows exactly what `source` holds: its document equals the one the
- * Y.Doc converts to with the editor's own schema. Its text is then the Y.Doc's text, with
- * no serialising (#3311). False when the view has not caught up with the doc yet (a
- * reconnect that applied the server state first), and for a destroyed editor.
- */
-export function editorShowsYDoc(editor: Editor, source: Y.Doc): boolean {
-  if (editor.isDestroyed) return false;
-  const copy = copyOf(source);
-  try {
-    const node = yXmlFragmentToProseMirrorRootNode(copy.getXmlFragment(BODY_FIELD), editor.schema);
-    return editor.state.doc.eq(node);
-  } catch {
-    return false;
-  } finally {
-    copy.destroy();
-  }
-}
+export { editorShowsYDoc } from "./docs-collab-editor-shows-doc";
 
 /**
  * A reader with the live editor's schema, suggestion marks included, and no view: it
