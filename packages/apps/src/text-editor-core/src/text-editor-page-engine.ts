@@ -225,12 +225,28 @@ export function syncPageEngineRoot(dom: HTMLElement, config: PageEngineConfig): 
 
 export { changedBlocks };
 
-/** `page-columns` or `page-rows` changed their decorations: table rows were laid out again. */
-function tableLayoutChanged(previous: EditorState, next: EditorState): boolean {
-  return (
-    pageColumnsKey.getState(previous) !== pageColumnsKey.getState(next) ||
-    pageRowsKey.getState(previous) !== pageRowsKey.getState(next)
-  );
+/**
+ * The tables `page-columns` or `page-rows` laid out again, by position: those whose column
+ * widths changed (columns are measured a few tables at a time after open), every table when
+ * the rows changed, none when neither did.
+ */
+export function tablesLaidOut(previous: EditorState, next: EditorState): number[] | "all" {
+  if (pageRowsKey.getState(previous) !== pageRowsKey.getState(next)) return "all";
+  const before = pageColumnsKey.getState(previous);
+  const after = pageColumnsKey.getState(next);
+  if (before === after) return [];
+  const old = new Map((before?.columns ?? []).map((entry) => [entry.pos, entry.widths]));
+  const positions = new Set<number>();
+  for (const { pos, widths } of after?.columns ?? []) {
+    const was = old.get(pos);
+    old.delete(pos);
+    if (!was || was.length !== widths.length || was.some((w, i) => w !== widths[i])) {
+      positions.add(pos);
+    }
+  }
+  // Tables that lost their widths.
+  for (const pos of old.keys()) positions.add(pos);
+  return [...positions];
 }
 
 /** The engine for one editor view: owns the flow, the shape cache and the late-layout hooks. */
@@ -690,7 +706,7 @@ class PageEngineView {
     if (!this.storage.config.enabled) return;
     const { doc } = this.view.state;
     if (doc === previous.doc) {
-      if (this.flow && tableLayoutChanged(previous, this.view.state)) this.measureTables();
+      if (this.flow) this.measureTables(tablesLaidOut(previous, this.view.state));
       return;
     }
     if (!this.flow || this.flow.blockCount !== previous.doc.childCount) {
@@ -728,11 +744,12 @@ class PageEngineView {
   }
 
   /** Column widths or stacked rows changed: measure the blocks that hold tables again. */
-  private measureTables() {
+  private measureTables(tables: number[] | "all") {
     const flow = this.flow;
-    if (!flow || this.idle()) return;
+    if (!flow || this.idle() || tables.length === 0) return;
     const { doc } = this.view.state;
-    this.remeasure(documentTables(doc).map(({ pos }) => doc.resolve(pos).index(0)));
+    const positions = tables === "all" ? documentTables(doc).map(({ pos }) => pos) : tables;
+    this.remeasure(positions.map((pos) => doc.resolve(pos).index(0)));
   }
 
   /** Measure the given top-level blocks again, each with the block after it (its gap may have changed). */

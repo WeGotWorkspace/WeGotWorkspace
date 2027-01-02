@@ -29,6 +29,8 @@ const HEADINGS = ["h1", "h2", "h3", "h4", "h5", "h6"] as const;
 
 /** The editor's class on a block after a heading (`text-editor-after-heading.ts`). */
 const AFTER_HEADING_CLASS = "text-editor-after-heading";
+/** The editor's class on the document's first block (`text-editor-after-heading.ts`). */
+const FIRST_BLOCK_CLASS = "text-editor-first-block";
 
 /**
  * A Markdown document drawn as the read-only editor draws it (same elements, same classes on
@@ -45,7 +47,7 @@ export function MarkdownView({
 }) {
   return (
     <div className={clsx("markdown-view text-editor-prose", className)}>
-      {renderBlocks(blocks, decorateLink)}
+      {renderBlocks(blocks, decorateLink, true)}
     </div>
   );
 }
@@ -53,9 +55,19 @@ export function MarkdownView({
 function renderBlocks(
   blocks: readonly MarkdownBlock[],
   decorate: MarkdownLinkDecorator | undefined,
+  top = false,
 ): ReactNode[] {
   return blocks.map((block, index) =>
-    renderBlock(block, index, decorate, blocks[index - 1]?.kind === "heading"),
+    renderBlock(
+      block,
+      index,
+      decorate,
+      top && index === 0
+        ? FIRST_BLOCK_CLASS
+        : blocks[index - 1]?.kind === "heading" && block.kind !== "heading"
+          ? AFTER_HEADING_CLASS
+          : undefined,
+    ),
   );
 }
 
@@ -63,9 +75,9 @@ function renderBlock(
   block: MarkdownBlock,
   key: number,
   decorate: MarkdownLinkDecorator | undefined,
-  afterHeading: boolean,
+  /** The editor's decoration class on this block, if any. */
+  after: string | undefined,
 ): ReactNode {
-  const after = afterHeading ? AFTER_HEADING_CLASS : undefined;
   switch (block.kind) {
     case "paragraph":
       return (
@@ -75,7 +87,11 @@ function renderBlock(
       );
     case "heading": {
       const Tag = HEADINGS[block.level - 1] ?? "h6";
-      return <Tag key={key}>{renderTextblock(block.content, decorate)}</Tag>;
+      return (
+        <Tag key={key} className={after}>
+          {renderTextblock(block.content, decorate)}
+        </Tag>
+      );
     }
     case "codeBlock":
       return (

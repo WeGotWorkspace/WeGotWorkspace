@@ -13,6 +13,12 @@ import { Decoration, DecorationSet } from "@tiptap/pm/view";
  */
 export const AFTER_HEADING_CLASS = "text-editor-after-heading";
 
+/**
+ * The class on the document's first block, for the same reason: the Docs page ends come
+ * first in the root, and `.page-chrome:first-child + *` found the block after them.
+ */
+export const FIRST_BLOCK_CLASS = "text-editor-first-block";
+
 /** The blocks the gap applies to, as in `text-editor.css` (task lists are `ul` too). */
 const FOLLOWERS = new Set([
   "paragraph",
@@ -48,7 +54,9 @@ function collect(
     const end = pos + child.nodeSize;
     if (index > 0) previous = parent.child(index - 1);
     if (end < from || pos > to) return;
-    if (followsHeading(previous, child)) {
+    if (start === 0 && index === 0) {
+      out.push(Decoration.node(pos, end, { class: FIRST_BLOCK_CLASS }));
+    } else if (followsHeading(previous, child)) {
       out.push(Decoration.node(pos, end, { class: AFTER_HEADING_CLASS }));
     }
     // Headings only sit in blocks that hold blocks: no need to look inside text.

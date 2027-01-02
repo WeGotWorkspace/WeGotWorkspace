@@ -177,6 +177,11 @@ function measureColumns(view: EditorView, jobs: readonly ColumnsJob[]): number[]
   }
 }
 
+/** Tables measured at once when every table is measured: those nearest the cursor. */
+const FIRST_TABLES = 6;
+/** Tables measured per idle slice after that. */
+const IDLE_TABLES = 8;
+
 /** Bumped when late layout (images, fonts) may have changed column widths. */
 let layoutGeneration = 0;
 
@@ -268,16 +273,58 @@ export function createPageColumnsPlugin(options: PageColumnsOptions): Plugin<Pag
     view(view) {
       let frame: number | null = null;
       // Every table is measured on open, after an image or font loads, and when the page
-      // changes; after an edit only the tables in the blocks it changed.
+      // changes; after an edit only the tables in the blocks it changed. With many tables,
+      // those nearest the cursor are measured at once and the rest in idle time, a few at a
+      // time (measuring a hundred tables held up opening a long Doc for most of a second).
       let checkAll = true;
       let checkedDoc = view.state.doc;
       let checkedKey = "";
+      let checked = new WeakSet<ProseMirrorNode>();
+      let idle: number | null = null;
+      const withFresh = (tables: readonly DocumentTable[]): TableColumns[] => {
+        tables.forEach(({ node }) => checked.add(node));
+        const fresh = currentColumns(view, options, tables);
+        const measuredAt = new Set(tables.map(({ pos }) => pos));
+        const current = pageColumnsKey.getState(view.state)?.columns ?? [];
+        const kept = current.filter((entry) => !measuredAt.has(entry.pos));
+        return [...kept, ...fresh].sort((a, c) => a.pos - c.pos);
+      };
+      const idleStep = () => {
+        idle = null;
+        if (view.isDestroyed) return;
+        const todo = documentTables(view.state.doc)
+          .filter(({ node }) => !checked.has(node))
+          .slice(0, IDLE_TABLES);
+        if (todo.length === 0) return;
+        const next = withFresh(todo);
+        const current = pageColumnsKey.getState(view.state)?.columns ?? [];
+        if (!sameColumns(next, current)) {
+          view.dispatch(view.state.tr.setMeta(pageColumnsKey, next).setMeta("addToHistory", false));
+        }
+        scheduleIdle();
+      };
+      const scheduleIdle = () => {
+        if (idle != null) return;
+        idle =
+          typeof requestIdleCallback === "function"
+            ? requestIdleCallback(idleStep, { timeout: 1000 })
+            : (setTimeout(idleStep, 50) as unknown as number);
+      };
       const columnsToCheck = (): TableColumns[] | null => {
         const { doc } = view.state;
         const key = columnsConfigKey(view, options);
         if (checkAll || key !== checkedKey) {
           checkedKey = key;
-          return currentColumns(view, options, documentTables(doc));
+          checked = new WeakSet();
+          const tables = documentTables(doc);
+          if (tables.length <= FIRST_TABLES) return withFresh(tables);
+          const at = view.state.selection.from;
+          const nearest = [...tables]
+            .sort((a, c) => Math.abs(a.pos - at) - Math.abs(c.pos - at))
+            .slice(0, FIRST_TABLES)
+            .sort((a, c) => a.pos - c.pos);
+          scheduleIdle();
+          return withFresh(nearest);
         }
         const changed = changedBlocks(checkedDoc, doc);
         if (!changed) return null;
@@ -317,6 +364,10 @@ export function createPageColumnsPlugin(options: PageColumnsOptions): Plugin<Pag
           }
         },
         destroy() {
+          if (idle != null) {
+            if (typeof cancelIdleCallback === "function") cancelIdleCallback(idle);
+            else clearTimeout(idle);
+          }
           view.dom.removeEventListener("load", relayout, true);
           if (frame != null) cancelAnimationFrame(frame);
         },

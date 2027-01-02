@@ -431,18 +431,17 @@
 }
 
 /* With pages the first block follows the page ends (#3308), which come first in the root and
- * take no room. */
+ * take no room. A class (`text-editor-after-heading.ts`), not `.page-chrome:first-child + *`:
+ * a sibling rule made the browser restyle every block whenever the page ends were drawn. */
 .docs-workspace__editor
   .text-editor:not(.text-editor--view-source)
   .ProseMirror
-  > .text-editor-page-chrome:first-child
-  + *,
+  > .text-editor-first-block,
 .docs-workspace__editor
   .text-editor--view-source
   .text-editor__formatted
   .ProseMirror
-  > .text-editor-page-chrome:first-child
-  + * {
+  > .text-editor-first-block {
   margin-top: 0;
   text-box: trim-start cap alphabetic;
 }

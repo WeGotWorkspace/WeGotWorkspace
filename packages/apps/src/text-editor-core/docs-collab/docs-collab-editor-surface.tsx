@@ -1,7 +1,11 @@
 import { Editor } from "@tiptap/react";
-import Collaboration from "@tiptap/extension-collaboration";
 import { Slice } from "@tiptap/pm/model";
-import { yXmlFragmentToProseMirrorFragment, ySyncPluginKey } from "@tiptap/y-tiptap";
+import { EditorState } from "@tiptap/pm/state";
+import {
+  updateYFragment,
+  yXmlFragmentToProseMirrorFragment,
+  ySyncPluginKey,
+} from "@tiptap/y-tiptap";
 import StarterKit from "@tiptap/starter-kit";
 import type { Awareness } from "y-protocols/awareness";
 import * as Y from "yjs";
@@ -42,19 +46,41 @@ export function applyContentSeedToYDoc(
   // Identical content must yield identical items, or two clients that both
   // bootstrap an unsidecarred document keep each other's copy (#1089).
   temp.clientID = seedClientId(format, content, seedBase);
-  const tempEditor = new Editor({
+  // The document is read without an editor view: a bound editor drew every block to DOM only
+  // to throw it away (about a second on a 1,000-page Doc). The Y writes are the collaboration
+  // binding's own, from an empty fragment, in one transaction: the items stay identical
+  // (`docs-collab-seed-items.test.ts` compares them with a bound editor's, byte for byte).
+  const reader = new Editor({
+    element: null,
     extensions: [
       StarterKit.configure({ undoRedo: false, link: false, underline: false, hardBreak: false }),
-      Collaboration.configure({ document: temp }),
       ...createTextEditorExtensions({ format }).filter((ext) => ext.name !== "starterKit"),
     ],
-    editorProps: {
-      attributes: { class: "text-editor-prose focus:outline-none" },
-    },
   });
-  setTextEditorContent(tempEditor, content, format);
-  Y.applyUpdate(target, Y.encodeStateAsUpdate(temp), SEED_ORIGIN);
-  tempEditor.destroy();
+  try {
+    // Unmounted, the editor's state has no plugins; with them its transactions run the
+    // plugins' appended transactions (a trailing paragraph) as a mounted editor's do.
+    reader.view.updateState(
+      EditorState.create({
+        doc: reader.state.doc,
+        schema: reader.schema,
+        plugins: reader.extensionManager.plugins,
+      }),
+    );
+    setTextEditorContent(reader, content, format);
+    const { doc } = reader.state;
+    // The binding writes nothing while the document is still the empty one.
+    if (doc.content.findDiffStart(doc.type.createAndFill()!.content) === null) return;
+    temp.transact(() => {
+      updateYFragment(temp, temp.getXmlFragment(BODY_FIELD), doc, {
+        mapping: new Map(),
+        isOMark: new Map(),
+      });
+    }, ySyncPluginKey);
+    Y.applyUpdate(target, Y.encodeStateAsUpdate(temp), SEED_ORIGIN);
+  } finally {
+    reader.destroy();
+  }
 }
 
 /** The Y.Doc field the editors bind to (`Collaboration`'s default). */

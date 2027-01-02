@@ -1,15 +1,17 @@
 /** @vitest-environment jsdom */
 import { Editor } from "@tiptap/core";
 import { undoDepth } from "@tiptap/pm/history";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import { createTextEditorExtensions } from "@/text-editor-core/src/text-editor-extensions";
 import {
   applyTextEditorPageEngineSetup,
   changedBlocks,
+  tablesLaidOut,
   textEditorPageEngineSnapshot,
   textEditorPageGeometry,
 } from "@/text-editor-core/src/text-editor-page-engine";
 import { showPageChrome } from "@/text-editor-core/src/text-editor-page-engine-render";
+import { pageColumnsKey } from "@/text-editor-core/src/text-editor-page-columns";
 
 const A4 = { format: "a4", orientation: "portrait", layout: "pages" } as const;
 const LINE = 10;
@@ -309,6 +311,54 @@ describe("TextEditorPageEngine", () => {
       expect(Math.max(...moved)).toBeGreaterThan(42 * period);
     },
   );
+
+  it("measures the tables nearest the cursor at open and the rest in idle time", async () => {
+    const tables = Array.from(
+      { length: 20 },
+      (_, i) => `Text ${i}\n\n| a${i} | b |\n| --- | --- |\n| one | two |`,
+    ).join("\n\n");
+    // Cells with a width, so the columns can be measured in this fake layout.
+    const fake = Element.prototype.getBoundingClientRect;
+    Element.prototype.getBoundingClientRect = function (this: Element) {
+      return /^(TD|TH|COL)$/.test(this.tagName) ? rect(0, LINE, 100) : fake.call(this);
+    };
+    onTestFinished(() => {
+      Element.prototype.getBoundingClientRect = fake;
+    });
+    const editor = await engineEditor(tables);
+    const measuredTables = () => pageColumnsKey.getState(editor.state)?.columns.length ?? 0;
+    const first = measuredTables();
+    expect(first).toBeGreaterThan(0);
+    expect(first).toBeLessThan(20);
+    await vi.waitFor(() => expect(measuredTables()).toBe(20), { timeout: 3000 });
+  });
+
+  it("lays out again only the tables whose column widths changed", async () => {
+    const editor = await engineEditor("| a |\n| --- |\n| 1 |\n\nText\n\n| b |\n| --- |\n| 2 |");
+    const tables: number[] = [];
+    editor.state.doc.forEach((node, pos) => {
+      if (node.type.name === "table") tables.push(pos);
+    });
+    const set = (columns: { pos: number; widths: number[] }[]) => {
+      const before = editor.state;
+      editor.view.dispatch(editor.state.tr.setMeta(pageColumnsKey, columns));
+      return tablesLaidOut(before, editor.state);
+    };
+    expect(
+      set([
+        { pos: tables[0]!, widths: [100] },
+        { pos: tables[1]!, widths: [100] },
+      ]),
+    ).toEqual(tables);
+    expect(
+      set([
+        { pos: tables[0]!, widths: [100] },
+        { pos: tables[1]!, widths: [120] },
+      ]),
+    ).toEqual([tables[1]]);
+    // A table that lost its widths is laid out again too.
+    expect(set([{ pos: tables[1]!, widths: [120] }])).toEqual([tables[0]]);
+  });
 
   it("drops the pages when they are switched off and measures again when on", async () => {
     const editor = await engineEditor(book(50));

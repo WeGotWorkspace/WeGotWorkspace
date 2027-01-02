@@ -1,7 +1,12 @@
 /** Fallback accessible name for an editable editor with no `ariaLabel` or placeholder. */
 export const TEXT_EDITOR_DEFAULT_ARIA_LABEL = "Text editor";
 
-const TEXT_EDITOR_ROOT_CLASS = "text-editor-prose focus:outline-none";
+/**
+ * No Tailwind `focus:outline-none`: it sets a custom property on focus, and a custom property
+ * on the root restyles every element of the document (a third of a second on a long Doc).
+ * `.text-editor-prose:focus` in `text-editor.css` drops the outline.
+ */
+const TEXT_EDITOR_ROOT_CLASS = "text-editor-prose";
 
 /**
  * Attributes for the ProseMirror root (`editorProps.attributes`).

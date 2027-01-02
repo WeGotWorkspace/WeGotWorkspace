@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createTextEditorExtensions } from "@/text-editor-core/src/text-editor-extensions";
 import {
   AFTER_HEADING_CLASS,
+  FIRST_BLOCK_CLASS,
   markAfterHeadings,
 } from "@/text-editor-core/src/text-editor-after-heading";
 
@@ -86,6 +87,21 @@ describe("TextEditorAfterHeading", () => {
         chain.deleteRange({ from: Math.min(at, size - 1), to: Math.min(at + 8, size - 1) }).run();
       expect(now(), `step ${step}`).toEqual(fresh());
     }
+  });
+
+  it("marks the document's first block, whatever comes first after an edit", () => {
+    const editor = editorWith("<p>one</p><p>two</p>");
+    const first = () =>
+      Array.from(editor.view.dom.querySelectorAll(`.${FIRST_BLOCK_CLASS}`), (el) => el.textContent);
+    expect(first()).toEqual(["one"]);
+    editor.chain().insertContentAt(0, "<h2>top</h2>").run();
+    expect(first()).toEqual(["top"]);
+    // Delete the heading: "one" is first again.
+    editor
+      .chain()
+      .deleteRange({ from: 0, to: editor.state.doc.child(0).nodeSize })
+      .run();
+    expect(first()).toEqual(["one"]);
   });
 
   it("marks blocks drawn without an editor the same way", () => {
