@@ -24,6 +24,7 @@ import { DocsFooterTagsLive } from "@/docs-core/src/docs-footer-tags";
 import { useDocsPageCount } from "@/docs-core/src/use-docs-page-count";
 import { mockWorkspaceSession } from "@/lib/api/mock/workspace-session-mock";
 import { cn } from "@/lib/utils";
+import { useCanHover } from "@/text-editor-core/src/use-selection-bar-position";
 import { useDocsStatusToasts } from "@/docs-core/src/collab/use-docs-status-toasts";
 import { useConnectivity } from "@/hooks/use-connectivity";
 import { NoticeBar } from "@/notice-bar/src/notice-bar";
@@ -300,6 +301,10 @@ function DocsCollabWorkspaceInner({
     editorFormat === "text",
     resolvedDocApiPath,
   );
+  // No bar on top of the page: hidden, or floating over the selection (as `TextEditor` decides).
+  const canHover = useCanHover();
+  const formatBarOff =
+    formatBarConfig === false || (formatBarConfig.placement === "selection" && canHover);
   const docFonts = useDocsFonts(resolvedDocApiPath);
   const showMarkdownOutline = resolvedDocumentTitle.toLowerCase().endsWith(".md");
   const imageInsertEnabled = permissions.editable && editorFormat !== "text";
@@ -596,7 +601,11 @@ function DocsCollabWorkspaceInner({
     <TooltipProvider delayDuration={200}>
       <>
         <WorkspaceAppLayout
-          className={cn("docs-workspace", "min-h-screen")}
+          className={cn(
+            "docs-workspace",
+            "min-h-screen",
+            formatBarOff && "docs-workspace--bar-off",
+          )}
           panel={history.panelWith(reviewPanel)}
           sidebar={
             <AppSidebar

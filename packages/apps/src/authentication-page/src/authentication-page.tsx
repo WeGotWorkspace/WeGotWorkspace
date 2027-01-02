@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { WorkspaceShellHeader } from "@/workspace-shell/src/workspace-shell-header";
 import "@/authentication-page/src/login-screen.css";
+import { useLoginScreenRoot } from "@/authentication-page/src/use-login-screen-root";
 
 export type AuthenticationPageProps = {
   title: ReactNode;
@@ -22,6 +23,7 @@ export function AuthenticationPage({
   hideHeader = false,
   children,
 }: AuthenticationPageProps) {
+  useLoginScreenRoot();
   return (
     <main className="login-screen min-h-screen">
       <section className="flex flex-col min-h-screen">

@@ -117,9 +117,11 @@
  * show): the sheet's desk starts right under the header, so the header takes the desk's tone
  * rather than the page's (they differ in the light theme). With a bar on top the desk fades in
  * under it, which is why the header can keep the page tone.
+ *
+ * A class, not `:has()`: `:has(.text-editor ...)` searched the whole editor on every key press
+ * (about 12 ms a key on a 1,000-page Doc, #3308).
  */
-.docs-workspace:has(.text-editor):not(:has(.text-editor > .text-editor-format-bar))
-  .workspace-app-layout__main-header {
+.docs-workspace--bar-off .workspace-app-layout__main-header {
   background-color: var(--docs-canvas);
 }
 
